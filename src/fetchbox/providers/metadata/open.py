@@ -128,6 +128,12 @@ def _wd_date(v: Any) -> date | None:
         return None
 
 
+def _wd_day(v: Any) -> date | None:
+    """A Wikidata time known to the day (precision 11), else None: a year- or
+    month-precise one isn't a day to show."""
+    return _wd_date(v) if isinstance(v, dict) and v.get("precision", 0) >= 11 else None
+
+
 def _fold(text: str) -> str:
     """For comparing names: lower case, without accents or punctuation."""
     import unicodedata
@@ -298,9 +304,10 @@ class OpenProvider(MetadataProvider):
             match = max((3 if n == want else 2 if n.startswith(want) else 1 if want in n else 0)
                         for n in names)  # fmt: skip
             known = len(e.get("sitelinks") or {})
+            day = min((d for v in _values(e, P_DATE) if (d := _wd_day(v))), default=None)
             scored.append((match, known, TitleSummary(
                 kind="movie", tmdb_id=int(tmdb), name=name,
-                year=released.year if released else None,
+                year=released.year if released else None, released=day,
                 overview=_label(e.get("descriptions")) or "",
                 poster_url=_commons(_first(e, P_POSTER) or _first(e, P_IMAGE)),
             )))  # fmt: skip
@@ -354,7 +361,8 @@ class OpenProvider(MetadataProvider):
         return TitleSummary(
             kind="series", tmdb_id=tmdb_id, name=s.get("name") or "",
             original_language=_LANGUAGES.get(s.get("language") or ""),
-            year=first.year if first else None, overview=_text(s.get("summary")),
+            year=first.year if first else None, released=first,
+            overview=_text(s.get("summary")),
             poster_url=_image(s.get("image")),
             rating=score((s.get("rating") or {}).get("average")),  # (TVmaze: no vote count)
         )  # fmt: skip

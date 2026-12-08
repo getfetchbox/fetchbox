@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { movieWhen, wantMovieDates } from '#lib/movieDates.svelte.ts';
 	import { loadFound, local } from '#lib/i18n/found.svelte.ts';
 	import { localUrl } from '#lib/i18n/links.ts';
 	import { localKind } from '#lib/i18n/serverText.ts';
@@ -26,6 +27,13 @@
 
 	let q = $state('');
 	let results = $state<S['TitleSummary'][] | null>(null);
+	// movies' digital dates, for their cards (in the background)
+	$effect(() => {
+		const ids = [...(results ?? []), ...((fromIndexers?.items ?? []).map((i) => i.summary).filter((s) => !!s) as S['TitleSummary'][])]
+			.filter((s) => s.kind === 'movie')
+			.map((s) => s.tmdb_id);
+		if (ids.length) wantMovieDates(ids);
+	});
 	let profiles = $state<S['ProfileOut'][]>([]);
 	let profile = $state('');
 	let searchNow = $state(true);
@@ -812,6 +820,8 @@
 						poster={local(r)?.poster_url || r.poster_url}
 						name={local(r)?.name || r.name}
 						year={r.year}
+						released={r.released}
+						dateText={r.kind === 'movie' ? movieWhen(r.tmdb_id) : null}
 						rating={r.rating}
 						original={r.original_name}
 						status={mine ? status(mine) : inServer(r.kind, r.tmdb_id) ? { label: tx.in_app(server.app), tone: 'inplex' } : null}
@@ -856,6 +866,8 @@
 								poster={(i.summary && local(i.summary)?.poster_url) || i.poster_url}
 								{name}
 								year={i.year}
+								released={i.summary?.released}
+								dateText={i.summary?.kind === 'movie' ? movieWhen(i.summary.tmdb_id) : null}
 								rating={i.summary?.rating}
 								detail={i.album ? i.album.name : i.detail}
 								status={mine ? status(mine) : titled ? null : { label: tx.not_identified_download_only, tone: 'other' }}

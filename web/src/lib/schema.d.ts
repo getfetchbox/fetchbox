@@ -656,6 +656,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/discovery/movies/dates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Movie Dates
+         * @description Movies' cinema, digital and disc dates (``ids``: TMDB ids, comma-separated), for
+         *     Add's lists to say when each can be downloaded. From the same cached details the Add
+         *     dialog uses; one that can't be looked up is left out.
+         */
+        get: operations["movie_dates_api_v1_discovery_movies_dates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/discovery/movies/{tmdb_id}": {
         parameters: {
             query?: never;
@@ -7952,6 +7974,26 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** MovieDates */
+        MovieDates: {
+            /**
+             * Cinema
+             * @description In cinemas (else its release date)
+             */
+            cinema: string | null;
+            /**
+             * Digital
+             * @description To buy or rent digitally: when it can usually be downloaded
+             */
+            digital: string | null;
+            /**
+             * Disc
+             * @description On disc
+             */
+            disc: string | null;
+            /** Tmdb Id */
+            tmdb_id: number;
+        };
         /** MovieDetail */
         MovieDetail: {
             /**
@@ -8017,6 +8059,8 @@ export interface components {
             rating?: number | null;
             /** Release Date */
             release_date?: string | null;
+            /** Released */
+            released?: string | null;
             /** Runtime */
             runtime?: number | null;
             /** Status */
@@ -10018,6 +10062,8 @@ export interface components {
             poster_urls: string[];
             /** Rating */
             rating?: number | null;
+            /** Released */
+            released?: string | null;
             /** Runtime */
             runtime?: number | null;
             /**
@@ -10859,6 +10905,8 @@ export interface components {
             poster_url?: string | null;
             /** Rating */
             rating?: number | null;
+            /** Released */
+            released?: string | null;
             /** Tmdb Id */
             tmdb_id: number;
             /** Votes */
@@ -13721,6 +13769,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    movie_dates_api_v1_discovery_movies_dates_get: {
+        parameters: {
+            query: {
+                ids: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MovieDates"][];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
                 };
             };
         };

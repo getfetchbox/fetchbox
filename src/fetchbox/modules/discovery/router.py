@@ -1,8 +1,12 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query, Request
-from pydantic import BaseModel
+import asyncio
+from datetime import date
 
+from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel, Field
+
+from fetchbox.core.errors import ProblemError
 from fetchbox.core.errors import problem_responses as pr
 from fetchbox.modules.auth.deps import require
 from fetchbox.modules.discovery.service import DiscoveryService
@@ -34,6 +38,41 @@ _LANG = Query(None, pattern=r"^[a-z]{2}(-[A-Z]{2})?$",
               description="For someone reading Fetchbox in another language (ja, pt-BR): "
               "what TMDB has in it in place of the English (a TMDB key needed; English "
               "where none)")  # fmt: skip
+
+
+class MovieDates(BaseModel):
+    tmdb_id: int
+    cinema: date | None = Field(description="In cinemas (else its release date)")
+    digital: date | None = Field(
+        description="To buy or rent digitally: when it can usually be downloaded"
+    )
+    disc: date | None = Field(description="On disc")
+
+
+MAX_DATES = 40  # (a list's worth: Add's results, a Trending list)
+
+
+@router.get("/movies/dates", response_model=list[MovieDates], dependencies=_read,
+            responses=pr(422))  # fmt: skip
+async def movie_dates(request: Request, ids: str = Query(max_length=600)) -> list[MovieDates]:
+    """Movies' cinema, digital and disc dates (``ids``: TMDB ids, comma-separated), for
+    Add's lists to say when each can be downloaded. From the same cached details the Add
+    dialog uses; one that can't be looked up is left out."""
+    wanted = list(dict.fromkeys(int(i) for i in ids.split(",") if i.strip().isdigit()))
+    if len(wanted) > MAX_DATES:
+        raise ProblemError(422, "Validation Failed", f"at most {MAX_DATES} movies at once")
+    svc, gate = _svc(request), asyncio.Semaphore(5)
+
+    async def one(tmdb_id: int) -> MovieDates | None:
+        async with gate:
+            try:
+                m = await svc.movie(tmdb_id)
+            except Exception:  # not found, a source down: just not shown
+                return None
+        return MovieDates(tmdb_id=tmdb_id, cinema=m.theatrical_date or m.release_date,
+                          digital=m.digital_date, disc=m.physical_date)  # fmt: skip
+
+    return [d for d in await asyncio.gather(*(one(i) for i in wanted)) if d is not None]
 
 
 @router.get("/movies/{tmdb_id}", response_model=MovieDetail, dependencies=_read, responses=_errors)
