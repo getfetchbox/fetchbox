@@ -1,0 +1,150 @@
+<script lang="ts">
+	import { tx } from '#lib/i18n/index.svelte.ts';
+	// An invite link: the person chooses how they'll sign in from now on (a password, or
+	// their Plex, Jellyfin or Emby account) and is signed in.
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { ApiError, get, post, type S } from '#lib/api.ts';
+	import { session } from '#lib/session.svelte.ts';
+	import { withPlex } from '#lib/signIn.ts';
+
+	const token = $derived(page.params.token ?? '');
+	let info = $state<S['InviteInfo'] | null>(null);
+	let gone = $state('');
+	let error = $state('');
+	let busy = $state(false);
+	let way = $state<'password' | 'server'>('password');
+	let username = $state('');
+	let password = $state('');
+	let repeat = $state('');
+	let plexWaiting = $state(false);
+
+	$effect(() => {
+		get<S['InviteInfo']>(`/invites/${token}`)
+			.then((i) => ((info = i), (username = i.username)))
+			.catch((e) => (gone = e instanceof ApiError ? e.message : tx.could_not_reach));
+	});
+	const jellyName = $derived(info?.jellyfin ? 'Jellyfin' : info?.emby ? 'Emby' : '');
+
+	async function done() {
+		session.me = await get<S['Me']>('/auth/me');
+		await goto('/', { replaceState: true }); // (the link leaves the address bar)
+	}
+
+	async function submit(e: SubmitEvent) {
+		e.preventDefault();
+		error = '';
+		if (way === 'password' && password !== repeat) {
+			error = tx.passwords_dont_match;
+			return;
+		}
+		busy = true;
+		try {
+			if (way === 'password') await post(`/invites/${token}/password`, { username, password });
+			else await post(`/invites/${token}/media`, { username, password });
+			await done();
+		} catch (err) {
+			error = err instanceof ApiError ? err.message : tx.could_not_reach;
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function plex() {
+		error = '';
+		plexWaiting = true;
+		try {
+			const got = await withPlex((pin) => post<S['SignedIn']>(`/invites/${token}/plex`, { pin_id: pin }), () => !plexWaiting);
+			if (got) await done();
+		} catch (err) {
+			error = err instanceof ApiError ? err.message : tx.could_not_reach;
+		} finally {
+			plexWaiting = false;
+		}
+	}
+</script>
+
+<main class="center">
+	<form class="card stack" onsubmit={submit}>
+		<div class="row">
+			<img src="/favicon.svg" alt="" width="32" height="32" />
+			<h1>{tx.fetchbox}</h1>
+		</div>
+		{#if gone}
+			<p class="notice error">{gone}</p>
+			<a href="/login">{tx.sign_in}</a>
+		{:else if !info}
+			<p class="muted">{tx.loading}</p>
+		{:else}
+			<p>{tx.hi(info.name)}</p>
+			{#if info.plex}
+				<button type="button" class="primary plex" onclick={plex} disabled={plexWaiting}>
+					{plexWaiting ? tx.waiting_for_plex_tab : tx.sign_in_with_plex}
+				</button>
+				<div class="or small muted"><span>{tx.or}</span></div>
+			{/if}
+			{#if jellyName}
+				<div class="seg" role="tablist" aria-label={tx.how_you_ll_sign_in}>
+					<button type="button" role="tab" aria-selected={way === 'password'} class:on={way === 'password'} onclick={() => (way = 'password')}>{tx.a_password}</button>
+					<button type="button" role="tab" aria-selected={way === 'server'} class:on={way === 'server'} onclick={() => (way = 'server')}>{tx.your_account(jellyName)}</button>
+				</div>
+			{/if}
+			<label>
+				{way === 'server' ? tx.server_username(jellyName) : tx.username}
+				<input bind:value={username} autocomplete="username" required />
+			</label>
+			<label>
+				{way === 'server' ? tx.server_password(jellyName) : tx.choose_a_password}
+				<input type="password" bind:value={password} autocomplete={way === 'server' ? 'current-password' : 'new-password'} required />
+			</label>
+			{#if way === 'password'}
+				<label>{tx.repeat_password} <input type="password" bind:value={repeat} autocomplete="new-password" required /></label>
+			{/if}
+			{#if error}<p class="notice error">{error}</p>{/if}
+			<button class:primary={!info.plex} disabled={busy}>{way === 'server' ? tx.sign_in_with(jellyName) : tx.set_password_and_sign_in}</button>
+		{/if}
+	</form>
+</main>
+
+<style>
+	.center {
+		display: grid;
+		place-items: center;
+		min-height: 80vh;
+	}
+	form {
+		width: min(400px, 100%);
+	}
+	h1,
+	p {
+		margin: 0;
+	}
+	.or {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+	}
+	.or::before,
+	.or::after {
+		content: '';
+		flex: 1;
+		border-top: 1px solid var(--border);
+	}
+	.seg {
+		display: flex;
+		gap: 0.25rem;
+		padding: 0.2rem;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+	}
+	.seg button {
+		flex: 1;
+		border: 0;
+		border-radius: 999px;
+		background: transparent;
+	}
+	.seg button.on {
+		background: var(--accent);
+		color: var(--accent-text);
+	}
+</style>

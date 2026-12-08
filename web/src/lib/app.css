@@ -1,0 +1,447 @@
+/* Colour themes. Everything else uses these tokens, never colours of its own. The dark
+   theme is the default; another is picked in the top bar (ThemePicker.svelte), saved
+   per browser and set as data-theme on <html> before the page draws (static/theme.js).
+   To add one: a [data-theme='…'] block defining every token, and an entry in themes.ts. */
+:root {
+	--radius: 10px;
+}
+:root,
+[data-theme='dark'] {
+	--bg: #0f1216;
+	--surface: #171b21;
+	--surface-2: #1f242c;
+	--border: #2c333d;
+	--text: #e6e9ee;
+	--muted: #9aa4b2;
+	--accent: #5b8def;
+	--accent-text: #0b0e12;
+	--ok: #4ade80;
+	--warn: #fbbf24;
+	--error: #f87171;
+	--ok-bg: #12301d;
+	--warn-bg: #3a2a0b;
+	--error-bg: #3b1515;
+	--info-bg: #172a4a;
+	--shadow: none;
+	color-scheme: dark;
+}
+[data-theme='light'] {
+	--bg: #f6f7f9;
+	--surface: #ffffff;
+	--surface-2: #f0f2f5;
+	--border: #dfe3e8;
+	--text: #1c2129;
+	--muted: #5d6673;
+	--accent: #2563eb;
+	--accent-text: #ffffff;
+	--ok: #15803d;
+	--warn: #b45309;
+	--error: #b91c1c;
+	--ok-bg: #dcfce7;
+	--warn-bg: #fef3c7;
+	--error-bg: #fee2e2;
+	--info-bg: #dbeafe;
+	--shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 1px 1px rgb(0 0 0 / 0.04);
+	color-scheme: light;
+}
+/* Nord: cool blue-grey, frost accents */
+[data-theme='nord'] {
+	--bg: #2e3440;
+	--surface: #3b4252;
+	--surface-2: #434c5e;
+	--border: #4c566a;
+	--text: #e5e9f0;
+	--muted: #a3adbd;
+	--accent: #88c0d0;
+	--accent-text: #2e3440;
+	--ok: #a3be8c;
+	--warn: #ebcb8b;
+	--error: #d08770;
+	--ok-bg: #34402f;
+	--warn-bg: #4a432f;
+	--error-bg: #4a3431;
+	--info-bg: #2f4250;
+	--shadow: none;
+	color-scheme: dark;
+}
+/* Carnival: deep purple with gold, pink and green */
+[data-theme='carnival'] {
+	--bg: #1a1025;
+	--surface: #251733;
+	--surface-2: #311f42;
+	--border: #4a2f5e;
+	--text: #ede4f5;
+	--muted: #b39ac9;
+	--accent: #ffb627;
+	--accent-text: #1a1025;
+	--ok: #2ecc71;
+	--warn: #ff9f6b;
+	--error: #ff5470;
+	--ok-bg: #15301f;
+	--warn-bg: #3a2416;
+	--error-bg: #3a1620;
+	--info-bg: #1f2d40;
+	--shadow: none;
+	color-scheme: dark;
+}
+/* Garbagefire: an affront to god and designers everywhere */
+[data-theme='garbagefire'] {
+	--bg: #ffff00;
+	--surface: #aaff00;
+	--surface-2: #00ff00;
+	--border: #ff00ff;
+	--text: #cc0066;
+	--muted: #aa6600;
+	--accent: #0000ff;
+	--accent-text: #ffff00;
+	--ok: #006600;
+	--warn: #ff6600;
+	--error: #ff0000;
+	--ok-bg: #ccffcc;
+	--warn-bg: #ffdd99;
+	--error-bg: #ffcccc;
+	--info-bg: #ccffff;
+	--shadow: 4px 4px 0 #ff00ff;
+	color-scheme: light;
+}
+[data-theme='garbagefire'],
+[data-theme='garbagefire'] * {
+	font-family: 'Comic Sans MS', 'Comic Sans', 'Chalkboard SE', 'Comic Neue', cursive !important;
+}
+* {
+	box-sizing: border-box;
+}
+html,
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--text);
+	font:
+		15px/1.5 system-ui,
+		-apple-system,
+		'Segoe UI',
+		Roboto,
+		sans-serif;
+}
+/* Another language's fonts and line breaking (its file's style, set on <html> while it's
+   read: Japanese, its fonts first and no line starting with 。、」). English is untouched. */
+html[data-lang-style],
+html[data-lang-style] body {
+	font-family: var(--lang-fonts);
+	line-break: var(--lang-line-break, auto);
+	overflow-wrap: var(--lang-wrap, normal);
+}
+a {
+	color: var(--accent);
+	text-decoration: none;
+}
+a:hover {
+	text-decoration: underline;
+}
+h1 {
+	font-size: 1.5rem;
+	margin: 0 0 1rem;
+}
+h2 {
+	font-size: 1.1rem;
+	margin: 1.5rem 0 0.75rem;
+}
+main {
+	/* (a page's full-width header pulls up by this to meet the top bar) */
+	--main-top: 1.5rem;
+	max-width: 1200px;
+	margin: 0 auto;
+	padding: var(--main-top) 1rem 4rem;
+}
+.card {
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	box-shadow: var(--shadow);
+	padding: 1rem;
+}
+.row {
+	display: flex;
+	gap: 0.5rem;
+	align-items: center;
+	flex-wrap: wrap;
+}
+/* "a · b · c" with the dots in CSS: a wrapped line ends with one instead of starting with it */
+.dots {
+	column-gap: 0.4rem;
+}
+.dots > span:not(:last-of-type)::after {
+	content: ' ·';
+}
+.dots > .badge::after {
+	content: none !important;
+}
+/* Tabs (Library, Add, Activity, Import, Download rules): a row of buttons, the chosen one
+   filled with the theme's accent */
+[role='tablist'] {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem;
+	margin-bottom: 0.75rem;
+}
+[role='tablist'] > [role='tab'][aria-selected='true'],
+[role='tablist'] > [role='tab'][aria-selected='true']:hover:not(:disabled) {
+	background: var(--accent);
+	color: var(--accent-text);
+	border-color: var(--accent);
+}
+.spread {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 1rem;
+	flex-wrap: wrap;
+}
+.muted {
+	color: var(--muted);
+}
+.small {
+	font-size: 0.85rem;
+}
+button,
+.button {
+	font: inherit;
+	border: 1px solid var(--border);
+	background: var(--surface);
+	color: var(--text);
+	padding: 0.4rem 0.8rem;
+	border-radius: 8px;
+	cursor: pointer;
+	white-space: nowrap;
+}
+button:hover:not(:disabled),
+a.button:hover {
+	background: var(--surface-2);
+}
+/* a link that looks like a button: no underline, lined up like one */
+a.button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.4rem;
+	text-decoration: none;
+}
+a.button:hover {
+	text-decoration: none;
+}
+button.primary,
+a.button.primary {
+	background: var(--accent);
+	border-color: var(--accent);
+	color: var(--accent-text);
+}
+button.primary:hover:not(:disabled),
+a.button.primary:hover {
+	filter: brightness(1.08);
+	background: var(--accent);
+}
+button.danger {
+	color: var(--error);
+}
+button:disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+input,
+select,
+textarea {
+	font: inherit;
+	color: var(--text);
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	padding: 0.45rem 0.6rem;
+	min-width: 0;
+	max-width: 100%; /* a long option mustn't widen the page on a phone */
+}
+input:focus,
+select:focus,
+textarea:focus,
+button:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
+}
+label {
+	display: grid;
+	gap: 0.25rem;
+	font-size: 0.9rem;
+}
+/* Checkboxes and radios: their natural size (not a text field's padding), and a label
+   around one reads on one line: the box, then its text. */
+input[type='checkbox'],
+input[type='radio'] {
+	width: auto;
+	padding: 0;
+	margin: 0;
+	flex: none;
+	accent-color: var(--accent);
+}
+label:has(> input[type='checkbox']),
+label:has(> input[type='radio']) {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+.badge {
+	display: inline-block;
+	font-size: 0.75rem;
+	font-weight: 600;
+	padding: 0.1rem 0.5rem;
+	border-radius: 999px;
+	background: var(--surface-2);
+	color: var(--muted);
+	white-space: nowrap;
+}
+.badge.ok {
+	background: var(--ok-bg);
+	color: var(--ok);
+}
+.badge.warn {
+	background: var(--warn-bg);
+	color: var(--warn);
+}
+.badge.error {
+	background: var(--error-bg);
+	color: var(--error);
+}
+.badge.info {
+	background: var(--info-bg);
+	color: var(--accent);
+}
+/* phones: a button's or badge's words wrap when they must, rather than pushing the page
+   wider than the screen (a long name, a long label) */
+@media (max-width: 640px) {
+	button,
+	.button,
+	.badge {
+		white-space: normal;
+		max-width: 100%;
+	}
+}
+/* a path or address in a message or in code text wraps on a phone, rather than widening
+   the page */
+code,
+.notice {
+	overflow-wrap: anywhere;
+}
+.notice {
+	padding: 0.75rem 1rem;
+	border-radius: var(--radius);
+	background: var(--info-bg);
+	margin: 0 0 1rem;
+}
+.notice.error {
+	background: var(--error-bg);
+	color: var(--error);
+}
+.notice.warn {
+	background: var(--warn-bg);
+	color: var(--warn);
+}
+table {
+	width: 100%;
+	border-collapse: collapse;
+}
+th,
+td {
+	text-align: left;
+	padding: 0.5rem;
+	border-bottom: 1px solid var(--border);
+	vertical-align: top;
+}
+/* A line separates rows; none under the last (every table) */
+:not(thead) > tr:last-child > td {
+	border-bottom: none;
+}
+th {
+	font-size: 0.8rem;
+	color: var(--muted);
+	font-weight: 600;
+}
+.table-wrap {
+	overflow-x: auto;
+}
+.progress {
+	height: 6px;
+	background: var(--surface-2);
+	border-radius: 999px;
+	overflow: hidden;
+}
+.progress > div {
+	height: 100%;
+	background: var(--accent);
+	transition: width 0.4s;
+}
+.empty {
+	text-align: center;
+	padding: 3rem 1rem;
+	color: var(--muted);
+}
+.stack {
+	display: grid;
+	gap: 1rem;
+}
+.stack > * {
+	min-width: 0; /* a wide row (long select, path) can't push the card past the screen */
+}
+
+/* Modals: the page dims behind them. */
+dialog {
+	width: min(32rem, calc(100vw - 2rem));
+	max-height: calc(100dvh - 2rem);
+	overflow: auto;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--surface);
+	color: var(--text);
+	padding: 1.25rem;
+	box-shadow: 0 12px 40px rgb(0 0 0 / 0.35);
+}
+/* A dialog never scrolls sideways: its buttons' text wraps (a long title in a row of
+   choices), and anything still too wide is cut at its edge, not scrolled to. */
+dialog {
+	overflow-x: hidden;
+}
+dialog button {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+/* the Add dialogs: wider (what it is, its pictures and cast, then the choices) */
+dialog.add-dialog {
+	width: min(46rem, calc(100vw - 2rem));
+}
+dialog::backdrop {
+	background: rgb(0 0 0 / 0.55);
+}
+dialog.ask {
+	width: min(28rem, calc(100vw - 2rem));
+}
+/* The page behind a modal doesn't scroll (the modal itself still can). */
+html:has(dialog[open]:modal) {
+	overflow: hidden;
+}
+
+/* a select never wider than the screen (long option text on phones); and drawn only
+   inside its box: Safari otherwise counts a long chosen option past its edge as page
+   width, and a phone can pan sideways (the list it opens is the system's, unaffected) */
+select {
+	max-width: 100%;
+	contain: paint;
+}
+select:focus {
+	outline-offset: -2px; /* inside the box: one outside it would be cut off */
+}
+/* history and activity: long names and paths wrap instead of running off the edge */
+td.what {
+	overflow-wrap: anywhere;
+}
+/* an input that takes the rest of its row */
+.row > .grow {
+	flex: 1 1 14rem;
+	min-width: 0;
+}

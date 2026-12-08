@@ -1,0 +1,170 @@
+[project]
+name = "fetchbox"
+version = "0.16.3"
+description = "Self-hosted media manager for movies and TV with a built-in torrent engine"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12,<3.14"  # libtorrent has no cp314 wheels yet
+dependencies = [
+    "fastapi>=0.115",
+    # FastAPI (0.165) calls OpenTelemetry's get_logger the way 1.46 no longer takes: every
+    # request fails. Kept below 1.46 until FastAPI follows.
+    "opentelemetry-api<1.46",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.8",
+    "pydantic-settings>=2.4",
+    "sqlalchemy[asyncio]>=2.0.30",
+    "aiosqlite>=0.20",
+    "alembic>=1.13",
+    "structlog>=24.1",
+    "python-ulid>=2.7",
+    "libtorrent>=2.0.10,<2.2",
+    "argon2-cffi>=23.1",
+    "cryptography>=43",
+    "httpx>=0.27",
+    "certifi>=2024.2",
+    "pyyaml>=6.0",
+    "psutil>=6.0",
+    "beautifulsoup4>=4.12",
+    "lxml>=5.3",
+    "python-multipart>=0.0.9",
+    "mutagen>=1.47",
+    "fetchbox-plugin-api>=1,<2",  # the plugin API (plugin-api/, version = API)
+]
+
+[project.optional-dependencies]
+postgres = ["asyncpg>=0.29"]
+# Desktop tray (fetchbox tray). pystray is LGPL-3.0, used unmodified (see fetchbox/tray.py).
+# keyring (MIT): the secrets key in Windows Credential Manager / the macOS Keychain
+desktop = ["pystray>=0.19.5", "Pillow>=10.4", "keyring>=25"]
+
+[project.scripts]
+fetchbox = "fetchbox.cli:main"
+
+[project.entry-points."fetchbox.providers"]
+# Third-party packages register providers here, e.g.
+# myplugin = "myplugin.providers:MyIndexer"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.6",
+    "mypy>=1.11",
+    "import-linter>=2.1",
+    "pip-licenses>=5",
+    "asgi-lifespan>=2.1.0",
+    "pytest-timeout>=2.3",
+    "websockets>=13",
+    "types-pyyaml>=6.0.12.20261113",
+    "types-psutil>=7.2.2.20261111",
+    "aiosmtpd>=1.4.6",
+    "trustme>=1.2.1",
+    # the suite in parallel (-n auto), and a failure tried once more (--reruns 1): a timing
+    # race on a slow CI machine doesn't stop a release
+    "pytest-xdist>=3.6",
+    "pytest-rerunfailures>=14",
+]
+
+[tool.uv.workspace]
+members = ["plugin-api"]
+
+[tool.uv.sources]
+fetchbox-plugin-api = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fetchbox"]
+# The web UI build (web/ -> src/fetchbox/static) is gitignored but ships in the wheel.
+artifacts = ["src/fetchbox/static/**"]
+
+[tool.hatch.build.targets.sdist]
+# The wheel is built from the sdist (uv build), so the web UI must be in it too
+artifacts = ["src/fetchbox/static/**"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+# A hung test fails with a traceback instead of stalling CI for hours.
+timeout = 120
+filterwarnings = [
+    # Starlette nudges toward httpx2; harmless until we choose to migrate.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "plugin-api/src", "tests"]
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint.isort]
+# the same import order everywhere (CI installs the plugin API as a package)
+known-first-party = ["fetchbox", "fetchbox_plugin", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "ASYNC", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests check files on disk directly; blocking the event loop briefly there is fine.
+# ...and check Japanese text, which uses full-width punctuation (：、（）).
+"tests/**" = ["ASYNC240", "RUF001"]
+# uses the kit's fixture by importing it (plugins use pytest_plugins in conftest instead)
+"tests/test_plugin_testkit.py" = ["F811"]
+"tests/test_plugin_pause.py" = ["F811"]
+
+[tool.mypy]
+python_version = "3.12"
+packages = ["fetchbox", "fetchbox_plugin"]
+mypy_path = "src:plugin-api/src"
+warn_unused_ignores = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = "fetchbox.core.*"
+strict = true
+
+[[tool.mypy.overrides]]
+module = "fetchbox_plugin.*"  # what plugin authors type-check against
+strict = true
+
+[[tool.mypy.overrides]]
+# Desktop extra only (not installed in CI's type check), untyped either way.
+module = ["pystray", "PIL", "PIL.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["libtorrent"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# mutagen's tag frames and pictures are untyped classes
+module = ["fetchbox.modules.library.music_files"]
+disallow_untyped_calls = false
+
+[tool.importlinter]
+root_packages = ["fetchbox", "fetchbox_plugin"]
+
+[[tool.importlinter.contracts]]
+name = "Layers: entry points > plugin API > modules > providers > core"
+type = "layers"
+layers = [
+    "fetchbox.cli",
+    "fetchbox.app",
+    "fetchbox.plugin",
+    "fetchbox.modules",
+    "fetchbox.providers",
+    "fetchbox.core",
+]
+
+[[tool.importlinter.contracts]]
+name = "The plugin API package stands alone (plugins install it without Fetchbox)"
+type = "forbidden"
+source_modules = ["fetchbox_plugin"]
+forbidden_modules = ["fetchbox"]
+# the test kit runs a real Fetchbox (and says so when it isn't installed)
+ignore_imports = ["fetchbox_plugin.testing -> fetchbox.testing"]

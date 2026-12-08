@@ -1,0 +1,22 @@
+# docker compose -f docker/compose.yaml up -d   (then open http://<host>:8787)
+services:
+  fetchbox:
+    image: ghcr.io/fetchboxapp/fetchbox:latest
+    container_name: fetchbox
+    restart: unless-stopped
+    environment:
+      PUID: "1000"   # owner of your media folder: `id -u` / `id -g`
+      PGID: "1000"
+      FETCHBOX_ADMIN_PASSWORD: change-me   # used on first start only; change it in the UI
+      TZ: Etc/UTC
+    ports:
+      - "8787:8787"        # web UI and API
+      - "6881:6881"        # torrent traffic (built-in engine)
+      - "6881:6881/udp"
+    volumes:
+      - fetchbox-config:/config
+      # The library: /data/Movies, /data/TV, /data/Music. Downloads go straight into
+      # them and are filed (and seeded) in place: one file each.
+      - /srv/media:/data
+volumes:
+  fetchbox-config:

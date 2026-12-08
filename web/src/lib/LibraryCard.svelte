@@ -1,0 +1,468 @@
+<script lang="ts">
+	import FoldCard from './FoldCard.svelte';
+	import { srv } from '#lib/i18n/serverText.ts';
+	import { tx } from '#lib/i18n/index.svelte.ts';
+	import { ask } from '#lib/dialogs.svelte.ts';
+	import Path from './Path.svelte';
+	import { ApiError, get, patch, post, put, type S } from './api.ts';
+	import FolderTest from './FolderTest.svelte';
+
+	// Settings for one kind of library (movies or TV): where files go, how they're named
+	// (a preset, or custom patterns), a live preview, and renaming files already there.
+	let {
+		kind,
+		dest,
+		options,
+		onChanged
+	}: {
+		kind: 'movie' | 'series';
+		dest: S['DestinationOut'] | undefined;
+		options: S['NamingOptionsOut'];
+		onChanged: () => void;
+	} = $props();
+
+	const tv = $derived(kind === 'series');
+	const FOLDER = $derived(tv ? 'series_folder' : 'movie_folder');
+	const FILE = $derived(tv ? 'episode_file' : 'movie_file');
+	const TV_ONLY = ['Season', 'Episode', 'EpisodeEnd', 'EpisodeTitle', 'AirDate', 'TvdbId'];
+	const tokens = $derived(
+		Object.entries(options.tokens).filter(([t]) => (tv ? t !== 'TmdbId' && t !== 'Edition' : !TV_ONLY.includes(t)))
+	);
+
+	let saved = $state<S['NamingOut'] | null>(null);
+	let draft = $state<Record<string, string>>({});
+	let custom = $state(false);
+	let preview = $state<S['SampleOut'][]>([]);
+	let previewError = $state('');
+	let renames = $state<S['RenameStepOut'][] | null>(null);
+	let showRenames = $state(false);
+	// off by default: renaming files Plex already has makes it re-match them
+	let allowRename = $state(false);
+	let editingFolder = $state(false);
+	let folder = $state('');
+	let busy = $state('');
+	let error = $state('');
+	let message = $state('');
+	let focused: HTMLInputElement | null = null;
+
+	const dirty = $derived(!!saved && Object.entries(draft).some(([k, v]) => saved!.patterns[k] !== v));
+	const presetId = $derived.by(() => {
+		if (custom) return 'custom';
+		const p = options.presets.find((x) => x.patterns[FOLDER] === draft[FOLDER] && x.patterns[FILE] === draft[FILE]);
+		return p?.id ?? 'custom';
+	});
+
+	async function load() {
+		try {
+			saved = await get<S['NamingOut']>(`/library/naming/${kind}`);
+			draft = { ...saved.patterns };
+			custom = saved.preset === 'custom';
+			preview = saved.samples;
+			const cfg = await get<{ config: { storage?: { rename_existing?: boolean } } }>('/system/config');
+			allowRename = cfg.config.storage?.rename_existing === true;
+			renames = await get<S['RenameStepOut'][]>(`/library/rename/${kind}`);
+		} catch (e) {
+			error = e instanceof ApiError ? e.message : String(e);
+		}
+	}
+	$effect(() => {
+		void kind;
+		load();
+	});
+
+	// live preview of the draft, debounced
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	$effect(() => {
+		const body = { patterns: { ...draft } };
+		if (!saved) return;
+		clearTimeout(timer);
+		timer = setTimeout(async () => {
+			try {
+				const r = await post<S['NamingOut']>(`/library/naming/${kind}/preview`, body);
+				preview = r.samples;
+				previewError = '';
+			} catch (e) {
+				previewError = e instanceof ApiError ? e.message : String(e);
+			}
+		}, 250);
+		return () => clearTimeout(timer);
+	});
+
+	function pickPreset(id: string) {
+		if (id === 'custom') {
+			custom = true;
+			return;
+		}
+		custom = false;
+		const p = options.presets.find((x) => x.id === id)!;
+		draft = { ...draft, [FOLDER]: p.patterns[FOLDER], [FILE]: p.patterns[FILE] };
+	}
+
+	function insert(token: string) {
+		const el = focused;
+		if (!el) return;
+		const key = el.dataset.key!;
+		const v = draft[key] ?? '';
+		const at = el.selectionStart ?? v.length;
+		const end = el.selectionEnd ?? at;
+		const text = `{${token}}`;
+		draft = { ...draft, [key]: v.slice(0, at) + text + v.slice(end) };
+		requestAnimationFrame(() => {
+			el.focus();
+			el.setSelectionRange(at + text.length, at + text.length);
+		});
+	}
+
+	async function act(name: string, fn: () => Promise<unknown>, done = '') {
+		busy = name;
+		error = '';
+		message = '';
+		try {
+			await fn();
+			if (done) message = done; // an action may set its own message
+		} catch (e) {
+			error = e instanceof ApiError ? e.message : String(e);
+		} finally {
+			busy = '';
+		}
+	}
+
+	const save = () =>
+		act('save', async () => {
+			saved = await put<S['NamingOut']>(`/library/naming/${kind}`, { patterns: draft });
+			draft = { ...saved.patterns };
+			custom = saved.preset === 'custom';
+			renames = await get<S['RenameStepOut'][]>(`/library/rename/${kind}`);
+		}, tx.naming_saved_new_files);
+
+	const setAllowRename = (on: boolean) =>
+		act('allow-rename', async () => {
+			await patch('/system/config', { storage: { rename_existing: on } });
+			allowRename = on;
+			showRenames = false;
+		});
+
+	const rename = async () => {
+		const n = renames?.length ?? 0;
+		if (!(await ask(tx.rename_confirm(n), tx.rename, true))) return;
+		return act('rename', async () => {
+			const r = await post<S['RenameOut']>(`/library/rename/${kind}`, {});
+			renames = await get<S['RenameStepOut'][]>(`/library/rename/${kind}`);
+			if (r.failed.length) {
+				error = tx.rename_failed(r.failed.length) + r.failed.map((f) => `${f.current} (${f.error})`).join('; ');
+			}
+			message = tx.renamed_n(r.renamed.length);
+			showRenames = renames.length > 0;
+		});
+	};
+
+	const LINK_MODES: [string, string][] = $derived([
+		['hardlink_or_copy', tx.mode_hardlink_or_copy_long],
+		['hardlink_only', tx.mode_hardlink_only_fail],
+		['copy', tx.mode_always_copy],
+		['move', tx.mode_move_little_space],
+		['symlink', tx.mode_symlink]
+	]);
+	const setLinkMode = (mode: string) =>
+		act('link', async () => {
+			await patch(`/destinations/${dest!.id}`, { link_mode: mode }, dest!.etag);
+			onChanged();
+		}, tx.saved_dot);
+
+
+	const saveFolder = (e: SubmitEvent) => {
+		e.preventDefault();
+		act('folder', async () => {
+			await patch(`/destinations/${dest!.id}`, { path: folder.trim() }, dest!.etag);
+			editingFolder = false;
+			onChanged();
+			await load();
+		}, tx.library_folder_saved(dest!.name));
+	};
+
+	// the preview as a folder tree, under the library folder
+	type Node = { name: string; children: Node[]; note?: string };
+	const tree = $derived.by(() => {
+		const root: Node = { name: '', children: [] };
+		for (const s of preview) {
+			let at = root;
+			const parts = s.path.split('/');
+			parts.forEach((p, i) => {
+				let n = at.children.find((c) => c.name === p);
+				if (!n) {
+					n = { name: p, children: [] };
+					at.children.push(n);
+				}
+				if (i === parts.length - 1) n.note = srv(s.label);
+				at = n;
+			});
+		}
+		return root.children;
+	});
+	// shown folded: its folder and naming style
+	const summary = $derived(
+		[dest?.path, presetId === 'custom' ? tx.custom : srv(options.presets.find((x) => x.id === presetId)?.label ?? '')].filter(Boolean).join(' · ')
+	);
+	const seasonChoice = $derived(options.season_folders.find((x) => x.pattern === draft.season_folder));
+</script>
+
+<FoldCard title={tv ? tx.tv_shows : tx.movies} summary={summary} status={dest?.status ?? null} statusNote={dest?.status_message ?? ''}>
+	<div class="stack lib">
+
+	{#if error}<p class="notice error">{error}</p>{/if}
+	{#if message}<p class="notice">{message}</p>{/if}
+
+	<div class="field">
+		<div class="label">{tx.folder}</div>
+		{#if dest && !editingFolder}
+			<div class="row">
+				<Path path={dest.path} />
+				<button class="small" onclick={() => ((folder = dest.path), (editingFolder = true))}>{tx.change_2}</button>
+				<a class="button small" href="/library/import?dest={dest.id}">{tx.import_what_s_already_here}</a>
+			</div>
+			{#if dest.status_message && dest.status_message !== 'ok'}<div class="muted small">{srv(dest.status_message)}</div>{/if}
+		{:else if dest}
+			<form class="row" onsubmit={saveFolder}>
+				<input class="grow" bind:value={folder} required aria-label={tx.folder_2(tv ? tx.tv_short : tx.movies)} />
+				<button class="primary" disabled={!!busy}>{tx.save}</button>
+				<button type="button" onclick={() => (editingFolder = false)}>{tx.cancel}</button>
+			</form>
+			<FolderTest path={folder} />
+			<div class="muted small">{tx.checked_when_you_save_it_must}</div>
+		{/if}
+	</div>
+
+	{#if dest}
+		<p class="muted small">
+			{tx.downloads_go_straight_into_this_folder}
+		</p>
+		<div class="field">
+			<label class="label" for="linkmode-{kind}">{tx.downloads_from_other_clients_qbittorrent_transmi}</label>
+			<select id="linkmode-{kind}" value={dest.link_mode} onchange={(e) => setLinkMode(e.currentTarget.value)} disabled={!!busy}>
+				{#each LINK_MODES as [v, l] (v)}<option value={v}>{l}</option>{/each}
+			</select>
+		</div>
+	{/if}
+
+	{#if saved}
+		<div class="field">
+			<div class="label">{tx.naming_style}</div>
+			<div class="presets" role="radiogroup">
+				{#each options.presets as p (p.id)}
+					<button class="preset" class:on={presetId === p.id} role="radio" aria-checked={presetId === p.id} onclick={() => pickPreset(p.id)}>
+						<strong>{srv(p.label)}</strong>
+						<span class="muted small">{srv(p.description)}</span>
+					</button>
+				{/each}
+				<button class="preset" class:on={presetId === 'custom'} role="radio" aria-checked={presetId === 'custom'} onclick={() => pickPreset('custom')}>
+					<strong>{tx.custom}</strong>
+					<span class="muted small">{tx.build_your_own_from_tokens}</span>
+				</button>
+			</div>
+		</div>
+
+		{#if tv}
+			<div class="field">
+				<div class="label">{tx.season_folders}</div>
+				<div class="row seg" role="radiogroup">
+					{#each options.season_folders as sf (sf.pattern)}
+						<button class:on={draft.season_folder === sf.pattern} role="radio" aria-checked={draft.season_folder === sf.pattern}
+							onclick={() => (draft = { ...draft, season_folder: sf.pattern })}>{srv(sf.label)}</button>
+					{/each}
+					{#if !seasonChoice}<span class="muted small">{tx.custom_2} <code>{draft.season_folder}</code></span>{/if}
+				</div>
+			</div>
+		{/if}
+
+		{#if presetId === 'custom'}
+			<div class="field stack">
+				<label>
+					{tv ? tx.show_folder : tx.movie_folder}
+					<input data-key={FOLDER} bind:value={draft[FOLDER]} onfocus={(e) => (focused = e.currentTarget)} spellcheck="false" />
+				</label>
+				{#if tv}
+					<label>
+						{tx.season_folder} <span class="muted small">{tx.empty_none}</span>
+						<input data-key="season_folder" bind:value={draft.season_folder} onfocus={(e) => (focused = e.currentTarget)} spellcheck="false" />
+					</label>
+				{/if}
+				<label>
+					{tv ? tx.episode_file : tx.movie_file} <span class="muted small">{tx.the_extension_is_added}</span>
+					<input data-key={FILE} bind:value={draft[FILE]} onfocus={(e) => (focused = e.currentTarget)} spellcheck="false" />
+				</label>
+				<div class="tokens">
+					<span class="muted small">{tx.click_to_insert_at_the_cursor}</span>
+					{#each tokens as [t, help] (t)}
+						<button class="token small" title={srv(help)} onmousedown={(e) => e.preventDefault()} onclick={() => insert(t)}>{t}</button>
+					{/each}
+				</div>
+				<p class="muted small hint">
+					<code>[ … ]</code> {tx.is_optional_it_disappears_when_a}
+					<code>[ - {'{'}Quality{'}'}]</code>. <code>{'{'}Season:00{'}'}</code> {tx.pads_to_two_digits_characters_windows}
+				</p>
+			</div>
+		{/if}
+
+		<div class="field">
+			<div class="label">{tx.preview}</div>
+			{#if previewError}
+				<p class="notice error">{previewError}</p>
+			{:else}
+				<div class="tree">
+					<div class="dir root">{dest?.path ?? ''}</div>
+					{#snippet branch(nodes: Node[], depth: number)}
+						{#each nodes as n (n.name)}
+							<div class="line" style="padding-left: {depth * 1.1}rem">
+								<span class={n.children.length ? 'dir' : 'file'}>{n.children.length ? '📁' : '🎞'} {n.name}</span>
+								{#if n.note}<span class="note">← {n.note}</span>{/if}
+							</div>
+							{@render branch(n.children, depth + 1)}
+						{/each}
+					{/snippet}
+					{@render branch(tree, 1)}
+				</div>
+			{/if}
+		</div>
+
+		<div class="row">
+			<button class="primary" onclick={save} disabled={!dirty || !!busy || !!previewError}>{tx.save_naming}</button>
+			{#if dirty}<button onclick={() => ((draft = { ...saved!.patterns }), (custom = saved!.preset === 'custom'))} disabled={!!busy}>{tx.undo_changes}</button>{/if}
+			{#if dirty}<span class="muted small">{tx.not_saved_yet}</span>{/if}
+		</div>
+
+		<label class="inline small">
+			<input type="checkbox" checked={allowRename} disabled={!!busy} onchange={(e) => setAllowRename(e.currentTarget.checked)} />
+			{tx.rename_files_already_in_the_library}
+			<span class="muted">{tx.off_only_new_downloads_get_this}</span>
+		</label>
+
+		{#if allowRename && renames && renames.length > 0}
+			<div class="notice warn stack">
+				<div class="spread">
+					<span>{tx.file_already_in_the_library_different(renames.length, renames.length === 1 ? '' : 's', renames.length === 1 ? 'has' : 'have')}</span>
+					<button class="small" onclick={() => (showRenames = !showRenames)}>{showRenames ? tx.hide : tx.review_renames}</button>
+				</div>
+				{#if showRenames}
+					<div class="renames">
+						{#each renames as r (r.file_id)}
+							<div class="rename">
+								<div class="small old">{r.current}</div>
+								<div class="small new">→ {r.new}</div>
+							</div>
+						{/each}
+					</div>
+					<div class="row">
+						<button class="primary" onclick={rename} disabled={!!busy || dirty}>
+							{busy === 'rename' ? tx.renaming_ellipsis : tx.rename_n_files(renames.length)}
+						</button>
+						<span class="muted small">{tx.files_are_renamed_in_place_same}</span>
+					</div>
+				{/if}
+			</div>
+		{/if}
+	{/if}
+	</div>
+</FoldCard>
+
+<style>
+	.lib {
+		gap: 1rem;
+		min-width: 0;
+	}
+	.lib :global(.row) {
+		flex-wrap: wrap;
+		min-width: 0;
+	}
+	.field {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.label {
+		font-weight: 600;
+		margin-bottom: 0.35rem;
+	}
+	.grow {
+		flex: 1;
+		min-width: 14rem;
+	}
+	.presets {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+		gap: 0.5rem;
+	}
+	.preset {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.2rem;
+		text-align: left;
+		padding: 0.6rem 0.75rem;
+		height: 100%;
+		white-space: normal;
+	}
+	.preset.on,
+	.seg button.on {
+		border-color: var(--accent);
+		box-shadow: inset 0 0 0 1px var(--accent);
+	}
+	.seg {
+		gap: 0.35rem;
+	}
+	.tokens {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.3rem;
+		align-items: center;
+	}
+	.token {
+		font-family: var(--mono, ui-monospace, monospace);
+		padding: 0.1rem 0.45rem;
+	}
+	input[data-key] {
+		width: 100%;
+		font-family: var(--mono, ui-monospace, monospace);
+	}
+	.hint {
+		margin: 0;
+	}
+	.tree {
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: 0.82rem;
+		background: var(--surface-2);
+		border-radius: var(--radius);
+		padding: 0.6rem 0.75rem;
+		overflow-x: auto;
+	}
+	.line {
+		white-space: nowrap;
+		line-height: 1.6;
+	}
+	.root {
+		color: var(--muted);
+	}
+	.note {
+		color: var(--muted);
+		font-family: var(--font, system-ui, sans-serif);
+		margin-left: 0.6rem;
+		font-size: 0.78rem;
+	}
+	.renames {
+		max-height: 16rem;
+		overflow: auto;
+		background: var(--surface);
+		border-radius: var(--radius);
+		padding: 0.5rem;
+	}
+	.rename {
+		padding: 0.25rem 0;
+		border-bottom: 1px solid var(--border);
+		word-break: break-all;
+	}
+	.rename:last-child {
+		border-bottom: none;
+	}
+	.old {
+		color: var(--muted);
+		text-decoration: line-through;
+	}
+</style>

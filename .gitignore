@@ -1,0 +1,23 @@
+__pycache__/
+*.py[cod]
+.venv/
+.venv-build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+# Runtime data: `fetchbox serve --data <dir>` anywhere in the tree (database, keys, logs,
+# torrent and direct-download state)
+data/
+*.log
+*.fastresume
+.env
+.env.*
+*.db
+*.db-wal
+*.db-shm
+secrets.key
+node_modules/
+src/fetchbox/static/
