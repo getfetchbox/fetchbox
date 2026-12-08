@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { tx } from '#lib/i18n/index.svelte.ts';
+	import { daysUntil } from './days.ts';
+	import { i18n, tx } from '#lib/i18n/index.svelte.ts';
 	// One title as a card: Add's search results and Trending alike. Its poster (with its
 	// rank, on Trending), its name, year and rating, its status, a line of figures, what it's
 	// about, and its page elsewhere (TMDB, MusicBrainz) in its footer. The whole card opens:
@@ -11,6 +12,8 @@
 		poster = null,
 		name,
 		year = null,
+		released = null,
+		dateText = null,
 		rating = null,
 		original = null,
 		detail = null,
@@ -31,6 +34,8 @@
 		poster?: string | null;
 		name: string;
 		year?: number | null;
+		released?: string | null; // its full date (YYYY-MM-DD), where known: shown for the year
+		dateText?: string | null; // said instead, when given ("Digital Apr 7, 2017")
 		rating?: number | null;
 		original?: string | null; // its own-language title, when it differs
 		detail?: string | null; // an episode, an album's artist
@@ -54,6 +59,12 @@
 		if (href) goto(href);
 		else onopen();
 	}
+	// the year's place: its release date when the day is known ("Nov 10, 2016"; one still
+	// to come says so), else the year
+	const day = $derived(
+		released ? new Date(`${released}T12:00:00`).toLocaleDateString(i18n.locale, { day: 'numeric', month: 'short', year: 'numeric' }) : null
+	);
+	const when = $derived(dateText ? dateText : day ? (daysUntil(`${released}T12:00:00`) > 0 ? tx.coming_on(day) : day) : year ? String(year) : null);
 	function key(e: KeyboardEvent) {
 		if (e.key === 'Enter' || e.key === ' ') {
 			e.preventDefault();
@@ -72,7 +83,7 @@
 			<!-- its name, year, rating and its page elsewhere, on one line (wrapping as it must) -->
 			<div class="title">
 				<strong class="name">{name}</strong>
-				{#if year}<span class="year">{year}</span>{/if}
+				{#if when}<span class="year">{when}</span>{/if}
 				{#if rating}<span class="star" title={tx.viewers_rating}>★ {rating.toFixed(1)}</span>{/if}
 				{#if link}
 					<!-- to read about it first (not the card's own click) -->

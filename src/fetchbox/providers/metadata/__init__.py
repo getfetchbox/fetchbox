@@ -45,6 +45,9 @@ class TitleSummary(BaseModel):
     original_name: str | None = None
     original_language: str | None = None  # ISO 639-1
     year: int | None = None
+    # its full release (a movie's) or first-episode (a show's) date, where the source knows
+    # the day: shown in Add's lists
+    released: date | None = None
     overview: str = ""
     poster_url: str | None = None
     rating: float | None = None  # 0-10 (TMDB's users; TVmaze, Trakt): none under MIN_VOTES

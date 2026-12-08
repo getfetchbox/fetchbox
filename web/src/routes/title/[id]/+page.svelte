@@ -870,7 +870,6 @@
 					<span class="keep-actions">
 						<button class="small" onclick={() => extendKeep(2)} disabled={!!busy}>{tx.plus_n_days(2)}</button>
 						<button class="small" onclick={() => extendKeep(7)} disabled={!!busy}>{tx.plus_n_days(7)}</button>
-						<button class="small" onclick={() => setKeep('forever')} disabled={!!busy}>{tx.keep_for_good}</button>
 						<button class="small danger" onclick={deleteKeptNow} disabled={!!busy}>{tx.remove_now}</button>
 					</span>
 				{/if}

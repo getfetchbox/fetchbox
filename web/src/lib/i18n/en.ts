@@ -155,6 +155,7 @@ export const en = {
 	client_path: 'Client path',
 	client_set_up: (download_clients: unknown, s: unknown) => `✓ ${sv(download_clients)} client${sv(s)} set up.`,
 	close: 'Close',
+	coming_on: (d: string) => `Coming ${d}`,
 	coming_up_this_week: 'Coming up this week',
 	config_general_security: 'Config → General → Security',
 	connect_plex_jellyfin_or_emby: 'Connect Plex, Jellyfin or Emby',

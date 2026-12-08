@@ -268,6 +268,7 @@ class TmdbProvider(MetadataProvider):
             original_name=r.get("original_title" if movie else "original_name"),
             original_language=r.get("original_language") or None,
             year=released.year if released else None,
+            released=released,
             overview=r.get("overview") or "",
             poster_url=_poster(r.get("poster_path")),
             rating=score(r.get("vote_average"), r.get("vote_count")),

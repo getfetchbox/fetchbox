@@ -22,6 +22,7 @@ async def test_search_and_movie_detail() -> None:
     p = provider(fake)
     hits = await p.search("dune", "movie", 2021)
     assert [(h.tmdb_id, h.name, h.year) for h in hits] == [(438631, "Dune", 2021)]
+    assert hits[0].released == date(2021, 9, 15)  # the full date too, for Add's lists
     assert hits[0].poster_url and hits[0].poster_url.startswith("https://image.tmdb.org/")
     m = await p.get_movie("438631")
     assert m.imdb_id == "tt1160419" and m.runtime == 155 and m.original_language == "en"
@@ -87,6 +88,8 @@ async def test_errors() -> None:
 
 async def test_series_with_seasons() -> None:
     p = provider(FakeTmdb())
+    [hit] = [h for h in await p.search("severance", "series") if h.tmdb_id == 95396]
+    assert hit.released == date(2022, 2, 17)  # a show's: its first episode
     s = await p.get_series("95396")
     assert s.tvdb_id == 371980 and s.year == 2022 and not s.ended
     assert [(x.number, x.episode_count) for x in s.seasons] == [(1, 9), (2, 10)]

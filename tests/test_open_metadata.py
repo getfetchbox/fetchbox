@@ -3,7 +3,7 @@ all keeping their TMDB ids. A TMDB key switches to TMDB."""
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 import httpx
@@ -28,6 +28,7 @@ async def test_movies_and_shows_without_a_key(client: httpx.AsyncClient, fake: F
     assert [(h["tmdb_id"], h["name"], h["year"]) for h in hits] == [
         (693134, "Dune: Part Two", 2024)
     ]
+    assert hits[0]["released"] == "2024-02-27"  # the full date (the deprecated one left out)
     m = (await client.get("/discovery/movies/693134")).json()
     assert m["release_date"] == "2024-02-27"  # the postponed (deprecated) date left out
     assert (m["runtime"], m["imdb_id"], m["certification"]) == (165, "tt15239678", "PG-13")
@@ -45,6 +46,7 @@ async def test_movies_and_shows_without_a_key(client: httpx.AsyncClient, fake: F
         await client.get("/discovery/search", params={"q": "severance", "kind": "series"})
     ).json()
     assert [(h["tmdb_id"], h["name"], h["year"]) for h in hits] == [(95396, "Severance", 2022)]
+    assert hits[0]["released"] == "2022-02-18"  # TVmaze's premiere
     assert hits[0]["overview"] == "Severance follows Mark & his team."  # (HTML taken out)
     s = (await client.get("/discovery/series/95396")).json()
     [season] = s["seasons"]
@@ -233,3 +235,13 @@ async def test_a_key_with_no_titles_yet_refreshes_nothing(
         await client.patch("/system/config", json={"tmdb": {"api_key": V3_KEY}})
     ).status_code == 200
     assert "media.refresh_metadata" not in queued
+
+
+def test_a_year_only_date_is_no_day() -> None:
+    """Wikidata knows some releases only to the year (or month): that's no day to show
+    ("Jan 1"), so no full date; a day-precise one is."""
+    from fetchbox.providers.metadata.open import _wd_day
+
+    assert _wd_day({"time": "+1999-00-00T00:00:00Z", "precision": 9}) is None
+    assert _wd_day({"time": "+1999-03-00T00:00:00Z", "precision": 10}) is None
+    assert _wd_day({"time": "+1999-03-31T00:00:00Z", "precision": 11}) == date(1999, 3, 31)

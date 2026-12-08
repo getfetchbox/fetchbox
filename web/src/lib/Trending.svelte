@@ -17,6 +17,7 @@
 </script>
 
 <script lang="ts">
+	import { movieWhen, wantMovieDates } from '#lib/movieDates.svelte.ts';
 	import { titleName, titlePoster } from '#lib/i18n/titles.svelte.ts';
 	import { loadFound, local } from '#lib/i18n/found.svelte.ts';
 	import { localUrl } from '#lib/i18n/links.ts';
@@ -270,6 +271,11 @@
 		return others.length ? { others, kindName: allKinds.find((x) => x.id === k)?.name ?? k } : {};
 	}
 	const shown = $derived((cards ?? []).slice(0, more ? 40 : SHOWN));
+	// movies' digital dates, for their cards (in the background)
+	$effect(() => {
+		const ids = shown.map((c) => c.pick?.summary).filter((s) => s?.kind === 'movie').map((s) => s!.tmdb_id);
+		if (ids.length) wantMovieDates(ids);
+	});
 	const square = $derived(kind === 'music');
 	// "WEBDL-2160p", "Bluray-1080p" → "2160p · 1080p" (what tells them apart at a glance)
 	const short = (tags: string[]) => [...new Set(tags.map((t) => t.split('-').pop() ?? t))].slice(0, 2).join(' · ');
@@ -363,6 +369,8 @@
 						poster={shownPoster(c)}
 						name={square && c.detail ? c.detail : shownName(c)}
 						year={c.year}
+						released={c.pick?.summary?.released}
+						dateText={c.pick?.summary?.kind === 'movie' ? movieWhen(c.pick.summary.tmdb_id) : null}
 						rating={c.rating}
 						detail={square && c.detail ? shownName(c) : c.detail}
 						status={c.titleId

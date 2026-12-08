@@ -169,6 +169,7 @@ export const messages: Messages = {
 	client_path: 'クライアント側のパス',
 	client_set_up: (download_clients: unknown, s: unknown) => `✓ クライアント ${sv(download_clients)} 件を設定済み。`,
 	close: '閉じる',
+	coming_on: (d: string) => `${d}公開予定`,
 	coming_up_this_week: '今週の予定',
 	config_general_security: 'Config → General → Security',
 	connect_plex_jellyfin_or_emby: 'Plex、Jellyfin、Emby に接続',

@@ -167,6 +167,7 @@ export const messages: Messages = {
 	client_path: 'Путь в клиенте',
 	client_set_up: (download_clients: unknown, s: unknown) => `✓ Настроено клиентов: ${sv(download_clients)}.`,
 	close: 'Закрыть',
+	coming_on: (d: string) => `Выйдет ${d}`,
 	coming_up_this_week: 'На этой неделе',
 	config_general_security: 'Config → General → Security',
 	connect_plex_jellyfin_or_emby: 'Подключите Plex, Jellyfin или Emby',

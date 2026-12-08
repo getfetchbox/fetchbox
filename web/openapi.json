@@ -7702,6 +7702,61 @@
     "title": "MountOut",
     "type": "object"
    },
+   "MovieDates": {
+    "properties": {
+     "cinema": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "In cinemas (else its release date)",
+      "title": "Cinema"
+     },
+     "digital": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "To buy or rent digitally: when it can usually be downloaded",
+      "title": "Digital"
+     },
+     "disc": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "On disc",
+      "title": "Disc"
+     },
+     "tmdb_id": {
+      "title": "Tmdb Id",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "tmdb_id",
+     "cinema",
+     "digital",
+     "disc"
+    ],
+    "title": "MovieDates",
+    "type": "object"
+   },
    "MovieDetail": {
     "properties": {
      "alt_titles": {
@@ -7882,6 +7937,18 @@
        }
       ],
       "title": "Release Date"
+     },
+     "released": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Released"
      },
      "runtime": {
       "anyOf": [
@@ -12669,6 +12736,18 @@
       ],
       "title": "Rating"
      },
+     "released": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Released"
+     },
      "runtime": {
       "anyOf": [
        {
@@ -14782,6 +14861,18 @@
        }
       ],
       "title": "Rating"
+     },
+     "released": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Released"
      },
      "tmdb_id": {
       "title": "Tmdb Id",
@@ -20391,6 +20482,66 @@
      }
     ],
     "summary": "Local",
+    "tags": [
+     "discovery"
+    ]
+   }
+  },
+  "/api/v1/discovery/movies/dates": {
+   "get": {
+    "description": "Movies' cinema, digital and disc dates (``ids``: TMDB ids, comma-separated), for\nAdd's lists to say when each can be downloaded. From the same cached details the Add\ndialog uses; one that can't be looked up is left out.",
+    "operationId": "movie_dates_api_v1_discovery_movies_dates_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "ids",
+      "required": true,
+      "schema": {
+       "maxLength": 600,
+       "title": "Ids",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/MovieDates"
+         },
+         "title": "Response Movie Dates Api V1 Discovery Movies Dates Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Movie Dates",
     "tags": [
      "discovery"
     ]
