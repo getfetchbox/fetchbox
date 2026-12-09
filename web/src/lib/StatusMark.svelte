@@ -1,0 +1,55 @@
+<script lang="ts">
+	import StatusIcon, { type StatusTone } from './StatusIcon.svelte';
+
+	// A title's status as a pill: its icon and its words. On a phone, the icon alone (in a
+	// small circle, its colour), the words still there for screen readers and as its hover
+	// text, with the detail where it's known ("Not out yet · 2027-03-16"). `full`: the words
+	// on a phone too (a title's own page has the room).
+	let { tone, label, detail = '', full = false }: { tone: StatusTone; label: string; detail?: string; full?: boolean } = $props();
+	const words = $derived(label.replace(/^✓\s*/, ''));
+	const hover = $derived(detail ? `${words} · ${detail}` : words);
+</script>
+
+<span class="smark {tone}" class:full title={hover}><StatusIcon {tone} /><span class="words">{words}</span></span>
+
+<style>
+	.smark {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3em;
+		padding: 0.1rem 0.5rem;
+		border-radius: 999px;
+		border: 1px solid currentColor;
+		color: var(--muted);
+		white-space: nowrap;
+		line-height: 1.3;
+	}
+	.acquired,
+	.inplex {
+		color: var(--ok);
+	}
+	.missing {
+		color: var(--warn);
+	}
+	.downloading {
+		color: var(--accent);
+	}
+	/* phones: the icon alone, in a circle (the words kept for screen readers) */
+	@media (max-width: 600px) {
+		.smark:not(.full) {
+			width: 1.75em;
+			height: 1.75em;
+			padding: 0;
+			justify-content: center;
+			border-radius: 50%;
+		}
+		.smark:not(.full) .words {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+	}
+</style>

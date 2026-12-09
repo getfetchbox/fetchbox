@@ -1,4 +1,5 @@
 <script lang="ts">
+	import StatusMark from '#lib/StatusMark.svelte';
 	import { sceneOrder } from '#lib/sceneOrder.ts';
 	import { movieWhen, wantMovieDates } from '#lib/movieDates.svelte.ts';
 	import { loadFound, local } from '#lib/i18n/found.svelte.ts';
@@ -100,7 +101,7 @@
 	let titles = $state(new Map<string, Title>());
 	const status = (id: string) => {
 		const t = titles.get(id);
-		return t ? statusOf(t) : { label: tx.chip_in_library, tone: 'acquired' as const };
+		return t ? statusOf(t) : { label: tx.chip_in_library, tone: 'acquired' as const, detail: '' };
 	};
 	// what Plex (or Jellyfin, Emby) has, by "movie:438631": marked "In Plex", and adding one
 	// leaves "Search now" off (nothing downloads that the server already has)
@@ -755,7 +756,7 @@
 									<strong>{a.name}</strong>
 									<a class="away small" href="https://musicbrainz.org/artist/{a.mbid}" target="_blank" rel="noreferrer" title={tx.on_musicbrainz(a.name)} onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>{tx.musicbrainz}</a>
 								</span>
-								{#if a.in_library}{@const st = status(a.in_library)}<span class="owned small {st.tone}">{st.label}</span>{/if}
+								{#if a.in_library}{@const st = status(a.in_library)}<span class="owned small"><StatusMark tone={st.tone} label={st.label} detail={st.detail} /></span>{/if}
 							</div>
 							<div class="muted small">
 								{[a.type, a.country, a.begin_year ? tx.since_year(a.begin_year) : null]
@@ -1290,9 +1291,6 @@
 		display: grid;
 		gap: 0.3rem;
 	}
-	.end {
-		justify-content: flex-end;
-	}
 	.grow {
 		flex: 1;
 		min-width: 12rem;
@@ -1351,11 +1349,6 @@
 		height: 100%;
 		box-sizing: border-box;
 	}
-	.inplex {
-		margin-left: 0.4rem;
-		color: var(--accent);
-		white-space: nowrap;
-	}
 	.about {
 		margin: 0;
 		line-height: 1.5;
@@ -1363,12 +1356,6 @@
 	.verify {
 		display: inline-block;
 		margin-top: 0.2rem;
-	}
-	.star {
-		margin-left: 0.5rem;
-		font-weight: 400;
-		color: var(--muted);
-		white-space: nowrap;
 	}
 	.a-title {
 		display: flex;
@@ -1422,25 +1409,7 @@
 	}
 	.owned {
 		flex: none;
-		padding: 0.15rem 0.55rem;
-		border-radius: 999px;
-		border: 1px solid var(--border);
-		color: var(--muted);
-		white-space: nowrap;
-	}
-	/* as the Library poster's chip: in the library, missing, downloading */
-	.owned.acquired {
-		color: var(--ok);
-		border-color: currentColor;
-	}
-	.owned.missing {
-		color: var(--warn);
-		border-color: currentColor;
-	}
-	.owned.downloading,
-	.owned.upcoming {
-		color: var(--accent);
-		border-color: currentColor;
+		display: inline-flex;
 	}
 	/* (screenshots: see .shots and .stage) */
 	img {

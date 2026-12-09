@@ -7,6 +7,8 @@
 	// the title's page when it's in the library (href), else Add's dialog (onopen).
 	import { goto } from '$app/navigation';
 	import Cover from './Cover.svelte';
+	import StatusMark from './StatusMark.svelte';
+	import type { StatusTone } from './StatusIcon.svelte';
 
 	let {
 		poster = null,
@@ -39,7 +41,7 @@
 		rating?: number | null;
 		original?: string | null; // its own-language title, when it differs
 		detail?: string | null; // an episode, an album's artist
-		status?: { label: string; tone: string } | null; // In library, Missing, In Plex…
+		status?: { label: string; tone: string; detail?: string } | null; // In library, Missing, In Plex…
 		stat?: string; // 1.3k downloading · 2160p, 45k listens
 		overview?: string;
 		link?: [string, string] | null; // [address, site]
@@ -71,6 +73,9 @@
 			open();
 		}
 	}
+	// a title's status (the same icon and colour everywhere); anything else (not identified,
+	// download only) as words
+	const STATUS_TONES: string[] = ['acquired', 'inplex', 'missing', 'downloading', 'upcoming', 'unmonitored'];
 </script>
 
 <div class="card result" class:busy class:chosen class:compact role="button" tabindex="0" aria-label={label} onclick={open} onkeydown={key}>
@@ -93,7 +98,8 @@
 					<button type="button" class="away fix" onclick={(e) => { e.stopPropagation(); action.run(); }} onkeydown={(e) => e.stopPropagation()}>{action.label}</button>
 				{/if}
 			</div>
-			{#if status}<span class="status small {status.tone}">{status.label}</span>{/if}
+			{#if status && STATUS_TONES.includes(status.tone)}<span class="status-at small"><StatusMark tone={status.tone as StatusTone} label={status.label} detail={status.detail} /></span>
+			{:else if status}<span class="status small {status.tone}">{status.label}</span>{/if}
 		</div>
 		{#if original && original !== name}<div class="sub">{original}</div>{/if}
 		{#if detail}<div class="sub">{detail}</div>{/if}
@@ -233,7 +239,11 @@
 		color: var(--accent);
 		cursor: pointer;
 	}
-	/* status, in the Library chip's colours */
+	.status-at {
+		flex: none;
+		display: inline-flex;
+	}
+	/* a status in words only (not identified, download only) */
 	.status {
 		flex: none;
 		padding: 0.15rem 0.55rem;
@@ -241,20 +251,6 @@
 		border: 1px solid var(--border);
 		color: var(--muted);
 		white-space: nowrap;
-	}
-	.status.acquired {
-		color: var(--ok);
-		border-color: currentColor;
-	}
-	.status.missing {
-		color: var(--warn);
-		border-color: currentColor;
-	}
-	.status.downloading,
-	.status.upcoming,
-	.status.inplex {
-		color: var(--accent);
-		border-color: currentColor;
 	}
 	/* not identified, download only: a longer label, which wraps on a narrow phone */
 	.status.other {
@@ -278,6 +274,10 @@
 		.top {
 			flex-wrap: wrap;
 			gap: 0.3rem 0.5rem;
+		}
+		/* a status that's an icon alone here (StatusMark): it stays at the top, beside the name */
+		.top:has(> .status-at) {
+			flex-wrap: nowrap;
 		}
 		.name {
 			font-size: 0.95rem;

@@ -4,6 +4,22 @@ What Fetchbox says about your movies, shows, music and plugin media (comics), an
 word means. The same words are used everywhere: Library posters, title pages, Add's search
 results, Trending and the Calendar.
 
+## At a glance
+
+Each status has its own icon and colour, the same everywhere: Library, Add (search results,
+Trending), Discover, Requests, the Calendar's legend and a title's page. On wider screens the
+icon comes before the words; on a phone, the icon alone, to save space (a title's own page
+keeps the words). Hovering over it (or a long press) shows its words.
+
+| Wider screens | Phones | Hover text |
+|---|---|---|
+| <img src="img/status/acquired.svg" alt="In library" height="24"> | <img src="img/status/acquired-phone.svg" alt="In library" height="24"> | In library |
+| <img src="img/status/inplex.svg" alt="In Plex" height="24"> | <img src="img/status/inplex-phone.svg" alt="In Plex" height="24"> | In Plex (In Jellyfin, In Emby: whichever you use) |
+| <img src="img/status/missing.svg" alt="Missing" height="24"> | <img src="img/status/missing-phone.svg" alt="Missing" height="24"> | Missing |
+| <img src="img/status/downloading.svg" alt="Downloading" height="24"> | <img src="img/status/downloading-phone.svg" alt="Downloading" height="24"> | Downloading |
+| <img src="img/status/upcoming.svg" alt="Not out yet" height="24"> | <img src="img/status/upcoming-phone.svg" alt="Not out yet" height="24"> | Not out yet |
+| <img src="img/status/unmonitored.svg" alt="Not monitored" height="24"> | <img src="img/status/unmonitored-phone.svg" alt="Not monitored" height="24"> | Not monitored |
+
 ## The setting: Monitored
 
 Every movie, episode, album and plugin item has a **Monitored** tick box.
