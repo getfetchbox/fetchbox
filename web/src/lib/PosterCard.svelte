@@ -119,7 +119,7 @@
 	<div class="meta">
 		<div class="name">{titleName(title)}</div>
 		<div class="muted small sub">
-			<span>{subtitle}{#if title.rating}{subtitle ? ' · ' : ''}<span class="star" title={tx.viewers_rating}>★ {title.rating.toFixed(1)}</span>{/if}</span>{#if c && c.total > 0}<span class="count">{c.acquired}/{c.total}</span>{/if}
+			<span>{subtitle}{#if title.rating}{subtitle ? ' · ' : ''}<span class="star" title={tx.viewers_rating}>★ {title.rating.toFixed(1)}</span>{/if}</span>
 		</div>
 	</div>
 </a>
@@ -287,9 +287,6 @@
 		display: flex;
 		justify-content: space-between;
 		gap: 0.4rem;
-	}
-	.count {
-		font-variant-numeric: tabular-nums;
 	}
 	.star {
 		white-space: nowrap;
