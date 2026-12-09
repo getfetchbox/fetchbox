@@ -1,4 +1,6 @@
 <script lang="ts">
+	import StatusMark from '#lib/StatusMark.svelte';
+	import type { StatusTone } from '#lib/StatusIcon.svelte';
 	import { localUrl } from '#lib/i18n/links.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	// Requests. An admin: everyone's, what's waiting first, grouped (by person, status,
@@ -145,14 +147,33 @@
 		const d = Math.round(ms / 86400_000);
 		return d < 1 ? tx.leaving_today : tx.n_days_left(d);
 	}
-	function badge(r: R): { label: string; tone: string } {
+	function badge(r: R): { label: string; tone: string; title?: true } {
 		if (r.state === 'pending') return { label: admin ? tx.rq_waiting_for_you : tx.rq_waiting_approval, tone: 'missing' };
 		if (r.state === 'declined') return { label: tx.rq_declined, tone: 'error' };
 		if (r.state === 'cancelled') return { label: tx.rq_cancelled, tone: 'muted' };
 		if (r.state === 'removed') return { label: tx.rq_removed, tone: 'muted' };
 		if (r.state === 'done') return { label: tx.rq_ended_still, tone: 'muted' };
 		if (r.available_at && soon(r)) return { label: tx.rq_leaving_soon, tone: 'missing' };
-		return r.title ?? { label: tx.rq_approved, tone: 'downloading' };
+		return r.title ? titleStatus(r.title) : { label: tx.rq_approved, tone: 'downloading' };
+	}
+	// its title's status, in the words (and the icon) used everywhere, in the app's language
+	// (the server words it in English: Missing episodes, Not out yet…)
+	const NOUNS: Record<string, () => string> = { episodes: () => tx.noun_episodes, albums: () => tx.noun_albums, items: () => tx.noun_items };
+	function titleStatus(t: S['TitleState']): { label: string; tone: string; title: true } {
+		const noun = t.tone === 'missing' ? NOUNS[t.label.split(' ')[1] ?? '']?.() : undefined;
+		const label =
+			t.tone === 'acquired'
+				? tx.chip_in_library
+				: t.tone === 'downloading'
+					? tx.chip_downloading
+					: t.tone === 'unmonitored'
+						? tx.chip_not_monitored
+						: t.tone === 'upcoming'
+							? tx.chip_not_out_yet
+							: noun
+								? tx.chip_missing_some(noun)
+								: tx.chip_missing;
+		return { label, tone: t.tone, title: true };
 	}
 
 	// ---- acting -----------------------------------------------------------------------------
@@ -266,7 +287,8 @@
 										{#if r.year}<span class="muted">{r.year}</span>{/if}
 										{#if r.tmdb_id}<a class="away small" href={localUrl(`https://www.themoviedb.org/${r.kind === 'movie' ? 'movie' : 'tv'}/${r.tmdb_id}`)} target="_blank" rel="noreferrer">{tx.tmdb}</a>{/if}
 									</div>
-									{#if admin || b.label !== name}<span class="status small {b.tone}">{b.label}</span>{/if}
+									{#if b.title}{#if admin || b.label.replace('✓ ', '') !== name}<span class="status-at small"><StatusMark tone={b.tone as StatusTone} label={b.label} /></span>{/if}
+									{:else if admin || b.label !== name}<span class="status small {b.tone}">{b.label}</span>{/if}
 								</div>
 								<div class="small muted meta">
 									{#if admin && group !== 'person'}<strong class="who">{r.user}</strong> ·{/if}
@@ -476,10 +498,13 @@
 		color: var(--error);
 		border-color: currentColor;
 	}
-	.status.downloading,
-	.status.upcoming {
+	.status.downloading {
 		color: var(--accent);
 		border-color: currentColor;
+	}
+	.status-at {
+		flex: none;
+		display: inline-flex;
 	}
 	.end {
 		justify-content: flex-end;

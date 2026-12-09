@@ -1,4 +1,5 @@
 <script lang="ts">
+	import StatusIcon, { type StatusTone } from '#lib/StatusIcon.svelte';
 	import { titleName } from '#lib/i18n/titles.svelte.ts';
 	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '$app/navigation';
@@ -72,12 +73,13 @@
 		if (e.kind === 'movie' && e.available_from && e.available_from > today) return 'upcoming';
 		return e.date <= today ? 'missing' : 'upcoming';
 	}
-	const TONES: [string, string][] = $derived([
-		['ok', tx.tone_in_library],
-		['busy', tx.tone_downloading],
-		['missing', tx.tone_missing],
-		['upcoming', tx.tone_not_out_yet],
-		['off', tx.tone_not_monitored]
+	// the legend: each with its status icon (the same everywhere)
+	const TONES: [string, StatusTone, string][] = $derived([
+		['ok', 'acquired', tx.tone_in_library],
+		['busy', 'downloading', tx.tone_downloading],
+		['missing', 'missing', tx.tone_missing],
+		['upcoming', 'upcoming', tx.tone_not_out_yet],
+		['off', 'unmonitored', tx.tone_not_monitored]
 	]);
 </script>
 
@@ -105,7 +107,7 @@
 					<span class="mo">{d.toLocaleDateString(i18n.locale, { month: 'short' })}</span>
 				</div>
 				{#each list as e, i (i)}
-					<a class="entry {tone(e)}" href="/title/{e.title_id}" title="{titleName({ id: e.title_id, name: e.name })} · {what(e)}{e.episode_name ? ` · ${e.episode_name}` : ''}">
+					<a class="entry {tone(e)}" href="/title/{e.title_id}" title="{titleName({ id: e.title_id, name: e.name })} · {what(e)}{e.episode_name ? ` · ${e.episode_name}` : ''} · {TONES.find(([t]) => t === tone(e))?.[2] ?? ''}">
 						<span class="name">{titleName({ id: e.title_id, name: e.name })}</span>
 						<span class="what">{what(e)}{#if e.episode_name}<span class="epname"> · {e.episode_name}</span>{/if}</span>
 					</a>
@@ -118,7 +120,7 @@
 	{/if}
 
 	<div class="legend row small muted">
-		{#each TONES as [t, l] (t)}<span><span class="dot {t}"></span>{l}</span>{/each}
+		{#each TONES as [t, icon, l] (t)}<span class="key {t}"><StatusIcon tone={icon} />{l}</span>{/each}
 	</div>
 </main>
 
@@ -224,25 +226,23 @@
 		gap: 1rem;
 		flex-wrap: wrap;
 	}
-	.dot {
-		display: inline-block;
-		width: 0.6rem;
-		height: 0.6rem;
-		border-radius: 2px;
-		margin-right: 0.35rem;
-		background: var(--muted);
+	/* the legend: each status's icon in its colour (the words stay muted) */
+	.key {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
 	}
-	.dot.ok {
-		background: var(--ok, #16a34a);
+	.key :global(svg.status-icon) {
+		color: var(--muted);
 	}
-	.dot.busy {
-		background: var(--accent);
+	.key.ok :global(svg.status-icon) {
+		color: var(--ok, #16a34a);
 	}
-	.dot.missing {
-		background: var(--warn, #d97706);
+	.key.busy :global(svg.status-icon) {
+		color: var(--accent);
 	}
-	.dot.off {
-		opacity: 0.4;
+	.key.missing :global(svg.status-icon) {
+		color: var(--warn, #d97706);
 	}
 
 	/* phones: a list of the days that have something */

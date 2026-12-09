@@ -1,4 +1,5 @@
 <script lang="ts">
+	import StatusIcon from '#lib/StatusIcon.svelte';
 	import { sceneOrder } from '#lib/sceneOrder.ts';
 	import { daysUntil, localDay } from '#lib/days.ts';
 	import { localUrl } from '#lib/i18n/links.ts';
@@ -991,7 +992,7 @@
 						{#if wanted.state !== 'acquired' && keptGone(wanted.id)}
 							<span class="muted small">{keptGone(wanted.id)}</span>
 						{:else if wanted.state === 'missing' && wanted.monitored && title.available_from && title.available_from > todayIso()}
-							<span class="muted small">{notOut(title.available_from)}</span>
+							<span class="muted small with-icon"><StatusIcon tone="upcoming" />{notOut(title.available_from)}</span>
 						{:else if !(wanted.state === 'acquired' && strip.length)}<Badge state={wanted.state} monitored={wanted.monitored} />{/if}
 						{#if wanted.lock}<span class="badge" title={tx.automatic_search_leaves_it_alone}>{tx.locked}</span>{/if}
 						{#if wanted.state === 'acquired'}
@@ -1065,8 +1066,8 @@
 				{:else if music}
 					{#if title.albums}
 						<div class="row small">
-							<span class="badge ok">{tx.downloaded(title.albums.acquired)}</span>
-							{#if title.albums.missing}<span class="badge warn">{tx.missing_2(title.albums.missing)}</span>{/if}
+							<span class="badge ok with-icon"><StatusIcon tone="acquired" />{tx.downloaded(title.albums.acquired)}</span>
+							{#if title.albums.missing}<span class="badge warn with-icon"><StatusIcon tone="missing" />{tx.missing_2(title.albums.missing)}</span>{/if}
 							<span class="muted">{tx.of_albums_monitored(title.albums.monitored, title.albums.albums)}</span>
 						</div>
 					{/if}
@@ -1111,8 +1112,8 @@
 				{:else if series}
 					{#if title.episodes}
 						<div class="row small">
-							<span class="badge ok">{tx.downloaded(title.episodes.acquired)}</span>
-							{#if title.episodes.missing}<span class="badge warn">{tx.missing_2(title.episodes.missing)}</span>{/if}
+							<span class="badge ok with-icon"><StatusIcon tone="acquired" />{tx.downloaded(title.episodes.acquired)}</span>
+							{#if title.episodes.missing}<span class="badge warn with-icon"><StatusIcon tone="missing" />{tx.missing_2(title.episodes.missing)}</span>{/if}
 							<span class="muted">{tx.of_episodes_monitored(title.episodes.monitored, title.episodes.episodes)}</span>
 						</div>
 					{/if}
@@ -1159,7 +1160,7 @@
 				{:else if pluginTitle}
 					{#if pluginItems.length}
 						<div class="row small">
-							<span class="badge ok">{tx.downloaded(pluginItems.filter((i) => i.state === 'acquired').length)}</span>
+							<span class="badge ok with-icon"><StatusIcon tone="acquired" />{tx.downloaded(pluginItems.filter((i) => i.state === 'acquired').length)}</span>
 							<span class="muted">{tx.of_monitored(pluginItems.filter((i) => i.monitored).length, pluginItems.length)}</span>
 						</div>
 					{/if}
@@ -2566,5 +2567,11 @@
 	}
 	.kept {
 		display: block;
+	}
+	/* a status with its icon (the same everywhere) before its words */
+	.with-icon {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3em;
 	}
 </style>

@@ -35,8 +35,9 @@
 	}
 
 	/** What a card says about a title already added (search results, Trending): as its
-	 *  poster's chip and its page say, not just "added". */
-	export function statusOf(t: Title): { label: string; tone: Stage } {
+	 *  poster's chip and its page say, not just "added"; `detail`, what its hover text adds
+	 *  where it's known ("28 of 46 episodes in your library", the date it's out). */
+	export function statusOf(t: Title): { label: string; tone: Stage; detail: string } {
 		const stage = stageOf(t, false);
 		const c = counts(t);
 		const label =
@@ -51,7 +52,13 @@
 							: c && c.acquired > 0
 							? tx.chip_missing_some(c.noun)
 							: tx.chip_missing;
-		return { label, tone: stage };
+		const detail =
+			(stage === 'missing' || stage === 'acquired') && c && c.total > 0
+				? tx.of_in_your_library(c.acquired, c.total, c.noun)
+				: stage === 'upcoming' && t.available_from
+					? t.available_from
+					: '';
+		return { label, tone: stage, detail };
 	}
 	// (the generated poster lives in Cover.svelte; re-exported for older imports)
 	export { generated } from './Cover.svelte';
@@ -61,6 +68,7 @@
 	import { localUrl } from '#lib/i18n/links.ts';
 	import { titleName, titlePoster } from '#lib/i18n/titles.svelte.ts';
 	import Cover from './Cover.svelte';
+	import StatusIcon from './StatusIcon.svelte';
 
 	let {
 		title,
@@ -81,7 +89,14 @@
 	);
 	// as search results and Trending say it (Missing episodes when some are there)
 	// (`note`: what's true of it beyond its files, said instead: "Watched · not kept")
-	const chipLabel = $derived(note || statusOf(title).label.replace('✓ ', ''));
+	// (the hover text: with what's known beyond the word, "Downloading · 42%")
+	const chipLabel = $derived.by(() => {
+		if (note) return note;
+		const s = statusOf(title);
+		const detail = stage === 'downloading' && progress != null ? `${Math.round(progress * 100)}%` : s.detail;
+		const words = stage === 'downloading' ? tx.chip_downloading : s.label.replace('✓ ', '');
+		return detail ? `${words} · ${detail}` : words;
+	});
 	const ring = $derived(progress == null ? 0 : Math.max(0.02, Math.min(progress, 1)));
 </script>
 
@@ -99,14 +114,7 @@
 					<circle cx="10" cy="10" r="7.5" class="fill" style:stroke-dasharray="{ring * 47.1} 47.1" />
 				</svg>
 			{:else}
-				<!-- a shape for each, centred (not a text character: those sit on their line's
-				     baseline): ✓ in library, ! missing, a clock not out yet, ‖ not monitored -->
-				<svg class="mark" viewBox="0 0 16 16" aria-hidden="true">
-					{#if stage === 'acquired'}<path d="M3.5 8.4l3 3 6-6.6" />
-					{:else if stage === 'missing'}<path d="M8 3.6v5.3" /><circle class="dot" cx="8" cy="12.1" r="1.15" />
-					{:else if stage === 'upcoming'}<circle cx="8" cy="8" r="5.6" /><path d="M8 5.1v3.2l2.1 1.4" />
-					{:else}<rect class="solid" x="4.9" y="4.4" width="2.1" height="7.2" rx="0.7" /><rect class="solid" x="9" y="4.4" width="2.1" height="7.2" rx="0.7" />{/if}
-				</svg>
+				<StatusIcon tone={stage} />
 			{/if}
 		</span>
 		{#if c && c.total > 0}
@@ -213,28 +221,18 @@
 		color: var(--muted);
 	}
 	.chip.upcoming {
-		color: var(--accent);
+		color: var(--muted);
 	}
 	.chip svg {
 		width: 1.2rem;
 		height: 1.2rem;
 		transform: rotate(-90deg);
 	}
-	/* the marks: drawn in the chip's colour, the same weight each */
-	.chip svg.mark {
+	/* the status icon (StatusIcon: the same everywhere), a little bigger in the chip */
+	.chip > :global(svg.status-icon) {
 		width: 0.95rem;
 		height: 0.95rem;
 		transform: none;
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 2;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-	}
-	.chip svg.mark .dot,
-	.chip svg.mark .solid {
-		fill: currentColor;
-		stroke: none;
 	}
 	.chip .track {
 		fill: none;
