@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { i18n, tx } from '#lib/i18n/index.svelte.ts';
+	import { tx } from '#lib/i18n/index.svelte.ts';
+	import { dayText } from './days.ts';
 	// When to expect a title, for Add's and Discover's dialogs: a movie's cinema, digital
 	// and disc dates (what's still to come stands out); a show's status, when it started,
 	// and its next season or episode.
@@ -8,7 +9,7 @@
 	let { detail }: { detail: S['MovieDetail'] | S['SeriesDetail'] } = $props();
 
 	const today = new Date().toISOString().slice(0, 10);
-	const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(i18n.locale, { day: 'numeric', month: 'short', year: 'numeric' });
+	const day = dayText;
 	const isMovie = (d: S['MovieDetail'] | S['SeriesDetail']): d is S['MovieDetail'] => d.kind === 'movie';
 
 	type Item = { label: string; date: string | null; soon: boolean };
