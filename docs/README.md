@@ -1,0 +1,23 @@
+# Fetchbox documentation
+
+Start with the [main README](../README.md): what Fetchbox is, installing it and setting it up.
+These pages go further.
+
+## Using Fetchbox
+
+- [Statuses](statuses.md): what *In library*, *Missing*, *Not out yet*, *Not monitored*,
+  *In Plex* and the rest mean, their icons, and the Monitored tick box.
+- [Requests from friends and family](requests.md): how people ask for movies, shows and
+  music, and how you approve them, for both sides.
+- [Sonarr and Radarr apps](compatibility.md): connecting Bazarr, nzb360, LunaSea, Home
+  Assistant and other tools made for Sonarr and Radarr.
+
+## Plugins
+
+- [Plugins](plugin-list.md): what there is, and each one's address to install from.
+- [Writing Fetchbox plugins](plugins.md): the guide. Start with `fetchbox plugin new hello`.
+- [Plugin API reference](plugin-api.md): every class and function plugins can use.
+
+## Helping out
+
+- [Adding a language](translating.md): translating Fetchbox into another language.

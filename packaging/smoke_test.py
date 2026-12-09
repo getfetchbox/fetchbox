@@ -45,11 +45,13 @@ try:
             show_logs()
             sys.exit("the server didn't answer within 120 s")
         time.sleep(1)
-    with urllib.request.urlopen(f"{base}/api/v1/openapi.json", timeout=5) as r:
+    # (generous: the first openapi.json is built on request, and a slow runner (GitHub's
+    # Intel Macs) took over 5 s for it; a server that isn't answering still fails here)
+    with urllib.request.urlopen(f"{base}/api/v1/openapi.json", timeout=60) as r:
         import json
 
         got = json.load(r)["info"]["version"]
-    with urllib.request.urlopen(f"{base}/", timeout=5) as r:
+    with urllib.request.urlopen(f"{base}/", timeout=60) as r:
         page = r.read().decode("utf-8", "replace")
     assert want == "any" or got == want, f"version {got!r}, expected {want!r}"
     assert "<html" in page.lower(), "the web interface isn't served"
