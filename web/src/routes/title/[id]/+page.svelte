@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { sceneOrder } from '#lib/sceneOrder.ts';
 	import { daysUntil, localDay } from '#lib/days.ts';
 	import { localUrl } from '#lib/i18n/links.ts';
 	import { srv, localKind } from '#lib/i18n/serverText.ts';
@@ -145,7 +146,7 @@
 			.then((d) => {
 				if (picturesFor !== key) return;
 				backdrop = d.backdrop_urls?.[0] ?? null;
-				scenes = d.backdrop_urls ?? [];
+				scenes = sceneOrder(d.backdrop_urls);
 				extra = { tagline: d.tagline, rating: d.rating, certification: d.certification, cast: d.cast ?? [], trailer_url: d.trailer_url, credits: d.credits ?? [] };
 				const sp: Record<number, string> = {};
 				for (const season of 'seasons' in d ? d.seasons : []) if (season.poster_url) sp[season.number] = season.poster_url;
