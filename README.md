@@ -6,6 +6,8 @@ names and files it in your library, and tells Plex, Jellyfin or Emby to pick it 
 upgrades what it has when a better copy turns up, and plugins add more: subtitles, comics,
 or a kind of media of your own.
 
+<img width="1920" height="960" alt="Screenshot 2026-12-08 201949" src="https://github.com/user-attachments/assets/e07809de-0e50-4123-a8f5-2c999fb6995e" />
+
 **One app, from search to Plex.** Fetchbox has its own torrent engine, so there's no
 download client to install, connect or keep running beside it. Add a title and it's
 found, downloaded and filed in your library folder; with Plex connected, it's showing there
