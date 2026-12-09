@@ -729,7 +729,9 @@
 			if (r.adopted && pluginTitle) pluginItems = await get<S['PluginItemOut'][]>(`/plugins/titles/${id}/items`);
 		});
 	const remove = async () => {
-		if (!(await ask(tx.remove_title_confirm(title!.name), tx.remove, true))) return;
+		// "files on disk are kept" only when it has some (nothing to keep for one that's missing)
+		const confirm = files.length ? tx.remove_title_confirm(title!.name) : tx.remove_title_confirm_no_files(title!.name);
+		if (!(await ask(confirm, tx.remove, true))) return;
 		act('delete', async () => {
 			await del(`/titles/${id}`, undefined, title!.etag);
 			await goto('/');
