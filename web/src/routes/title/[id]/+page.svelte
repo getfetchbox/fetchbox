@@ -1705,7 +1705,9 @@
 			),
 			var(--backdrop);
 		background-size: cover;
-		background-position: center 20%;
+		/* from the picture's top edge: what's cropped is at the bottom, where it fades into
+		   the page anyway (people's heads, a title at the top stay in) */
+		background-position: center top;
 	}
 	.hero h1 {
 		font-size: clamp(1.75rem, 3.2vw, 2.6rem);
