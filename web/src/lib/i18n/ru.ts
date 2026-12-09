@@ -1686,6 +1686,7 @@ export const messages: Messages = {
 	rescan_nothing: 'В его папке ничего нового.',
 	rescan_unplaced: (n: number, names: string) => `Не удалось определить, какие это эпизоды (${n}): ${names}.`,
 	remove_title_confirm: (name: unknown) => `Удалить ${name} из Fetchbox? Файлы на диске сохраняются.`,
+	remove_title_confirm_no_files: (name: unknown) => `Удалить ${name} из Fetchbox?`,
 	n_of_all_noun: (n: unknown, all: unknown, noun: string) => `${n} из ${all} (${noun})`,
 	ev_grabbed: 'Захвачено',
 	ev_imported: 'Импортировано',

@@ -1688,6 +1688,7 @@ export const messages: Messages = {
 	rescan_nothing: 'フォルダに新しいものはありません。',
 	rescan_unplaced: (n: number, names: string) => `どのエピソードかわかりませんでした：${names}。`,
 	remove_title_confirm: (name: unknown) => `${name} を Fetchbox から削除しますか？ ディスク上のファイルは残します。`,
+	remove_title_confirm_no_files: (name: unknown) => `${name} を Fetchbox から削除しますか？`,
 	n_of_all_noun: (n: unknown, all: unknown, noun: string) => `${noun} ${all} 件中 ${n} 件`,
 	ev_grabbed: '取得',
 	ev_imported: '取り込み',

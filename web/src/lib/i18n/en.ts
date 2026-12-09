@@ -1674,6 +1674,7 @@ export const en = {
 	rescan_nothing: 'Nothing new in its folder.',
 	rescan_unplaced: (n: number, names: string) => `Couldn't tell which episode ${n === 1 ? 'this is' : 'these are'}: ${names}.`,
 	remove_title_confirm: (name: unknown) => `Remove ${name} from Fetchbox? Files on disk are kept.`,
+	remove_title_confirm_no_files: (name: unknown) => `Remove ${name} from Fetchbox?`,
 	n_of_all_noun: (n: unknown, all: unknown, noun: string) => `${n} of ${all} ${noun}`,
 	ev_grabbed: 'Grabbed',
 	ev_imported: 'Imported',
