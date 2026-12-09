@@ -866,12 +866,15 @@
 					{#if keep.mode === 'days' && !['7', '14', '30'].includes(String(keep.days))}<option value={String(keep.days)}>{tx.keep_for_n_days(keep.days)}</option>{/if}
 				</select>
 				{#if onTheWay.length}
+					<!-- when it goes, beside the choice; what to do about it, on the line under -->
 					<span class="badge warn">{title.kind === 'series' && onTheWay.length > 1 ? tx.n_episodes_deleting(onTheWay.length, deletingWhen(onTheWay[0].expires_at!)) : deletingWhen(onTheWay[0].expires_at!)}</span>
+					<div class="keep-leaving">
 					<span class="keep-actions">
 						<button class="small" onclick={() => extendKeep(2)} disabled={!!busy}>{tx.plus_n_days(2)}</button>
 						<button class="small" onclick={() => extendKeep(7)} disabled={!!busy}>{tx.plus_n_days(7)}</button>
 						<button class="small danger" onclick={deleteKeptNow} disabled={!!busy}>{tx.remove_now}</button>
 					</span>
+					</div>
 				{/if}
 				{#if keep.mode === 'watched' && !keep.watch_app}
 					<!-- nothing could say it's watched: it waits (kept meanwhile) -->
@@ -2513,8 +2516,12 @@
 	.set {
 		display: contents;
 	}
+	/* the name level with its choice's first line (a choice may have a second: Keep's
+	   leaving status and buttons) */
 	.set-label {
 		color: var(--muted);
+		align-self: start;
+		line-height: var(--set-row, 2.3rem);
 	}
 	.set-value {
 		display: flex;
@@ -2535,6 +2542,17 @@
 		.set-value {
 			margin-bottom: 0.4rem;
 		}
+		.set-label {
+			line-height: inherit;
+		}
+	}
+	/* under the Keep choice, the whole width of its column */
+	.keep-leaving {
+		flex-basis: 100%;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem 0.6rem;
 	}
 	.keep-actions {
 		display: inline-flex;
