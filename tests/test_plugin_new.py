@@ -70,7 +70,7 @@ def test_a_new_plugin_gets_fetchbox_from_its_release(
     monkeypatch.setattr(md, "version", lambda name: versions[name])
     root = new.create("hello", tmp_path)
     sources = tomllib.loads((root / "pyproject.toml").read_text())["tool"]["uv"]["sources"]
-    base = "https://github.com/fetchboxapp/fetchbox/releases/download/v0.10.3"
+    base = "https://github.com/getfetchbox/fetchbox/releases/download/v0.10.3"
     assert sources == {
         "fetchbox": {"url": f"{base}/fetchbox-0.10.3-py3-none-any.whl"},
         "fetchbox-plugin-api": {"url": f"{base}/fetchbox_plugin_api-1.0.0-py3-none-any.whl"},

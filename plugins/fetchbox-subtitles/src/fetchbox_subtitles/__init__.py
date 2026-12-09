@@ -499,6 +499,6 @@ class SubtitlesPlugin(Plugin):
     fetchbox_api = 1
     min_fetchbox = "0.10.54"  # the subtitle languages come from Fetchbox
     translations = TRANSLATIONS  # its words in Japanese (plugin API 1.4)
-    homepage = "https://github.com/fetchboxapp/fetchbox/tree/main/plugins/fetchbox-subtitles"
+    homepage = "https://github.com/getfetchbox/fetchbox/tree/main/plugins/fetchbox-subtitles"
     permissions: ClassVar[set[Permission]] = {Permission.NETWORK, Permission.LIBRARY_FILES}
     contributes: ClassVar[list[type[Any]]] = [Subtitles]

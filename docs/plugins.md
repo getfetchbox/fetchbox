@@ -9,12 +9,12 @@ This is the plugin API, **version 1**. Within API 1 it only grows: nothing you u
 ## Quick start
 
 Fetchbox and the plugin API aren't on PyPI: install both from a Fetchbox release's files
-(the [releases page](https://github.com/fetchboxapp/fetchbox/releases); use the newest
+(the [releases page](https://github.com/getfetchbox/fetchbox/releases); use the newest
 version's file names), with pytest for the test kit:
 
 ```sh
 python -m venv .venv && . .venv/bin/activate
-R=https://github.com/fetchboxapp/fetchbox/releases/download/v0.17.10
+R=https://github.com/getfetchbox/fetchbox/releases/download/v0.17.10
 pip install "$R/fetchbox_plugin_api-1.8.0-py3-none-any.whl" \
             "$R/fetchbox-0.17.10-py3-none-any.whl" "pytest>=8" "pytest-asyncio>=0.24"
 

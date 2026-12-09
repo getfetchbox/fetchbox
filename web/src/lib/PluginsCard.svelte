@@ -135,9 +135,9 @@
 <div class="card stack">
 	<p class="muted small">
 		{tx.plugins_add_to_fetchbox_subtitles_a(TRUST)}
-		<a href="https://github.com/fetchboxapp/fetchbox/blob/main/docs/plugin-list.md" target="_blank" rel="noreferrer">{tx.available_plugins}</a>
+		<a href="https://github.com/getfetchbox/fetchbox/blob/main/docs/plugin-list.md" target="_blank" rel="noreferrer">{tx.available_plugins}</a>
 		·
-		<a href="https://github.com/fetchboxapp/fetchbox/blob/main/docs/plugins.md" target="_blank" rel="noreferrer">{tx.writing_plugins}</a>
+		<a href="https://github.com/getfetchbox/fetchbox/blob/main/docs/plugins.md" target="_blank" rel="noreferrer">{tx.writing_plugins}</a>
 	</p>
 	<label class="small">{tx.install_from_a_file_whl} <input type="file" accept=".whl" onchange={onFile} disabled={!!busy} /></label>
 	<form class="row small" onsubmit={fromUrl}>

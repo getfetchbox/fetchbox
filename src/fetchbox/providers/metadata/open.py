@@ -50,7 +50,7 @@ COMMONS_FILE = "https://commons.wikimedia.org/wiki/Special:FilePath/"
 COMMONS_PAGE = "https://commons.wikimedia.org/wiki/File:"
 TIMEOUT = httpx.Timeout(20.0, connect=8.0)
 # Wikimedia asks automated clients to say who they are: the app, not the person using it
-USER_AGENT = "Fetchbox (https://github.com/fetchboxapp/fetchbox; self-hosted media manager)"
+USER_AGENT = "Fetchbox (https://github.com/getfetchbox/fetchbox; self-hosted media manager)"
 MAX_CAST = 12
 TVMAZE_GAP = 0.5  # seconds between TVmaze requests (its limit: 20 in 10 seconds)
 

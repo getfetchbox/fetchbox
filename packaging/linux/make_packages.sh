@@ -37,7 +37,7 @@ Maintainer: Fetchbox <noreply@fetchbox.invalid>
 Depends: libc6 (>= $GLIBC), adduser
 Section: net
 Priority: optional
-Homepage: https://github.com/fetchboxapp/fetchbox
+Homepage: https://github.com/getfetchbox/fetchbox
 Installed-Size: $(du -sk "$DEB" | cut -f1)
 Description: Find and download movies and TV
  Fetchbox searches indexers, downloads with its built-in torrent engine and files

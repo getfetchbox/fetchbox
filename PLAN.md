@@ -305,7 +305,7 @@ Progress:
       healthcheck), `docker/compose.yaml`; `FETCHBOX_ADMIN_PASSWORD(_FILE)` sets the first
       password so it can listen on the LAN; CI builds and runs it on every push (answers,
       serves the UI, login works, not root); release.yml publishes
-      ghcr.io/fetchboxapp/fetchbox for linux/amd64 + arm64
+      ghcr.io/getfetchbox/fetchbox for linux/amd64 + arm64
 - [x] Parser corpus from real results: `fetchbox corpus capture --out f.jsonl [--search X]`
       reads every enabled indexer's feed (and searches) through the server's providers and
       writes new release names with today's parse, for review into
@@ -321,7 +321,7 @@ Progress:
 Release pipeline (pulled forward from Phase 4, same flow as roast-telemetry):
 - [x] `vX.Y.Z` tag -> `release.yml` (version check against pyproject.toml / web/package.json,
       lint, tests) publishes the wheel, sdist and a source zip with the built web UI;
-      `notify-desktop.yml` dispatches to `fetchboxapp/fetchbox-artifacts`
+      `notify-desktop.yml` dispatches to `getfetchbox/fetchbox-artifacts`
       (secret `DESKTOP_DISPATCH_TOKEN`), whose `desktop-build.yml` builds Windows .exe,
       macOS Silicon + Intel .app and Linux binary (PyInstaller onefile, `packaging/`),
       smoke-tests each (scratch data dir: answers, right version, serves the UI), adds

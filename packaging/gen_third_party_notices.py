@@ -29,7 +29,7 @@ LICENSE_NAMES = re.compile(r"(LICEN[CS]E|COPYING|NOTICE|AUTHORS)[^/]*$", re.I)
 UI_RUNTIME = ["svelte", "@sveltejs/kit", "devalue", "esm-env", "clsx", "@michaelyagi/shoji"]
 LGPL_NOTE = (
     "pystray is licensed under the LGPL-3.0 and is included unmodified. Fetchbox's full\n"
-    "source and build scripts are public (https://github.com/fetchboxapp/fetchbox), so\n"
+    "source and build scripts are public (https://github.com/getfetchbox/fetchbox), so\n"
     "you can rebuild this program with a modified or different pystray; see\n"
     "packaging/README.md there.\n"
 )
@@ -120,7 +120,7 @@ def main() -> None:
     parts = [
         "Fetchbox includes the following third-party software, each under its own license.\n"
         "Fetchbox itself is MIT-licensed (LICENSE.txt); source: "
-        "https://github.com/fetchboxapp/fetchbox\n"
+        "https://github.com/getfetchbox/fetchbox\n"
     ]
 
     def section(title: str, kind: str, text: str) -> None:

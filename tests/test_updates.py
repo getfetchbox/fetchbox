@@ -30,8 +30,8 @@ async def test_updates_endpoint(server: Running) -> None:
 
     def github(req: httpx.Request) -> httpx.Response:
         calls.append(str(req.url))
-        page = "https://github.com/fetchboxapp/fetchbox/releases/tag/v9.0.0"
-        dl = "https://github.com/fetchboxapp/fetchbox/releases/download/v9.0.0/"
+        page = "https://github.com/getfetchbox/fetchbox/releases/tag/v9.0.0"
+        dl = "https://github.com/getfetchbox/fetchbox/releases/download/v9.0.0/"
         assets = [
             {"name": n, "browser_download_url": dl + n, "size": 1}
             for n in ("Fetchbox-Windows-10-11-v9.0.0-Setup.exe", "SHA256SUMS-desktop.txt")
@@ -121,7 +121,7 @@ async def test_install_from_the_web_ui_goes_through_the_tray(
     request once (polling) and runs the same install as its menu item."""
     from fetchbox.modules.auth.deps import TRAY_ENV, TRAY_HEADER
 
-    dl = "https://github.com/fetchboxapp/fetchbox/releases/download/v9.0.0/"
+    dl = "https://github.com/getfetchbox/fetchbox/releases/download/v9.0.0/"
     names = ("Fetchbox-macOS-Silicon-v9.0.0.dmg", "Fetchbox-macOS-Intel-v9.0.0.dmg",
              "Fetchbox-Windows-10-11-v9.0.0-Setup.exe", "SHA256SUMS-desktop.txt")  # fmt: skip
     assets = [{"name": n, "browser_download_url": dl + n, "size": 1} for n in names]

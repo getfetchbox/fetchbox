@@ -1,7 +1,7 @@
 # Installed by the Fetchbox .deb. Settings: /etc/default/fetchbox.
 [Unit]
 Description=Fetchbox (movies and TV, found and downloaded)
-Documentation=https://github.com/fetchboxapp/fetchbox
+Documentation=https://github.com/getfetchbox/fetchbox
 Wants=network-online.target
 After=network-online.target
 

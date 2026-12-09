@@ -29,7 +29,7 @@ RETRIES = 4
 
 
 def user_agent() -> str:
-    return f"Fetchbox/{fetchbox.__version__} ( https://github.com/fetchboxapp/fetchbox )"
+    return f"Fetchbox/{fetchbox.__version__} ( https://github.com/getfetchbox/fetchbox )"
 
 
 def cover_url(release_group_id: str, size: int = 250) -> str:

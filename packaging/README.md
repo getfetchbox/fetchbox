@@ -49,14 +49,14 @@ Releases follow the same flow as roast-telemetry:
    `git tag vX.Y.Z && git push origin vX.Y.Z`.
 2. `release.yml` here runs the tests and checks the tag matches the version. It then
    publishes a GitHub Release with the wheel, the sdist and a source zip.
-3. `notify-desktop.yml` asks the `fetchboxapp/fetchbox-artifacts` repo (public: free Actions minutes) to build
-   the desktop apps for that tag. This needs a `DESKTOP_DISPATCH_TOKEN` secret here: a
-   fine-grained token with "Contents: Read and write" on fetchbox and
-   fetchbox-artifacts. Without the secret it skips itself with a warning.
+3. `notify-desktop.yml` asks the `getfetchbox/fetchbox-artifacts` repo (public: free Actions minutes) to build
+   the desktop apps for that tag, with a short-lived token from the project's GitHub App
+   (getfetchbox-bot): the repo variable `BOT_APP_ID` and secret `BOT_PRIVATE_KEY`.
+   Without them it skips itself with a warning.
 4. That repo's `desktop-build.yml` builds Windows, macOS Silicon, macOS Intel and Linux.
    It smoke-tests each build, makes and tests the installers (and the tray's update
    path), then uploads them with `SHA256SUMS-desktop.txt` to this repo's release for the
-   tag. The same token is its `FETCHBOX_RELEASE_TOKEN` secret.
+   tag, with a token from the same app (the same `BOT_APP_ID` and `BOT_PRIVATE_KEY` there).
 
 Installed desktop copies (the Windows installer's, a macOS app in a writable folder)
 update themselves from the tray: it downloads the release's installer for that

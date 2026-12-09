@@ -1,7 +1,7 @@
 # docker compose -f docker/compose.yaml up -d   (then open http://<host>:8787)
 services:
   fetchbox:
-    image: ghcr.io/fetchboxapp/fetchbox:latest
+    image: ghcr.io/getfetchbox/fetchbox:latest
     container_name: fetchbox
     restart: unless-stopped
     environment:

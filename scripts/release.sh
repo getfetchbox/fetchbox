@@ -22,7 +22,9 @@
 # Each step stops the release when it fails, saying why; run it again to carry on (a
 # done bump, an open PR, a merged one and a pushed tag are each picked up).
 #
-# Needs: gh (signed in), uv, npm, git. Optional: RELEASE_TRAILERS, lines added to the
+# Needs: gh, uv, npm, git, and the project's GitHub App key (~/.getfetchbox: bot.pem and
+# bot_token.py): every GitHub call and push acts as the app (getfetchbox-bot), never a
+# person's account. Optional: RELEASE_TRAILERS, lines added to the
 # version commit (e.g. Co-Authored-By); RELEASE_REPO / RELEASE_DESKTOP_REPO for forks.
 set -euo pipefail
 
@@ -30,8 +32,8 @@ V=${1:?version, e.g. 0.10.52}
 BRANCH=${2:?the local branch to release}
 NOTES=${3:?a file with the PR description}
 TITLE=${4:-$V}
-R=${RELEASE_REPO:-fetchboxapp/fetchbox}
-A=${RELEASE_DESKTOP_REPO:-fetchboxapp/fetchbox-artifacts}
+R=${RELEASE_REPO:-getfetchbox/fetchbox}
+A=${RELEASE_DESKTOP_REPO:-getfetchbox/fetchbox-artifacts}
 REMOTE_BRANCH="rel-$V"
 export UV_LINK_MODE=${UV_LINK_MODE:-copy}
 
@@ -41,6 +43,29 @@ NOTES=$(cd "$(dirname "$NOTES")" && pwd)/$(basename "$NOTES")
 T0=$(date +%s)
 say() { echo "[$(( ($(date +%s) - T0) / 60 )) min] $*"; }
 stop() { echo "stopping: $*"; exit 1; }
+
+# The project's bot: gh and git push/fetch use an installation token from its GitHub App,
+# minted again once it's 45 minutes old (they last an hour; a release can take longer).
+BOT_TOKEN_CMD=${RELEASE_BOT_TOKEN_CMD:-"uv run -q --no-project --with pyjwt --with cryptography --with httpx python -I $HOME/.getfetchbox/bot_token.py"}
+TOKEN_AT=0
+fresh_token() {
+  if [ $(( $(date +%s) - TOKEN_AT )) -gt 2700 ]; then
+    GH_TOKEN=$(cd ~ && $BOT_TOKEN_CMD) || stop "no token from the project's bot"
+    export GH_TOKEN
+    TOKEN_AT=$(date +%s)
+  fi
+}
+gh() { fresh_token; command gh "$@"; }
+git() {
+  case "${1:-}" in
+    push|fetch|pull|ls-remote)
+      fresh_token
+      command git -c credential.helper= \
+        -c credential.helper='!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f' "$@" ;;
+    *) command git "$@" ;;
+  esac
+}
+fresh_token
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
@@ -110,14 +135,14 @@ checks_done() {  # the PR's checks for this commit all finished (and some were r
 }
 checks_pass() { ! gh pr checks "$N" -R "$R" 2>/dev/null | awk -F'\t' '{print $2}' | grep -qvE "^pass$|^skipping$"; }
 sleep 20
-until checks_done; do sleep 30; done
+until checks_done; do fresh_token; sleep 30; done
 if ! checks_pass; then
   gh pr checks "$N" -R "$R" | grep fail || true
   RID=$(gh pr checks "$N" -R "$R" 2>/dev/null | grep fail | grep -oE 'runs/[0-9]+' | head -1 | cut -d/ -f2)
   say "a check failed: running it once more"
   gh run rerun "$RID" -R "$R" --failed
   sleep 30
-  until checks_done; do sleep 30; done
+  until checks_done; do fresh_token; sleep 30; done
   checks_pass || stop "the PR's checks failed twice"
 fi
 say "PR checks pass"
@@ -145,6 +170,7 @@ run_of() {  # repo, workflow file, branch or tag: its newest run's id
 # while it's still going (0.14.4: its Docker job still building, taken for a failure)
 wait_run() {
   until [ "$(gh run view "$2" -R "$1" --json status -q .status 2> /dev/null)" = completed ]; do
+    fresh_token
     sleep 30
   done
 }
@@ -169,7 +195,7 @@ AID=$(gh run list -R "$A" --event repository_dispatch -L5 --json databaseId,crea
 desktop() { gh api "repos/$A/actions/runs/$AID" -q ".$1"; }
 wait_desktop() {
   local end=$(( $(date +%s) + $1 * 60 ))
-  while [ "$(date +%s)" -lt "$end" ]; do [ "$(desktop status)" = completed ] && return 0; sleep 20; done
+  while [ "$(date +%s)" -lt "$end" ]; do fresh_token; [ "$(desktop status)" = completed ] && return 0; sleep 20; done
   return 1
 }
 for try in 1 2; do

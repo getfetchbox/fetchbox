@@ -1,6 +1,6 @@
 # fetchbox-plugin-api
 
-The [Fetchbox](https://github.com/fetchboxapp/fetchbox) plugin API, version 1: the base
+The [Fetchbox](https://github.com/getfetchbox/fetchbox) plugin API, version 1: the base
 classes, types and test kit a plugin is written against.
 
 ```python
@@ -25,5 +25,5 @@ Within API 1 everything here only grows: nothing is removed, renamed or changes 
 Fetchbox includes this package, so a plugin needs only `fetchbox-plugin-api` as a dependency.
 
 The guide, with everything the API offers and the test kit:
-[Writing Fetchbox plugins](https://github.com/fetchboxapp/fetchbox/blob/main/docs/plugins.md).
-Every class and function: [the API reference](https://github.com/fetchboxapp/fetchbox/blob/main/docs/plugin-api.md).
+[Writing Fetchbox plugins](https://github.com/getfetchbox/fetchbox/blob/main/docs/plugins.md).
+Every class and function: [the API reference](https://github.com/getfetchbox/fetchbox/blob/main/docs/plugin-api.md).

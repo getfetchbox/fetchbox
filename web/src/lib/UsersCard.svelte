@@ -333,7 +333,7 @@
 <div class="card stack">
 	<p class="muted small">
 		{tx.friends_and_family_can_ask_for(opts?.server || tx.your_media_server)}
-		<a href="https://github.com/fetchboxapp/fetchbox/blob/main/docs/requests.md" target="_blank" rel="noreferrer">{tx.how_it_works}</a>
+		<a href="https://github.com/getfetchbox/fetchbox/blob/main/docs/requests.md" target="_blank" rel="noreferrer">{tx.how_it_works}</a>
 	</p>
 	{#if noServer}
 		<p class="notice warn small">

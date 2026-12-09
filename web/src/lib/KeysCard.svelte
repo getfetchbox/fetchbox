@@ -64,7 +64,7 @@
 
 <div class="card stack">
 	<p class="muted small">
-		{tx.for_apps_that_talk_to_fetchbox} <code>/sonarr</code>{tx.or_radarr}<code>/radarr</code>{tx.with_a_key} <a href="https://github.com/fetchboxapp/fetchbox/blob/main/docs/compatibility.md" target="_blank" rel="noreferrer">{tx.how}</a>
+		{tx.for_apps_that_talk_to_fetchbox} <code>/sonarr</code>{tx.or_radarr}<code>/radarr</code>{tx.with_a_key} <a href="https://github.com/getfetchbox/fetchbox/blob/main/docs/compatibility.md" target="_blank" rel="noreferrer">{tx.how}</a>
 	</p>
 	{#if made}
 		<div class="notice info stack">

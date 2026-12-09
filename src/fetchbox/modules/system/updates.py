@@ -17,7 +17,7 @@ import httpx
 
 import fetchbox
 
-REPO = "fetchboxapp/fetchbox"
+REPO = "getfetchbox/fetchbox"
 FEED = f"https://api.github.com/repos/{REPO}/releases?per_page=30"
 TTL = 6 * 3600.0
 

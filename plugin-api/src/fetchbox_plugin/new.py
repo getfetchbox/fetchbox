@@ -65,7 +65,7 @@ def create(name: str, where: str | Path = ".", *, kind: Kind = "addon") -> Path:
     return root
 
 
-RELEASES = "https://github.com/fetchboxapp/fetchbox/releases/download"
+RELEASES = "https://github.com/getfetchbox/fetchbox/releases/download"
 
 
 def _sources() -> str:
@@ -294,7 +294,7 @@ _README = """
 
 {what}
 
-A [Fetchbox](https://github.com/fetchboxapp/fetchbox) plugin.
+A [Fetchbox](https://github.com/getfetchbox/fetchbox) plugin.
 
 ## Develop
 
