@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { dayText } from '#lib/days.ts';
 	import StatusIcon from '#lib/StatusIcon.svelte';
 	import { sceneOrder } from '#lib/sceneOrder.ts';
 	import { daysUntil, localDay } from '#lib/days.ts';
@@ -550,14 +551,20 @@
 	const setAvailability = (v: string) =>
 		act('availability', () => patch(`/titles/${id}`, { minimum_availability: v }, title!.etag));
 	// anything monitored that isn't released yet (movie, episode, album, item): one wording
-	const notOut = (date?: string | null) => (date ? tx.not_out_yet_date(date) : tx.not_out_yet_plain);
+	// a movie not out yet, as Add's dialog says it: "Not out yet: digitally Mar 16, 2027"
+	const notOut = (date?: string | null) => {
+		if (!date) return tx.not_out_yet_plain;
+		const t = title;
+		const how = !t ? tx.how_out : date === t.digital_date ? tx.how_digitally : date === t.physical_date ? tx.how_on_disc : date === t.theatrical_date ? tx.how_in_cinemas : tx.how_out;
+		return tx.not_out_yet(how, dayText(date));
+	};
 	const todayIso = () => new Date().toISOString().slice(0, 10);
 	const aired = (e: S['EpisodeOut']) => !!e.air_date && e.air_date <= new Date().toISOString().slice(0, 10);
 	// Missing only when wanted (ticked), out and not here; unticked and not here: not wanted
 	function epState(e: S['EpisodeOut']): string {
 		if (e.wanted.state !== 'acquired' && keptGone(e.wanted.id)) return keptGone(e.wanted.id);
 		if (e.wanted.state === 'missing' && !e.wanted.monitored) return tx.not_monitored_cap;
-		if (e.wanted.state === 'missing' && !aired(e)) return notOut(e.air_date);
+		if (e.wanted.state === 'missing' && !aired(e)) return tx.not_out_yet_plain; // (its date: its own column)
 		return '';
 	}
 	function seasonCount(x: S['SeasonOut']): string {
@@ -784,16 +791,17 @@
 		return out;
 	});
 	// History: an icon and a colour per kind of event
+	// (drawn, in the status icons' style: grabbed and imported are those very icons)
 	const MARK: Record<string, [string, string]> = {
-		grabbed: ['↓', 'accent'],
-		imported: ['✓', 'ok'],
-		upgraded: ['↑', 'ok'],
-		failed: ['✕', 'error'],
-		deleted: ['−', 'warn'],
-		unlocked: ['◌', 'muted'],
-		sidecar_added: ['+', 'accent'],
-		sidecar_removed: ['−', 'muted'],
-		plugin_action: ['◆', 'accent']
+		grabbed: ['down', 'accent'],
+		imported: ['check', 'ok'],
+		upgraded: ['up', 'ok'],
+		failed: ['cross', 'error'],
+		deleted: ['minus', 'warn'],
+		unlocked: ['ring', 'muted'],
+		sidecar_added: ['plus', 'accent'],
+		sidecar_removed: ['minus', 'muted'],
+		plugin_action: ['diamond', 'accent']
 	};
 
 	const EVENTS: Record<string, string> = $derived({
@@ -1050,7 +1058,7 @@
 									{#each AVAIL as [v, l] (v)}<option value={v} selected={v === title.minimum_availability}>{l}</option>{/each}
 								</select>
 								{#if title.available_from && wanted.state !== 'acquired'}
-									<span class="muted small">{tx.automatic_search_waits_until(title.available_from)}</span>
+									<span class="muted small">{tx.automatic_search_waits_until(dayText(title.available_from))}</span>
 								{/if}
 							</div>
 						</div>
@@ -1058,9 +1066,9 @@
 					</div>
 					{#if title.theatrical_date || title.digital_date || title.physical_date}
 						<div class="row small muted dots">
-							{#if title.theatrical_date}<span>{tx.cinemas(title.theatrical_date)}</span>{/if}
-							{#if title.digital_date}<span>{tx.digital(title.digital_date)}</span>{/if}
-							{#if title.physical_date}<span>{tx.disc(title.physical_date)}</span>{/if}
+							{#if title.theatrical_date}<span>{tx.cinemas(dayText(title.theatrical_date))}</span>{/if}
+							{#if title.digital_date}<span>{tx.digital(dayText(title.digital_date))}</span>{/if}
+							{#if title.physical_date}<span>{tx.disc(dayText(title.physical_date))}</span>{/if}
 						</div>
 					{/if}
 				{:else if music}
@@ -1498,7 +1506,7 @@
 													</span>
 												</span>
 											</td>
-											<td class="muted small date">{e.air_date ?? ''}</td>
+											<td class="muted small date">{e.air_date ? dayText(e.air_date) : ''}</td>
 											<td class="state">
 												{#if epState(e)}<span class="muted small">{epState(e)}</span>{:else}<Badge state={e.wanted.state} />{/if}
 												{#if keptLabel(e.wanted.id)}<span class="muted small kept">{keptLabel(e.wanted.id)}</span>{/if}
@@ -1575,9 +1583,23 @@
 		{:else}
 			<ol class="timeline">
 				{#each grouped as { h, n } (h.id)}
-					{@const [icon, tone] = MARK[h.type] ?? ['•', 'muted']}
+					{@const [icon, tone] = MARK[h.type] ?? ['dot', 'muted']}
 					<li>
-						<span class="mark {tone}" aria-hidden="true">{icon}</span>
+						<span class="mark {tone}" aria-hidden="true">
+							{#if icon === 'down'}<StatusIcon tone="downloading" />
+							{:else if icon === 'check'}<StatusIcon tone="acquired" />
+							{:else}
+								<svg class="ev" viewBox="0 0 16 16">
+									{#if icon === 'up'}<path d="M8 12.8V5.6M4.9 8.5L8 5.4l3.1 3.1M4.2 2.7h7.6" />
+									{:else if icon === 'cross'}<path d="M4.6 4.6l6.8 6.8M11.4 4.6l-6.8 6.8" />
+									{:else if icon === 'minus'}<path d="M4 8h8" />
+									{:else if icon === 'plus'}<path d="M8 4v8M4 8h8" />
+									{:else if icon === 'ring'}<circle cx="8" cy="8" r="4.6" stroke-dasharray="2.4 1.9" />
+									{:else if icon === 'diamond'}<path class="solid" d="M8 3.2l4.8 4.8L8 12.8 3.2 8z" />
+									{:else}<circle class="solid" cx="8" cy="8" r="1.8" />{/if}
+								</svg>
+							{/if}
+						</span>
 						<div class="event">
 							<div class="spread">
 								<span><strong>{EVENTS[h.type] ?? h.type}</strong>{#if n > 1}<span class="muted small count">{tx.episodes_2(n)}</span>{/if}</span>
@@ -2127,6 +2149,22 @@
 		font-weight: 800;
 		background: var(--surface);
 		border: 2px solid currentColor;
+	}
+	.mark :global(svg.status-icon),
+	.mark svg.ev {
+		width: 0.95rem;
+		height: 0.95rem;
+	}
+	.mark svg.ev {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.9;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.mark svg.ev .solid {
+		fill: currentColor;
+		stroke: none;
 	}
 	.mark.ok {
 		color: var(--ok);

@@ -1,6 +1,7 @@
 <script lang="ts" module>
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import type { Title } from './api.ts';
+	import { dayText } from './days.ts';
 
 	export type Stage = 'acquired' | 'missing' | 'downloading' | 'unmonitored' | 'upcoming';
 
@@ -56,7 +57,7 @@
 			(stage === 'missing' || stage === 'acquired') && c && c.total > 0
 				? tx.of_in_your_library(c.acquired, c.total, c.noun)
 				: stage === 'upcoming' && t.available_from
-					? t.available_from
+					? dayText(t.available_from)
 					: '';
 		return { label, tone: stage, detail };
 	}

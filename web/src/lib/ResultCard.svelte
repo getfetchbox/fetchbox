@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { daysUntil } from './days.ts';
+	import { dayText, daysUntil } from './days.ts';
 	import { i18n, tx } from '#lib/i18n/index.svelte.ts';
 	// One title as a card: Add's search results and Trending alike. Its poster (with its
 	// rank, on Trending), its name, year and rating, its status, a line of figures, what it's
@@ -64,7 +64,7 @@
 	// the year's place: its release date when the day is known ("Nov 10, 2016"; one still
 	// to come says so), else the year
 	const day = $derived(
-		released ? new Date(`${released}T12:00:00`).toLocaleDateString(i18n.locale, { day: 'numeric', month: 'short', year: 'numeric' }) : null
+		released ? dayText(released) : null
 	);
 	const when = $derived(dateText ? dateText : day ? (daysUntil(`${released}T12:00:00`) > 0 ? tx.coming_on(day) : day) : year ? String(year) : null);
 	function key(e: KeyboardEvent) {
