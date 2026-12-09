@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FALLBACKS = Path(__file__).resolve().parent / "license-fallbacks"
 LICENSE_NAMES = re.compile(r"(LICEN[CS]E|COPYING|NOTICE|AUTHORS)[^/]*$", re.I)
 # Compiled into the web UI bundle (the rest of web/ is build tooling only).
-UI_RUNTIME = ["svelte", "@sveltejs/kit", "devalue", "esm-env", "clsx"]
+UI_RUNTIME = ["svelte", "@sveltejs/kit", "devalue", "esm-env", "clsx", "@michaelyagi/shoji"]
 LGPL_NOTE = (
     "pystray is licensed under the LGPL-3.0 and is included unmodified. Fetchbox's full\n"
     "source and build scripts are public (https://github.com/fetchboxapp/fetchbox), so\n"
