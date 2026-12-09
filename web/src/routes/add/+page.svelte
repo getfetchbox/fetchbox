@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { sceneOrder } from '#lib/sceneOrder.ts';
 	import { movieWhen, wantMovieDates } from '#lib/movieDates.svelte.ts';
 	import { loadFound, local } from '#lib/i18n/found.svelte.ts';
 	import { localUrl } from '#lib/i18n/links.ts';
@@ -237,7 +238,7 @@
 			.then((d) => {
 				if (pending !== p) return;
 				detail = d;
-				shots = (d.backdrop_urls ?? []).slice(0, 4);
+				shots = sceneOrder(d.backdrop_urls).slice(0, 4);
 				cast = d.cast ?? [];
 			})
 			.catch(() => {});
@@ -281,7 +282,7 @@
 		};
 		const name = rel ? rel.name : pending.kind === 'music' ? pending.a.name : local(pending.r)?.name || pending.r.name;
 		// every scene first, then its posters (its own first): all of them
-		const scenes = detail?.backdrop_urls ?? [];
+		const scenes = sceneOrder(detail?.backdrop_urls);
 		scenes.forEach((u, i) => add(u, tx.scene_of(i + 1, scenes.length)));
 		add(headPicture, name);
 		if (pending.kind === 'music') add((pending.a as Partial<S['ArtistFound']>).picture || musicAbout?.photo, pending.a.name);
