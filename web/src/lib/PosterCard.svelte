@@ -98,7 +98,16 @@
 					<circle cx="10" cy="10" r="7.5" class="track" />
 					<circle cx="10" cy="10" r="7.5" class="fill" style:stroke-dasharray="{ring * 47.1} 47.1" />
 				</svg>
-			{:else if stage === 'acquired'}✓{:else if stage === 'missing'}!{:else if stage === 'upcoming'}…{:else}–{/if}
+			{:else}
+				<!-- a shape for each, centred (not a text character: those sit on their line's
+				     baseline): ✓ in library, ! missing, a clock not out yet, ‖ not monitored -->
+				<svg class="mark" viewBox="0 0 16 16" aria-hidden="true">
+					{#if stage === 'acquired'}<path d="M3.5 8.4l3 3 6-6.6" />
+					{:else if stage === 'missing'}<path d="M8 3.6v5.3" /><circle class="dot" cx="8" cy="12.1" r="1.15" />
+					{:else if stage === 'upcoming'}<circle cx="8" cy="8" r="5.6" /><path d="M8 5.1v3.2l2.1 1.4" />
+					{:else}<rect class="solid" x="4.9" y="4.4" width="2.1" height="7.2" rx="0.7" /><rect class="solid" x="9" y="4.4" width="2.1" height="7.2" rx="0.7" />{/if}
+				</svg>
+			{/if}
 		</span>
 		{#if c && c.total > 0}
 			<span class="bar" title={tx.of_in_your_library(c.acquired, c.total, c.noun)} aria-label={tx.of_in_your_library(c.acquired, c.total, c.noun)}>
@@ -210,6 +219,22 @@
 		width: 1.2rem;
 		height: 1.2rem;
 		transform: rotate(-90deg);
+	}
+	/* the marks: drawn in the chip's colour, the same weight each */
+	.chip svg.mark {
+		width: 0.95rem;
+		height: 0.95rem;
+		transform: none;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.chip svg.mark .dot,
+	.chip svg.mark .solid {
+		fill: currentColor;
+		stroke: none;
 	}
 	.chip .track {
 		fill: none;
