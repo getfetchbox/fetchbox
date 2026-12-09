@@ -51,9 +51,10 @@
 	};
 
 	let gallery = $state.raw<Gallery | null>(null);
-	$effect(() => {
-		const g = new Gallery(document.createElement('div'), {
+	// the counter ("2 / 9") only when there's more than one to step through
+	const options = (counter: boolean) => ({
 			items: [],
+			counter,
 			preload: 2,
 			container: topDialog,
 			plugins: [Zoom, Fullscreen, Video],
@@ -64,10 +65,18 @@
 				locale: { videoUnavailable: tx.trailer_cant_play_here, watchVideo: tx.watch_on_youtube.replace('YouTube', '{provider}') }
 			}
 		});
+	// (a reinit() clears listeners: attached again after one)
+	const wire = (g: Gallery) => {
 		g.on('afterSlide', ({ to }) => {
 			if (at !== null) at = to;
 		});
 		g.on('close', () => (at = null));
+	};
+	let counterShown = true;
+	$effect(() => {
+		const g = new Gallery(document.createElement('div'), options(true));
+		counterShown = true;
+		wire(g);
 		gallery = g;
 		return () => {
 			g.destroy();
@@ -80,6 +89,12 @@
 		const want = at;
 		if (!g) return;
 		if (want !== null && !g.isOpen && items.length) {
+			const counter = items.length > 1;
+			if (counter !== counterShown) {
+				g.reinit(options(counter));
+				wire(g);
+				counterShown = counter;
+			}
 			g.updateSlides(items, want);
 			g.open(want);
 		} else if (want === null && g.isOpen) g.close();
