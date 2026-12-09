@@ -270,6 +270,10 @@ to record what holds the database: write transactions held over a second, a task
 its own write, and any moment the server's event loop is blocked for over half a second,
 each with the code responsible. Attach that file to a bug report.
 
+## Documentation
+
+Every guide in one place: [Fetchbox documentation](docs/README.md).
+
 ## Statuses
 
 What *In library*, *Missing*, *Not out yet*, *Not monitored*, *In Plex*, *Held* and the
