@@ -16,6 +16,7 @@ Wording: Delete is files to the recycle folder; Remove (from the library) keeps 
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Awaitable, Callable, Iterable
 from datetime import datetime, timedelta
 from typing import Any
@@ -65,6 +66,7 @@ class KeepService:
     def __init__(
         self, db: Database, bus: EventBus, *, media: Any, library: Any, downloads: Any,
         integrations: Any, grace_days: Callable[[], int] = lambda: GRACE_DAYS,
+        remove_when_deleted: Callable[[], bool] = lambda: True,
     ) -> None:  # fmt: skip
         self.db = db
         self.bus = bus
@@ -73,6 +75,7 @@ class KeepService:
         self.downloads = downloads
         self.integrations = integrations
         self.grace_days = grace_days
+        self.remove_when_deleted = remove_when_deleted
         self.notify: Notify | None = None  # (the requests' bell: set by the app)
 
     def _grace(self) -> timedelta:
@@ -320,7 +323,10 @@ class KeepService:
             await self._warn(tk, title, soon)
             counts["warned"] += len(soon)
         if due:
-            counts["deleted"] += await self._expire(title, due, actor=SYSTEM, user_id=tk.user_id)
+            remove = bool(self.remove_when_deleted())  # (Settings > Library)
+            counts["deleted"] += await self._expire(
+                title, due, actor=SYSTEM, user_id=tk.user_id, remove=remove
+            )
 
     async def _who(self, user_id: str | None) -> Any:
         if not user_id:
@@ -483,12 +489,40 @@ class KeepService:
         except Exception as exc:
             log.warning("keep.notice_failed", title=title.id, error=str(exc))
 
+    async def _finished(self, title: Title) -> bool:
+        """Nothing more to come of it: a movie; a show that has ended with none of it here
+        and none of it wanted (one still running stays, for its new episodes)."""
+        if title.kind == "movie":
+            return True
+        if title.kind != "series" or not (title.meta or {}).get("ended"):
+            return False
+        async with self.db.sessionmaker() as s:
+            left = (
+                await s.execute(
+                    select(WantedItem.id)
+                    .where(
+                        WantedItem.title_id == title.id,
+                        (WantedItem.state == "acquired") | WantedItem.monitored.is_(True),
+                    )
+                    .limit(1)
+                )
+            ).first()
+        return left is None
+
     async def _expire(
-        self, title: Title, items: list[ItemKeep], *, actor: Actor, user_id: str | None = None
+        self,
+        title: Title,
+        items: list[ItemKeep],
+        *,
+        actor: Actor,
+        user_id: str | None = None,
+        remove: bool = False,
     ) -> int:
         """These items deleted: their files to the recycle folder, the downloads that are
         only theirs removed with their data, no longer wanted. A file shared with an item
-        that stays (a double episode) is kept until that one goes too."""
+        that stays (a double episode) is kept until that one goes too. ``remove`` (time up,
+        Settings > Library): a movie, or an ended show with nothing left, then leaves the
+        library too."""  # fmt: skip
         from fetchbox.modules.library.models import MediaFileItem
 
         going = {i.wanted_item_id for i in items}
@@ -550,7 +584,10 @@ class KeepService:
                 .execution_options(synchronize_session=False)
             )
             await s.commit()
-        if title.kind == "series" and len(going) > 1:
+        removing = remove and await self._finished(title)
+        if removing:
+            text = f"{title.name} was deleted (not kept) and removed from your library"
+        elif title.kind == "series" and len(going) > 1:
             text = f"{len(going)} episodes of {title.name} were deleted (watched, not kept)"
         elif title.kind == "series":
             where = await self._episodes(list(going))
@@ -564,6 +601,9 @@ class KeepService:
         await self._tell(user_id, "keep_deleted", text, title)
         await self.bus.emit("title.keep_deleted", subject=Subject(type="title", id=title.id),
                             actor=actor, name=title.name, items=len(going))  # fmt: skip
+        if removing:
+            with contextlib.suppress(NotFoundError):
+                await self.media.delete_title(title.id, if_match=None, actor=actor)
         return len(going)
 
     async def _remove_downloads(self, going: set[str], done: set[str], actor: Actor) -> None:
