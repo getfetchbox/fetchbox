@@ -462,6 +462,7 @@ def create_app(
             db, bus, media=media, library=app.state.library, downloads=app.state.downloads,
             integrations=app.state.integrations,
             grace_days=lambda: config.current.storage.keep_after_watched_days,
+            remove_when_deleted=lambda: config.current.storage.keep_remove_when_deleted,
         )  # fmt: skip
         keeping.notify = requests.notify
         app.state.keeping = keeping

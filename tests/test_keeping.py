@@ -97,6 +97,9 @@ async def _movie(c: httpx.AsyncClient, **keep: Any) -> dict[str, Any]:
 async def test_a_movie_kept_until_its_watched(
     c: httpx.AsyncClient, fakes: Fakes, server: Running, told: list[Any]
 ) -> None:
+    # (Settings > Library: "Keep it in the library, not monitored"; removing it is below)
+    r = await c.patch("/system/config", json={"storage": {"keep_remove_when_deleted": False}})
+    assert r.status_code == 200, r.text
     watching = Watching(server)
     t = await _movie(c, mode="watched")
     keep = (await c.get(f"/titles/{t['id']}/keep")).json()
@@ -185,6 +188,75 @@ async def test_a_shows_episodes_each_on_their_own(
     await svc.tick()
     assert not double.exists() and two.exists()
     assert told[-1][2].startswith("Severance S01E06 was deleted")
+
+
+async def test_a_kept_movie_is_removed_once_deleted(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running, told: list[Any]
+) -> None:
+    """By default (Settings > Library) a movie whose time is up goes from the library too:
+    its files to the recycle folder, and the title removed."""
+    assert (await c.get("/system/config")).json()["config"]["storage"]["keep_remove_when_deleted"]
+    t = await _movie(c, mode="days", days=7)
+    [w] = [x["id"] for x in (await c.get("/wanted", params={"title_id": t["id"]})).json()["items"]]
+    path = await _file(server, "movie", [w], "Dune (2021)/Dune.mkv")
+    svc = server.app.state.keeping
+    await svc.tick()
+    await _due(server, [w], utcnow() - timedelta(minutes=1))
+    assert (await svc.tick())["deleted"] == 1
+    assert not path.exists()
+    assert any(p.name == "Dune.mkv" for p in Path(path.parents[1]).rglob("*.mkv")), "recycled"
+    assert (await c.get(f"/titles/{t['id']}")).status_code == 404  # (removed)
+    said = ("Dune was deleted (not kept) and removed from your library; its files are in the "
+            "recycle folder, and Plex drops it")  # fmt: skip
+    assert told[-1][1:] == ("keep_deleted", said)
+    assert (await c.get("/keep/not-kept")).json() == []
+    assert (await svc.tick())["deleted"] == 0
+    # Delete now (on its page) leaves it in the library: the page you're on stays
+    t = await _movie(c, mode="days", days=30)
+    [w] = [x["id"] for x in (await c.get("/wanted", params={"title_id": t["id"]})).json()["items"]]
+    await _file(server, "movie", [w], "Dune (2021)/Dune.mkv")
+    await svc.tick()
+    await c.post(f"/titles/{t['id']}/keep/delete", json={})
+    assert (await c.get(f"/titles/{t['id']}")).status_code == 200
+
+
+async def test_an_ended_show_is_removed_once_nothing_is_left(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running, told: list[Any]
+) -> None:
+    """A show is removed only when it has ended and nothing of it is left (none here, none
+    wanted); one still running stays, for its new episodes."""
+    from fetchbox.modules.media.models import Title
+
+    body = {"kind": "series", "tmdb_id": SEVERANCE, "monitor_mode": "all", "search": False,
+            "profile_id": await standard_hd(c), "keep": {"mode": "days", "days": 7}}  # fmt: skip
+    t = (await c.post("/titles", json=body)).json()
+    eps = (await c.get(f"/titles/{t['id']}/episodes")).json()[0]["episodes"]
+    e1 = eps[0]["wanted"]["id"]
+    others = [e["wanted"]["id"] for e in eps[1:]]
+    await _file(server, "series", [e1], "Severance/S01E01.mkv")
+    svc = server.app.state.keeping
+    await svc.tick()
+    # still running (and other episodes wanted): the show stays
+    await _due(server, [e1], utcnow() - timedelta(minutes=1))
+    assert (await svc.tick())["deleted"] == 1
+    assert (await c.get(f"/titles/{t['id']}")).status_code == 200
+    # ended, and nothing else wanted: its last episode going takes the show with it
+    e2 = others[0]
+    await _file(server, "series", [e2], "Severance/S01E02.mkv")
+    async with server.app.state.fb.db.sessionmaker() as s:
+        row = await s.get(Title, t["id"])
+        row.meta = {**(row.meta or {}), "ended": True}
+        await s.execute(  # (every other episode, every season: not wanted)
+            update(WantedItem)
+            .where(WantedItem.title_id == t["id"], WantedItem.id.not_in([e1, e2]))
+            .values(monitored=False)
+        )
+        await s.commit()
+    await svc.tick()
+    await _due(server, [e2], utcnow() - timedelta(minutes=1))
+    assert (await svc.tick())["deleted"] == 1
+    assert (await c.get(f"/titles/{t['id']}")).status_code == 404
+    assert "removed from your library" in told[-1][2]
 
 
 async def test_kept_for_days_and_changed_on_its_page(

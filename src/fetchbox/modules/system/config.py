@@ -83,6 +83,12 @@ class StorageConfig(BaseModel):
         description="A title kept until it's watched: its files are deleted this many days "
         "after (each episode of a show on its own)",
     )  # fmt: skip
+    keep_remove_when_deleted: bool = Field(
+        default=True,
+        description="A kept movie whose time is up: removed from the library once its files "
+        "are deleted (off: it stays, not monitored). The same for a show that has ended, "
+        "once nothing of it is left",
+    )
     rename_existing: bool = Field(
         default=False,
         description="Allow renaming files already in the library to the current naming "
