@@ -179,6 +179,20 @@ RID=$(run_of "$R" release.yml "v$V")
 [ -n "$RID" ] || stop "no release run for v$V"
 wait_run "$R" "$RID"
 if [ "$(gh run view "$RID" -R "$R" --json conclusion -q .conclusion)" != success ]; then
+  # It waits for main's own CI on this commit: when that's what failed (0.17.13: a slow
+  # torrent test on Windows), its failed jobs run again first, else the rerun fails the same
+  CID=$(gh run list -R "$R" --workflow ci.yml --branch main --commit "$MERGED" -L1 --json databaseId -q '.[0].databaseId')
+  if [ -n "$CID" ]; then
+    wait_run "$R" "$CID"
+    if [ "$(gh run view "$CID" -R "$R" --json conclusion -q .conclusion)" != success ]; then
+      say "main's CI failed for this commit: running its failed jobs once more"
+      gh run view "$CID" -R "$R" --json jobs -q '.jobs[] | select(.conclusion == "failure") | "  \(.name)"' || true
+      gh run rerun "$CID" -R "$R" --failed
+      sleep 30
+      wait_run "$R" "$CID"
+      [ "$(gh run view "$CID" -R "$R" --json conclusion -q .conclusion)" = success ] || stop "main's CI failed twice"
+    fi
+  fi
   say "the release run failed: running it once more"
   gh run rerun "$RID" -R "$R" --failed
   sleep 30
