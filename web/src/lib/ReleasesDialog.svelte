@@ -1,0 +1,287 @@
+<script lang="ts" module>
+	import type { S } from './api.ts';
+	// What the window lists releases for: a movie, an episode, a season, a whole show, an
+	// album or a plugin's item. ``load`` asks the indexers; ``best`` (a season or a whole
+	// show) downloads the best for every episode still to get, as a search would.
+	export type ReleasesAsk = {
+		heading: string;
+		have?: string;
+		load: () => Promise<S['InteractiveOut']>;
+		best?: { hint: string; run: () => unknown };
+	};
+</script>
+
+<script lang="ts">
+	// Choose a release: every release the indexers have for it, the accepted ones first
+	// (the one a search would pick marked Best), the rejected ones folded away with why.
+	// The newest ask wins: one asked earlier that answers later is dropped.
+	import { srv } from '#lib/i18n/serverText.ts';
+	import { tx } from '#lib/i18n/index.svelte.ts';
+	import { ApiError, bytes } from './api.ts';
+
+	let {
+		ask,
+		busy = false,
+		onGrab,
+		onclose
+	}: {
+		ask: ReleasesAsk | null;
+		busy?: boolean;
+		onGrab: (r: S['ReleaseOut'], result: S['InteractiveOut']) => unknown;
+		onclose: () => void;
+	} = $props();
+
+	let dialog = $state<HTMLDialogElement | null>(null);
+	let result = $state<S['InteractiveOut'] | null>(null);
+	let error = $state('');
+
+	$effect(() => {
+		const a = ask;
+		if (!a) {
+			if (dialog?.open) dialog.close();
+			return;
+		}
+		result = null;
+		error = '';
+		if (dialog && !dialog.open) dialog.showModal();
+		a.load()
+			.then((r) => {
+				if (ask === a) result = r;
+			})
+			.catch((e) => {
+				if (ask === a) error = e instanceof ApiError ? e.message : String(e);
+			});
+	});
+
+	const accepted = $derived(result ? result.releases.filter((r) => r.accepted) : []);
+	const rejected = $derived(result ? result.releases.filter((r) => !r.accepted) : []);
+	const best = $derived(result?.picks?.[0] ?? accepted[0]?.release_id ?? null);
+
+	function covers(r: S['ReleaseOut']): string {
+		const eps = (r.episodes ?? []) as number[][];
+		if (eps.length === 0) return '';
+		const pad = (n: number) => String(n).padStart(2, '0');
+		const [s0, e0] = eps[0];
+		const last = eps[eps.length - 1];
+		if (last[0] !== s0) return `S${pad(s0)}–S${pad(last[0])}`;
+		const range = eps.length === 1 ? `S${pad(s0)}E${pad(e0)}` : `S${pad(s0)}E${pad(e0)}–E${pad(last[1])}`;
+		return r.season_pack ? tx.season_pack_suffix(range) : range;
+	}
+	function facts(r: S['ReleaseOut']): string {
+		const c = r.candidate;
+		const people =
+			c.protocol === 'usenet' ? (c.grabs != null ? `${c.grabs} grabs` : '') : c.seeders != null ? tx.n_seeders(c.seeders) : '';
+		const score = r.format_score ? ` (${r.format_score > 0 ? '+' : ''}${r.format_score})` : '';
+		return [covers(r), `${r.quality}${score}`, bytes(c.size), people, c.source_name].filter(Boolean).join(' · ');
+	}
+	const close = () => dialog?.close();
+</script>
+
+{#snippet row(r: S['ReleaseOut'])}
+	<li class="rel" class:off={!r.accepted}>
+		<div class="what">
+			<div class="name" title={r.candidate.title}>
+				{#if r.candidate.protocol === 'usenet'}<span class="badge usenet" title={tx.an_nzb_for_sabnzbd_or_nzbget}>{tx.usenet}</span>{/if}
+				{r.candidate.title}
+			</div>
+			<div class="facts">{facts(r)}</div>
+			{#each r.rejections as rej}<div class="why">{srv(rej.message)}</div>{/each}
+		</div>
+		{#if r.release_id === best}<span class="best">{tx.best_pick}</span>{/if}
+		<button
+			class="small"
+			class:primary={r.release_id === best}
+			onclick={() => result && onGrab(r, result)}
+			disabled={busy}
+			title={r.accepted ? '' : tx.rejected_grab_anyway}>{tx.download}</button
+		>
+	</li>
+{/snippet}
+
+<dialog class="releases" bind:this={dialog} onclose={onclose} aria-labelledby="releases-title">
+	{#if ask}
+		<header>
+			<h2 id="releases-title">{ask.heading}</h2>
+			<button class="x" onclick={close} aria-label={tx.close} title={tx.close}>✕</button>
+		</header>
+		{#if ask.have}<p class="have">{ask.have}</p>{/if}
+		{#if error}
+			<p class="notice error">{error}</p>
+		{:else if !result}
+			<p class="muted pad">{tx.searching_every_indexer}</p>
+		{:else}
+			{#each result.failures as f}<p class="notice warn">{f.indexer_name}: {f.error}</p>{/each}
+			{#if ask.best && accepted.length}
+				<div class="bulk">
+					<button class="primary" onclick={() => (ask?.best?.run(), close())} disabled={busy}>{tx.download_the_best}</button>
+					<span>{ask.best.hint}</span>
+				</div>
+			{/if}
+			{#if result.releases.length === 0}
+				<p class="muted pad">{tx.no_releases_found(result.indexers_searched === 0 ? tx.add_an_indexer_in_settings : '')}</p>
+			{:else}
+				{#if accepted.length}
+					<ul class="list">{#each accepted as r (r.release_id)}{@render row(r)}{/each}</ul>
+				{:else}
+					<p class="muted pad">{tx.none_accepted}</p>
+				{/if}
+				{#if rejected.length}
+					<details class="rejected" open={!accepted.length}>
+						<summary>{tx.rejected_n(rejected.length)}</summary>
+						<ul class="list">{#each rejected as r (r.release_id)}{@render row(r)}{/each}</ul>
+					</details>
+				{/if}
+			{/if}
+			<p class="count">
+				{tx.result_from_indexer_the_best_are(result.releases.length, result.releases.length === 1 ? '' : 's', result.indexers_searched, result.indexers_searched === 1 ? '' : 's')}
+			</p>
+		{/if}
+	{/if}
+</dialog>
+
+<style>
+	dialog.releases {
+		width: min(46rem, calc(100vw - 2rem));
+		padding: 0;
+	}
+	header {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 0.8rem 0.8rem 0.6rem 1rem;
+		background: var(--surface);
+	}
+	h2 {
+		margin: 0;
+		font-size: 1.1rem;
+		overflow-wrap: anywhere;
+	}
+	.x {
+		flex: none;
+		width: 2rem;
+		height: 2rem;
+		padding: 0;
+		border: 0;
+		border-radius: 50%;
+		background: none;
+		color: var(--muted);
+		font-size: 1rem;
+	}
+	.x:hover {
+		background: var(--surface-2);
+		color: var(--text);
+	}
+	.have,
+	.pad {
+		margin: 0;
+		padding: 0 1rem 0.75rem;
+		font-size: 0.85rem;
+	}
+	.have {
+		color: var(--muted);
+	}
+	.notice {
+		margin: 0 1rem 0.6rem;
+	}
+	.bulk {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem 0.8rem;
+		padding: 0.75rem 1rem;
+		border-top: 1px solid var(--border);
+	}
+	.bulk span {
+		color: var(--muted);
+		font-size: 0.82rem;
+	}
+	.list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.rel {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto auto;
+		align-items: center;
+		gap: 0.75rem;
+		padding: 0.6rem 1rem;
+		border-top: 1px solid var(--border);
+	}
+	.what {
+		min-width: 0;
+	}
+	.name {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		font-size: 0.9rem;
+	}
+	.off .name {
+		color: var(--muted);
+	}
+	.facts,
+	.why {
+		font-size: 0.78rem;
+		margin-top: 0.1rem;
+	}
+	.facts {
+		color: var(--muted);
+	}
+	.why {
+		color: var(--warn);
+	}
+	.best {
+		font-size: 0.72rem;
+		font-weight: 700;
+		color: var(--ok);
+		border: 1px solid currentColor;
+		border-radius: 999px;
+		padding: 0.05rem 0.45rem;
+		white-space: nowrap;
+	}
+	.usenet {
+		margin-right: 0.25rem;
+		vertical-align: 1px;
+	}
+	.rel button {
+		white-space: nowrap;
+	}
+	.rejected {
+		border-top: 1px solid var(--border);
+	}
+	.rejected summary {
+		cursor: pointer;
+		padding: 0.6rem 1rem;
+		color: var(--muted);
+		font-size: 0.85rem;
+	}
+	.count {
+		margin: 0;
+		padding: 0.6rem 1rem 0.8rem;
+		border-top: 1px solid var(--border);
+		color: var(--muted);
+		font-size: 0.78rem;
+	}
+	/* phones: the name may take two lines; the Best mark goes (its button says it) */
+	@media (max-width: 640px) {
+		.rel {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+		.best {
+			display: none;
+		}
+		.name {
+			white-space: normal;
+			overflow-wrap: anywhere;
+			display: -webkit-box;
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
+			-webkit-box-orient: vertical;
+		}
+	}
+</style>

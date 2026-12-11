@@ -55,7 +55,12 @@ async def interactive_search(
     request: Request,
     p: CurrentPrincipal,
     wanted_item_id: str | None = Query(None, min_length=1, description="A movie or an episode"),
-    title_id: str | None = Query(None, min_length=1, description="With season: a season search"),
+    title_id: str | None = Query(
+        None,
+        min_length=1,
+        description="With season: a season search; alone, the whole title (a series' "
+        "every season, complete-series packs too)",
+    ),
     season: int | None = Query(None, ge=0),
 ) -> InteractiveOut:
     """Search every enabled indexer now and return every result, scored and ranked: for
@@ -66,6 +71,8 @@ async def interactive_search(
         res = await svc.interactive(wanted_item_id, actor=p.actor())
     elif title_id and season is not None:
         res = await svc.interactive_season(title_id, season, actor=p.actor())
+    elif title_id:
+        res = await svc.interactive_title(title_id, actor=p.actor())
     else:
         raise ProblemError(
             422,

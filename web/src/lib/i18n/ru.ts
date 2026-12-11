@@ -1764,6 +1764,23 @@ export const messages: Messages = {
 	link_symlinked: 'символическая ссылка',
 	value_on: 'вкл.',
 	value_off: 'выкл.',
+	n_seeders: (n: number) => `сидов: ${n}`,
+	best_pick: 'Лучший',
+	download_the_best: 'Скачать лучшее',
+	best_for_season: 'Лучший пак сезона, а если его нет — каждую недостающую серию',
+	best_for_show: 'Лучшие релизы для всех недостающих серий, сначала паки',
+	none_accepted: 'Ни один не подходит под ваш профиль качества.',
+	rejected_n: (n: number) => `Отклонённые (${n})`,
+	choose_a_release_for: (what: unknown) => `Выбрать релиз · ${sv(what)}`,
+	you_have_it: (quality: unknown, size: unknown) => `У вас ${sv(quality)}, ${sv(size)}. Скачанный релиз заменит его.`,
+	download_a_different_release: 'Скачать другой релиз',
+	different_release_confirm: (name: unknown) => `Скачать другой релиз «${sv(name)}»? Текущий попадёт в чёрный список (Активность → Чёрный список), а его файлы — в корзину.`,
+	looking_for_a_different_release: (name: unknown) => `Ищем другой релиз «${sv(name)}».`,
+	refresh_info: 'Обновить сведения',
+	change_poster: 'Сменить постер',
+	remove_from_fetchbox: 'Удалить из Fetchbox…',
+	open_in_musicbrainz: 'Открыть в MusicBrainz',
+	show_file_sizes: 'Показать размеры файлов',
 };
 
 // ---- the server's text ----

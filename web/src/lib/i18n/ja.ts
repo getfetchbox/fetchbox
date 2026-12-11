@@ -1766,6 +1766,23 @@ export const messages: Messages = {
 	link_symlinked: 'シンボリックリンク',
 	value_on: 'オン',
 	value_off: 'オフ',
+	n_seeders: (n: number) => `シーダー ${n}`,
+	best_pick: 'おすすめ',
+	download_the_best: 'いちばん良いものをダウンロード',
+	best_for_season: 'いちばん良いシーズンパック、なければ足りないエピソードを1話ずつ',
+	best_for_show: '足りないエピソードすべてに、いちばん良いリリースを（パック優先）',
+	none_accepted: 'どれも品質プロファイルに合いません。',
+	rejected_n: (n: number) => `除外（${n}）`,
+	choose_a_release_for: (what: unknown) => `リリースを選ぶ · ${sv(what)}`,
+	you_have_it: (quality: unknown, size: unknown) => `お持ちのもの：${sv(quality)}、${sv(size)}。ダウンロードすると置き換わります。`,
+	download_a_different_release: '別のリリースをダウンロード',
+	different_release_confirm: (name: unknown) => `${sv(name)} の別のリリースをダウンロードしますか？今のリリースはブロックリストに入り（アクティビティ → ブロックリスト）、そのファイルはゴミ箱フォルダに移されます。`,
+	looking_for_a_different_release: (name: unknown) => `${sv(name)} の別のリリースを探しています。`,
+	refresh_info: '情報を更新',
+	change_poster: 'ポスターを変更',
+	remove_from_fetchbox: 'Fetchbox から削除…',
+	open_in_musicbrainz: 'MusicBrainz で開く',
+	show_file_sizes: 'ファイルサイズを表示',
 };
 
 // ---- the server's text ----

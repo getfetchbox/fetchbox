@@ -78,8 +78,10 @@ class UnlockService:
         blocklist: bool = False,
         redownload: bool = False,
         actor: Actor,
+        search: bool = True,
     ) -> tuple[WantedItem, str | None]:
-        """Returns (item, the search job: the one queued, or one already queued for it)."""
+        """Returns (item, the search job: the one queued, or one already queued for it).
+        ``search=False``: no search of its own (a season's queues one for them all)."""
         async with self.db.sessionmaker() as s:
             w = await s.get(WantedItem, wanted_item_id)
         if w is None:
@@ -145,5 +147,37 @@ class UnlockService:
             deleted_files=len(deleted),
             blocklisted=blocked,
         )
+        if not search:
+            return row, None
         job = await self.autosearch.queued(w.id, reason="manual")
         return row, job.id if job is not None else None
+
+    async def redownload_season(
+        self,
+        title_id: str,
+        season: int,
+        *,
+        delete_file: bool,
+        blocklist: bool,
+        actor: Actor,
+    ) -> tuple[int, str | None]:
+        """A season's episodes that are downloaded, done again: each one's release
+        blocklisted (a pack's once), its file deleted, missing again; then one search for
+        the season, packs first. Returns (episodes, the season's search job)."""
+        rows = await self.autosearch.media.episode_items(title_id, season=season)
+        if not rows:
+            raise NotFoundError("season", f"{title_id}/{season}")
+        mine = [w for _n, _ep, w in rows if w.state == "acquired"]
+        if not mine:
+            raise ConflictError(f"nothing in season {season} is downloaded")
+        for w in mine:
+            await self.unlock(
+                w.id,
+                delete_file=delete_file,
+                blocklist=blocklist,
+                redownload=True,
+                actor=actor,
+                search=False,
+            )
+        job = await self.autosearch.queue_season(title_id, season, reason="manual")
+        return len(mine), job.id if job is not None else None
