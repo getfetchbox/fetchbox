@@ -88,6 +88,7 @@ log = structlog.get_logger(__name__)
 CORE_SIDECARS = "fetchbox"
 # a replaced file still open: tried again after these waits (seconds), about 7 in all
 DISCARD_RETRIES = (0.25, 0.5, 1.0, 2.0, 3.0)
+STRANGER_FILE = "a different file already exists at"  # an import stopped on one
 
 IMPORT_JOB = "library.import"
 DEFAULT_TEMPLATE = "Plex / Jellyfin"
@@ -421,6 +422,7 @@ class LibraryService:
             return row.id
 
     async def start(self) -> None:
+        await self.retry_replacements()
         sub = self.bus.subscribe("download.completed", "storage.online")
 
         async def wake() -> None:
@@ -447,6 +449,27 @@ class LibraryService:
             t.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await t
+
+    async def retry_replacements(self) -> int:
+        """Imports that stopped on "a different file already exists" (before 0.17.22 a
+        replacement named like the file it replaces did): tried once more, now that an
+        item's own file there is replaced. A file that isn't theirs stops it again."""
+        async with self.db.sessionmaker() as s:
+            res = await s.execute(
+                update(Download)
+                .where(
+                    Download.status == "completed",
+                    Download.import_status == "skipped",
+                    Download.import_error.like(f"{STRANGER_FILE}%"),
+                )
+                .values(import_status="pending", import_retry_at=None)
+                .execution_options(synchronize_session=False)
+            )
+            await s.commit()
+        n = int(getattr(res, "rowcount", 0) or 0)
+        if n:
+            log.info("library.replacements_retried", count=n)
+        return n
 
     async def sweep(self) -> int:
         """Queue imports for completed downloads that are pending or due a retry."""
@@ -591,7 +614,7 @@ class LibraryService:
             patterns, movie_context(title, parsed, quality, info), src.suffix, folder=title.folder
         )
         dst = Path(dest.path) / rel
-        mode = await self._place(src, dst, dest, d, video.path)
+        mode = await self._place(src, dst, dest, d, video.path, items=waiting)
         mf, replaced, cutoff_met = await self._record(
             d, grab, title, dest, waiting, rel, dst, mode, parsed, quality, score, info, video.path
         )
@@ -988,6 +1011,8 @@ class LibraryService:
                         delete(MediaFileItem).where(MediaFileItem.media_file_id == at_path.id)
                     )
                     at_path.destination_id = dest.id
+            if same is not None and same.quick_hash and same.quick_hash != qh:
+                replaced.append(rel)  # a new copy where the old one was (same name)
             mf = (
                 same
                 or at_path
@@ -1190,8 +1215,8 @@ class LibraryService:
             season = await asyncio.to_thread(_season_on_disk, Path(dest.path) / show, matched[0][0])
             rel = episode_path(patterns, ctx, src.suffix, folder=show, season_folder=season)
             dst = Path(dest.path) / rel
-            mode = await self._place(src, dst, dest, d, video.path)
             items = [by_key[k][1] for k in matched]
+            mode = await self._place(src, dst, dest, d, video.path, items=items)
             mf, replaced, _ = await self._record(
                 d,
                 grab,
@@ -1493,12 +1518,80 @@ class LibraryService:
         dest: Destination,
         d: Download | None = None,
         rel: str | None = None,
+        *,
+        items: list[WantedItem] | None = None,
     ) -> str:
         """Put src at dst (see ``_put``), leaving no macOS ``._`` file beside it, nor one
-        behind where it came from."""
-        how = await self._put(src, dst, dest, d, rel)
+        behind where it came from.
+
+        A different file already at dst that is ``items``' own (a replacement, or an
+        upgrade, named just like the file it replaces: same quality) is set aside first
+        (to the recycle folder, its torrent stopped) and put back if placing fails. Any
+        other file there stays, and the import stops on it."""
+        aside = None
+        if (
+            items
+            and await asyncio.to_thread(_compare, src, dst) == "different"
+            and await self._owns(dest, dst, items)
+        ):
+            await self.downloads.release_files({str(dst)})
+            aside = await self._set_aside(dst, dest)
+        try:
+            how = await self._put(src, dst, dest, d, rel)
+        except BaseException:
+            if aside is not None:
+                await asyncio.to_thread(os.replace, aside, dst)
+            raise
+        if aside is not None and not dest.recycle:
+            await self._discard(str(aside), None)
         await asyncio.to_thread(_tidy_placed, src, dst)
         return how
+
+    async def _owns(self, dest: Destination, dst: Path, items: list[WantedItem]) -> bool:
+        """Whether the file at dst is one Fetchbox has as one of these items' own."""
+        try:
+            rel = dst.relative_to(dest.path).as_posix()
+        except ValueError:
+            return False
+        async with self.db.sessionmaker() as s:
+            hit = (
+                await s.execute(
+                    select(MediaFile.id)
+                    .join(MediaFileItem, MediaFileItem.media_file_id == MediaFile.id)
+                    .where(
+                        MediaFile.destination_id == dest.id,
+                        MediaFile.relative_path == rel,
+                        MediaFileItem.wanted_item_id.in_([w.id for w in items]),
+                    )
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+        return hit is not None
+
+    async def _set_aside(self, dst: Path, dest: Destination) -> Path:
+        """The file being replaced, out of the way: into the recycle folder (or, with
+        none, beside it under a hidden name, deleted once the new one is in). One still
+        open is tried again for a few seconds, as ``_discard`` does."""
+        recycle = str(Path(dest.path) / RECYCLE_DIR) if dest.recycle else None
+        hidden = dst.with_name(f".{dst.name}.replaced")
+        last: Exception | None = None
+        for wait in (0.0, *DISCARD_RETRIES):
+            await asyncio.sleep(wait)
+            try:
+                if recycle is not None:
+                    gone = await self.storage.local.delete(str(dst), recycle_dir=recycle)
+                    if gone:
+                        return Path(gone)
+                    raise ImportProblem(f"{dst} went while it was being replaced")
+                await asyncio.to_thread(os.replace, dst, hidden)
+                return hidden
+            except StorageError as exc:
+                if exc.kind not in ("permission", "io"):
+                    raise ImportProblem(f"could not replace {dst}: {exc.message}") from None
+                last = exc
+            except PermissionError as exc:
+                last = exc
+        raise ImportProblem(f"could not replace {dst}: {getattr(last, 'message', last)}")
 
     async def _put(
         self,
@@ -1520,7 +1613,7 @@ class LibraryService:
         if existing in ("same", "linked"):
             return "existing"  # re-import of the same file
         if existing == "different":
-            raise ImportProblem(f"a different file already exists at {dst}", retry=False)
+            raise ImportProblem(f"{STRANGER_FILE} {dst}", retry=False)
         if d is not None and in_library(d):
             client = self.downloads.clients.get(d.client_id or "")
             try:

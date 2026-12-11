@@ -622,7 +622,7 @@ class PluginPipeline:
                 raise ImportProblem(f"{kind.name}'s naming failed: {exc}", retry=False) from None
             src = await lib._on_disk(d, cf)
             dst = Path(dest.path) / rel
-            mode = await lib._place(src, dst, dest, d, cf.path)
+            mode = await lib._place(src, dst, dest, d, cf.path, items=[w])
             mf, replaced, _cutoff = await lib._record(
                 d, grab, title, dest, [w], rel, dst, mode, parsed, quality, 0, None, cf.path
             )

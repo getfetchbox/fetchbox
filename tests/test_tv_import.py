@@ -241,3 +241,122 @@ async def test_an_upgrade_removes_the_old_file_only_once_saved(
     assert replaced == [old_rel] and not old_path.exists() and new_path.exists()
     async with server.app.state.fb.db.sessionmaker() as s:
         assert await s.get(MediaFile, old_id) is None
+
+
+async def _own_file(server: Running, c: httpx.AsyncClient) -> tuple[Any, Any, Any, Path, str]:
+    """Severance S01E01 with its file in the library (recorded), as after an import."""
+    from fetchbox.modules.library.models import MediaFile, MediaFileItem
+    from fetchbox.providers.storage.local import quick_hash
+
+    body = {"kind": "series", "tmdb_id": 95396, "monitor_mode": "all",
+            "profile_id": await standard_hd(c), "search": False}  # fmt: skip
+    t = (await c.post("/titles", json=body)).json()
+    seasons = (await c.get(f"/titles/{t['id']}/episodes")).json()
+    e1 = seasons[0]["episodes"][0]["wanted"]["id"]
+    dest = await server.app.state.storage.default_destination("series")
+    rel = "Severance/Season 01/Severance - S01E01 - Good News About Hell [WEBDL-1080p].mkv"
+    path = Path(dest.path) / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"the old copy")
+    async with server.app.state.fb.db.sessionmaker() as s:
+        mf = MediaFile(storage_node_id=dest.node_id, destination_id=dest.id,
+                       relative_path=rel, size=12, quality={"name": "WEBDL-1080p"},
+                       quick_hash=quick_hash(path))  # fmt: skip
+        s.add(mf)
+        await s.flush()
+        s.add(MediaFileItem(media_file_id=mf.id, wanted_item_id=e1))
+        await s.commit()
+    item = await server.app.state.media.get_wanted(e1)
+    return t, dest, item, path, rel
+
+
+async def test_a_replacement_named_like_the_old_file_replaces_it(
+    c: httpx.AsyncClient, server: Running, tmp_path: Path
+) -> None:
+    """Replace on an episode, a release of the same quality: the new file has the old
+    one's name. The old one (the episode's own) goes to the recycle folder and the new
+    one takes its place, rather than the import stopping on "a different file"."""
+    t, dest, item, path, rel = await _own_file(server, c)
+    src = tmp_path / "Severance.S01E01.1080p.WEB-DL-OTHER.mkv"
+    src.write_bytes(b"the new copy, a bit longer")
+    lib = server.app.state.library
+    await lib._place(src, path, dest, None, None, items=[item])
+    assert path.read_bytes() == b"the new copy, a bit longer"
+    recycled = [p for p in (Path(dest.path) / ".fetchbox-recycle").rglob("*") if p.is_file()]
+    assert [(p.name, p.read_bytes()) for p in recycled] == [(path.name, b"the old copy")]
+    # its record says it replaced the old copy (history: upgraded, not imported)
+    from types import SimpleNamespace
+
+    _, replaced, _ = await lib._record(
+        SimpleNamespace(id="d"), SimpleNamespace(release_title="x"),
+        await server.app.state.media.get_title(t["id"]), dest, [item], rel, path, "copy",
+        parse_release("Severance.S01E01.1080p.WEB-DL-OTHER"), "WEBDL-1080p", 0, None, "x.mkv",
+    )  # fmt: skip
+    assert replaced == [rel]
+
+
+async def test_a_file_that_isnt_the_episodes_is_never_replaced(
+    c: httpx.AsyncClient, server: Running, tmp_path: Path
+) -> None:
+    """A different file Fetchbox doesn't know as these episodes' own stays: the import
+    stops and says so, as ever."""
+    from fetchbox.modules.library.service import ImportProblem
+
+    _, dest, item, path, _ = await _own_file(server, c)
+    stranger = path.with_name("Severance - S01E02 - Half Loop [WEBDL-1080p].mkv")
+    stranger.write_bytes(b"someone else's")
+    src = tmp_path / "new.mkv"
+    src.write_bytes(b"new")
+    with pytest.raises(ImportProblem, match="a different file already exists"):
+        await server.app.state.library._place(src, stranger, dest, None, None, items=[item])
+    assert stranger.read_bytes() == b"someone else's"
+
+
+async def test_a_replacement_that_fails_puts_the_old_file_back(
+    c: httpx.AsyncClient, server: Running, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fetchbox.modules.library.service import ImportProblem
+
+    _, dest, item, path, _ = await _own_file(server, c)
+    lib = server.app.state.library
+    src = tmp_path / "new.mkv"
+    src.write_bytes(b"new and different")
+
+    async def fails(*_: Any, **__: Any) -> str:
+        raise ImportProblem("could not place the file: disk full")
+
+    monkeypatch.setattr(lib, "_put", fails)
+    with pytest.raises(ImportProblem, match="disk full"):
+        await lib._place(src, path, dest, None, None, items=[item])
+    assert path.read_bytes() == b"the old copy"
+    assert not [p for p in Path(dest.path).rglob("*") if p.is_file() and p != path]
+
+
+async def test_imports_stopped_on_their_own_file_are_tried_again(server: Running) -> None:
+    """Imports that stopped on "a different file already exists" before this fix are tried
+    once more when Fetchbox starts; other stopped imports stay as they are."""
+    from fetchbox.modules.downloads.models import Download
+    from fetchbox.modules.releases.models import Grab
+
+    db = server.app.state.fb.db
+    async with db.sessionmaker() as s:
+        g = Grab(release={}, release_title="X", reason="manual", actor="t")
+        s.add(g)
+        await s.flush()
+        stopped = "a different file already exists at /TV/x.mkv"
+        mine = Download(grab_id=g.id, client_ref="a" * 40, media_kind="series",
+                        name="3 Body Problem S01E01", status="completed",
+                        import_status="skipped", import_error=stopped)  # fmt: skip
+        other = Download(grab_id=g.id, client_ref="b" * 40, media_kind="series",
+                         name="Other", status="completed",
+                         import_status="skipped", import_error="the title was removed")  # fmt: skip
+        s.add_all([mine, other])
+        await s.commit()
+        ids = mine.id, other.id
+    assert await server.app.state.library.retry_replacements() == 1
+    async with db.sessionmaker() as s:
+        a, b = await s.get(Download, ids[0]), await s.get(Download, ids[1])
+        assert a is not None and b is not None
+        assert a.import_status in ("pending", "importing", "needs_attention", "skipped")
+        assert a.import_status != "skipped" or a.import_error != mine.import_error
+        assert b.import_status == "skipped"
