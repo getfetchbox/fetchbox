@@ -39,7 +39,12 @@ BACKDROP_URL = "https://image.tmdb.org/t/p/w1280"
 STILL_URL = "https://image.tmdb.org/t/p/w300"
 MAX_BACKDROPS = 16  # a title's scenes (its slides show them all, before its posters)
 MAX_POSTERS = 24  # posters offered to choose from
-MAX_TRAILERS = 10  # a title's (or a season's) trailers and teasers
+MAX_VIDEOS = 30  # a title's (or a season's) trailers, teasers and other videos
+# TMDB's kinds of video, in the order they play: the trailers, the teasers, then the rest
+# (a kind it adds later comes last)
+VIDEO_KINDS = ("Trailer", "Teaser", "Featurette", "Behind the Scenes", "Clip", "Bloopers",
+               "Opening Credits")  # fmt: skip
+TRAILER_KINDS = ("Trailer", "Teaser")
 TIMEOUT = httpx.Timeout(10.0, connect=5.0)
 MAX_RETRY_AFTER = 5.0
 ENDED = {"Ended", "Canceled"}
@@ -126,36 +131,42 @@ def _extras(r: dict[str, Any], certification: str | None) -> dict[str, Any]:
 
 
 def _videos(block: Any) -> list[Video]:
-    """The trailers (official first, newest first), then the teasers the same way: YouTube
-    ones, each once, at most ``MAX_TRAILERS``. TMDB gives the ones in the language asked."""
+    """The trailers (official first, newest first), then the teasers the same way, then the
+    other videos (featurettes, behind the scenes, clips…) a kind at a time the same way:
+    YouTube ones, each once, at most ``MAX_VIDEOS``. TMDB gives the ones in the language
+    asked."""
     rows = block.get("results") if isinstance(block, dict) else None
-    found = [v for v in rows if isinstance(v, dict) and v.get("site") == "YouTube"
-             and v.get("type") in ("Trailer", "Teaser") and isinstance(v.get("key"), str)
-             and v["key"]] if isinstance(rows, list) else []  # fmt: skip
+    found = [v for v in (rows if isinstance(rows, list) else [])
+             if isinstance(v, dict) and v.get("site") == "YouTube"
+             and isinstance(v.get("type"), str) and v["type"].strip()
+             and isinstance(v.get("key"), str) and v["key"]]  # fmt: skip
+    kind = {k: i for i, k in enumerate(VIDEO_KINDS)}
     found.sort(key=lambda v: str(v.get("published_at") or ""), reverse=True)  # newest first
-    found.sort(key=lambda v: (v["type"] != "Trailer", not v.get("official", True)))
+    found.sort(key=lambda v: (kind.get(v["type"], len(kind)), not v.get("official", True)))
     out: dict[str, Video] = {}
     for v in found:
         url = f"https://www.youtube.com/watch?v={v['key']}"
         if url not in out:
             name = v.get("name")
             name = (name.strip() or None) if isinstance(name, str) else None
-            out[url] = Video(url=url, name=name, type=v["type"],
+            out[url] = Video(url=url, name=name, type=v["type"].strip(),
                              official=bool(v.get("official", True)))  # fmt: skip
-    return list(out.values())[:MAX_TRAILERS]
+    return list(out.values())[:MAX_VIDEOS]
 
 
 def _show_trailers(own: list[Video], seasons: list[SeasonDetail]) -> list[Video]:
-    """A show's own trailers, without any a season has (each in one place); none left:
-    its newest season's (not the specials'), so the show's Trailer button still plays."""
+    """A show's own videos, without any a season has (each in one place). With no trailer
+    of its own left, its newest season's trailers (not the specials') come first, so the
+    show's Trailer button still starts on one."""
     theirs = {v.url for s in seasons for v in s.trailers}
     mine = [v for v in own if v.url not in theirs]
-    if mine:
+    if any(v.type in TRAILER_KINDS for v in mine):
         return mine
-    with_some = [s for s in seasons if s.trailers]
+    with_some = [s for s in seasons if any(v.type in TRAILER_KINDS for v in s.trailers)]
     if not with_some:
-        return []
-    return max(with_some, key=lambda s: (s.number > 0, s.number)).trailers
+        return mine
+    newest = max(with_some, key=lambda s: (s.number > 0, s.number))
+    return [v for v in newest.trailers if v.type in TRAILER_KINDS] + mine
 
 
 def _show(extras: dict[str, Any], seasons: list[SeasonDetail]) -> dict[str, Any]:

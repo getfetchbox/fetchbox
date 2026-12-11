@@ -190,17 +190,22 @@ def _yt(key: str, kind: str = "Trailer", *, official: bool = True, when: str = "
             "iso_639_1": lang}  # fmt: skip
 
 
-def test_every_trailer_then_the_teasers() -> None:
+def test_every_trailer_then_the_teasers_then_the_rest() -> None:
     """All of a title's trailers, official ones first, newest first; then its teasers the
-    same way; nothing else (clips, featurettes, other sites); each once; at most 10."""
-    from fetchbox.providers.metadata.tmdb import MAX_TRAILERS, _videos
+    same way; then its other videos (featurettes, behind the scenes, clips, bloopers…), a
+    kind at a time, the same way; YouTube only; each once; at most 30."""
+    from fetchbox.providers.metadata.tmdb import MAX_VIDEOS, _videos
 
     rows = [
         _yt("teaser-old", "Teaser", when="2023-01-01"),
+        _yt("bts", "Behind the Scenes", when="2025-01-01"),
         _yt("fan", official=False, when="2025-06-01"),
         _yt("first", when="2024-01-01", name="  Official Trailer  "),
         {"site": "Vimeo", "type": "Trailer", "key": "vimeo"},
         _yt("clip", "Clip"),
+        _yt("odd", "Something New"),
+        _yt("feat", "Featurette"),
+        _yt("bloop", "Bloopers"),
         _yt("final", when="2024-06-01", name="Final Trailer"),
         _yt("teaser-new", "Teaser", when="2023-06-01"),
         _yt("first", when="2024-01-01"),  # listed twice
@@ -208,12 +213,17 @@ def test_every_trailer_then_the_teasers() -> None:
     ]
     got = _videos({"results": rows})
     assert [v.url.rsplit("=", 1)[1] for v in got] == [
-        "final", "first", "fan", "teaser-new", "teaser-old"]  # fmt: skip
+        "final", "first", "fan", "teaser-new", "teaser-old",
+        "feat", "bts", "clip", "bloop", "odd"]  # fmt: skip
     assert got[0].name == "Final Trailer" and got[1].name == "Official Trailer"
     assert got[0].type == "Trailer" and got[3].type == "Teaser" and not got[2].official
+    assert got[6].type == "Behind the Scenes"
     assert got[0].url == "https://www.youtube.com/watch?v=final"
     many = [_yt(f"t{i:02}", when=f"2024-01-{i + 1:02}") for i in range(14)]
-    assert len(_videos({"results": many})) == MAX_TRAILERS == 10
+    many += [_yt(f"c{i:02}", "Clip", when=f"2024-02-{i + 1:02}") for i in range(30)]
+    capped = _videos({"results": many})
+    assert len(capped) == MAX_VIDEOS == 30
+    assert sum(v.type == "Trailer" for v in capped) == 14  # the trailers are never left out
     assert _videos(None) == [] and _videos({"results": "junk"}) == []
 
 
@@ -233,12 +243,13 @@ async def test_each_seasons_trailers() -> None:
     without the ones a season has (each in one place)."""
     fake = FakeTmdb()
     fake.tv_videos[95396] = [_yt("show", when="2022-01-01"), _yt("s2", when="2024-12-01")]
-    fake.season_videos[(95396, 1)] = [_yt("s1-teaser", "Teaser"), _yt("s1")]
+    fake.season_videos[(95396, 1)] = [_yt("s1-bts", "Behind the Scenes"),
+                                      _yt("s1-teaser", "Teaser"), _yt("s1")]  # fmt: skip
     fake.season_videos[(95396, 2)] = [_yt("s2", when="2024-12-01")]
     p = provider(fake)
     s = await p.get_series("95396")
     key = lambda vs: [v.url.rsplit("=", 1)[1] for v in vs]  # noqa: E731
-    assert key(s.seasons[0].trailers) == ["s1", "s1-teaser"]
+    assert key(s.seasons[0].trailers) == ["s1", "s1-teaser", "s1-bts"]
     assert key(s.seasons[1].trailers) == ["s2"]
     assert key(s.trailers) == ["show"]  # Season 2's is under Season 2 only
     assert s.trailer_url == "https://www.youtube.com/watch?v=show"
@@ -259,6 +270,11 @@ async def test_a_show_with_only_season_trailers_gets_the_newest_seasons() -> Non
     s = await p.get_series("95396")
     # the newest season's (never the specials'), for the show's own Trailer button
     assert [v.url.rsplit("=", 1)[1] for v in s.trailers] == ["s2", "s2-teaser"]
+    assert s.trailer_url == "https://www.youtube.com/watch?v=s2"
+    # the show's other videos still play, after the newest season's trailers
+    fake.tv_videos[95396] = [_yt("s1"), _yt("making-of", "Behind the Scenes")]
+    s = await p.get_series("95396")
+    assert [v.url.rsplit("=", 1)[1] for v in s.trailers] == ["s2", "s2-teaser", "making-of"]
     assert s.trailer_url == "https://www.youtube.com/watch?v=s2"
     fake.season_videos.clear()
     fake.tv_videos.clear()

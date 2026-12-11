@@ -16472,7 +16472,7 @@
     "type": "object"
    },
    "Video": {
-    "description": "A trailer or teaser (YouTube), as its title page plays it.",
+    "description": "A trailer, teaser or other video (YouTube), as its title page plays it.",
     "properties": {
      "name": {
       "anyOf": [
@@ -16492,10 +16492,6 @@
      },
      "type": {
       "default": "Trailer",
-      "enum": [
-       "Trailer",
-       "Teaser"
-      ],
       "title": "Type",
       "type": "string"
      },
