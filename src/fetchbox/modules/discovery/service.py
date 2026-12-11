@@ -303,13 +303,17 @@ class DiscoveryService:
             "genres": text.genres or en.genres,
             "poster_url": text.poster_url or en.poster_url,
             "cast": cast,
+            # trailers in that language, else the English ones (each season's the same)
             "trailer_url": other.trailer_url or en.trailer_url,
+            "trailers": other.trailers or en.trailers,
         }
         if isinstance(en, SeriesDetail) and isinstance(other, SeriesDetail):
             seasons = {s.number: s for s in other.seasons}
             update["seasons"] = [
                 s.model_copy(update={
                     "name": (seasons[s.number].name if s.number in seasons else None) or s.name,
+                    "trailers": (seasons[s.number].trailers if s.number in seasons else [])
+                    or s.trailers,
                     "episodes": [
                         e.model_copy(update={"name": episode_name(next((x.name for x in
                             seasons[s.number].episodes if x.number == e.number), None)

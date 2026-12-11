@@ -6,7 +6,7 @@ import re
 from datetime import date, datetime
 from typing import Any, ClassVar, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 from fetchbox.core.providers import Provider, ProviderCategory
 from fetchbox.core.reading import READING
@@ -81,6 +81,15 @@ class Credit(BaseModel):
     what: str = ""  # "summary, CC BY-SA"
 
 
+class Video(BaseModel):
+    """A trailer or teaser (YouTube), as its title page plays it."""
+
+    url: str
+    name: str | None = None  # "Official Trailer 2" (its caption)
+    type: Literal["Trailer", "Teaser"] = "Trailer"
+    official: bool = True
+
+
 class Extras(BaseModel):
     """What a title page shows beyond the basics (all optional)."""
 
@@ -88,8 +97,18 @@ class Extras(BaseModel):
     rating: float | None = None  # 0-10, TMDB's users
     certification: str | None = None  # e.g. PG-13, TV-MA (US)
     cast: list[CastMember] = []
-    trailer_url: str | None = None  # YouTube
+    trailer_url: str | None = None  # YouTube: the first of ``trailers``
+    # every trailer, then the teasers, in the language read (else English); a show's: its
+    # own (none a season has), else its newest season's
+    trailers: list[Video] = []
     credits: list[Credit] = []  # key-free sources; TMDB's own credit is the TMDB link
+
+    @model_validator(mode="after")
+    def _one_trailer_is_a_list(self) -> Extras:
+        """A source with one trailer and no list (Wikidata's): that one is the list."""
+        if self.trailer_url and not self.trailers:
+            self.trailers = [Video(url=self.trailer_url)]
+        return self
 
 
 class MovieDetail(TitleSummary, Extras):
@@ -128,6 +147,7 @@ class SeasonDetail(BaseModel):
     air_date: date | None = None
     episode_count: int = 0
     episodes: list[EpisodeDetail] = []
+    trailers: list[Video] = []  # the season's own (its row's play button)
     poster_url: str | None = None
 
 

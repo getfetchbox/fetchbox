@@ -8010,6 +8010,14 @@
       ],
       "title": "Trailer Url"
      },
+     "trailers": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/Video"
+      },
+      "title": "Trailers",
+      "type": "array"
+     },
      "translated_titles": {
       "default": [],
       "items": {
@@ -12508,6 +12516,14 @@
        }
       ],
       "title": "Poster Url"
+     },
+     "trailers": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/Video"
+      },
+      "title": "Trailers",
+      "type": "array"
      }
     },
     "required": [
@@ -12803,6 +12819,14 @@
        }
       ],
       "title": "Trailer Url"
+     },
+     "trailers": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/Video"
+      },
+      "title": "Trailers",
+      "type": "array"
      },
      "translated_titles": {
       "default": [],
@@ -16447,6 +16471,45 @@
     "title": "VersionInfo",
     "type": "object"
    },
+   "Video": {
+    "description": "A trailer or teaser (YouTube), as its title page plays it.",
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "official": {
+      "default": true,
+      "title": "Official",
+      "type": "boolean"
+     },
+     "type": {
+      "default": "Trailer",
+      "enum": [
+       "Trailer",
+       "Teaser"
+      ],
+      "title": "Type",
+      "type": "string"
+     },
+     "url": {
+      "title": "Url",
+      "type": "string"
+     }
+    },
+    "required": [
+     "url"
+    ],
+    "title": "Video",
+    "type": "object"
+   },
    "WantIn": {
     "properties": {
      "album_mbid": {
@@ -17227,7 +17290,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.17.16"
+  "version": "0.17.17"
  },
  "openapi": "3.1.0",
  "paths": {

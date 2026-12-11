@@ -28,6 +28,7 @@ from fetchbox.providers.metadata import (
     SeasonDetail,
     SeriesDetail,
     TitleSummary,
+    Video,
     episode_name,
     score,
 )
@@ -38,6 +39,7 @@ BACKDROP_URL = "https://image.tmdb.org/t/p/w1280"
 STILL_URL = "https://image.tmdb.org/t/p/w300"
 MAX_BACKDROPS = 16  # a title's scenes (its slides show them all, before its posters)
 MAX_POSTERS = 24  # posters offered to choose from
+MAX_TRAILERS = 10  # a title's (or a season's) trailers and teasers
 TIMEOUT = httpx.Timeout(10.0, connect=5.0)
 MAX_RETRY_AFTER = 5.0
 ENDED = {"Ended", "Canceled"}
@@ -110,14 +112,7 @@ def _extras(r: dict[str, Any], certification: str | None) -> dict[str, Any]:
             cast.append({"name": c["name"], "character": c.get("character") or None,
                          "photo_url": f"{PROFILE_URL}{photo}" if photo else None,
                          "tmdb_id": c["id"] if isinstance(c.get("id"), int) else None})  # fmt: skip
-    trailer = None
-    videos = [v for v in (r.get("videos") or {}).get("results") or [] if isinstance(v, dict)]
-    for want in ("Trailer", "Teaser"):
-        hit = next((v for v in videos if v.get("site") == "YouTube" and v.get("type") == want
-                    and v.get("key")), None)  # fmt: skip
-        if hit:
-            trailer = f"https://www.youtube.com/watch?v={hit['key']}"
-            break
+    trailers = _videos(r.get("videos"))
     votes = r.get("vote_count")
     return {
         "tagline": (r.get("tagline") or "").strip() or None,
@@ -125,8 +120,47 @@ def _extras(r: dict[str, Any], certification: str | None) -> dict[str, Any]:
         "votes": votes if isinstance(votes, int) else None,
         "certification": certification,
         "cast": cast,
-        "trailer_url": trailer,
+        "trailer_url": trailers[0].url if trailers else None,
+        "trailers": trailers,
     }
+
+
+def _videos(block: Any) -> list[Video]:
+    """The trailers (official first, newest first), then the teasers the same way: YouTube
+    ones, each once, at most ``MAX_TRAILERS``. TMDB gives the ones in the language asked."""
+    rows = block.get("results") if isinstance(block, dict) else None
+    found = [v for v in rows if isinstance(v, dict) and v.get("site") == "YouTube"
+             and v.get("type") in ("Trailer", "Teaser") and isinstance(v.get("key"), str)
+             and v["key"]] if isinstance(rows, list) else []  # fmt: skip
+    found.sort(key=lambda v: str(v.get("published_at") or ""), reverse=True)  # newest first
+    found.sort(key=lambda v: (v["type"] != "Trailer", not v.get("official", True)))
+    out: dict[str, Video] = {}
+    for v in found:
+        url = f"https://www.youtube.com/watch?v={v['key']}"
+        if url not in out:
+            name = v.get("name")
+            name = (name.strip() or None) if isinstance(name, str) else None
+            out[url] = Video(url=url, name=name, type=v["type"],
+                             official=bool(v.get("official", True)))  # fmt: skip
+    return list(out.values())[:MAX_TRAILERS]
+
+
+def _show_trailers(own: list[Video], seasons: list[SeasonDetail]) -> list[Video]:
+    """A show's own trailers, without any a season has (each in one place); none left:
+    its newest season's (not the specials'), so the show's Trailer button still plays."""
+    theirs = {v.url for s in seasons for v in s.trailers}
+    mine = [v for v in own if v.url not in theirs]
+    if mine:
+        return mine
+    with_some = [s for s in seasons if s.trailers]
+    if not with_some:
+        return []
+    return max(with_some, key=lambda s: (s.number > 0, s.number)).trailers
+
+
+def _show(extras: dict[str, Any], seasons: list[SeasonDetail]) -> dict[str, Any]:
+    trailers = _show_trailers(extras["trailers"], seasons)
+    return {**extras, "trailers": trailers, "trailer_url": trailers[0].url if trailers else None}
 
 
 def _movie_certification(block: Any) -> str | None:
@@ -364,7 +398,9 @@ class TmdbProvider(MetadataProvider):
             backdrop_urls=_backdrops(r.get("images")),
             poster_urls=_posters(r.get("images")),
             seasons=list(seasons),
-            **await self._with_imdb(_extras(r, _tv_certification(r.get("content_ratings")))),
+            **await self._with_imdb(
+                _show(_extras(r, _tv_certification(r.get("content_ratings"))), list(seasons))
+            ),
         )
 
     async def _with_imdb(self, extras: dict[str, Any]) -> dict[str, Any]:
@@ -386,7 +422,7 @@ class TmdbProvider(MetadataProvider):
         return extras
 
     async def _season(self, tv_id: int, number: int) -> SeasonDetail:
-        s = await self._get(f"/tv/{tv_id}/season/{number}")
+        s = await self._get(f"/tv/{tv_id}/season/{number}", append_to_response="videos")
         episodes = [
             EpisodeDetail(
                 season=number,
@@ -407,6 +443,7 @@ class TmdbProvider(MetadataProvider):
             episode_count=len(episodes),
             episodes=episodes,
             poster_url=f"{IMAGE_URL}{s['poster_path']}" if s.get("poster_path") else None,
+            trailers=_videos(s.get("videos")),
         )
 
     async def get_changes(self, kind: MediaKind, since: datetime) -> list[str]:
