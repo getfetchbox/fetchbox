@@ -1459,6 +1459,7 @@
 		{#if series}
 			<h2>{tx.seasons}</h2>
 			{#each [...seasons].sort((a, b) => (a.number === 0 ? 1 : b.number === 0 ? -1 : b.number - a.number)) as x (x.number)}
+				{@const seasonPlugins = groupActionsHere.filter((a) => !a.needs_file || x.episodes.some((e) => e.wanted.state === 'acquired'))}
 				<div class="card season">
 					<!-- the season's line shares the episodes' columns: its checkbox above theirs, its Search above theirs -->
 					<div class="table-wrap">
@@ -1504,10 +1505,9 @@
 													}}><svg viewBox="0 0 10 12" aria-hidden="true"><path d="M0 0l10 6-10 6z" /></svg></a>
 												{/if}
 												<button class="small" onclick={() => chooseSeason(x.number)} disabled={!!busy}><span class="long">{tx.choose_a_release}</span><span class="short">{tx.choose_2}</span></button>
-												{#each groupActionsHere as a (`${a.plugin}/${a.addon}/${a.method}`)}
-													{#if !a.needs_file || x.episodes.some((e) => e.wanted.state === 'acquired')}
-														<button class="small" onclick={() => runItem(a, `${title!.id}:${x.number}`)} disabled={!!busy}>{srv(a.label)}</button>
-													{/if}
+												<!-- phones: its plugins' buttons here (its episodes show none to line up with) -->
+												{#each seasonPlugins as a (`${a.plugin}/${a.addon}/${a.method}`)}
+													<button class="small season-plugin" onclick={() => runItem(a, `${title!.id}:${x.number}`)} disabled={!!busy}>{srv(a.label)}</button>
 												{/each}
 											</span>
 										</div>
@@ -1529,7 +1529,14 @@
 										/>
 										{/if}
 									</td>
-									<td class="act">{#if open[x.number]}<button class="small" onclick={() => searchSeason(x.number)} disabled={!!busy} title={tx.search_for_the_season_s_missing}>{tx.search}</button>{/if}</td>
+									<!-- computers: its plugins' buttons after its Search, over its episodes' own
+									     (Find missing subtitles over Find missing subtitles); closed, Search's
+									     room kept so they stay put -->
+									<td class="act">
+										{#if open[x.number]}<button class="small" onclick={() => searchSeason(x.number)} disabled={!!busy} title={tx.search_for_the_season_s_missing}>{tx.search}</button>
+										{:else if seasonPlugins.length}<button class="small search-room" aria-hidden="true" tabindex="-1" disabled>{tx.search}</button>{/if}
+										{#each seasonPlugins as a (`${a.plugin}/${a.addon}/${a.method}`)}<button class="small plugin-act" onclick={() => runItem(a, `${title!.id}:${x.number}`)} disabled={!!busy}>{srv(a.label)}</button>{/each}
+									</td>
 									<td class="rest"></td>
 								</tr>
 							</thead>
@@ -2420,6 +2427,15 @@
 		gap: 0.4rem 0.5rem;
 		align-self: flex-end; /* the row's bottom line, where its tick box and Search are */
 	}
+	.search-room {
+		visibility: hidden;
+	}
+	/* computers: a season's plugins' buttons are by its Search, over its episodes' */
+	@media (min-width: 641px) {
+		.season-plugin {
+			display: none;
+		}
+	}
 	.season-acts > :global(*) {
 		white-space: nowrap; /* one line each: a two-line button would sit off the line */
 	}
@@ -2531,7 +2547,8 @@
 		.episodes .c-act {
 			width: 5.5rem;
 		}
-		.episodes .plugin-act {
+		.episodes .plugin-act,
+		.episodes .search-room {
 			display: none;
 		}
 		.episodes .c-name {
