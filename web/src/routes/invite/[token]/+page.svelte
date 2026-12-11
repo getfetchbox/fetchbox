@@ -67,7 +67,7 @@
 <main class="center">
 	<form class="card stack" onsubmit={submit}>
 		<div class="row">
-			<img src="/favicon.svg" alt="" width="32" height="32" />
+			<img src="/logo.svg" alt="" width="32" height="32" />
 			<h1>{tx.fetchbox}</h1>
 		</div>
 		{#if gone}
