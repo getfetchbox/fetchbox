@@ -94,6 +94,20 @@
 	let releasesFor = $state('');
 	let seasons = $state<S['SeasonOut'][]>([]);
 	let open = $state<Record<number, boolean>>({});
+	// seasons whose buttons are under their name (no room beside it): their tick box and
+	// Search go on the buttons' line, the row's last, not its middle
+	let stacked = $state<Record<number, boolean>>({});
+	function lineUp(node: HTMLElement, n: number) {
+		const check = () => {
+			const acts = node.querySelector('.season-acts');
+			const label = node.querySelector('.season-label');
+			const under = !!acts && !!label && acts.getBoundingClientRect().top >= label.getBoundingClientRect().bottom - 1;
+			if (!!stacked[n] !== under) stacked = { ...stacked, [n]: under };
+		};
+		const ro = new ResizeObserver(check);
+		ro.observe(node);
+		return { destroy: () => ro.disconnect() };
+	}
 	let albums = $state<S['AlbumOut'][]>([]);
 	let openAlbum = $state<Record<string, boolean>>({});
 	// Pictures from TMDB, when it has them: a scene behind the header, a frame per episode.
@@ -931,6 +945,16 @@
      says), so the row stays on one line: ``words`` (not monitored, not out yet, not
      kept) shown as ``tone``'s icon, else the state's own badge icon -->
 {#snippet stateIcon(words: string, tone: StatusTone, state: string)}{#if words}<span class="muted small row-state" role="img" title={words} aria-label={words}><StatusIcon {tone} /></span>{:else}<Badge {state} iconOnly />{/if}{/snippet}
+{#snippet seasonUnder(x: S['SeasonOut'])}
+	{#if x.monitored && x.episodes.length && ticked(x) < x.episodes.length}
+		<!-- the season's own setting, said, not hidden in the checkbox -->
+		<span class="muted small new-eps">{tx.new_episodes_in_this_season_will}</span>
+	{/if}
+	{#if x.episodes.length}
+		{@const got = x.episodes.filter((e) => e.wanted.state === 'acquired').length}
+		<span class="season-bar" aria-hidden="true"><span style:width="{(100 * got) / x.episodes.length}%"></span></span>
+	{/if}
+{/snippet}
 {#snippet trailer()}
 	<!-- played over the page (a click with Ctrl, ⌘ or the middle button: a tab, as a link) -->
 	{#if extra.trailer_url}<a class="button" href={localUrl(extra.trailer_url)} target="_blank" rel="noreferrer" onclick={(e) => {
@@ -1443,9 +1467,9 @@
 								<col class="c-num" /><col class="c-name" /><col class="c-date" /><col class="c-state" /><col class="c-mon" /><col class="c-act" /><col class="c-rest" />
 							</colgroup>
 							<thead>
-								<tr class="season-head">
+								<tr class="season-head" class:stacked={stacked[x.number]}>
 									<td colspan="4">
-										<div class="season-name">
+										<div class="season-name" use:lineUp={x.number}>
 											<!-- every season's line alike: a placeholder where TMDB has no poster (yet);
 											     the poster opens the season in Plex when Plex has it -->
 											{#if seasonPosters[x.number]}
@@ -1455,17 +1479,16 @@
 												{:else}<span class="season-poster"><Cover src={seasonPosters[x.number]} name={seasonName(x.number)} fill radius="4px" /></span>{/if}
 											{:else if Object.keys(seasonPosters).length}<span class="season-poster"><Cover name={seasonName(x.number)} fill radius="4px" /></span>{/if}
 											<button class="link season-btn" onclick={() => (open = { ...open, [x.number]: !open[x.number] })} aria-expanded={!!open[x.number]}>
+												<!-- computers: the name and its count on one line, the line the season's
+												     buttons, tick box and Search are on; the note and bar under it, with an
+												     unseen copy over it so the line stays the row's middle. Phones: stacked -->
 												<span class="season-label">
-													<span>{open[x.number] ? '▾' : '▸'} <strong>{seasonName(x.number)}</strong></span>
-													<span class="muted small">{seasonCount(x)}</span>
-													{#if x.monitored && x.episodes.length && ticked(x) < x.episodes.length}
-														<!-- the season's own setting, said, not hidden in the checkbox -->
-														<span class="muted small new-eps">{tx.new_episodes_in_this_season_will}</span>
-													{/if}
-													{#if x.episodes.length}
-														{@const got = x.episodes.filter((e) => e.wanted.state === 'acquired').length}
-														<span class="season-bar" aria-hidden="true"><span style:width="{(100 * got) / x.episodes.length}%"></span></span>
-													{/if}
+													<span class="season-under ghost" aria-hidden="true">{@render seasonUnder(x)}</span>
+													<span class="season-line">
+														<span>{open[x.number] ? '▾' : '▸'} <strong>{seasonName(x.number)}</strong></span>
+														<span class="muted small">{seasonCount(x)}</span>
+													</span>
+													<span class="season-under">{@render seasonUnder(x)}</span>
 												</span>
 											</button>
 											<!-- the season's buttons, kept together: its trailers (▶; the title's are at
@@ -1966,6 +1989,33 @@
 		gap: 0.2rem;
 		min-width: 10rem; /* as wide as the bar: every season's buttons line up */
 	}
+	.season-line,
+	.season-under {
+		display: grid;
+		gap: 0.2rem;
+	}
+	.season-under:empty {
+		display: none;
+	}
+	.season-under.ghost {
+		visibility: hidden;
+	}
+	/* computers: the name and its count on one line, wide enough that every season's
+	   buttons start in the same place */
+	@media (min-width: 641px) {
+		.season-line {
+			display: flex;
+			align-items: baseline;
+			gap: 0.75rem;
+			white-space: nowrap;
+			min-width: 17rem;
+		}
+	}
+	@media (max-width: 640px) {
+		.season-under.ghost {
+			display: none;
+		}
+	}
 	.season-bar {
 		display: block;
 		width: 10rem;
@@ -2373,11 +2423,25 @@
 	.season-acts > :global(*) {
 		white-space: nowrap; /* one line each: a two-line button would sit off the line */
 	}
-	/* an open season's tick box and Search: on the buttons' line (the row's last) */
+	/* the buttons beside the name: everything on the name's line, the row's middle */
 	.episodes .season-head td {
+		vertical-align: middle;
+	}
+	.season-acts {
+		align-self: center;
+	}
+	/* the buttons under the name (phones, narrow windows): an open season's tick box and
+	   Search on their line, the row's last */
+	.episodes .season-head.stacked td {
 		vertical-align: bottom;
 	}
-	.episodes .season-head input[type='checkbox'] {
+	.stacked .season-acts {
+		align-self: flex-end;
+	}
+	.stacked .season-under.ghost {
+		display: none;
+	}
+	.episodes .season-head.stacked input[type='checkbox'] {
 		position: relative;
 		top: -3px; /* its middle on the buttons' */
 	}
