@@ -8074,6 +8074,11 @@ export interface components {
             /** Trailer Url */
             trailer_url?: string | null;
             /**
+             * Trailers
+             * @default []
+             */
+            trailers: components["schemas"]["Video"][];
+            /**
              * Translated Titles
              * @default []
              */
@@ -9968,6 +9973,11 @@ export interface components {
             number: number;
             /** Poster Url */
             poster_url?: string | null;
+            /**
+             * Trailers
+             * @default []
+             */
+            trailers: components["schemas"]["Video"][];
         };
         /** SeasonFolderOut */
         SeasonFolderOut: {
@@ -10079,6 +10089,11 @@ export interface components {
             tmdb_id: number;
             /** Trailer Url */
             trailer_url?: string | null;
+            /**
+             * Trailers
+             * @default []
+             */
+            trailers: components["schemas"]["Video"][];
             /**
              * Translated Titles
              * @default []
@@ -11538,6 +11553,27 @@ export interface components {
             python: string;
             /** Version */
             version: string;
+        };
+        /**
+         * Video
+         * @description A trailer or teaser (YouTube), as its title page plays it.
+         */
+        Video: {
+            /** Name */
+            name?: string | null;
+            /**
+             * Official
+             * @default true
+             */
+            official: boolean;
+            /**
+             * Type
+             * @default Trailer
+             * @enum {string}
+             */
+            type: "Trailer" | "Teaser";
+            /** Url */
+            url: string;
         };
         /** WantIn */
         WantIn: {

@@ -96,6 +96,10 @@ class FakeTmdb:
         self.ja_characters: dict[str, str] = {}  # English character -> in Japanese
         self.ja_people: dict[str, str] = {}  # a person's name -> in its cast in Japanese
         self.aka: dict[int, list[str]] = {}  # person id -> the names they're also known by
+        # TMDB's videos (append_to_response=videos): a show's, and each season's; TMDB
+        # gives the ones in the language asked for (iso_639_1)
+        self.tv_videos: dict[int, list[dict[str, Any]]] = {}
+        self.season_videos: dict[tuple[int, int], list[dict[str, Any]]] = {}
 
     @property
     def transport(self) -> httpx.MockTransport:
@@ -163,10 +167,20 @@ class FakeTmdb:
             tv = self.series.get(int(parts[2]))
             if tv is None:
                 return httpx.Response(404, json={})
+            asked = q.get("append_to_response", "").split(",")
+            lang = q.get("language", "en-US")[:2]
+
+            def videos(rows: list[dict[str, Any]]) -> dict[str, Any]:
+                if "videos" not in asked:
+                    return {}
+                return {"videos": {"results": [v for v in rows
+                                               if v.get("iso_639_1", "en") == lang]}}  # fmt: skip
+
             if len(parts) == 3:
                 numbers = sorted(n for (sid, n) in self.seasons if sid == tv["id"])
                 extra = ({"translations": self._translated("tv", tv["id"])}
-                         if "translations" in q.get("append_to_response", "") else {})  # fmt: skip
+                         if "translations" in asked else {})  # fmt: skip
+                extra |= videos(self.tv_videos.get(tv["id"], []))
                 return httpx.Response(
                     200, json={**tv, "seasons": [{"season_number": n} for n in numbers], **extra}
                 )
@@ -176,7 +190,10 @@ class FakeTmdb:
             if q.get("language") == "ja-JP":
                 eps = [{**e, "name": self.ja_episodes.get((tv["id"], int(parts[4]),
                         e["episode_number"]), f"第{e['episode_number']}話")} for e in eps]  # fmt: skip
-            return httpx.Response(200, json={"name": f"Season {parts[4]}", "episodes": eps})
+            return httpx.Response(200, json={
+                "name": f"Season {parts[4]}", "episodes": eps,
+                **videos(self.season_videos.get((tv["id"], int(parts[4])), [])),
+            })  # fmt: skip
         if path.startswith("/person/") and path.count("/") == 2:
             pid = int(path.split("/")[2])
             return httpx.Response(200, json={"id": pid, "also_known_as": self.aka.get(pid, [])})

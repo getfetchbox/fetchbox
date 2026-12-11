@@ -227,7 +227,7 @@
 	let shots = $state<string[]>([]);
 	let cast = $state<S['CastMember'][]>([]);
 	let detail = $state<S['MovieDetail'] | S['SeriesDetail'] | null>(null);
-	let playing = $state<string | null>(null); // its trailer, shown over the dialog
+	let playing = $state<S['Video'][] | null>(null); // its trailers, shown over the dialog
 	$effect(() => {
 		const p = pending;
 		shots = [];
@@ -942,7 +942,7 @@
 									<a class="button small" href={localUrl(t)} target="_blank" rel="noreferrer" onclick={(e) => {
 										if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0 || !youtubeId(t)) return;
 										e.preventDefault();
-										playing = t;
+										playing = detail?.trailers?.length ? detail.trailers : [{ url: t, name: null, type: 'Trailer', official: true }];
 									}}>{tx.trailer}</a>
 								{/if}
 								<a class="small" href={localUrl(`https://www.themoviedb.org/${pending.kind === 'movie' ? 'movie' : 'tv'}/${pending.r.tmdb_id}`)} target="_blank" rel="noreferrer">{tx.check_it_on_tmdb}</a>
@@ -1142,7 +1142,7 @@
 			</form>
 		{/if}
 	</dialog>
-	<TrailerViewer bind:url={playing} />
+	<TrailerViewer bind:trailers={playing} />
 	<Slides {slides} bind:at={viewing} />
 	{/if}
 </main>

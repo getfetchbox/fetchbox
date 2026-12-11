@@ -145,7 +145,7 @@ def test_title_page_extras_from_tmdb() -> None:
     # nothing given: nothing shown
     assert _extras({}, None) == {"tagline": None, "rating": None, "votes": None,
                                  "certification": None, "cast": [],
-                                 "trailer_url": None}  # fmt: skip
+                                 "trailer_url": None, "trailers": []}  # fmt: skip
     # too few votes: no rating shown (a handful of 10s says little)
     assert _extras({"vote_average": 10, "vote_count": 3}, None)["rating"] is None
     # the US certification first, else any
@@ -181,3 +181,97 @@ async def test_cast_links_to_imdb() -> None:
     m = await p.get_movie("438631")
     assert [c.imdb_id for c in m.cast] == ["nm3154303", None, None, None]
     await p.aclose()
+
+
+def _yt(key: str, kind: str = "Trailer", *, official: bool = True, when: str = "2024-01-01",
+        name: str | None = None, lang: str = "en") -> dict[str, object]:  # fmt: skip
+    return {"site": "YouTube", "type": kind, "key": key, "official": official,
+            "published_at": f"{when}T12:00:00.000Z", "name": name or key,
+            "iso_639_1": lang}  # fmt: skip
+
+
+def test_every_trailer_then_the_teasers() -> None:
+    """All of a title's trailers, official ones first, newest first; then its teasers the
+    same way; nothing else (clips, featurettes, other sites); each once; at most 10."""
+    from fetchbox.providers.metadata.tmdb import MAX_TRAILERS, _videos
+
+    rows = [
+        _yt("teaser-old", "Teaser", when="2023-01-01"),
+        _yt("fan", official=False, when="2025-06-01"),
+        _yt("first", when="2024-01-01", name="  Official Trailer  "),
+        {"site": "Vimeo", "type": "Trailer", "key": "vimeo"},
+        _yt("clip", "Clip"),
+        _yt("final", when="2024-06-01", name="Final Trailer"),
+        _yt("teaser-new", "Teaser", when="2023-06-01"),
+        _yt("first", when="2024-01-01"),  # listed twice
+        {"site": "YouTube", "type": "Trailer"},  # no video
+    ]
+    got = _videos({"results": rows})
+    assert [v.url.rsplit("=", 1)[1] for v in got] == [
+        "final", "first", "fan", "teaser-new", "teaser-old"]  # fmt: skip
+    assert got[0].name == "Final Trailer" and got[1].name == "Official Trailer"
+    assert got[0].type == "Trailer" and got[3].type == "Teaser" and not got[2].official
+    assert got[0].url == "https://www.youtube.com/watch?v=final"
+    many = [_yt(f"t{i:02}", when=f"2024-01-{i + 1:02}") for i in range(14)]
+    assert len(_videos({"results": many})) == MAX_TRAILERS == 10
+    assert _videos(None) == [] and _videos({"results": "junk"}) == []
+
+
+def test_the_trailer_is_the_first_of_them() -> None:
+    from fetchbox.providers.metadata.tmdb import _extras
+
+    out = _extras({"videos": {"results": [_yt("tease", "Teaser"), _yt("main")]}}, None)
+    yt = "https://www.youtube.com/watch?v="
+    assert [v.url for v in out["trailers"]] == [f"{yt}main", f"{yt}tease"]
+    assert out["trailer_url"] == "https://www.youtube.com/watch?v=main"
+    teasers_only = _extras({"videos": {"results": [_yt("tease", "Teaser")]}}, None)
+    assert teasers_only["trailer_url"] == "https://www.youtube.com/watch?v=tease"
+
+
+async def test_each_seasons_trailers() -> None:
+    """Each season's own trailers, from its own request (no extra ones); the show's own
+    without the ones a season has (each in one place)."""
+    fake = FakeTmdb()
+    fake.tv_videos[95396] = [_yt("show", when="2022-01-01"), _yt("s2", when="2024-12-01")]
+    fake.season_videos[(95396, 1)] = [_yt("s1-teaser", "Teaser"), _yt("s1")]
+    fake.season_videos[(95396, 2)] = [_yt("s2", when="2024-12-01")]
+    p = provider(fake)
+    s = await p.get_series("95396")
+    key = lambda vs: [v.url.rsplit("=", 1)[1] for v in vs]  # noqa: E731
+    assert key(s.seasons[0].trailers) == ["s1", "s1-teaser"]
+    assert key(s.seasons[1].trailers) == ["s2"]
+    assert key(s.trailers) == ["show"]  # Season 2's is under Season 2 only
+    assert s.trailer_url == "https://www.youtube.com/watch?v=show"
+    seasons = [r for r in fake.requests if "/season/" in r.url.path]
+    assert len(seasons) == 2  # the same requests as ever, the videos come with them
+    assert all("videos" in r.url.params["append_to_response"] for r in seasons)
+    await p.aclose()
+
+
+async def test_a_show_with_only_season_trailers_gets_the_newest_seasons() -> None:
+    fake = FakeTmdb()
+    fake.seasons[(95396, 0)] = [{"episode_number": 1, "name": "Special"}]
+    fake.tv_videos[95396] = [_yt("s1")]  # listed under the show and Season 1
+    fake.season_videos[(95396, 0)] = [_yt("special")]
+    fake.season_videos[(95396, 1)] = [_yt("s1")]
+    fake.season_videos[(95396, 2)] = [_yt("s2-teaser", "Teaser"), _yt("s2")]
+    p = provider(fake)
+    s = await p.get_series("95396")
+    # the newest season's (never the specials'), for the show's own Trailer button
+    assert [v.url.rsplit("=", 1)[1] for v in s.trailers] == ["s2", "s2-teaser"]
+    assert s.trailer_url == "https://www.youtube.com/watch?v=s2"
+    fake.season_videos.clear()
+    fake.tv_videos.clear()
+    bare = await p.get_series("95396")
+    assert bare.trailers == [] and bare.trailer_url is None
+    assert all(x.trailers == [] for x in bare.seasons)
+    await p.aclose()
+
+
+def test_one_trailer_without_a_list_is_its_list() -> None:
+    """A source with just one trailer (Wikidata's) still has the list the page plays."""
+    from fetchbox.providers.metadata import MovieDetail
+
+    m = MovieDetail(tmdb_id=1, name="x", trailer_url="https://www.youtube.com/watch?v=one")
+    assert [(v.url, v.name) for v in m.trailers] == [("https://www.youtube.com/watch?v=one", None)]
+    assert MovieDetail(tmdb_id=1, name="x").trailers == []

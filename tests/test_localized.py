@@ -229,3 +229,29 @@ async def test_a_language_with_a_region(monkeypatch: pytest.MonkeyPatch) -> None
     assert (w.name, w.overview) == ("Matrix (br)", "Matrix é um filme…")
     sent = [r for r in asked if r.url.host == "pt.wikipedia.org"]
     assert sent and sent[0].headers["accept-language"] == "pt-br"
+
+
+async def test_trailers_in_the_readers_language_else_english(
+    server: Running, client: httpx.AsyncClient
+) -> None:
+    """The show's and each season's trailers in the language Fetchbox is read in, where
+    TMDB has some; English ones where it has none."""
+    from tests.test_tmdb import _yt
+
+    tmdb = FakeTmdb()
+    tmdb.tv_videos[95396] = [_yt("show-en"), _yt("show-ja", lang="ja")]
+    tmdb.season_videos[(95396, 1)] = [_yt("s1-en"), _yt("s1-ja", lang="ja")]
+    tmdb.season_videos[(95396, 2)] = [_yt("s2-en")]  # none in Japanese
+    server.app.state.discovery.transport = tmdb.transport
+    await client.patch("/system/config", json={"tmdb": {"api_key": V3_KEY}})
+
+    def keys(vs: list[dict[str, Any]]) -> list[str]:
+        return [v["url"].rsplit("=", 1)[1] for v in vs]
+
+    en = (await client.get("/discovery/series/95396")).json()
+    assert keys(en["trailers"]) == ["show-en"] and en["trailer_url"].endswith("=show-en")
+    assert [keys(s["trailers"]) for s in en["seasons"]] == [["s1-en"], ["s2-en"]]
+    ja = (await client.get("/discovery/series/95396", params={"language": "ja"})).json()
+    assert keys(ja["trailers"]) == ["show-ja"] and ja["trailer_url"].endswith("=show-ja")
+    assert [keys(s["trailers"]) for s in ja["seasons"]] == [["s1-ja"], ["s2-en"]]
+    assert ja["trailers"][0]["name"] == "show-ja" and ja["trailers"][0]["type"] == "Trailer"

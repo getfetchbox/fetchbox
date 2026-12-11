@@ -100,9 +100,10 @@
 	// Fetched once per title (not with the 5-second refresh); nothing waits for them.
 	let backdrop = $state<string | null>(null);
 	// From TMDB too: tagline, rating, certification, cast, trailer, season posters
-	let playing = $state<string | null>(null); // the trailer shown over the page
-	let extra = $state<{ tagline?: string | null; rating?: number | null; certification?: string | null; cast: S['CastMember'][]; trailer_url?: string | null; credits?: S['Credit'][] }>({ cast: [] });
+	let playing = $state<S['Video'][] | null>(null); // the trailers shown over the page (the title's, or a season's)
+	let extra = $state<{ tagline?: string | null; rating?: number | null; certification?: string | null; cast: S['CastMember'][]; trailer_url?: string | null; trailers?: S['Video'][]; credits?: S['Credit'][] }>({ cast: [] });
 	let seasonPosters = $state<Record<number, string>>({});
+	let seasonTrailers = $state<Record<number, S['Video'][]>>({}); // each season's (its ▶)
 	let stills = $state<Record<string, string>>({});
 	let picturesFor = '';
 	// Its pictures as a row above the cast (or its albums, its issues) that opens slides:
@@ -143,16 +144,20 @@
 		scenes = [];
 		extra = { cast: [] };
 		seasonPosters = {};
+		seasonTrailers = {};
 		const path = t.kind === 'movie' ? `/discovery/movies/${t.tmdb_id}` : `/discovery/series/${t.tmdb_id}`;
 		get<S['MovieDetail'] | S['SeriesDetail']>(path, lang === 'en' ? undefined : { language: lang })
 			.then((d) => {
 				if (picturesFor !== key) return;
 				backdrop = d.backdrop_urls?.[0] ?? null;
 				scenes = sceneOrder(d.backdrop_urls);
-				extra = { tagline: d.tagline, rating: d.rating, certification: d.certification, cast: d.cast ?? [], trailer_url: d.trailer_url, credits: d.credits ?? [] };
+				extra = { tagline: d.tagline, rating: d.rating, certification: d.certification, cast: d.cast ?? [], trailer_url: d.trailer_url, trailers: d.trailers ?? [], credits: d.credits ?? [] };
 				const sp: Record<number, string> = {};
 				for (const season of 'seasons' in d ? d.seasons : []) if (season.poster_url) sp[season.number] = season.poster_url;
 				seasonPosters = sp;
+				const st: Record<number, S['Video'][]> = {};
+				for (const season of 'seasons' in d ? d.seasons : []) if (season.trailers?.length) st[season.number] = season.trailers;
+				seasonTrailers = st;
 				const got: Record<string, string> = {};
 				for (const season of 'seasons' in d ? d.seasons : [])
 					for (const ep of season.episodes ?? []) if (ep.still_url) got[`${ep.season}:${ep.number}`] = ep.still_url;
@@ -927,7 +932,7 @@
 	{#if extra.trailer_url}<a class="button" href={localUrl(extra.trailer_url)} target="_blank" rel="noreferrer" onclick={(e) => {
 		if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0 || !youtubeId(extra.trailer_url)) return;
 		e.preventDefault();
-		playing = extra.trailer_url ?? null;
+		playing = extra.trailers?.length ? extra.trailers : [{ url: extra.trailer_url!, name: null, type: 'Trailer', official: true }];
 	}}>{tx.trailer}</a>{/if}
 {/snippet}
 
@@ -1282,8 +1287,8 @@
 			</div>
 			<Slides slides={pictureRow} bind:at={viewingPic} />
 		{/if}
-		{#if extra.trailer_url}
-			<TrailerViewer bind:url={playing} />
+		{#if extra.trailer_url || Object.keys(seasonTrailers).length}
+			<TrailerViewer bind:trailers={playing} />
 		{/if}
 
 		{#if extra.cast.length}
@@ -1459,7 +1464,19 @@
 													{/if}
 												</span>
 											</button>
-											<button class="small" onclick={() => chooseSeason(x.number)} disabled={!!busy}><span class="long">{tx.choose_a_release}</span><span class="short">{tx.choose_2}</span></button>
+											<!-- the season's trailers (its own; the title's are at the top), kept beside
+											     Choose: on a phone the two go under its name together -->
+											<span class="season-acts">
+												{#if seasonTrailers[x.number]}
+													{@const vids = seasonTrailers[x.number]}
+													<a class="button small season-trailer" href={localUrl(vids[0].url)} target="_blank" rel="noreferrer" title={tx.trailer} aria-label={tx.trailer} onclick={(e) => {
+														if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0 || !youtubeId(vids[0].url)) return;
+														e.preventDefault();
+														playing = vids;
+													}}><svg viewBox="0 0 10 12" aria-hidden="true"><path d="M0 0l10 6-10 6z" /></svg></a>
+												{/if}
+												<button class="small" onclick={() => chooseSeason(x.number)} disabled={!!busy}><span class="long">{tx.choose_a_release}</span><span class="short">{tx.choose_2}</span></button>
+											</span>
 											{#each groupActionsHere as a (`${a.plugin}/${a.addon}/${a.method}`)}
 												{#if !a.needs_file || x.episodes.some((e) => e.wanted.state === 'acquired')}
 													<button class="small" onclick={() => runItem(a, `${title!.id}:${x.number}`)} disabled={!!busy}>{srv(a.label)}</button>
@@ -2341,6 +2358,29 @@
 		padding-top: 0.15rem;
 		padding-bottom: 0.15rem;
 	}
+	.season-acts {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex: none;
+	}
+	/* a round ▶: the season's trailers */
+	.season-trailer {
+		width: 2rem;
+		height: 2rem;
+		min-height: 0;
+		padding: 0;
+		border-radius: 50%;
+		display: inline-grid;
+		place-items: center;
+		line-height: 1;
+	}
+	.season-trailer svg {
+		width: 0.8rem;
+		height: 0.8rem;
+		margin-left: 2px; /* a triangle looks centred a little right of the middle */
+		fill: currentColor;
+	}
 	button.link {
 		background: none;
 		border: none;
@@ -2405,6 +2445,15 @@
 	}
 	/* Phones: no date column, a narrower number, "Choose": the names get the room */
 	@media (max-width: 640px) {
+		/* an open season's tick box and Search: on the line with ▶ and Choose (under its
+		   name), not beside the name */
+		.episodes .season-head td {
+			vertical-align: bottom;
+		}
+		.episodes .season-head input[type='checkbox'] {
+			position: relative;
+			top: -3px; /* its middle on the buttons' */
+		}
 		/* phones: each row's own Search only; a plugin's row buttons need the room the name
 		   has (the season's and the title's plugin buttons are still there) */
 		.episodes .c-act {
