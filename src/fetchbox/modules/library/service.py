@@ -1613,7 +1613,7 @@ class LibraryService:
         if existing in ("same", "linked"):
             return "existing"  # re-import of the same file
         if existing == "different":
-            raise ImportProblem(f"{STRANGER_FILE} {dst}", retry=False)
+            raise ImportProblem(f"a different file already exists at {dst}", retry=False)
         if d is not None and in_library(d):
             client = self.downloads.clients.get(d.client_id or "")
             try:
