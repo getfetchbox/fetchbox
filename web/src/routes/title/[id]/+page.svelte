@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { dayText } from '#lib/days.ts';
-	import StatusIcon from '#lib/StatusIcon.svelte';
+	import StatusIcon, { type StatusTone } from '#lib/StatusIcon.svelte';
 	import { sceneOrder } from '#lib/sceneOrder.ts';
 	import { daysUntil, localDay } from '#lib/days.ts';
 	import { localUrl } from '#lib/i18n/links.ts';
@@ -927,6 +927,10 @@
 {#snippet plex()}
 	<a class="button primary" href={watchAt?.url} target="_blank" rel="noreferrer" title={tx.open_it_in(watchAt?.server)}>{tx.open_in(watchAt?.app || 'Plex')}</a>
 {/snippet}
+<!-- a row's status as just its icon (its words: its tooltip, and what a screen reader
+     says), so the row stays on one line: ``words`` (not monitored, not out yet, not
+     kept) shown as ``tone``'s icon, else the state's own badge icon -->
+{#snippet stateIcon(words: string, tone: StatusTone, state: string)}{#if words}<span class="muted small row-state" role="img" title={words} aria-label={words}><StatusIcon {tone} /></span>{:else}<Badge {state} iconOnly />{/if}{/snippet}
 {#snippet trailer()}
 	<!-- played over the page (a click with Ctrl, ⌘ or the middle button: a tab, as a link) -->
 	{#if extra.trailer_url}<a class="button" href={localUrl(extra.trailer_url)} target="_blank" rel="noreferrer" onclick={(e) => {
@@ -1324,7 +1328,7 @@
 										</span>
 									</button>
 									<span class="a-state small">
-										{#if a.wanted.state === 'missing' && !a.wanted.monitored}<span class="muted">{tx.not_monitored}</span>{:else if a.wanted.state === 'missing' && !released(a)}<span class="muted">{notOut(a.release_date)}</span>{:else}<Badge state={a.wanted.state} />{/if}
+										{#if a.wanted.state === 'missing' && !a.wanted.monitored}{@render stateIcon(tx.not_monitored, 'unmonitored', '')}{:else if a.wanted.state === 'missing' && !released(a)}{@render stateIcon(notOut(a.release_date), 'upcoming', '')}{:else}<Badge state={a.wanted.state} iconOnly />{/if}
 										<input type="checkbox" title={tx.monitored} aria-label={tx.monitored_2(a.name)} checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} />
 									</span>
 								</div>
@@ -1373,7 +1377,7 @@
 			{/each}
 		{/if}
 
-		{#snippet itemState(i: (typeof pluginItems)[number])}{#if i.state !== 'acquired' && keptGone(i.id)}<span class="muted small">{keptGone(i.id)}</span>{:else if i.state === 'missing' && i.monitored && (!i.released || i.released > todayIso())}<span class="muted small">{notOut(i.released)}</span>{:else}<Badge state={i.state} monitored={i.monitored} />{/if}{#if i.quality}<span class="muted small"> {i.quality}</span>{/if}{#if keptLabel(i.id)}<span class="muted small kept"> {keptLabel(i.id)}</span>{/if}{/snippet}
+		{#snippet itemState(i: (typeof pluginItems)[number])}{#if i.state !== 'acquired' && keptGone(i.id)}{@render stateIcon(keptGone(i.id), 'unmonitored', '')}{:else if i.state === 'missing' && i.monitored && (!i.released || i.released > todayIso())}{@render stateIcon(notOut(i.released), 'upcoming', '')}{:else}<Badge state={i.state} monitored={i.monitored} iconOnly />{/if}{#if i.quality}<span class="muted small"> {i.quality}</span>{/if}{#if keptLabel(i.id)}<span class="muted small kept"> {keptLabel(i.id)}</span>{/if}{/snippet}
 		{#if pluginTitle && pluginItems.length}
 			<h2>{pluginItems.length} {itemWord}{pluginItems.length === 1 ? '' : 's'}</h2>
 			<div class="table-wrap">
@@ -1464,8 +1468,9 @@
 													{/if}
 												</span>
 											</button>
-											<!-- the season's trailers (its own; the title's are at the top), kept beside
-											     Choose: on a phone the two go under its name together -->
+											<!-- the season's buttons, kept together: its trailers (▶; the title's are at
+											     the top), Choose and its plugins'. Their line is the row's last (under the
+											     name when there's no room beside it): the tick box and Search line up with it -->
 											<span class="season-acts">
 												{#if seasonTrailers[x.number]}
 													{@const vids = seasonTrailers[x.number]}
@@ -1476,12 +1481,12 @@
 													}}><svg viewBox="0 0 10 12" aria-hidden="true"><path d="M0 0l10 6-10 6z" /></svg></a>
 												{/if}
 												<button class="small" onclick={() => chooseSeason(x.number)} disabled={!!busy}><span class="long">{tx.choose_a_release}</span><span class="short">{tx.choose_2}</span></button>
+												{#each groupActionsHere as a (`${a.plugin}/${a.addon}/${a.method}`)}
+													{#if !a.needs_file || x.episodes.some((e) => e.wanted.state === 'acquired')}
+														<button class="small" onclick={() => runItem(a, `${title!.id}:${x.number}`)} disabled={!!busy}>{srv(a.label)}</button>
+													{/if}
+												{/each}
 											</span>
-											{#each groupActionsHere as a (`${a.plugin}/${a.addon}/${a.method}`)}
-												{#if !a.needs_file || x.episodes.some((e) => e.wanted.state === 'acquired')}
-													<button class="small" onclick={() => runItem(a, `${title!.id}:${x.number}`)} disabled={!!busy}>{srv(a.label)}</button>
-												{/if}
-											{/each}
 										</div>
 									</td>
 									<!-- the whole season's tick box and Search, over its episodes' own: shown with
@@ -1519,13 +1524,13 @@
 													<span class="ep-text">{#if plexEp(x.number, e)}<a class="ep-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title={tx.watch_in(serverApp)}>{epName(x.number, e) ?? tx.episode_n(e.number)}</a>{:else}{epName(x.number, e) ?? tx.episode_n(e.number)}{/if}
 														<!-- what happens in it: its first lines, More for the rest -->
 														{#if e.overview}<span class="item-about"><Blurb text={e.overview} lines={2} small /></span>{/if}
-														<span class="phone-state">{#if epState(e)}<span class="muted small">{epState(e)}</span>{:else}<Badge state={e.wanted.state} />{/if}{#if keptLabel(e.wanted.id)}<span class="muted small kept">{keptLabel(e.wanted.id)}</span>{/if}</span>
+														{#if keptLabel(e.wanted.id)}<span class="phone-state"><span class="muted small kept">{keptLabel(e.wanted.id)}</span></span>{/if}
 													</span>
 												</span>
 											</td>
 											<td class="muted small date">{e.air_date ? dayText(e.air_date) : ''}</td>
 											<td class="state">
-												{#if epState(e)}<span class="muted small">{epState(e)}</span>{:else}<Badge state={e.wanted.state} />{/if}
+												{@render stateIcon(epState(e), e.wanted.state === 'missing' && e.wanted.monitored && !aired(e) ? 'upcoming' : 'unmonitored', e.wanted.state)}
 												{#if keptLabel(e.wanted.id)}<span class="muted small kept">{keptLabel(e.wanted.id)}</span>{/if}
 											</td>
 											<td>
@@ -2360,9 +2365,21 @@
 	}
 	.season-acts {
 		display: inline-flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.5rem;
-		flex: none;
+		gap: 0.4rem 0.5rem;
+		align-self: flex-end; /* the row's bottom line, where its tick box and Search are */
+	}
+	.season-acts > :global(*) {
+		white-space: nowrap; /* one line each: a two-line button would sit off the line */
+	}
+	/* an open season's tick box and Search: on the buttons' line (the row's last) */
+	.episodes .season-head td {
+		vertical-align: bottom;
+	}
+	.episodes .season-head input[type='checkbox'] {
+		position: relative;
+		top: -3px; /* its middle on the buttons' */
 	}
 	/* a round ▶: the season's trailers */
 	.season-trailer {
@@ -2445,15 +2462,6 @@
 	}
 	/* Phones: no date column, a narrower number, "Choose": the names get the room */
 	@media (max-width: 640px) {
-		/* an open season's tick box and Search: on the line with ▶ and Choose (under its
-		   name), not beside the name */
-		.episodes .season-head td {
-			vertical-align: bottom;
-		}
-		.episodes .season-head input[type='checkbox'] {
-			position: relative;
-			top: -3px; /* its middle on the buttons' */
-		}
 		/* phones: each row's own Search only; a plugin's row buttons need the room the name
 		   has (the season's and the title's plugin buttons are still there) */
 		.episodes .c-act {
@@ -2479,18 +2487,17 @@
 			overflow: hidden;
 			font-size: 0;
 		}
-		/* the state goes under the name, the still goes: the name gets the row */
+		/* the state is just its icon, in a narrow column of its own; the still goes: the name
+		   gets the row (a watch-once note goes under the name) */
 		.episodes .c-state {
-			width: 0;
+			width: 1.9rem;
 		}
 		.episodes td.state {
-			padding: 0;
-			overflow: hidden;
-			font-size: 0;
+			padding-left: 0;
+			padding-right: 0;
+			text-align: center;
 		}
-		/* (the badge is its own component: :global, or the page's scoped style misses it and
-		   Safari shows it twice) */
-		.episodes td.state > :global(*) {
+		.episodes td.state .kept {
 			display: none;
 		}
 		.phone-state {
