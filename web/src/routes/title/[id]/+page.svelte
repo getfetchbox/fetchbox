@@ -13,7 +13,8 @@
 	import Badge from '#lib/Badge.svelte';
 	import Path from '#lib/Path.svelte';
 	import { ownProfiles } from '#lib/kinds.ts';
-	import ReleasesTable from '#lib/ReleasesTable.svelte';
+	import ReleasesDialog, { type ReleasesAsk } from '#lib/ReleasesDialog.svelte';
+	import RowMenu from '#lib/RowMenu.svelte';
 	import Cover from '#lib/Cover.svelte';
 	import PictureChooser from '#lib/PictureChooser.svelte';
 	import Blurb from '#lib/Blurb.svelte';
@@ -90,8 +91,8 @@
 	let history = $state<S['HistoryOut'][]>([]);
 	let profiles = $state<S['ProfileOut'][]>([]);
 	let destinations = $state<S['DestinationOut'][]>([]);
-	let releases = $state<S['InteractiveOut'] | null>(null);
-	let releasesFor = $state('');
+	// the Choose a release window: what it lists releases for (the newest ask wins)
+	let choosing = $state<ReleasesAsk | null>(null);
 	let seasons = $state<S['SeasonOut'][]>([]);
 	let open = $state<Record<number, boolean>>({});
 	// seasons whose buttons are under their name (no room beside it): their tick box and
@@ -289,11 +290,6 @@
 		pluginActions().then((a) => (groupActions = a.filter((x) => x.on === 'group')));
 	});
 	const groupActionsHere = $derived(groupActions.filter(forHere));
-	// the last column grows to hold them, rather than pushing the table past the screen
-	// (each button: its label at the small size, plus its padding and the gap)
-	const actWidth = $derived(
-		itemActionsHere.length ? `${5.5 + itemActionsHere.reduce((w, a) => w + a.label.length * 0.5 + 1.75, 0)}rem` : null
-	);
 	// A plugin's button on a row: its result in a notice at the bottom of the screen, seen
 	// wherever on the page it was pressed
 	let toast = $state('');
@@ -518,46 +514,52 @@
 
 	const searchNow = () =>
 		act('search', () => post(`/titles/${id}/search`), tx.searching_every_indexer_grab);
+	// What you have of an item (its file's quality and size), for the window's top line
+	const haveLine = (wid: string): string | undefined => {
+		const f = files.find((x) => (x.wanted_item_ids ?? []).includes(wid));
+		return f ? tx.you_have_it(f.quality.name, bytes(f.size)) : undefined;
+	};
+	const choose = (what: string, load: () => Promise<S['InteractiveOut']>, more: Partial<ReleasesAsk> = {}) => {
+		choosing = { heading: tx.choose_a_release_for(what), load, ...more };
+	};
 	const interactive = () =>
-		act('interactive', async () => {
-			releasesFor = '';
-			releases = await get<S['InteractiveOut']>('/releases', { wanted_item_id: wanted!.id });
-		});
-	const reveal = () => setTimeout(() => document.getElementById('releases')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+		choose(title?.name ?? '', () => get<S['InteractiveOut']>('/releases', { wanted_item_id: wanted!.id }), { have: haveLine(wanted!.id) });
+	// a series as a whole: complete-series and season packs, for every episode still to get
+	const chooseTitle = () =>
+		title?.kind === 'movie'
+			? interactive()
+			: choose(title?.name ?? '', () => get<S['InteractiveOut']>('/releases', { title_id: id }), { best: { hint: tx.best_for_show, run: searchNow } });
 	const pad = (n: number) => String(n).padStart(2, '0');
 	const seasonName = (n: number) => (n === 0 ? tx.specials : tx.season_n(n));
+	const epCode = (sn: number, e: S['EpisodeOut']) => `S${pad(sn)}E${pad(e.number)}`;
 	const chooseSeason = (n: number) =>
-		act('interactive', async () => {
-			releases = null;
-			releasesFor = tx.season_packs_first(seasonName(n));
-			releases = await get<S['InteractiveOut']>('/releases', { title_id: id, season: n });
-			reveal();
+		choose(seasonName(n), () => get<S['InteractiveOut']>('/releases', { title_id: id, season: n }), {
+			best: { hint: tx.best_for_season, run: () => searchSeason(n) }
 		});
 	const chooseEpisode = (sn: number, e: S['EpisodeOut']) =>
-		act('interactive', async () => {
-			releases = null;
-			releasesFor = `S${pad(sn)}E${pad(e.number)}${e.name ? ` · ${e.name}` : ''}`;
-			releases = await get<S['InteractiveOut']>('/releases', { wanted_item_id: e.wanted.id });
-			reveal();
+		choose(`${epCode(sn, e)}${e.name ? ` ${e.name}` : ''}`, () => get<S['InteractiveOut']>('/releases', { wanted_item_id: e.wanted.id }), {
+			have: haveLine(e.wanted.id)
 		});
 	// a plugin kind's item (an issue, a book): every release for it, to choose one
+	const itemLabel = (i: S['PluginItemOut']) => [i.number != null ? `#${i.number}` : '', i.name ?? ''].filter(Boolean).join(' · ');
 	const chooseItem = (i: S['PluginItemOut']) =>
-		act('interactive', async () => {
-			releases = null;
-			releasesFor = [i.number != null ? `#${i.number}` : '', i.name ?? ''].filter(Boolean).join(' · ');
-			releases = await get<S['InteractiveOut']>(`/plugins/titles/${id}/releases`, { wanted_item_id: i.id });
-			reveal();
-		});
-	const grab = (r: S['ReleaseOut']) =>
+		choose(itemLabel(i), () => get<S['InteractiveOut']>(`/plugins/titles/${id}/releases`, { wanted_item_id: i.id }), { have: haveLine(i.id) });
+	const grab = (r: S['ReleaseOut'], result: S['InteractiveOut']) =>
 		act('grab', async () => {
-			const item = releases?.wanted_item_id;
+			const item = result.wanted_item_id;
 			await post('/grabs', {
 				release_id: r.release_id,
 				...(item ? { wanted_item_ids: [item] } : {}),
 				allow_rejected: !r.accepted
 			});
-			releases = null;
+			choosing = null;
 		}, tx.grabbed_title(r.candidate.title));
+	// Download a different release: the one you have blocklisted, its files recycled, the
+	// best other one fetched (a movie, an episode, a whole season, an album, an item)
+	const differentRelease = async (name: string, path: string) => {
+		if (!(await ask(tx.different_release_confirm(name), tx.download_a_different_release, true))) return;
+		act('redownload', () => post(path), tx.looking_for_a_different_release(name));
+	};
 	const searchSeason = (n: number) =>
 		act('search', () => post(`/titles/${id}/seasons/${n}/search`), tx.searching_season(seasonName(n)));
 	const ticked = (x: S['SeasonOut']) => x.episodes.filter((e) => e.wanted.monitored).length;
@@ -628,15 +630,8 @@
 	// an album wanted for some songs only: all of it from now on
 	const wantWhole = (a: S['AlbumOut']) =>
 		act('whole', () => post('/music/want', { artist_mbid: title?.mbid ?? '', album_mbid: a.mbid, search: true }), tx.all_of_wanted(a.name));
-	const searchAlbum = (a: S['AlbumOut']) =>
-		act('search', () => post(`/wanted/${a.wanted.id}/search`), tx.searching_for_best(a.name));
 	const chooseAlbum = (a: S['AlbumOut']) =>
-		act('interactive', async () => {
-			releases = null;
-			releasesFor = a.name;
-			releases = await get<S['InteractiveOut']>('/releases', { wanted_item_id: a.wanted.id });
-			reveal();
-		});
+		choose(a.name, () => get<S['InteractiveOut']>('/releases', { wanted_item_id: a.wanted.id }), { have: haveLine(a.wanted.id) });
 	async function toggleAlbum(a: S['AlbumOut']) {
 		openAlbum = { ...openAlbum, [a.id]: !openAlbum[a.id] };
 		if (openAlbum[a.id] && !editions[a.id] && a.editions) {
@@ -742,10 +737,7 @@
 		);
 		if (ok) act('delete', () => del(`/files/${f.id}`), tx.deleted);
 	};
-	const redownload = async () => {
-		if (!(await ask(tx.redownload_confirm, tx.download_again, true))) return;
-		act('redownload', () => post(`/wanted/${wanted!.id}/redownload`), tx.searching_new_copy);
-	};
+	const redownload = () => differentRelease(title?.name ?? '', `/wanted/${wanted!.id}/redownload`);
 	// Files already in its folder that Fetchbox didn't know (from before it): counted as in
 	// the library, where they are
 	const rescan = () =>
@@ -932,7 +924,7 @@
 				{#if r.reasons.size_too_large || r.reasons.size_too_small}
 					<button class="small" onclick={() => allowAndSearch('any')} disabled={!!busy}>{tx.any_size_for_this_title}</button>
 				{/if}
-				{#if title.kind === 'movie'}<button class="small" onclick={() => (interactive(), reveal())} disabled={!!busy}>{tx.choose_a_release}</button>{/if}
+				{#if title.kind === 'movie'}<button class="small" onclick={interactive} disabled={!!busy}>{tx.choose_a_release}</button>{/if}
 			</div>
 		</div>
 	{/if}
@@ -1048,24 +1040,25 @@
 					{@render refusedNote()}
 					{@const watching = wanted.state === 'acquired' && !!watchAt}
 					<div class="row actions">
-						{#if watching}{@render plex()}{:else}<button class="primary" onclick={searchNow} disabled={!!busy}>{tx.search_now}</button>{/if}
+						{#if watching}{@render plex()}{/if}
 						{@render trailer()}
 						<details class="more" bind:open={menuOpen}>
 							<summary class="button" aria-label={tx.more_actions} title={tx.more_actions}>⋯</summary>
 							<!-- only while open: a closed one still widens the page in Safari -->
 							{#if menuOpen}
 							<div class="menu" role="menu">
-								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>{tx.search_now}</button>{/if}
-								<button role="menuitem" onclick={pick(interactive)} disabled={!!busy}>{busy === 'interactive' ? tx.searching_ellipsis : tx.choose_a_release}</button>
-								{#if wanted.state === 'acquired'}
-									{#if wanted.lock}<button role="menuitem" onclick={pick(unlock)} disabled={!!busy}>{tx.unlock}</button>{/if}
-									<button role="menuitem" onclick={pick(redownload)} disabled={!!busy}>{tx.redownload}</button>
-								{/if}
+								<!-- Search only when it's missing; when you have it, a different release -->
+								{#if wanted.state !== 'acquired'}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>{tx.search_now}</button>{/if}
+								<button role="menuitem" onclick={pick(interactive)} disabled={!!busy}>{tx.choose_a_release}</button>
+								{#if wanted.state === 'acquired'}<button role="menuitem" onclick={pick(redownload)} disabled={!!busy}>{tx.download_a_different_release}</button>{/if}
+								{#if wanted.lock === 'manual'}<button role="menuitem" onclick={pick(unlock)} disabled={!!busy}>{tx.unlock}</button>{/if}
+								<hr />
 								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title={tx.count_files_already_in_its_folder}>{tx.rescan_folder}</button>
-								<button role="menuitem" onclick={pick(refreshTitle)} disabled={!!busy} title={tx.read_again_from_tmdb}>{tx.refresh}</button>
-								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.file_sizes_for_this_title}</button>{/if}
-								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_picture}</button>
-								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove}</button>
+								<button role="menuitem" onclick={pick(refreshTitle)} disabled={!!busy} title={tx.read_again_from_tmdb}>{tx.refresh_info}</button>
+								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.show_file_sizes}</button>{/if}
+								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_poster}</button>
+								<hr />
+								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove_from_fetchbox}</button>
 							</div>
 							{/if}
 						</details>
@@ -1115,17 +1108,20 @@
 					{@render refusedNote()}
 					{@const watching = !!watchAt && !!title.albums && title.albums.acquired > 0 && !title.albums.missing}
 					<div class="row actions">
-						{#if watching}{@render plex()}{:else}<button class="primary" onclick={searchNow} disabled={!!busy} title={tx.every_monitored_released_album_still_to}>{tx.search_all_missing}</button>{/if}
+						{#if watching}{@render plex()}{/if}
 						<details class="more" bind:open={menuOpen}>
 							<summary class="button" aria-label={tx.more_actions} title={tx.more_actions}>⋯</summary>
 							<!-- only while open: a closed one still widens the page in Safari -->
 							{#if menuOpen}
 							<div class="menu" role="menu">
-								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>{tx.search_all_missing}</button>{:else if watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">{tx.open_in_2(watchAt.app || 'Plex')}</a>{/if}
-								{#if title.mbid}<a role="menuitem" href="https://musicbrainz.org/artist/{title.mbid}" target="_blank" rel="noreferrer">{tx.musicbrainz}</a>{/if}
-								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.file_sizes_for_this_title}</button>{/if}
+								{#if title.albums?.missing}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy} title={tx.every_monitored_released_album_still_to}>{tx.search_all_missing}</button>{/if}
+								{#if !watching && watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">{tx.open_in_2(watchAt.app || 'Plex')}</a>{/if}
+								{#if title.mbid}<a role="menuitem" href="https://musicbrainz.org/artist/{title.mbid}" target="_blank" rel="noreferrer">{tx.open_in_musicbrainz}</a>{/if}
+								<hr />
+								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.show_file_sizes}</button>{/if}
 								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_picture}</button>
-								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove}</button>
+								<hr />
+								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove_from_fetchbox}</button>
 							</div>
 							{/if}
 						</details>
@@ -1161,19 +1157,23 @@
 					{@render refusedNote()}
 					{@const watching = !!watchAt && !!title.episodes && title.episodes.acquired > 0 && !title.episodes.missing}
 					<div class="row actions">
-						{#if watching}{@render plex()}{:else}<button class="primary" onclick={searchNow} disabled={!!busy} title={tx.every_season_with_aired_episodes_still}>{tx.search_all_missing}</button>{/if}
+						{#if watching}{@render plex()}{/if}
 						{@render trailer()}
 						<details class="more" bind:open={menuOpen}>
 							<summary class="button" aria-label={tx.more_actions} title={tx.more_actions}>⋯</summary>
 							<!-- only while open: a closed one still widens the page in Safari -->
 							{#if menuOpen}
 							<div class="menu" role="menu">
-								{#if watching}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>{tx.search_all_missing}</button>{:else if watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">{tx.open_in_2(watchAt.app || 'Plex')}</a>{/if}
+								{#if title.episodes?.missing}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy} title={tx.every_season_with_aired_episodes_still}>{tx.search_all_missing}</button>{/if}
+								<button role="menuitem" onclick={pick(chooseTitle)} disabled={!!busy}>{tx.choose_a_release}</button>
+								{#if !watching && watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">{tx.open_in_2(watchAt.app || 'Plex')}</a>{/if}
+								<hr />
 								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title={tx.count_files_already_in_its_folder}>{tx.rescan_folder}</button>
-								<button role="menuitem" onclick={pick(refreshTitle)} disabled={!!busy} title={tx.read_again_from_tmdb}>{tx.refresh}</button>
-								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.file_sizes_for_this_title}</button>{/if}
-								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_picture}</button>
-								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove}</button>
+								<button role="menuitem" onclick={pick(refreshTitle)} disabled={!!busy} title={tx.read_again_from_tmdb}>{tx.refresh_info}</button>
+								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.show_file_sizes}</button>{/if}
+								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_poster}</button>
+								<hr />
+								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove_from_fetchbox}</button>
 							</div>
 							{/if}
 						</details>
@@ -1207,17 +1207,18 @@
 					{/if}
 					{@render refusedNote()}
 					<div class="row actions">
-						<button class="primary" onclick={() => searchPlugin()} disabled={!!busy} title={tx.every_monitored_released_item_still_to}>{busy === 'search' ? tx.searching_ellipsis : tx.search_all_missing}</button>
 						<details class="more" bind:open={menuOpen}>
 							<summary class="button" aria-label={tx.more_actions} title={tx.more_actions}>⋯</summary>
 							<!-- only while open: a closed one still widens the page in Safari -->
 							{#if menuOpen}
 							<div class="menu" role="menu">
-								<button role="menuitem" onclick={pick(refreshPlugin)} disabled={!!busy} title={tx.ask_the_plugin_again_for_its}>{tx.refresh}</button>
+								{#if pluginItems.some((i) => i.monitored && i.state === 'missing')}<button role="menuitem" onclick={pick(() => searchPlugin())} disabled={!!busy} title={tx.every_monitored_released_item_still_to}>{tx.search_all_missing}</button><hr />{/if}
 								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title={tx.count_files_already_in_its_folder}>{tx.rescan_folder}</button>
-								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.file_sizes_for_this_title}</button>{/if}
+								<button role="menuitem" onclick={pick(refreshPlugin)} disabled={!!busy} title={tx.ask_the_plugin_again_for_its}>{tx.refresh_info}</button>
+								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.show_file_sizes}</button>{/if}
 								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_picture}</button>
-								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove}</button>
+								<hr />
+								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove_from_fetchbox}</button>
 							</div>
 							{/if}
 						</details>
@@ -1353,7 +1354,14 @@
 									</button>
 									<span class="a-state small">
 										{#if a.wanted.state === 'missing' && !a.wanted.monitored}{@render stateIcon(tx.not_monitored, 'unmonitored', '')}{:else if a.wanted.state === 'missing' && !released(a)}{@render stateIcon(notOut(a.release_date), 'upcoming', '')}{:else}<Badge state={a.wanted.state} iconOnly />{/if}
-										<input type="checkbox" title={tx.monitored} aria-label={tx.monitored_2(a.name)} checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} />
+										<label class="monitor"><input type="checkbox" aria-label={tx.monitored_2(a.name)} checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} /><span class="mon-word">{tx.monitored}</span></label>
+										<RowMenu
+											disabled={!!busy}
+											items={[
+												{ label: tx.choose_a_release, run: () => chooseAlbum(a), disabled: !released(a) },
+												a.wanted.state === 'acquired' && { label: tx.download_a_different_release, run: () => differentRelease(a.name, `/wanted/${a.wanted.id}/redownload`) }
+											]}
+										/>
 									</span>
 								</div>
 								{#if isOpen}
@@ -1366,8 +1374,6 @@
 											</div>
 										{/if}
 										<div class="row">
-											<button class="small" onclick={() => searchAlbum(a)} disabled={!!busy || !released(a)}>{tx.search}</button>
-											<button class="small" onclick={() => chooseAlbum(a)} disabled={!!busy || !released(a)}>{tx.choose_a_release}</button>
 											{#if editions[a.id]?.length}
 												<label class="inline small edition">
 													{tx.edition}
@@ -1406,17 +1412,17 @@
 			<h2>{pluginItems.length} {itemWord}{pluginItems.length === 1 ? '' : 's'}</h2>
 			<div class="table-wrap">
 				<table class="episodes">
-					<colgroup style:--act-width={actWidth}>
+					<colgroup>
 						<col class="c-num" /><col class="c-name" /><col class="c-date" /><col class="c-state" /><col class="c-mon" /><col class="c-act" /><col class="c-rest" />
 					</colgroup>
 					<thead>
 						<!-- every item at once, lined up with theirs: wanted, and Search for all missing -->
 						<tr class="season-head">
 							<td colspan="4"><strong>{tx.all_s(itemWord)}</strong> <span class="muted small">{tx.of_monitored(pluginItems.filter((i) => i.monitored).length, pluginItems.length)}</span></td>
-							<td>
-								<input type="checkbox" title={tx.every_monitored_or_none(itemWord)} aria-label={tx.all_s_monitored(itemWord)} checked={pluginItems.every((i) => i.monitored)} indeterminate={pluginItems.some((i) => i.monitored) && !pluginItems.every((i) => i.monitored)} onchange={(e) => monitorAll(e.currentTarget.checked)} disabled={!!busy} />
+							<td class="mon">
+								<label class="monitor" title={tx.every_monitored_or_none(itemWord)}><input type="checkbox" aria-label={tx.all_s_monitored(itemWord)} checked={pluginItems.every((i) => i.monitored)} indeterminate={pluginItems.some((i) => i.monitored) && !pluginItems.every((i) => i.monitored)} onchange={(e) => monitorAll(e.currentTarget.checked)} disabled={!!busy} /><span class="mon-word">{tx.monitored}</span></label>
 							</td>
-							<td class="act"><button class="small" onclick={() => searchPlugin()} disabled={!!busy} title={tx.every_monitored_released_still_to_get(itemWord)}>{tx.search}</button></td>
+							<td class="act"></td>
 							<td class="rest"></td>
 						</tr>
 					</thead>
@@ -1424,7 +1430,6 @@
 						{#each pluginItems as i (i.id)}
 							<tr class:unmonitored={!i.monitored}>
 								<td class="num muted">{i.number ?? ''}</td>
-								<!-- (phones: the state under the name, as an episode's; its own column goes) -->
 								<td>
 									<!-- its cover and what it's about, when its kind says (an issue's) -->
 									{#if i.poster_url || i.overview}
@@ -1433,18 +1438,23 @@
 											<span class="a-text">
 												<span>{i.name ?? `#${i.number ?? ''}`}</span>
 												{#if i.overview}<span class="item-about"><Blurb text={i.overview} lines={2} small /></span>{/if}
-												<span class="phone-state">{@render itemState(i)}</span>
+												
 											</span>
 										</div>
-									{:else}{i.name ?? `#${i.number ?? ''}`}<span class="phone-state">{@render itemState(i)}</span>{/if}
+									{:else}{i.name ?? `#${i.number ?? ''}`}{/if}
 								</td>
 								<td class="muted small date">{i.released ?? ''}</td>
 								<td class="state">{@render itemState(i)}</td>
-								<td><input type="checkbox" title={tx.monitored} aria-label={tx.monitored} checked={i.monitored} onchange={(ev) => monitorItem(i, ev.currentTarget.checked)} disabled={!!busy} /></td>
+								<td class="mon"><label class="monitor"><input type="checkbox" aria-label={tx.monitored_2(itemLabel(i))} checked={i.monitored} onchange={(ev) => monitorItem(i, ev.currentTarget.checked)} disabled={!!busy} /><span class="mon-word">{tx.monitored}</span></label></td>
 								<td class="act">
-									<button class="small" onclick={() => searchPlugin([i.id])} disabled={!!busy} title={tx.search_for_this_and_grab_the(itemWord)}>{tx.search}</button>
-									<button class="small" onclick={() => chooseItem(i)} disabled={!!busy} title={tx.search_and_choose_a_release}><span class="long">{tx.choose_a_release}</span><span class="short">{tx.choose_2}</span></button>
-									{#each itemActionsHere as a (`${a.plugin}/${a.addon}/${a.method}`)}{#if !a.needs_file || i.state === 'acquired'}<button class="small plugin-act" onclick={() => runItem(a, i.id)}>{srv(a.label)}</button>{/if}{/each}
+									<RowMenu
+										disabled={!!busy}
+										items={[
+											{ label: tx.choose_a_release, run: () => chooseItem(i) },
+											'-',
+											...itemActionsHere.filter((a) => !a.needs_file || i.state === 'acquired').map((a) => ({ label: srv(a.label), run: () => runItem(a, i.id) }))
+										]}
+									/>
 								</td>
 								<td class="rest"></td>
 							</tr>
@@ -1464,7 +1474,7 @@
 					<!-- the season's line shares the episodes' columns: its checkbox above theirs, its Search above theirs -->
 					<div class="table-wrap">
 						<table class="episodes">
-							<colgroup style:--act-width={actWidth}>
+							<colgroup>
 								<col class="c-num" /><col class="c-name" /><col class="c-date" /><col class="c-state" /><col class="c-mon" /><col class="c-act" /><col class="c-rest" />
 							</colgroup>
 							<thead>
@@ -1492,9 +1502,8 @@
 													<span class="season-under">{@render seasonUnder(x)}</span>
 												</span>
 											</button>
-											<!-- the season's buttons, kept together: its trailers (▶; the title's are at
-											     the top), Choose and its plugins'. Their line is the row's last (under the
-											     name when there's no room beside it): the tick box and Search line up with it -->
+											<!-- the season's trailers (▶; the title's are at the top), beside its name;
+											     everything else it can do is in its ⋯ menu -->
 											<span class="season-acts">
 												{#if seasonTrailers[x.number]}
 													{@const vids = seasonTrailers[x.number]}
@@ -1504,38 +1513,49 @@
 														playing = vids;
 													}}><svg viewBox="0 0 10 12" aria-hidden="true"><path d="M0 0l10 6-10 6z" /></svg></a>
 												{/if}
-												<button class="small" onclick={() => chooseSeason(x.number)} disabled={!!busy}><span class="long">{tx.choose_a_release}</span><span class="short">{tx.choose_2}</span></button>
-												<!-- phones: its plugins' buttons here (its episodes show none to line up with) -->
-												{#each seasonPlugins as a (`${a.plugin}/${a.addon}/${a.method}`)}
-													<button class="small season-plugin" onclick={() => runItem(a, `${title!.id}:${x.number}`)} disabled={!!busy}>{srv(a.label)}</button>
-												{/each}
+												<!-- phones: the season's Monitored here, under its name (its column is
+												     only as wide as a tick box there) -->
+												<label class="monitor phone-mon" title={x.episodes.length ? tx.want_every_episode : tx.want_season_listed}>
+													<input
+														type="checkbox"
+														aria-label={tx.whole_season_monitored}
+														checked={x.episodes.length ? ticked(x) === x.episodes.length : x.monitored}
+														indeterminate={ticked(x) > 0 && ticked(x) < x.episodes.length}
+														onchange={(e) => monitorSeason(x.number, e.currentTarget.checked)}
+														disabled={!!busy}
+													/><span class="mon-word">{tx.monitored}</span>
+												</label>
 											</span>
 										</div>
 									</td>
-									<!-- the whole season's tick box and Search, over its episodes' own: shown with
-									     them (collapsed, there's nothing for them to line up with) -->
-									<td>
-										{#if open[x.number]}
+									<!-- the whole season's Monitored, over its episodes' own -->
+									<td class="mon">
 										<!-- what its episodes are: all ticked, none, or some (–); clicking ticks or
 										     unticks them all (a season with none listed yet: its own setting) -->
-										<input
-											type="checkbox"
-											title={x.episodes.length ? tx.want_every_episode : tx.want_season_listed}
-											aria-label={tx.whole_season_monitored}
-											checked={x.episodes.length ? ticked(x) === x.episodes.length : x.monitored}
-											indeterminate={ticked(x) > 0 && ticked(x) < x.episodes.length}
-											onchange={(e) => monitorSeason(x.number, e.currentTarget.checked)}
-											disabled={!!busy}
-										/>
-										{/if}
+										<label class="monitor" title={x.episodes.length ? tx.want_every_episode : tx.want_season_listed}>
+											<input
+												type="checkbox"
+												aria-label={tx.whole_season_monitored}
+												checked={x.episodes.length ? ticked(x) === x.episodes.length : x.monitored}
+												indeterminate={ticked(x) > 0 && ticked(x) < x.episodes.length}
+												onchange={(e) => monitorSeason(x.number, e.currentTarget.checked)}
+												disabled={!!busy}
+											/><span class="mon-word">{tx.monitored}</span>
+										</label>
 									</td>
-									<!-- computers: its plugins' buttons after its Search, over its episodes' own
-									     (Find missing subtitles over Find missing subtitles); closed, Search's
-									     room kept so they stay put -->
 									<td class="act">
-										{#if open[x.number]}<button class="small" onclick={() => searchSeason(x.number)} disabled={!!busy} title={tx.search_for_the_season_s_missing}>{tx.search}</button>
-										{:else if seasonPlugins.length}<button class="small search-room" aria-hidden="true" tabindex="-1" disabled>{tx.search}</button>{/if}
-										{#each seasonPlugins as a (`${a.plugin}/${a.addon}/${a.method}`)}<button class="small plugin-act" onclick={() => runItem(a, `${title!.id}:${x.number}`)} disabled={!!busy}>{srv(a.label)}</button>{/each}
+										<RowMenu
+											disabled={!!busy}
+											items={[
+												{ label: tx.choose_a_release, run: () => chooseSeason(x.number) },
+												x.episodes.some((e) => e.wanted.state === 'acquired') && {
+													label: tx.download_a_different_release,
+													run: () => differentRelease(`${title!.name} ${seasonName(x.number)}`, `/titles/${id}/seasons/${x.number}/redownload`)
+												},
+												'-',
+												...seasonPlugins.map((a) => ({ label: srv(a.label), run: () => runItem(a, `${title!.id}:${x.number}`) }))
+											]}
+										/>
 									</td>
 									<td class="rest"></td>
 								</tr>
@@ -1563,12 +1583,22 @@
 												{@render stateIcon(epState(e), e.wanted.state === 'missing' && e.wanted.monitored && !aired(e) ? 'upcoming' : 'unmonitored', e.wanted.state)}
 												{#if keptLabel(e.wanted.id)}<span class="muted small kept">{keptLabel(e.wanted.id)}</span>{/if}
 											</td>
-											<td>
-												<input type="checkbox" title={tx.monitored} aria-label={tx.monitored} checked={e.wanted.monitored} onchange={(ev) => monitorEpisode(e.wanted, ev.currentTarget.checked)} disabled={!!busy} />
+											<td class="mon">
+												<label class="monitor"><input type="checkbox" aria-label={tx.monitored_2(epCode(x.number, e))} checked={e.wanted.monitored} onchange={(ev) => monitorEpisode(e.wanted, ev.currentTarget.checked)} disabled={!!busy} /><span class="mon-word">{tx.monitored}</span></label>
 											</td>
 											<td class="act">
-												<button class="small" onclick={() => chooseEpisode(x.number, e)} disabled={!!busy || !aired(e)} title={tx.search_and_choose_a_release}>{tx.search}</button>
-												{#each itemActionsHere as a (`${a.plugin}/${a.addon}/${a.method}`)}{#if !a.needs_file || e.wanted.state === 'acquired'}<button class="small plugin-act" onclick={() => runItem(a, e.wanted.id)}>{srv(a.label)}</button>{/if}{/each}
+												<RowMenu
+													disabled={!!busy}
+													items={[
+														{ label: tx.choose_a_release, run: () => chooseEpisode(x.number, e), disabled: !aired(e) },
+														e.wanted.state === 'acquired' && {
+															label: tx.download_a_different_release,
+															run: () => differentRelease(`${title!.name} ${epCode(x.number, e)}`, `/wanted/${e.wanted.id}/redownload`)
+														},
+														'-',
+														...itemActionsHere.filter((a) => !a.needs_file || e.wanted.state === 'acquired').map((a) => ({ label: srv(a.label), run: () => runItem(a, e.wanted.id) }))
+													]}
+												/>
 											</td>
 											<td class="rest"></td>
 										</tr>
@@ -1583,14 +1613,7 @@
 			{/each}
 		{/if}
 
-		{#if busy === 'interactive'}<p class="muted">{tx.searching_every_indexer}</p>{/if}
-		{#if releases}
-			<div class="spread" id="releases">
-				<h2>{tx.releases} {#if releasesFor}<span class="muted small">{tx.for(releasesFor)}</span>{/if}</h2>
-				<button class="link" onclick={() => (releases = null)}>{tx.close}</button>
-			</div>
-			<ReleasesTable result={releases} busy={!!busy} onGrab={grab} />
-		{/if}
+		<ReleasesDialog ask={choosing} busy={!!busy} onGrab={grab} onclose={() => (choosing = null)} />
 
 		<PluginBits onchanged={load} titleId={title.id} kind={title.kind} itemId={title.kind === 'movie' ? (title.wanted[0]?.id ?? null) : null} hasFile={files.length > 0} />
 
@@ -2427,15 +2450,6 @@
 		gap: 0.4rem 0.5rem;
 		align-self: flex-end; /* the row's bottom line, where its tick box and Search are */
 	}
-	.search-room {
-		visibility: hidden;
-	}
-	/* computers: a season's plugins' buttons are by its Search, over its episodes' */
-	@media (min-width: 641px) {
-		.season-plugin {
-			display: none;
-		}
-	}
 	.season-acts > :global(*) {
 		white-space: nowrap; /* one line each: a two-line button would sit off the line */
 	}
@@ -2457,9 +2471,30 @@
 	.stacked .season-under.ghost {
 		display: none;
 	}
-	.episodes .season-head.stacked input[type='checkbox'] {
+	.episodes .season-head.stacked .monitor,
+	.episodes .season-head.stacked :global(.dots) {
 		position: relative;
-		top: -3px; /* its middle on the buttons' */
+		top: -1px; /* its middle on ▶'s */
+	}
+	/* Monitored: the tick box and its word, one line */
+	.monitor {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		white-space: nowrap;
+		cursor: pointer;
+	}
+	.mon-word {
+		font-size: 0.82rem;
+		color: var(--muted);
+	}
+	.phone-mon {
+		display: none;
+	}
+	.menu hr {
+		border: 0;
+		border-top: 1px solid var(--border);
+		margin: 0.25rem 0.2rem;
 	}
 	/* a round ▶: the season's trailers */
 	.season-trailer {
@@ -2505,7 +2540,7 @@
 	.episodes .c-name {
 		width: max(
 			8rem,
-			min(26rem, 40vw, calc(100cqw - 3.75rem - 7rem - 10rem - 2.5rem - var(--act-width, 5.5rem)))
+			min(26rem, 40vw, calc(100cqw - 3.75rem - 7rem - 10rem - 7.5rem - 3.25rem))
 		);
 	}
 	.episodes td.rest {
@@ -2518,16 +2553,14 @@
 		width: 10rem;
 	}
 	.episodes .c-mon {
-		width: 2.5rem;
+		width: 7.5rem; /* the tick box and "Monitored" */
 	}
 	.episodes .c-act {
-		width: var(--act-width, 5.5rem); /* wider when plugins add buttons to each row */
+		width: 3.25rem; /* ⋯ */
 	}
 	.episodes td.act {
-		white-space: nowrap; /* its buttons side by side, never stacked; Search above Search */
-	}
-	.episodes td.act button + button {
-		margin-left: 0.35rem;
+		white-space: nowrap;
+		text-align: right;
 	}
 	/* No line under the last row: a collapsed season's own line, or its last episode */
 	.episodes thead:last-child tr td,
@@ -2537,19 +2570,28 @@
 	.episodes td {
 		vertical-align: middle;
 	}
-	.episodes .short {
-		display: none;
-	}
-	/* Phones: no date column, a narrower number, "Choose": the names get the room */
+	/* Phones: no date column, a narrower number: the names get the room */
 	@media (max-width: 640px) {
-		/* phones: each row's own Search only; a plugin's row buttons need the room the name
-		   has (the season's and the title's plugin buttons are still there) */
 		.episodes .c-act {
-			width: 5.5rem;
+			width: 2.75rem;
 		}
-		.episodes .plugin-act,
-		.episodes .search-room {
+		/* phones: rows show just the tick box (its name is still read out); the heading's
+		   own "Monitored" sits to the left of its box, over the name cell's empty end */
+		.episodes .c-mon {
+			width: 2.25rem;
+		}
+		.episodes tbody .mon-word,
+		.episodes td.mon .mon-word {
 			display: none;
+		}
+		.episodes .season-head:has(.phone-mon) td.mon .monitor {
+			display: none;
+		}
+		.phone-mon {
+			display: inline-flex !important;
+		}
+		.episodes .season-head td {
+			vertical-align: bottom;
 		}
 		.episodes .c-name {
 			width: auto; /* phones: the name takes the room, none left over */
@@ -2561,7 +2603,7 @@
 			width: 2rem;
 		}
 		.episodes .c-date {
-			width: 0;
+			width: 1px; /* not 0: Safari shares out a 0-wide column with the name */
 		}
 		.episodes td.date {
 			padding: 0;
@@ -2590,12 +2632,6 @@
 		}
 		.episodes .c-num {
 			width: 1.75rem;
-		}
-		.episodes .long {
-			display: none;
-		}
-		.episodes .short {
-			display: inline;
 		}
 	}
 	.episodes td {

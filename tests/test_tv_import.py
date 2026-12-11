@@ -360,3 +360,94 @@ async def test_imports_stopped_on_their_own_file_are_tried_again(server: Running
         assert a.import_status in ("pending", "importing", "needs_attention", "skipped")
         assert a.import_status != "skipped" or a.import_error != mine.import_error
         assert b.import_status == "skipped"
+
+
+async def test_delete_and_download_a_season_again(
+    c: httpx.AsyncClient, server: Running, settings: Any
+) -> None:
+    """A season's "Delete and download again": the release its files came from (a pack:
+    one release for them all) is blocklisted once, its files go to the recycle folder, its
+    episodes are missing again, and one season search is queued (packs first). The other
+    seasons are left alone; a season with nothing downloaded is a 409."""
+    from fetchbox.modules.downloads.models import Download
+    from fetchbox.modules.library.models import MediaFile, MediaFileItem
+    from fetchbox.modules.media.models import HistoryEvent, WantedItem
+    from fetchbox.modules.releases.models import Grab, GrabItem
+
+    body = {"kind": "series", "tmdb_id": 95396, "monitor_mode": "all",
+            "profile_id": await standard_hd(c), "search": False}  # fmt: skip
+    t = (await c.post("/titles", json=body)).json()
+    seasons = {s["number"]: s for s in (await c.get(f"/titles/{t['id']}/episodes")).json()}
+    s1 = [e["wanted"]["id"] for e in seasons[1]["episodes"][:2]]
+    s2 = seasons[2]["episodes"][0]["wanted"]["id"]
+    dest = await server.app.state.storage.default_destination("series")
+    db = server.app.state.fb.db
+    paths = []
+    async with db.sessionmaker() as s:
+        g = Grab(release={"candidate": {"guid": "pack-guid"}}, release_title=PACK,
+                 info_hash="c" * 40, reason="manual", actor="t")  # fmt: skip
+        s.add(g)
+        await s.flush()
+        d = Download(grab_id=g.id, client_ref="c" * 40, media_kind="series", name=PACK,
+                     status="completed", import_status="imported")  # fmt: skip
+        s.add(d)
+        await s.flush()
+        for n, wid in enumerate([*s1, s2], start=1):
+            rel = f"Severance/Season 0{1 if wid != s2 else 2}/E{n}.mkv"
+            path = Path(dest.path) / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"x" * n)
+            paths.append(path)
+            mf = MediaFile(storage_node_id=dest.node_id, destination_id=dest.id,
+                           relative_path=rel, size=n, quality={"name": "WEBDL-1080p"})  # fmt: skip
+            s.add(mf)
+            await s.flush()
+            s.add(MediaFileItem(media_file_id=mf.id, wanted_item_id=wid))
+            s.add(GrabItem(grab_id=g.id, wanted_item_id=wid))
+            s.add(HistoryEvent(wanted_item_id=wid, title_id=t["id"], type="imported",
+                               data={"download_id": d.id}))  # fmt: skip
+            w = await s.get(WantedItem, wid)
+            assert w is not None
+            w.state, w.lock = "acquired", "acquired"
+        await s.commit()
+
+    r = await c.post(f"/titles/{t['id']}/seasons/1/redownload")
+    assert r.status_code == 202, r.text
+    out = r.json()
+    assert out["episodes"] == 2 and out["search_job_id"]
+    listed = (await c.get(f"/titles/{t['id']}/episodes")).json()
+    now = {e["wanted"]["id"]: e["wanted"] for x in listed for e in x["episodes"]}
+    assert all(now[w]["state"] == "missing" and now[w]["lock"] is None for w in s1)
+    assert not paths[0].exists() and not paths[1].exists() and paths[2].exists()
+    [b] = (await c.get("/blocklist")).json()  # one entry for the pack, not one per episode
+    assert b["release_title"] == PACK and b["reason"] == "redownload"
+    assert now[s2]["state"] == "acquired"
+    # nothing downloaded in it (any more): nothing to do again
+    assert (await c.post(f"/titles/{t['id']}/seasons/1/redownload")).status_code == 409
+    assert (await c.post(f"/titles/{t['id']}/seasons/9/redownload")).status_code == 404
+
+
+async def test_choose_a_release_for_a_whole_show(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    """The title page's Choose a release for a series: the indexers are asked for the
+    show (no season), so complete-series packs come back beside season packs; each is
+    judged against every episode still to get."""
+    host = await _indexer(c, fakes, "one", [
+        Item("Severance.S01-S02.COMPLETE.1080p.WEB-DL.DDP5.1.H.264-NTb", size=40 * 2**30,
+             infohash="a" * 40, category=5040),
+        Item(PACK, size=20 * 2**30, infohash="b" * 40, category=5040),
+    ])  # fmt: skip
+    assert host
+    body = {"kind": "series", "tmdb_id": 95396, "monitor_mode": "all",
+            "profile_id": await standard_hd(c), "search": False}  # fmt: skip
+    t = (await c.post("/titles", json=body)).json()
+    r = await c.get("/releases", params={"title_id": t["id"]})
+    assert r.status_code == 200, r.text
+    titles = {x["candidate"]["title"] for x in r.json()["releases"]}
+    assert "Severance.S01-S02.COMPLETE.1080p.WEB-DL.DDP5.1.H.264-NTb" in titles and PACK in titles
+    q = fakes.torznab["one"].last("tvsearch")
+    assert "season" not in q and "ep" not in q  # the show, not one season of it
+    movie = {"kind": "movie", "tmdb_id": 438631, "search": False}
+    m = (await c.post("/titles", json=movie)).json()
+    assert (await c.get("/releases", params={"title_id": m["id"]})).status_code == 200

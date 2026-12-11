@@ -4149,6 +4149,28 @@ export interface paths {
         patch: operations["update_season_api_v1_titles__title_id__seasons__number__patch"];
         trace?: never;
     };
+    "/api/v1/titles/{title_id}/seasons/{number}/redownload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redownload Season
+         * @description Delete and download a season again: the release each downloaded episode came from
+         *     is blocklisted (a season pack once) and its file deleted (both optional), the episodes
+         *     are missing again, and the season is searched, season packs first.
+         */
+        post: operations["redownload_season_api_v1_titles__title_id__seasons__number__redownload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titles/{title_id}/seasons/{number}/search": {
         parameters: {
             query?: never;
@@ -9999,6 +10021,19 @@ export interface components {
         SeasonPatch: {
             /** Monitored */
             monitored: boolean;
+        };
+        /** SeasonRedownloadOut */
+        SeasonRedownloadOut: {
+            /**
+             * Episodes
+             * @description Its downloaded episodes, done again
+             */
+            episodes: number;
+            /**
+             * Search Job Id
+             * @description The season's search (packs first); none when one was already queued
+             */
+            search_job_id: string | null;
         };
         /** SelftestIn */
         SelftestIn: {
@@ -19726,7 +19761,7 @@ export interface operations {
             query?: {
                 /** @description A movie or an episode */
                 wanted_item_id?: string | null;
-                /** @description With season: a season search */
+                /** @description With season: a season search; alone, the whole title (a series' every season, complete-series packs too) */
                 title_id?: string | null;
                 season?: number | null;
             };
@@ -22462,6 +22497,65 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    redownload_season_api_v1_titles__title_id__seasons__number__redownload_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Retry-safe key: repeats with the same body return the first response */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                title_id: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RedownloadIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeasonRedownloadOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

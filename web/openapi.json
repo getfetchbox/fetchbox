@@ -12589,6 +12589,33 @@
     "title": "SeasonPatch",
     "type": "object"
    },
+   "SeasonRedownloadOut": {
+    "properties": {
+     "episodes": {
+      "description": "Its downloaded episodes, done again",
+      "title": "Episodes",
+      "type": "integer"
+     },
+     "search_job_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The season's search (packs first); none when one was already queued",
+      "title": "Search Job Id"
+     }
+    },
+    "required": [
+     "episodes",
+     "search_job_id"
+    ],
+    "title": "SeasonRedownloadOut",
+    "type": "object"
+   },
    "SelftestIn": {
     "properties": {
      "seconds": {
@@ -17286,7 +17313,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.17.23"
+  "version": "0.17.24"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -30672,7 +30699,7 @@
       }
      },
      {
-      "description": "With season: a season search",
+      "description": "With season: a season search; alone, the whole title (a series' every season, complete-series packs too)",
       "in": "query",
       "name": "title_id",
       "required": false,
@@ -30686,7 +30713,7 @@
          "type": "null"
         }
        ],
-       "description": "With season: a season search",
+       "description": "With season: a season search; alone, the whole title (a series' every season, complete-series packs too)",
        "title": "Title Id"
       }
      },
@@ -35381,6 +35408,128 @@
     "summary": "Update Season",
     "tags": [
      "media"
+    ]
+   }
+  },
+  "/api/v1/titles/{title_id}/seasons/{number}/redownload": {
+   "post": {
+    "description": "Delete and download a season again: the release each downloaded episode came from\nis blocklisted (a season pack once) and its file deleted (both optional), the episodes\nare missing again, and the season is searched, season packs first.",
+    "operationId": "redownload_season_api_v1_titles__title_id__seasons__number__redownload_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "title_id",
+      "required": true,
+      "schema": {
+       "title": "Title Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "number",
+      "required": true,
+      "schema": {
+       "title": "Number",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Retry-safe key: repeats with the same body return the first response",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 255,
+         "minLength": 1,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Retry-safe key: repeats with the same body return the first response",
+       "title": "Idempotency-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/RedownloadIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SeasonRedownloadOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Redownload Season",
+    "tags": [
+     "releases"
     ]
    }
   },

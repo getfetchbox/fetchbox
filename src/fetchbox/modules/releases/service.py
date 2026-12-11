@@ -213,10 +213,13 @@ class ReleasesService:
             names += list(grabbed)
         return list(dict.fromkeys(names))[:limit]
 
-    async def plan(self, items: list[WantedItem], *, season_query: bool = False) -> Plan:
+    async def plan(
+        self, items: list[WantedItem], *, season_query: bool = False, whole: bool = False
+    ) -> Plan:
         """Build a search for some wanted items of one title: a movie, one episode, or
         episodes of one season (``season_query``: ask indexers for the season, so packs
-        come back too)."""
+        come back too). ``whole``: episodes of any season, the show asked for (no season),
+        so complete-series packs come back too."""
         if not items:
             raise ValueError("nothing to search for")
         title = await self.media.get_title(items[0].title_id)
@@ -262,8 +265,8 @@ class ReleasesService:
                 "series",
                 (title.name,),
                 year=title.year,
-                season=first.season,
-                episode=first.episode if single else None,
+                season=None if whole else first.season,
+                episode=first.episode if single and not whole else None,
                 air_date=first.air_date if single and _daily(title) else None,
                 ids=ids,
             )
@@ -356,10 +359,16 @@ class ReleasesService:
         )
 
     async def run(
-        self, items: list[WantedItem], *, mode: Mode, actor: Actor, season_query: bool = False
+        self,
+        items: list[WantedItem],
+        *,
+        mode: Mode,
+        actor: Actor,
+        season_query: bool = False,
+        whole: bool = False,
     ) -> tuple[int, SearchOutcome, Plan]:
         """Search every enabled indexer. Returns (indexers asked, outcome, the plan)."""
-        plan = await self.plan(items, season_query=season_query)
+        plan = await self.plan(items, season_query=season_query, whole=whole)
         sources = await self.sources.release_sources()
         q = plan.query
         what = plan.target.names[0]
@@ -444,6 +453,29 @@ class ReleasesService:
         items = [w for _, _, w in rows if w.state != "acquired"] or [w for _, _, w in rows]
         n, outcome, plan = await self.run(items, mode="interactive", actor=actor, season_query=True)
         return InteractiveResult(None, n, outcome, self._cache(plan, outcome), title_id, season)
+
+    async def interactive_title(self, title_id: str, *, actor: Actor) -> InteractiveResult:
+        """A title as a whole: a movie's one item; a series' every episode not on disk
+        yet (or all of them when every one is), the show asked for, so complete-series
+        and season packs come back."""
+        title = await self.media.get_title(title_id)
+        if title.kind == "movie":
+            items = (await self.media.wanted_for([title_id])).get(title_id, [])
+            if not items:
+                raise NotFoundError("wanted item", title_id)
+            return await self.interactive(items[0].id, actor=actor)
+        if title.kind != "series":
+            raise ProblemError(
+                409, "Conflict", "only movies and series are searched as a whole", slug="conflict"
+            )
+        rows = await self.media.episode_items(title_id)
+        if not rows:
+            raise NotFoundError("episodes", title_id)
+        items = [w for _, _, w in rows if w.state != "acquired"] or [w for _, _, w in rows]
+        n, outcome, plan = await self.run(
+            items, mode="interactive", actor=actor, season_query=True, whole=True
+        )
+        return InteractiveResult(None, n, outcome, self._cache(plan, outcome), title_id, None)
 
     async def find_text(
         self, text: str, kind: str, categories: tuple[int, ...] = ()

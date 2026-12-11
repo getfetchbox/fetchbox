@@ -85,7 +85,9 @@ async def test_interactive_episode_and_season(
     assert {eps[(1, n)]["wanted"]["state"] for n in range(1, 10)} <= {"grabbed", "downloading"}
     assert eps[(2, 1)]["wanted"]["state"] == "missing"
 
-    assert (await c.get("/releases", params={"title_id": t["id"]})).status_code == 422
+    # a title alone: the whole show (complete-series and season packs), since 0.17.24
+    assert (await c.get("/releases", params={"title_id": t["id"]})).status_code == 200
+    assert (await c.get("/releases")).status_code == 422
     assert (await c.get("/releases", params={"title_id": t["id"], "season": 7})).status_code == 404
 
 

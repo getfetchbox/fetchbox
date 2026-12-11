@@ -299,6 +299,47 @@ def _unlock_response(w: Any, job: str | None) -> Response:
     return JSONResponse(out.model_dump(mode="json"), headers={"ETag": out.wanted.etag})
 
 
+class SeasonRedownloadOut(BaseModel):
+    episodes: int = Field(description="Its downloaded episodes, done again")
+    search_job_id: str | None = Field(
+        description="The season's search (packs first); none when one was already queued"
+    )
+
+
+@search_router.post(
+    "/titles/{title_id}/seasons/{number}/redownload",
+    status_code=202,
+    response_model=SeasonRedownloadOut,
+    dependencies=_search,
+    responses=pr(404, 409),
+)
+async def redownload_season(
+    title_id: str,
+    number: int,
+    request: Request,
+    state: State,
+    p: CurrentPrincipal,
+    body: RedownloadIn | None = None,
+    idempotency_key: IdempotencyKey = None,
+) -> Response:
+    """Delete and download a season again: the release each downloaded episode came from
+    is blocklisted (a season pack once) and its file deleted (both optional), the episodes
+    are missing again, and the season is searched, season packs first."""
+    b = body or RedownloadIn()
+
+    async def run() -> Response:
+        title = await _auto(request).media.get_title(title_id)
+        if title.kind != "series":
+            raise ConflictError("only series have seasons")
+        n, job = await _unlocker(request).redownload_season(
+            title_id, number, delete_file=b.delete_file, blocklist=b.blocklist, actor=p.actor()
+        )
+        out = SeasonRedownloadOut(episodes=n, search_job_id=job)
+        return JSONResponse(out.model_dump(mode="json"), status_code=202)
+
+    return await idempotent(state.db, request, actor_id=p.id, key=idempotency_key, run=run)
+
+
 @search_router.post(
     "/titles/{title_id}/seasons/{number}/search",
     status_code=202,

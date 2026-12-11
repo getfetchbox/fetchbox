@@ -1752,6 +1752,24 @@ export const en = {
 	link_symlinked: 'symlinked',
 	value_on: 'on',
 	value_off: 'off',
+	// row menus and the Choose a release window
+	n_seeders: (n: number) => `${n} seeders`,
+	best_pick: 'Best',
+	download_the_best: 'Download the best',
+	best_for_season: "The best season pack, or each missing episode if there's none",
+	best_for_show: 'The best releases for every missing episode, packs first',
+	none_accepted: 'None of them fits your quality profile.',
+	rejected_n: (n: number) => `Rejected (${n})`,
+	choose_a_release_for: (what: unknown) => `Choose a release · ${sv(what)}`,
+	you_have_it: (quality: unknown, size: unknown) => `You have ${sv(quality)}, ${sv(size)}. Downloading one replaces it.`,
+	download_a_different_release: 'Download a different release',
+	different_release_confirm: (name: unknown) => `Download a different release of ${sv(name)}? The one you have is blocklisted (see Activity → Blocklist) and its files go to the recycle folder.`,
+	looking_for_a_different_release: (name: unknown) => `Looking for a different release of ${sv(name)}.`,
+	refresh_info: 'Refresh info',
+	change_poster: 'Change poster',
+	remove_from_fetchbox: 'Remove from Fetchbox…',
+	open_in_musicbrainz: 'Open in MusicBrainz',
+	show_file_sizes: 'Show file sizes',
 };
 
 /** Every language has every message, with the same parameters. */
