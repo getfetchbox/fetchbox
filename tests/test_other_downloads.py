@@ -5,6 +5,8 @@ imported, never blocking or searching for anything."""
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +26,9 @@ DUNE = "Dune.2021.1080p.WEB-DL.DDP5.1.Atmos.H.264-FLUX"
 MB = 1024 * 1024
 # the torrent's own name (a folder on disk): Windows has no "/" or trailing space in one
 TORRENT = "FX Senshi Kurumi-chan [09][WebRip 1080p HEVC-10bit AAC]"
-WHEN = "Thu, 03 Dec 2026 10:00:00 +0000"
+# published an hour ago: inside trending's windows whenever the tests run (a fixed date
+# fell out of its 8 days on 2026-12-11)
+WHEN = format_datetime(datetime.now(UTC) - timedelta(hours=1))
 
 
 @pytest.fixture
