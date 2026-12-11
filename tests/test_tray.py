@@ -191,7 +191,7 @@ def test_icon_draws() -> None:
 
     img = icon_image(64)
     assert img.size == (64, 64) and img.mode == "RGBA"
-    assert img.getpixel((32, 4))[:3] == (37, 99, 235)
+    assert img.getpixel((32, 3))[:3] == (37, 99, 235)
     assert icon_image(64, warning=True).getpixel((54, 10))[:3] == (217, 119, 6)
 
 

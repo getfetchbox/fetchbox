@@ -42,27 +42,14 @@ from fetchbox.config import Settings, write_config_value
 POLL_SECONDS = 3.0
 HANDOVER_FILE = "server.json"
 STOP_GRACE_SECONDS = 40.0
-ACCENT = (37, 99, 235)  # the web UI's --accent
 
 
-def icon_image(size: int = 64, *, warning: bool = False) -> Any:
-    """The Fetchbox mark (a box on a blue rounded square), drawn: no image files."""
-    from PIL import Image, ImageDraw
+def icon_image(size: int = 64, *, warning: bool = False, simple: bool | None = None) -> Any:
+    """The Fetchbox mark (a box on a blue rounded square), drawn: no image files.
+    See :mod:`fetchbox.brand`; the tray itself uses the simple mark (it's shown small)."""
+    from fetchbox.brand import mark
 
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    r = size // 5
-    d.rounded_rectangle((0, 0, size - 1, size - 1), radius=r, fill=ACCENT)
-    s = size / 64
-    w = max(2, round(4 * s))
-    top = [(32 * s, 14 * s), (50 * s, 23 * s), (32 * s, 32 * s), (14 * s, 23 * s)]
-    d.polygon(top, outline="white", width=w)
-    d.line([(14 * s, 23 * s), (14 * s, 41 * s), (32 * s, 50 * s), (50 * s, 41 * s),
-            (50 * s, 23 * s)], fill="white", width=w, joint="curve")  # fmt: skip
-    d.line([(32 * s, 32 * s), (32 * s, 50 * s)], fill="white", width=w)
-    if warning:
-        d.ellipse((size * 0.62, 0, size - 1, size * 0.38), fill=(217, 119, 6))
-    return img
+    return mark(size, simple=simple, warning=warning)
 
 
 def server_command(settings: Settings) -> list[str]:
@@ -540,7 +527,7 @@ def run(settings: Settings) -> int:
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Quit Fetchbox", quit_),
     )
-    icon = pystray.Icon("fetchbox", icon_image(), "Fetchbox", menu)
+    icon = pystray.Icon("fetchbox", icon_image(simple=True), "Fetchbox", menu)
     opened = not opens_on_start(settings.data_dir)  # (just updated: no new tab)
 
     def watch() -> None:
@@ -557,7 +544,7 @@ def run(settings: Settings) -> int:
             bad = not sup.healthy and not sup.status.startswith(("Starting", "Stopping"))
             if bad != warned:
                 warned = bad
-                icon.icon = icon_image(warning=bad)
+                icon.icon = icon_image(warning=bad, simple=True)
             icon.title = f"Fetchbox: {sup.status}"
             icon.update_menu()
             time.sleep(POLL_SECONDS)
