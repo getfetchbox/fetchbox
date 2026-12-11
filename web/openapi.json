@@ -16472,7 +16472,7 @@
     "type": "object"
    },
    "Video": {
-    "description": "A trailer or teaser (YouTube), as its title page plays it.",
+    "description": "A trailer, teaser or other video (YouTube), as its title page plays it.",
     "properties": {
      "name": {
       "anyOf": [
@@ -16492,10 +16492,6 @@
      },
      "type": {
       "default": "Trailer",
-      "enum": [
-       "Trailer",
-       "Teaser"
-      ],
       "title": "Type",
       "type": "string"
      },
@@ -17290,7 +17286,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.17.18"
+  "version": "0.17.19"
  },
  "openapi": "3.1.0",
  "paths": {

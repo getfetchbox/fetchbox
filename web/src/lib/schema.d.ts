@@ -11556,7 +11556,7 @@ export interface components {
         };
         /**
          * Video
-         * @description A trailer or teaser (YouTube), as its title page plays it.
+         * @description A trailer, teaser or other video (YouTube), as its title page plays it.
          */
         Video: {
             /** Name */
@@ -11569,9 +11569,8 @@ export interface components {
             /**
              * Type
              * @default Trailer
-             * @enum {string}
              */
-            type: "Trailer" | "Teaser";
+            type: string;
             /** Url */
             url: string;
         };

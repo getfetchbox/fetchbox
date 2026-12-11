@@ -82,11 +82,11 @@ class Credit(BaseModel):
 
 
 class Video(BaseModel):
-    """A trailer or teaser (YouTube), as its title page plays it."""
+    """A trailer, teaser or other video (YouTube), as its title page plays it."""
 
     url: str
     name: str | None = None  # "Official Trailer 2" (its caption)
-    type: Literal["Trailer", "Teaser"] = "Trailer"
+    type: str = "Trailer"  # TMDB's kind: Trailer, Teaser, Featurette, Behind the Scenes…
     official: bool = True
 
 
