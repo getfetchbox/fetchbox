@@ -84,29 +84,239 @@
 	--shadow: none;
 	color-scheme: dark;
 }
-/* Garbagefire: an affront to god and designers everywhere */
+/* Garbagefire: an affront to god and designers everywhere. Intentionally hideous, chaotic
+	 and painful, but every word stays readable and every control still works. */
 [data-theme='garbagefire'] {
-	--bg: #ffff00;
-	--surface: #aaff00;
-	--surface-2: #00ff00;
+	--bg: #ffe4e1; /* sickly pastel pink */
+	--surface: #adff2f; /* vomit green */
+	--surface-2: #39ff14; /* toxic green */
 	--border: #ff00ff;
 	--text: #cc0066;
-	--muted: #aa6600;
+	--muted: #8b4513; /* muddy brown */
 	--accent: #0000ff;
 	--accent-text: #ffff00;
 	--ok: #006600;
-	--warn: #ff6600;
-	--error: #ff0000;
+	--warn: #b34700;
+	--error: #e00000;
 	--ok-bg: #ccffcc;
 	--warn-bg: #ffdd99;
 	--error-bg: #ffcccc;
 	--info-bg: #ccffff;
-	--shadow: 4px 4px 0 #ff00ff;
+	--shadow: 4px 4px 0 #ff00ff, 8px 8px 0 #00ffff;
 	color-scheme: light;
+	scrollbar-color: #ff00ff #ffdead;
 }
-[data-theme='garbagefire'],
-[data-theme='garbagefire'] * {
-	font-family: 'Comic Sans MS', 'Comic Sans', 'Chalkboard SE', 'Comic Neue', cursive !important;
+/* Comic Sans everything (a language with its own fonts, Japanese, keeps them: Comic Sans
+	 has no Japanese) */
+[data-theme='garbagefire']:not([data-lang-style]),
+[data-theme='garbagefire']:not([data-lang-style]) * {
+	font-family:
+		'Comic Sans MS', 'Comic Sans', 'Chalkboard SE', 'Comic Neue', cursive !important;
+}
+[data-theme='garbagefire'] ::selection {
+	background: #39ff14;
+	color: #ff0000;
+}
+/* the top bar: blinding yellow, a dashed purple edge and two shadows */
+[data-theme='garbagefire'] header:has(> .bar) {
+	background: #ffea00 !important;
+	border-bottom: 6px dashed #7f00ff !important;
+	box-shadow:
+		0 4px 0 #ff00ff,
+		0 8px 0 #00ff00 !important;
+}
+[data-theme='garbagefire'] .brand-name {
+	color: #ff0000 !important;
+	text-transform: uppercase;
+	font-weight: 900 !important;
+	text-shadow:
+		3px 3px 0 #0000ff,
+		-1px -1px 0 #00ff00;
+	display: inline-block;
+	transform: rotate(-3deg);
+}
+[data-theme='garbagefire'] .brand img {
+	transform: rotate(8deg);
+}
+/* each menu link wrong in its own way */
+[data-theme='garbagefire'] header nav a {
+	color: #0000ff !important;
+	font-weight: 700;
+	border: 3px solid #00ff00;
+	background: #ff00ff22;
+}
+[data-theme='garbagefire'] header nav a:nth-child(4n + 1) {
+	border: 3px dotted #ff0000;
+	border-radius: 0;
+	transform: rotate(-2deg);
+}
+[data-theme='garbagefire'] header nav a:nth-child(4n + 2) {
+	border: 4px double #ff7f00;
+	border-radius: 12px 0 12px 0;
+	transform: rotate(1.5deg);
+}
+[data-theme='garbagefire'] header nav a:nth-child(4n + 3) {
+	border: 3px dashed #7f00ff;
+	border-radius: 50%;
+	transform: rotate(-1deg);
+}
+[data-theme='garbagefire'] header nav a:nth-child(4n) {
+	border: 3px solid #00ffff;
+	border-radius: 0 16px 0 16px;
+	text-decoration: underline wavy #ff0000;
+	transform: rotate(2deg);
+}
+[data-theme='garbagefire'] header nav a.active {
+	background: #00ffff !important;
+	color: #ff0000 !important;
+	box-shadow: 3px 3px 0 #ff00ff;
+}
+[data-theme='garbagefire'] header nav a:hover,
+[data-theme='garbagefire'] .button:hover:not(:disabled),
+[data-theme='garbagefire'] button:hover:not(:disabled) {
+	filter: invert(1) hue-rotate(90deg);
+}
+/* headings */
+[data-theme='garbagefire'] h1 {
+	color: #ff0000;
+	text-shadow:
+		2px 2px 0 #0000ff,
+		-1px -1px 0 #00ff00;
+	text-transform: uppercase;
+}
+[data-theme='garbagefire'] h2 {
+	color: #0000ff;
+	text-decoration: underline wavy #ff0000;
+	text-underline-offset: 4px;
+}
+/* buttons: the main one pulses in a red-green-blue gradient */
+[data-theme='garbagefire'] button,
+[data-theme='garbagefire'] .button {
+	background: #0000ff;
+	color: #ffff00;
+	border: 3px dotted #ff00ff;
+	border-radius: 0 12px 0 12px;
+	font-weight: 700;
+	box-shadow: 3px 3px 0 #ff7f00;
+}
+[data-theme='garbagefire'] button.primary,
+[data-theme='garbagefire'] a.button.primary {
+	background: linear-gradient(45deg, #ff0000, #00ff00, #0000ff) !important;
+	color: #ffff00 !important;
+	border: 4px dashed #ff00ff !important;
+	border-radius: 50% 0 50% 0 / 30% 0 30% 0;
+	text-transform: uppercase;
+	text-shadow: 1px 1px 0 #000;
+	animation: garbage-pulse 1.5s infinite alternate;
+}
+[data-theme='garbagefire'] button.danger {
+	background: repeating-linear-gradient(
+		45deg,
+		#ff0000,
+		#ff0000 6px,
+		#ffff00 6px,
+		#ffff00 12px
+	);
+	color: #000 !important;
+	border: 3px solid #0000ff;
+	border-radius: 0;
+	text-shadow:
+		0 0 3px #fff,
+		0 0 3px #fff;
+}
+@keyframes garbage-pulse {
+	from {
+		box-shadow:
+			4px 4px 0 #ff7f00,
+			-2px -2px 0 #00ffff;
+	}
+	to {
+		box-shadow:
+			-4px -4px 0 #ff00ff,
+			3px 3px 0 #ffff00;
+	}
+}
+/* fields */
+[data-theme='garbagefire'] input,
+[data-theme='garbagefire'] select,
+[data-theme='garbagefire'] textarea {
+	background: #ffdead;
+	color: #0000ff;
+	border: 3px solid #ff4500;
+	border-radius: 14px 0 14px 0;
+}
+[data-theme='garbagefire'] ::placeholder {
+	color: #ff00ff;
+	font-style: italic;
+}
+/* cards, dialogs, tables, badges */
+[data-theme='garbagefire'] .card {
+	border: 4px double #0000ff;
+	border-radius: 0 18px 0 18px;
+}
+[data-theme='garbagefire'] .card:nth-of-type(even) {
+	border: 3px dashed #ff7f00;
+	background: #fafad2;
+}
+[data-theme='garbagefire'] dialog {
+	border: 6px ridge #ff00ff;
+	background: #fafad2;
+	box-shadow:
+		8px 8px 0 #00ff00,
+		16px 16px 0 #0000ff;
+}
+[data-theme='garbagefire'] dialog::backdrop {
+	background: repeating-linear-gradient(
+		-45deg,
+		#ff00ff55,
+		#ff00ff55 20px,
+		#00ff0055 20px,
+		#00ff0055 40px
+	);
+}
+[data-theme='garbagefire'] tr:nth-child(even) td {
+	background: #ff69b433;
+}
+[data-theme='garbagefire'] th {
+	color: #0000ff;
+	text-decoration: underline wavy #00ff00;
+}
+[data-theme='garbagefire'] .badge {
+	border: 2px dotted currentColor;
+	border-radius: 0 8px 0 8px;
+}
+/* posters: dotted frames that tilt when pointed at */
+[data-theme='garbagefire'] .card-poster img {
+	outline: 3px dashed #ff00ff;
+	outline-offset: -3px;
+}
+[data-theme='garbagefire'] .card-poster:hover img {
+	transform: rotate(-3deg) scale(1.03);
+	outline-color: #00ff00;
+}
+[data-theme='garbagefire'] .progress > div {
+	background: linear-gradient(
+		90deg,
+		#ff0000,
+		#ffff00,
+		#00ff00,
+		#00ffff,
+		#0000ff,
+		#ff00ff
+	);
+}
+/* phones: thinner frames, so every menu link still fits on the line */
+@media (max-width: 600px) {
+	[data-theme='garbagefire'] header nav a {
+		border-width: 2px !important;
+		padding: 0.3rem 0.25rem !important;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	[data-theme='garbagefire'] button.primary,
+	[data-theme='garbagefire'] a.button.primary {
+		animation: none;
+	}
 }
 * {
 	box-sizing: border-box;
