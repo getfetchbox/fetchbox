@@ -17,6 +17,7 @@
 </script>
 
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { bytes } from './api.ts';
 
@@ -31,8 +32,11 @@
 			if (dialog?.open) dialog.close();
 			return;
 		}
-		picked = a.mode === 'add' ? [...(a.have ?? [])] : [];
-		if (dialog && !dialog.open) dialog.showModal();
+		// ticked as it has them when the window opens; its sizes arriving later keep your ticks
+		if (dialog && !dialog.open) {
+			untrack(() => (picked = a.mode === 'add' ? [...(a.have ?? [])] : []));
+			dialog.showModal();
+		}
 	});
 	// what Save does: versions newly ticked, and ones it had that are now unticked
 	const adding = $derived(ask?.mode === 'add' ? picked.filter((p) => !(ask.have ?? []).includes(p)) : []);

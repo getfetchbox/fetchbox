@@ -23,12 +23,13 @@
 		minimum_availability: string;
 		album_kinds: string[];
 		search_on_add: boolean;
+		choose_by?: string[]; // between copies that pass, what matters most first
 		qualities?: string[];
 		cutoff?: string | null;
 		sizes?: Record<string, Sizes>; // a plugin type's, MB per item
 	};
 	type Rules = { never: string[]; prefer_protocol: string; movie: KindRules; series: KindRules; music: KindRules; kinds: Record<string, KindRules> };
-	type Search = { min_seeders: number; season_pack_share: number; automatic: boolean; missing_every_hours: number; upgrade_every_hours: number };
+	type Search = { min_seeders: number; live_seeders: boolean; season_pack_share: number; automatic: boolean; missing_every_hours: number; upgrade_every_hours: number };
 	type Kind = 'movie' | 'series' | 'music';
 
 	// a plugin's media types (Comics): each gets a tab, from what the plugin declares
@@ -73,7 +74,6 @@
 			profiles = p;
 			qualities = q;
 			titles = t.items.map((x) => ({ kind: x.kind, profile_id: x.profile_id }));
-			if (!editing || !p.some((x) => x.id === editing?.id)) pick(null);
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : String(e);
 		}
@@ -114,7 +114,7 @@
 	// The tiers to choose from: the edited profile's own, then other profiles' that don't
 	// overlap them (so a grouped tier like "Any"'s "1080p" doesn't sit beside WEB 1080p)
 	const catalog = $derived.by(() => {
-		const own = profiles.find((p) => p.id === editing?.id)?.ladder ?? [];
+		const own: { name: string; qualities: string[] }[] = [];
 		const rest = mine.flatMap((p) => p.ladder).sort((a, b) => a.qualities.length - b.qualities.length);
 		const taken = new Set<string>();
 		const out: { name: string; qualities: string[] }[] = [];
@@ -149,76 +149,129 @@
 		return [t[0] * k, t[1] * k];
 	}
 
-	type Draft = { id: string; etag: string; name: string; on: Set<string>; cutoff: string; upgrades: boolean; sizes: Record<string, { min: number; preferred: number | null; max: number | null }> };
-	let editing = $state<Draft | null>(null);
-
-	function pick(id: string | null) {
-		// this tab's own: the one asked for, else the type's default, else its first
-		const p = mine.find((x) => x.id === id) ?? mine.find((x) => x.id === effectiveDefault(tab)) ?? mine[0];
-		if (!p) return (editing = null);
-		const sizes: Draft['sizes'] = {};
-		for (const t of catalog) {
-			const q = t.qualities[0];
-			const s = (p.sizes as Record<string, S['SizeLimit']> | undefined)?.[q] ?? (p.default_sizes as Record<string, S['SizeLimit']> | undefined)?.[q];
-			if (s) sizes[t.name] = { min: s.min, preferred: s.preferred ?? null, max: s.max ?? null };
+	// ---- sizes: one per kind of copy, used by every resolution (list) of this type --------
+	// Every list of this type gets the same size for a kind, so they're set once, here.
+	const shared = $derived.by(() => {
+		const rest = mine.flatMap((p) => p.ladder).sort((a, b) => a.qualities.length - b.qualities.length);
+		const taken = new Set<string>();
+		const out: { name: string; qualities: string[] }[] = [];
+		for (const t of rest) {
+			if (out.some((x) => x.name === t.name) || t.qualities.some((q) => taken.has(q))) continue;
+			t.qualities.forEach((q) => taken.add(q));
+			if (t.qualities.includes('Unknown')) continue; // (no size to set)
+			out.push({ name: t.name, qualities: t.qualities });
 		}
-		editing = { id: p.id, etag: p.etag, name: p.name, on: new Set(p.ladder.map((t) => t.name)), cutoff: p.cutoff, upgrades: p.upgrade_allowed ?? true, sizes };
-	}
-	$effect(() => {
-		void tab;
-		if (profiles.length && (!editing || !mine.some((p) => p.id === editing?.id))) pick(null);
+		return out.sort((a, b) => Math.max(...b.qualities.map(rank)) - Math.max(...a.qualities.map(rank)));
 	});
+	type Mb = { min: number; preferred: number | null; max: number | null };
+	let sharedSizes = $state<Record<string, Mb>>({});
+	// each kind's size: from a list that allows it (the default list first), else its default
+	$effect(() => {
+		const out: Record<string, Mb> = {};
+		const order = [...mine].sort((a, b) => Number(b.id === effectiveDefault(tab)) - Number(a.id === effectiveDefault(tab)));
+		for (const t of shared) {
+			const q = t.qualities[0];
+			const from = order.find((p) => p.ladder.some((x) => x.name === t.name)) ?? order[0];
+			const s = (from?.sizes as Record<string, S['SizeLimit']> | undefined)?.[q] ?? (from?.default_sizes as Record<string, S['SizeLimit']> | undefined)?.[q];
+			if (s) out[t.name] = { min: s.min, preferred: s.preferred ?? null, max: s.max ?? null };
+		}
+		sharedSizes = out;
+	});
+	const sharedShown = (tier: string): Sizes => {
+		const s = sharedSizes[tier] ?? { min: 0, preferred: null, max: null };
+		return { min: toGb(s.min) ?? 0, preferred: toGb(s.preferred), max: toGb(s.max) };
+	};
+	const setShared = (tier: string, v: Sizes) =>
+		(sharedSizes = { ...sharedSizes, [tier]: { min: fromGb(v.min) ?? 0, preferred: fromGb(v.preferred), max: fromGb(v.max) } });
+	// written to every list of this type, so they all agree
+	const saveSizes = () =>
+		act('sizes', async () => {
+			for (const p of mine) {
+				const sizes: Record<string, S['SizeLimit']> = { ...((p.sizes as Record<string, S['SizeLimit']> | undefined) ?? {}) };
+				for (const t of shared) for (const q of t.qualities) if (sharedSizes[t.name]) sizes[q] = sharedSizes[t.name];
+				await patch(`/quality-profiles/${p.id}`, { sizes }, p.etag);
+			}
+			await load();
+		}, tx.sizes_saved);
 
 	// MB per minute <-> GB for the type's runtime
 	const toGb = (mbPerMin: number | null) => (mbPerMin == null ? null : (mbPerMin * MINUTES) / PER_UNIT);
 	const fromGb = (gb: number | null) => (gb == null ? null : (gb * PER_UNIT) / MINUTES);
-	const gb = (mbPerMin: number | null) => (mbPerMin == null ? '' : +((mbPerMin * MINUTES) / PER_UNIT).toFixed(2));
-	const shown = (tier: string): Sizes => {
-		const s = editing?.sizes[tier] ?? { min: 0, preferred: null, max: null };
-		return { min: toGb(s.min) ?? 0, preferred: toGb(s.preferred), max: toGb(s.max) };
-	};
-	function setSizes(tier: string, v: Sizes) {
-		if (!editing) return;
-		editing.sizes = { ...editing.sizes, [tier]: { min: fromGb(v.min) ?? 0, preferred: fromGb(v.preferred), max: fromGb(v.max) } };
+
+	// ---- each resolution's list: which kinds it takes, best first, and when it's good enough
+	// (▲ ▼ change the order: of the copies found, the highest in the list wins)
+	type Draft = { id: string; etag: string; name: string; order: string[]; cutoff: string };
+	let drafts = $state<Draft[]>([]);
+	$effect(() => {
+		drafts = mine.map((p) => ({ id: p.id, etag: p.etag, name: p.name, order: [...p.ladder].reverse().map((t) => t.name), cutoff: p.cutoff }));
+	});
+	// what a resolution can fall back to: the kinds below the best it takes (all of them for
+	// one that takes anything)
+	const best = (d: Draft) => Math.max(-1, ...d.order.flatMap((n) => catalog.find((t) => t.name === n)?.qualities ?? []).map(rank));
+	const addable = (d: Draft) => catalog.filter((t) => !d.order.includes(t.name) && (d.order.some((n) => n === 'Unknown' || catalog.find((x) => x.name === n)?.qualities.includes('Unknown')) || Math.max(...t.qualities.map(rank)) < best(d)));
+	const addKind = (d: Draft, name: string) => name && (d.order = [...d.order, name]); // (at the bottom)
+	const dropKind = (d: Draft, name: string) => (d.order = d.order.filter((n) => n !== name));
+	function moveTier(d: Draft, name: string, dir: -1 | 1) {
+		const i = d.order.indexOf(name);
+		const j = i + dir;
+		if (i < 0 || j < 0 || j >= d.order.length) return;
+		const o = [...d.order];
+		[o[i], o[j]] = [o[j], o[i]];
+		d.order = o;
+	}
+	// one Save for the whole section: every resolution's list (its order; the top one is what it
+	// aims for) and the sizes, the same for a kind wherever it's listed
+	const saveAll = () =>
+		act('lists', async () => {
+			for (const d of drafts) {
+				const p = profiles.find((x) => x.id === d.id)!;
+				// each kind as this list has it (Any's grouped "1080p" too), else as the others do
+				const tier = (n: string) => p.ladder.find((t) => t.name === n) ?? catalog.find((t) => t.name === n);
+				const ladder = [...d.order].reverse().map(tier).filter((t): t is { name: string; qualities: string[] } => !!t);
+				if (!ladder.length || ladder.length !== d.order.length) throw new Error(tx.choose_one_quality);
+				const sizes: Record<string, S['SizeLimit']> = { ...((p.sizes as Record<string, S['SizeLimit']> | undefined) ?? {}) };
+				for (const t of shared) for (const q of t.qualities) if (sharedSizes[t.name]) sizes[q] = sharedSizes[t.name];
+				// (upgrades: always toward the top; one switched off before stays as it was. A file
+				// you want kept is locked on its own page, by choosing its release)
+				const cutoff = d.order.includes(d.cutoff) ? d.cutoff : d.order[0]; // Stop at
+				await patch(`/quality-profiles/${d.id}`, { name: d.name, ladder, cutoff, sizes }, d.etag);
+			}
+			await load();
+		}, tx.list_saved);
+	const hasSize = (n: string) => shared.some((t) => t.name === n);
+
+	// ---- choosing between copies: what matters most first (the server's names) ------------
+	const CHOOSE = ['kind', 'prefer', 'seeders', 'indexer', 'size'];
+	const chooseLabel = (k: string) =>
+		({ kind: tx.choose_kind, prefer: tx.choose_prefer, seeders: tx.choose_seeders, indexer: tx.choose_indexer, size: tx.choose_size })[k] ?? k;
+	const chosen = $derived(kr ? [...new Set([...(kr.choose_by ?? []), ...CHOOSE])].filter((k) => CHOOSE.includes(k)) : CHOOSE);
+	function moveChoice(k: string, dir: -1 | 1) {
+		if (!kr) return;
+		const o = [...chosen];
+		const i = o.indexOf(k);
+		const j = i + dir;
+		if (j < 0 || j >= o.length) return;
+		[o[i], o[j]] = [o[j], o[i]];
+		kr.choose_by = o;
 	}
 
-	const saveProfile = () =>
-		act('profile', async () => {
-			const d = editing!;
-			const ladder = [...catalog].reverse().filter((t) => d.on.has(t.name)); // worst first
-			if (!ladder.length) throw new Error(tx.choose_one_quality);
-			const cutoff = d.on.has(d.cutoff) ? d.cutoff : ladder[ladder.length - 1].name;
-			const sizes: Record<string, S['SizeLimit']> = {};
-			// only the sizes changed from the defaults: the rest follow the defaults as they change
-			const same = (a: number | null | undefined, b: number | null | undefined) => gb(a ?? null) === gb(b ?? null); // as shown
-			for (const t of ladder)
-				for (const q of t.qualities) {
-					const s = d.sizes[t.name];
-					const def = (profiles.find((p) => p.id === d.id)?.default_sizes as Record<string, S['SizeLimit']> | undefined)?.[q];
-					if (s && !(def && same(s.min, def.min) && same(s.preferred, def.preferred) && same(s.max, def.max))) sizes[q] = s;
-				}
-			await patch(`/quality-profiles/${d.id}`, { name: d.name, ladder, cutoff, upgrade_allowed: d.upgrades, sizes }, d.etag);
-			await load();
-			pick(d.id);
-		}, tx.profile_saved);
-
+	// the ones Fetchbox comes with: no name to edit, nothing to delete; one you made has both
+	const BUILT_IN = new Set(['2160p', '1080p', '720p', '480p', 'Any', 'Lossless', 'High-quality lossy', 'Any audio']);
+	const isCustom = (d: Draft) => !BUILT_IN.has(profiles.find((p) => p.id === d.id)?.name ?? '');
+	// a custom one starts as a copy of the default one
 	const newProfile = () =>
 		act('new', async () => {
-			const from = profiles.find((p) => p.id === editing?.id)!;
+			const from = profiles.find((p) => p.id === effectiveDefault(tab)) ?? mine[0];
 			const { id, etag, created_at, updated_at, default_sizes, ...spec } = from as Profile & Record<string, unknown>;
 			void id, etag, created_at, updated_at, default_sizes;
-			const made = await post<Profile>('/quality-profiles', { ...spec, name: `${from.name} (copy)` });
+			await post<Profile>('/quality-profiles', { ...spec, name: tx.custom_name(from.name) });
 			await load();
-			pick(made.id);
-		}, tx.profile_copy_made);
-
-	const removeProfile = async () => {
-		const d = editing!;
-		if (!(await ask(tx.profile_delete_confirm(d.name), tx.delete, true))) return;
+		}, tx.custom_made);
+	const removeProfile = async (d: Draft) => {
+		if (!(await ask(tx.custom_delete_confirm(d.name), tx.delete, true))) return;
 		await act('delete', async () => {
 			await del(`/quality-profiles/${d.id}`, undefined, d.etag);
 			await load();
-			pick(null);
 		}, tx.deleted);
 	};
 
@@ -271,39 +324,75 @@
 		{#if others(kind)}<p class="muted small">{tx.another_quality_chosen_on_its_page(others(kind), kind === 'movie' ? 'movie' : kind === 'series' ? 'show' : 'artist', others(kind) === 1 ? ' uses' : 's use')}</p>{/if}
 		<button class="primary narrow" onclick={saveRules} disabled={!!busy}>{tx.save}</button>
 
-		{#if editing}
+		{#if drafts.length}
 			<div class="editor stack">
-				<div class="row">
-					<strong>{tx.edit_a_profile}</strong>
-					<select value={editing.id} onchange={(e) => pick(e.currentTarget.value)}>
-						{#each mine as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
-					</select>
-					<button class="small" onclick={newProfile} disabled={!!busy}>{tx.new_a_copy}</button>
-					<button class="small danger" onclick={removeProfile} disabled={!!busy}>{tx.delete}</button>
-				</div>
-				<label class="field"><span>{tx.name}</span><input bind:value={editing.name} /></label>
-				<div class="tiers" role="table" aria-label={tx.qualities}>
-					<div class="tier head" role="row">
-						<span role="columnheader">{tx.allowed}</span><span role="columnheader">{tx.quality}</span><span role="columnheader" title={tx.once_a_copy_is_this_good}>{tx.good_enough_at}</span><span role="columnheader">{tx.sizes_for(UNIT, per)}</span>
-					</div>
-					{#each catalog as t (t.name)}
-						<div class="tier" class:off={!editing.on.has(t.name)} role="row">
-							<span class="allow" role="cell"><input type="checkbox" checked={editing.on.has(t.name)} aria-label={tx.allow(t.name)} onchange={(e) => { const on = new Set(editing!.on); if (e.currentTarget.checked) on.add(t.name); else on.delete(t.name); editing!.on = on; }} /></span>
-							<span class="qname" role="cell">{t.name}</span>
-							<span class="enough" role="cell"><label><input type="radio" name="cutoff" checked={editing.cutoff === t.name} disabled={!editing.on.has(t.name)} aria-label={tx.good_enough_at_2(t.name)} onchange={() => (editing!.cutoff = t.name)} /><span class="phone-only small">{tx.good_enough}</span></label></span>
-							<div class="sizes" role="cell">
-								<SizeSlider value={shown(t.name)} lo={AXIS[0]} hi={AXIS[1]} unit={UNIT} label={t.name} typical={typical(t.qualities[0])} disabled={!editing.on.has(t.name)} onchange={(v) => setSizes(t.name, v)} />
-							</div>
+				<p class="muted small">{tx.quality_section_hint(per)}</p>
+				{#each drafts as d (d.id)}
+					<section class="res stack" aria-label={d.name}>
+						{#if isCustom(d)}
+							<label class="field"><span class="muted small">{tx.name}</span><input class="res-name" bind:value={d.name} /></label>
+						{:else}
+							<h4>{d.name}</h4>
+						{/if}
+						<div class="tiers" role="table" aria-label={d.name}>
+							{#each d.order as n, i (n)}
+								<div class="tier kind" role="row">
+									<span class="arrows" role="cell">
+										<button type="button" class="small arrow" title={tx.move_up_2} aria-label={tx.move_up(n)} disabled={i === 0} onclick={() => moveTier(d, n, -1)}>▲</button>
+										<button type="button" class="small arrow" title={tx.move_down_2} aria-label={tx.move_down(n)} disabled={i === d.order.length - 1} onclick={() => moveTier(d, n, 1)}>▼</button>
+									</span>
+									<span class="qname" role="cell">{n}</span>
+									<div class="sizes" role="cell">
+										{#if hasSize(n)}
+											<SizeSlider value={sharedShown(n)} lo={AXIS[0]} hi={AXIS[1]} unit={UNIT} label={n} typical={typical(catalog.find((t) => t.name === n)?.qualities[0] ?? '')} onchange={(v) => setShared(n, v)} />
+										{:else}
+											<span class="muted small">{tx.uses_each_kinds_size}</span>
+										{/if}
+									</div>
+									<span class="xcell" role="cell"><button type="button" class="small x" title={tx.remove_kind(n)} aria-label={tx.remove_kind(n)} disabled={d.order.length === 1} onclick={() => dropKind(d, n)}>✕</button></span>
+								</div>
+							{/each}
 						</div>
-					{/each}
+						<div class="row">
+							<label class="stop small">{tx.stop_at}
+								<select value={d.order.includes(d.cutoff) ? d.cutoff : d.order[0]} onchange={(e) => (d.cutoff = e.currentTarget.value)}>
+									{#each d.order as n (n)}<option value={n}>{n}</option>{/each}
+								</select>
+							</label>
+							{#if addable(d).length}
+								<select aria-label={tx.fall_back_to} onchange={(e) => { addKind(d, e.currentTarget.value); e.currentTarget.value = ''; }}>
+									<option value="">{tx.fall_back_to}</option>
+									{#each addable(d) as t (t.name)}<option value={t.name}>{t.name}</option>{/each}
+								</select>
+							{/if}
+							{#if isCustom(d)}<button class="link danger-link" onclick={() => removeProfile(d)} disabled={!!busy}>{tx.delete_this_one}</button>{/if}
+						</div>
+					</section>
+				{/each}
+				<div class="row">
+					<button class="primary" onclick={saveAll} disabled={!!busy}>{tx.save}</button>
+					<button class="link" onclick={newProfile} disabled={!!busy}>{tx.make_a_custom_one}</button>
 				</div>
-				<p class="muted small">
-					{tx.sizes_are_for_and_scale_with(UNIT, per)} <strong>{tx.smallest}</strong> {tx.and} <strong>{tx.largest}</strong> {tx.the_big_handles_files_outside_are} <strong>{tx.ideal}</strong> {tx.the_small_dot_between_equally_good} <strong>{tx.good_enough_at_3}</strong> {tx.once_a_copy_is_this_good_2}
-				</p>
-				<label class="check"><input type="checkbox" bind:checked={editing.upgrades} /> {tx.upgrade_to_a_better_copy_when}</label>
-				<button class="primary narrow" onclick={saveProfile} disabled={!!busy}>{tx.save_profile}</button>
 			</div>
 		{/if}
+	</div>
+
+	<!-- choosing between copies -->
+	<div class="card stack">
+		<h3>{tx.choosing_between_copies}</h3>
+		<p class="muted small">{tx.choosing_between_copies_hint}</p>
+		<div class="tiers choose" role="list" aria-label={tx.choosing_between_copies}>
+			{#each chosen as k, i (k)}
+				<div class="tier pick" role="listitem">
+					<span class="arrows">
+						<button type="button" class="small arrow" title={tx.move_up_2} aria-label={tx.move_up(chooseLabel(k))} disabled={i === 0} onclick={() => moveChoice(k, -1)}>▲</button>
+						<button type="button" class="small arrow" title={tx.move_down_2} aria-label={tx.move_down(chooseLabel(k))} disabled={i === chosen.length - 1} onclick={() => moveChoice(k, 1)}>▼</button>
+					</span>
+					<span>{chooseLabel(k)}</span>
+				</div>
+			{/each}
+		</div>
+		<button class="primary narrow" onclick={saveRules} disabled={!!busy}>{tx.save}</button>
 	</div>
 
 	<!-- 2. release names -->
@@ -433,6 +522,7 @@
 			<select bind:value={rules.prefer_protocol}><option value="either">{tx.either}</option><option value="torrent">{tx.torrents}</option><option value="usenet">{tx.usenet}</option></select></label
 		>
 		<label class="field"><span>{tx.fewest_seeders_a_torrent_may_have}</span><input type="number" min="0" bind:value={search.min_seeders} /></label>
+		<label class="check"><input type="checkbox" bind:checked={search.live_seeders} /> {tx.live_seeders_check}</label>
 		<label class="field"><span>{tx.a_season_pack_when_this_share}</span><input type="number" min="0" max="1" step="0.05" bind:value={search.season_pack_share} /></label>
 		<label class="check"><input type="checkbox" bind:checked={search.automatic} /> {tx.search_automatically}</label>
 		<label class="field"><span>{tx.search_again_for_what_s_missing}</span><input type="number" min="1" bind:value={search.missing_every_hours} /></label>
@@ -487,6 +577,48 @@
 	.tier.plugin {
 		grid-template-columns: 9rem minmax(0, 1fr);
 	}
+	.tier.kind {
+		grid-template-columns: 4.4rem 9rem minmax(0, 1fr) auto;
+	}
+	.tier.pick {
+		grid-template-columns: 4.4rem minmax(0, 1fr);
+		max-width: 30rem;
+	}
+	.stop {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
+	.res {
+		padding: 0.75rem 0 0.5rem;
+		border-top: 1px solid var(--border);
+	}
+	.res h4 {
+		margin: 0;
+		font-size: 1rem;
+	}
+	.res-name {
+		max-width: 20rem;
+	}
+	.x {
+		min-width: 2rem;
+		min-height: 2rem;
+		padding: 0;
+	}
+	.arrows {
+		display: inline-flex;
+		gap: 0.25rem;
+		width: 4.4rem; /* the same room on every row, so the names line up */
+	}
+	.arrow {
+		min-width: 2rem;
+		min-height: 2rem;
+		padding: 0;
+		font-size: 0.7rem;
+	}
+	.link.danger-link {
+		color: var(--danger, #e5534b);
+	}
 	.tier.head {
 		font-size: 0.8rem;
 		font-weight: 600;
@@ -495,15 +627,6 @@
 	}
 	.tier.off .qname {
 		opacity: 0.55;
-	}
-	.allow,
-	.enough {
-		display: flex;
-		align-items: center;
-		gap: 0.4rem;
-	}
-	.phone-only {
-		display: none;
 	}
 	.link {
 		border: 0;
@@ -521,14 +644,30 @@
 		.tier.head {
 			display: none;
 		}
+		.tier.kind {
+			grid-template-columns: auto minmax(0, 1fr) auto;
+		}
+		.tier.kind .arrows {
+			grid-column: 1;
+			grid-row: 1;
+		}
+		.tier.kind .qname {
+			grid-column: 2;
+			grid-row: 1;
+		}
+		.tier.kind .xcell {
+			grid-column: 3;
+			grid-row: 1;
+		}
+		.tier.kind .sizes {
+			grid-column: 1 / -1;
+			grid-row: 2;
+		}
 		.tier .sizes {
 			grid-column: 1 / -1;
 		}
 		.tier.plugin .qname {
 			grid-column: 1 / -1;
-		}
-		.phone-only {
-			display: inline;
 		}
 	}
 	.lists {

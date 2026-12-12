@@ -7,6 +7,8 @@
 		label?: string;
 		have?: string;
 		load: () => Promise<S['InteractiveOut']>;
+		// Upload torrent: your .torrent file or magnet link, judged for the same thing
+		upload?: (form: FormData) => Promise<S['InteractiveOut']>;
 		best?: { hint: string; run: () => unknown };
 	};
 	// With versions, one tab each ("1080p", "2160p"): the releases for that version
@@ -17,6 +19,7 @@
 	// Choose a release: every release the indexers have for it, the accepted ones first
 	// (the one a search would pick marked Best), the rejected ones folded away with why.
 	// The newest ask wins: one asked earlier that answers later is dropped.
+	import { untrack } from 'svelte';
 	import { srv } from '#lib/i18n/serverText.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ApiError, bytes } from './api.ts';
@@ -52,10 +55,17 @@
 			if (dialog?.open) dialog.close();
 			return;
 		}
-		result = null;
-		error = '';
-		if (dialog && !dialog.open) dialog.showModal();
-		c.load()
+		// Asked once per window and tab: what loading reads (the page's title, its episodes,
+		// refreshed every few seconds) mustn't ask again, emptying the list each time
+		untrack(() => {
+			result = null;
+			error = '';
+			uploading = false;
+			mine = null;
+			magnet = '';
+			if (dialog && !dialog.open) dialog.showModal();
+		});
+		untrack(() => c.load())
 			.then((r) => {
 				if (ask === a && tab === t) result = r;
 			})
@@ -64,9 +74,44 @@
 			});
 	});
 
-	const accepted = $derived(result ? result.releases.filter((r) => r.accepted) : []);
-	const rejected = $derived(result ? result.releases.filter((r) => !r.accepted) : []);
-	const best = $derived(result?.picks?.[0] ?? accepted[0]?.release_id ?? null);
+	// Upload torrent: shown instead of the search results until "Back to the search results"
+	let uploading = $state(false);
+	let magnet = $state('');
+	let mine = $state<S['InteractiveOut'] | null>(null);
+	let checking = $state(false);
+	async function check(form: FormData) {
+		const c = cur;
+		if (!c?.upload) return;
+		checking = true;
+		error = '';
+		try {
+			const r = await c.upload(form);
+			if (cur === c) mine = r;
+		} catch (e) {
+			if (cur === c) error = e instanceof ApiError ? e.message : String(e);
+		} finally {
+			checking = false;
+		}
+	}
+	function pickFile(e: Event & { currentTarget: HTMLInputElement }) {
+		const f = e.currentTarget.files?.[0];
+		e.currentTarget.value = '';
+		if (!f) return;
+		const form = new FormData();
+		form.append('torrent', f);
+		void check(form);
+	}
+	function useMagnet(e: SubmitEvent) {
+		e.preventDefault();
+		if (!magnet.trim()) return;
+		const form = new FormData();
+		form.append('magnet', magnet.trim());
+		void check(form);
+	}
+	const shown = $derived(mine ?? result);
+	const accepted = $derived(shown ? shown.releases.filter((r) => r.accepted) : []);
+	const rejected = $derived(shown ? shown.releases.filter((r) => !r.accepted) : []);
+	const best = $derived(mine ? null : (result?.picks?.[0] ?? accepted[0]?.release_id ?? null));
 
 	function covers(r: S['ReleaseOut']): string {
 		const eps = (r.episodes ?? []) as number[][];
@@ -102,7 +147,7 @@
 		<button
 			class="small"
 			class:primary={r.release_id === best}
-			onclick={() => result && onGrab(r, result)}
+			onclick={() => shown && onGrab(r, shown)}
 			disabled={busy}
 			title={r.accepted ? '' : tx.rejected_grab_anyway}>{tx.download}</button
 		>
@@ -121,24 +166,44 @@
 			</div>
 		{/if}
 		{#if cur?.have}<p class="have">{cur.have}</p>{/if}
+		{#if cur?.upload}
+			<div class="upload">
+				{#if !uploading && !mine}
+					<button type="button" class="link" onclick={() => (uploading = true)}>{tx.upload_torrent}</button>
+				{:else if mine}
+					<p class="muted small">{tx.your_torrent_checked}</p>
+					<button type="button" class="link" onclick={() => ((mine = null), (uploading = false), (error = ''))}>{tx.back_to_search_results}</button>
+				{:else}
+					<form class="up-row" onsubmit={useMagnet}>
+						<input class="grow" bind:value={magnet} placeholder={tx.paste_a_magnet_link} aria-label={tx.paste_a_magnet_link} />
+						<button disabled={checking || !magnet.trim()}>{tx.use_it}</button>
+					</form>
+					<div class="up-row">
+						<label class="button file">{tx.pick_a_torrent_file}<input type="file" accept=".torrent,application/x-bittorrent" onchange={pickFile} hidden /></label>
+						<button type="button" class="link" onclick={() => ((uploading = false), (magnet = ''))}>{tx.cancel}</button>
+						{#if checking}<span class="muted small">{tx.checking_ellipsis}</span>{/if}
+					</div>
+				{/if}
+			</div>
+		{/if}
 		{#if error}
 			<p class="notice error">{error}</p>
-		{:else if !result}
+		{:else if !shown}
 			<p class="muted pad">{tx.searching_every_indexer}</p>
 		{:else}
-			{#each result.failures as f}<p class="notice warn">{f.indexer_name}: {f.error}</p>{/each}
-			{#if cur?.best && accepted.length}
+			{#each shown.failures as f}<p class="notice warn">{f.indexer_name}: {f.error}</p>{/each}
+			{#if cur?.best && accepted.length && !mine}
 				<div class="bulk">
 					<button class="primary" onclick={() => (cur?.best?.run(), close())} disabled={busy}>{tx.download_the_best}</button>
 					<span>{cur.best.hint}</span>
 				</div>
 			{/if}
-			{#if result.releases.length === 0}
-				<p class="muted pad">{tx.no_releases_found(result.indexers_searched === 0 ? tx.add_an_indexer_in_settings : '')}</p>
+			{#if shown.releases.length === 0}
+				<p class="muted pad">{tx.no_releases_found(shown.indexers_searched === 0 ? tx.add_an_indexer_in_settings : '')}</p>
 			{:else}
 				{#if accepted.length}
 					<ul class="list">{#each accepted as r (r.release_id)}{@render row(r)}{/each}</ul>
-				{:else}
+				{:else if !mine}
 					<p class="muted pad">{tx.none_accepted}</p>
 				{/if}
 				{#if rejected.length}
@@ -148,9 +213,11 @@
 					</details>
 				{/if}
 			{/if}
-			<p class="count">
-				{tx.result_from_indexer_the_best_are(result.releases.length, result.releases.length === 1 ? '' : 's', result.indexers_searched, result.indexers_searched === 1 ? '' : 's')}
-			</p>
+			{#if !mine}
+				<p class="count">
+					{tx.result_from_indexer_the_best_are(shown.releases.length, shown.releases.length === 1 ? '' : 's', shown.indexers_searched, shown.indexers_searched === 1 ? '' : 's')}
+				</p>
+			{/if}
 		{/if}
 	{/if}
 </dialog>
@@ -190,6 +257,33 @@
 	.x:hover {
 		background: var(--surface-2);
 		color: var(--text);
+	}
+	.upload {
+		display: grid;
+		gap: 0.4rem;
+		padding: 0 1rem 0.7rem;
+		justify-items: start;
+	}
+	.up-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+		align-items: center;
+		width: 100%;
+	}
+	.up-row .grow {
+		flex: 1 1 14rem;
+		min-width: 0;
+	}
+	.upload .link {
+		border: 0;
+		background: none;
+		color: var(--accent);
+		padding: 0.2rem 0;
+		min-height: 0;
+	}
+	.file {
+		cursor: pointer;
 	}
 	.tabs {
 		display: flex;

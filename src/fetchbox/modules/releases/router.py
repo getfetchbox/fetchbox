@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -103,6 +103,58 @@ async def interactive_search(
             for f in res.outcome.failures
         ],
     )
+
+
+def _interactive_out(res: Any) -> InteractiveOut:
+    by_decision = {
+        id(d): rid for d, rid in zip(res.outcome.decisions, res.release_ids, strict=True)
+    }
+    return InteractiveOut(
+        wanted_item_id=res.wanted_item_id,
+        title_id=res.title_id,
+        season=res.season,
+        indexers_searched=res.indexers,
+        releases=[
+            ReleaseOut(**d.model_dump(), release_id=rid)
+            for d, rid in zip(res.outcome.decisions, res.release_ids, strict=True)
+        ],
+        picks=[by_decision[id(d)] for d in res.outcome.picks],
+        failures=[],
+    )
+
+
+@router.post(
+    "/upload", response_model=InteractiveOut, dependencies=[Depends(require("releases:write"))],
+    responses=pr(404, 409, 413, 422),
+)  # fmt: skip
+async def upload_torrent(
+    request: Request,
+    p: CurrentPrincipal,
+    torrent: UploadFile | None = File(None, description="A .torrent file"),  # noqa: B008
+    magnet: str | None = Form(None, description="Or a magnet link"),
+    wanted_item_id: str | None = Form(None, description="A movie or an episode"),
+    title_id: str | None = Form(None, description="With season: a season; alone, the whole title"),
+    season: int | None = Form(None, ge=0),
+    version_id: str | None = Form(None, description="With title_id: an extra version's"),
+) -> InteractiveOut:
+    """Upload torrent: judge a .torrent file or a magnet link you give for a movie, an
+    episode, a season or a whole show, as Choose a release judges what the indexers found.
+    Grab its release_id as usual (POST /grabs; allow_rejected for one with reasons)."""
+    from fetchbox.modules.releases.torrents import MAX_TORRENT
+
+    data = await torrent.read(MAX_TORRENT + 1) if torrent is not None else None
+    if data is not None and len(data) > MAX_TORRENT:
+        raise ProblemError(
+            413, "Too Large", "that file is too big to be a .torrent", slug="too-large"
+        )
+    if not data and not (magnet and magnet.strip()):
+        raise ProblemError(422, "Validation Failed", "give a .torrent file or a magnet link",
+                           slug="validation")  # fmt: skip
+    res = await _svc(request).upload(
+        torrent=data or None, magnet=magnet, actor=p.actor(), wanted_item_id=wanted_item_id,
+        title_id=title_id, season=season, version_id=version_id,
+    )  # fmt: skip
+    return _interactive_out(res)
 
 
 # ---- what the indexers have, by any text (to download as it is) ---------------------------

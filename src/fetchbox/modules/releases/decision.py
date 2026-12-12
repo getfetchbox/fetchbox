@@ -176,6 +176,19 @@ class DecisionContext:
     # the title's own file sizes (its page): this many times its profile's (None: as they are)
     size_allowance: float | None = None
     check_size: bool = True  # False: a title set to take any size
+    # Download rules > Choosing between copies: what matters most, first
+    choose_by: Sequence[str] = ("kind", "prefer", "seeders", "indexer", "size")
+
+
+def _off_ideal(mb_per_min: float | None, preferred: float | None) -> float:
+    """How far a size is from the ideal (0 with no ideal)."""
+    return abs(mb_per_min - preferred) if preferred is not None and mb_per_min is not None else 0
+
+
+def _choose(ctx: DecisionContext, parts: dict[str, tuple[object, ...]]) -> tuple[object, ...]:
+    """The rank's middle, in the order chosen (each part once; any not named, after)."""
+    order = [*dict.fromkeys(c for c in ctx.choose_by if c in parts), *parts]
+    return tuple(x for c in dict.fromkeys(order) for x in parts[c])
 
 
 def _size_limit(
@@ -295,11 +308,11 @@ def _upgrade_rejection(
     profile: ProfileSpec, ex: Existing, tier: int, revision: int, score: int
 ) -> Rejection | None:
     if not profile.upgrade_allowed:
-        return Rejection(code="upgrades_disabled", message="the profile does not allow upgrades")
+        return Rejection(code="upgrades_disabled", message=f"{profile.name} doesn't swap copies")
     if _cutoff_met(profile, ex.quality, ex.format_score):
         return Rejection(
             code="cutoff_met",
-            message=f"the existing {ex.quality} file already meets the cutoff",
+            message=f"it already has {ex.quality}, where {profile.name} stops",
         )
     current = profile.tier_index(ex.quality)
     if current is None or tier > current:
@@ -379,7 +392,7 @@ def _decide_music(candidate: Candidate, target: Target, ctx: DecisionContext) ->
         reject("too_few_seeders", f"{candidate.seeders} seeders (minimum {ctx.min_seeders})")
     tier_index = profile.tier_index(quality)
     if tier_index is None:
-        reject("quality_not_allowed", f"{quality} is not in profile {profile.name!r}")
+        reject("quality_not_allowed", f"{quality} isn't on the {profile.name} list")
     elif target.existing is not None:
         r = _upgrade_rejection(profile, target.existing, tier_index, 1, 0)
         if r is not None:
@@ -402,17 +415,20 @@ def _decide_music(candidate: Candidate, target: Target, ctx: DecisionContext) ->
     seeders = _availability(candidate)
     d._key = (
         bool(out),
-        -(tier_index if tier_index is not None else -1),
-        # a name that states its format beats one guessed from its size
-        mp.quality == "Unknown-Audio",
-        -(ctx.bonus(candidate.title) if ctx.bonus else 0),  # Prefer words and patterns
-        _protocol_rank(candidate, ctx),
-        -(round(math.log10(seeders)) if seeders > 0 else -1),
-        candidate.priority,
-        abs(mb_per_min - preferred) if preferred is not None and mb_per_min is not None else 0,
+        *_choose(ctx, {
+            # (a name that states its format beats one guessed from its size)
+            "kind": (-(tier_index if tier_index is not None else -1),
+                     mp.quality == "Unknown-Audio"),
+            # Prefer words and patterns, then the preferred protocol
+            "prefer": (-(ctx.bonus(candidate.title) if ctx.bonus else 0),
+                       _protocol_rank(candidate, ctx)),
+            "seeders": (-(round(math.log10(seeders)) if seeders > 0 else -1),),
+            "indexer": (candidate.priority,),
+            "size": (_off_ideal(mb_per_min, preferred),),
+        }),
         -seeders,
         candidate.title,
-    )
+    )  # fmt: skip
     return d
 
 
@@ -501,7 +517,7 @@ def decide(candidate: Candidate, target: Target, ctx: DecisionContext) -> Decisi
 
     # 6-8. profile: quality, format score, language
     if not ev.allowed:
-        reject("quality_not_allowed", f"{ev.quality} is not in profile {profile.name!r}")
+        reject("quality_not_allowed", f"{ev.quality} isn't on the {profile.name} list")
     if not ev.meets_min_score:
         why = ", ".join(f"{m.name} {m.score:+d}" for m in ev.format_score.matched)
         reject(
@@ -511,7 +527,7 @@ def decide(candidate: Candidate, target: Target, ctx: DecisionContext) -> Decisi
         )
     if not language_ok(profile, parsed, target.original_language):
         langs = ", ".join(parsed.languages) or "unknown"
-        reject("language", f"language {langs} is not allowed by the profile")
+        reject("language", f"language {langs} isn't allowed for {profile.name}")
 
     # upgrades: the release must beat every existing file it would replace
     if ev.tier_index is not None:
@@ -552,16 +568,18 @@ def decide(candidate: Candidate, target: Target, ctx: DecisionContext) -> Decisi
     seeders = _availability(candidate)
     d._key = (
         bool(out),  # accepted first
-        -(ev.tier_index if ev.tier_index is not None else -1),
-        -parsed.revision.version,
-        -ev.format_score.total,
-        _protocol_rank(candidate, ctx),
-        -(round(math.log10(seeders)) if seeders > 0 else -1),
-        candidate.priority,
-        abs(mb_per_min - preferred) if preferred is not None and mb_per_min is not None else 0,
+        *_choose(ctx, {
+            "kind": (-(ev.tier_index if ev.tier_index is not None else -1),
+                     -parsed.revision.version),
+            # Prefer words and patterns (format scores), then the preferred protocol
+            "prefer": (-ev.format_score.total, _protocol_rank(candidate, ctx)),
+            "seeders": (-(round(math.log10(seeders)) if seeders > 0 else -1),),
+            "indexer": (candidate.priority,),
+            "size": (_off_ideal(mb_per_min, preferred),),
+        }),
         -seeders,
         candidate.title,
-    )
+    )  # fmt: skip
     return d
 
 

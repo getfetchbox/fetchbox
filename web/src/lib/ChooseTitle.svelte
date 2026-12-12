@@ -18,6 +18,7 @@
 </script>
 
 <script lang="ts">
+	import { untrack } from 'svelte';
 	// "Not this? Choose the title": search, pick the title it is (or none). Fetchbox keeps
 	// the choice for releases with that name; matching again doesn't change it. Each kind
 	// searches its own source: TMDB for movies and TV, albums for music, a plugin's kind
@@ -49,12 +50,15 @@
 	$effect(() => {
 		const p = pick;
 		if (!p) return;
-		q = p.search;
-		where = p.kind;
-		results = null;
-		error = '';
-		if (dialog && !dialog.open) dialog.showModal();
-		if (!p.guesses?.length) void find(); // (its guesses first: search when asked)
+		// set up once per window: typing in its search box mustn't start it over
+		untrack(() => {
+			q = p.search;
+			where = p.kind;
+			results = null;
+			error = '';
+			if (dialog && !dialog.open) dialog.showModal();
+			if (!p.guesses?.length) void find(); // (its guesses first: search when asked)
+		});
 	});
 
 	async function search(kind: string, text: string): Promise<Option[]> {

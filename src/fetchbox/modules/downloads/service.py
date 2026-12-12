@@ -48,6 +48,7 @@ from fetchbox.core.secrets import MASK, SecretBox, mask_settings, open_settings,
 from fetchbox.modules.downloads.models import ACTIVE, Download, DownloadClient
 from fetchbox.modules.media.models import HistoryEvent, Title, WantedItem
 from fetchbox.modules.releases.models import BlocklistEntry, Grab, GrabItem
+from fetchbox.modules.releases.torrents import UPLOAD_PREFIX, kept
 from fetchbox.modules.sources.service import SourcesService
 from fetchbox.providers.download_clients import (
     AddOptions,
@@ -295,6 +296,9 @@ class DownloadsService:
         self.state_dir = state_dir
         self.isolated = isolated
         self.clients: dict[str, DownloadClientProvider] = {}
+        self.uploads_dir = Path(
+            "uploads"
+        )  # .torrent files given with Upload torrent (the app sets it)
         self.live: dict[str, ClientTorrent] = {}  # download id -> last client status
         self._wake = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
@@ -631,6 +635,13 @@ class DownloadsService:
                 return await (await self.sources.provider(row)).resolve(c)
         if c.download_url and c.download_url.startswith("magnet:"):
             return TorrentSource(magnet=c.download_url)
+        if c.download_url and c.download_url.startswith(UPLOAD_PREFIX):  # Upload torrent
+            data = await asyncio.to_thread(kept, self.uploads_dir, c.download_url)
+            if data is None:
+                raise IndexerError(
+                    "invalid_response", "the uploaded .torrent is gone; upload it again"
+                )
+            return TorrentSource(torrent=data)
         raise IndexerError("invalid_response", "the release's indexer is gone; search again")
 
     async def _add_job(self, grab_id: str, *, final: bool) -> dict[str, Any]:
@@ -1666,6 +1677,15 @@ class DownloadsService:
             )
             msg += f", only through {now} ({g['address']})"
         return HealthStatus(status="ok", message=msg)
+
+    def scrape_from(self) -> tuple[bool, str | None]:
+        """Where to ask trackers from: (whether to ask, the address to ask from). The built-in
+        engine kept to a network interface (a VPN): through it, and not at all while it's
+        down; otherwise this computer's usual address."""
+        for c in self.clients.values():
+            if isinstance(c, BuiltinClient) and (g := c.guard())["interface"]:
+                return (g["address"] is not None, g["address"])
+        return (True, None)
 
     def guard(self, client_id: str) -> dict[str, Any] | None:
         """The built-in engine's VPN guard (None for other clients, or when it isn't running)."""

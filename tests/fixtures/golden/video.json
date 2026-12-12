@@ -2449,7 +2449,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -3990,7 +3990,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -5619,7 +5619,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -5734,19 +5734,17 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [
      "dolby_vision"
     ],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -6232,19 +6230,17 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [
      "atmos"
     ],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 5,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -12153,7 +12149,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -13654,7 +13650,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -13773,7 +13769,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -14139,17 +14135,15 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -14387,20 +14381,18 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [
      "dolby_vision",
      "atmos"
     ],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 5,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -14793,7 +14785,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -15732,7 +15724,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -16315,7 +16307,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -21423,17 +21415,15 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -22017,7 +22007,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -22124,17 +22114,15 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -22836,17 +22824,15 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -23683,8 +23669,8 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [
      [
       2,
@@ -23696,12 +23682,10 @@
      "atmos"
     ],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 5,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -25562,19 +25546,17 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [
      "lossless_audio"
     ],
     "quality": "Bluray-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 5,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -25944,17 +25926,15 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -28727,7 +28707,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -29596,7 +29576,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -31494,19 +31474,17 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [
      "dolby_vision"
     ],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -32190,17 +32168,15 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -43879,17 +43855,15 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [],
     "quality": "HDTV-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -43998,17 +43972,15 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -44238,17 +44210,15 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -44355,17 +44325,15 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -44484,20 +44452,18 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [
      "dolby_vision",
      "hdr10_plus"
     ],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -44615,19 +44581,17 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [
      "dolby_vision"
     ],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -44745,19 +44709,17 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [
      "dolby_vision"
     ],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -44874,19 +44836,17 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [
      "dolby_vision"
     ],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -44995,17 +44955,15 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -45122,19 +45080,17 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [
      "hdr10_plus"
     ],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -45243,17 +45199,15 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -45370,19 +45324,17 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [
      "hdr10_plus"
     ],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -45491,17 +45443,15 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -45608,17 +45558,15 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -47873,7 +47821,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -47988,7 +47936,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -48103,7 +48051,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -49186,7 +49134,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -50653,17 +50601,15 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -53230,7 +53176,7 @@
     ],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -53352,7 +53298,7 @@
     ],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -53467,7 +53413,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -56066,7 +56012,7 @@
     ],
     "score": -10000,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -56821,7 +56767,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -58513,7 +58459,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -59113,7 +59059,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -59437,7 +59383,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": true,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -59691,8 +59637,8 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [
      [
       2,
@@ -59704,12 +59650,10 @@
      "atmos"
     ],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 5,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -60470,8 +60414,8 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [
      [
       1,
@@ -60518,12 +60462,10 @@
      "dolby_vision"
     ],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": true,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -62197,8 +62139,8 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [
      [
       1,
@@ -62207,12 +62149,10 @@
     ],
     "formats": [],
     "quality": "HDTV-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -63364,7 +63304,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -63654,7 +63594,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -64230,7 +64170,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -64374,7 +64314,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -64507,8 +64447,8 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [
      [
       1,
@@ -64517,12 +64457,10 @@
     ],
     "formats": [],
     "quality": "HDTV-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -66967,7 +66905,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -67319,7 +67257,7 @@
     ],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -67436,19 +67374,17 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [
      "atmos"
     ],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 5,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -67688,20 +67624,18 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [
      "hdr10_plus",
      "atmos"
     ],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 5,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -68339,8 +68273,8 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [
      [
       1,
@@ -68351,12 +68285,10 @@
      "atmos"
     ],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 5,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -69301,7 +69233,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -69436,8 +69368,8 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [
      [
       3,
@@ -69448,12 +69380,10 @@
      "atmos"
     ],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 5,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -69576,19 +69506,17 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [
      "lossless_audio"
     ],
     "quality": "Bluray-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 5,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -69707,19 +69635,17 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [
      "lossless_audio"
     ],
     "quality": "Bluray-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 5,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -69838,19 +69764,17 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [
      "atmos"
     ],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 5,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -73181,7 +73105,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -74786,8 +74710,8 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [
      [
       3,
@@ -74799,12 +74723,10 @@
      "atmos"
     ],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 5,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -78134,7 +78056,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -81552,7 +81474,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -82442,17 +82364,15 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -83471,7 +83391,7 @@
     "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": "SD"
+    "tier": "480p"
    }
   },
   "parsed": {
@@ -84339,19 +84259,17 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [],
     "formats": [
      "atmos"
     ],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 5,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {
@@ -95075,8 +94993,8 @@
     "tier": null
    },
    "Any": {
-    "accepted": false,
-    "cutoff_met": false,
+    "accepted": true,
+    "cutoff_met": true,
     "episodes": [
      [
       4,
@@ -95109,12 +95027,10 @@
     ],
     "formats": [],
     "quality": "WEBDL-2160p",
-    "rejections": [
-     "quality_not_allowed"
-    ],
+    "rejections": [],
     "score": 0,
     "season_pack": false,
-    "tier": null
+    "tier": "2160p"
    }
   },
   "parsed": {

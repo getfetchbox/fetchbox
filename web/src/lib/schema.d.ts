@@ -2937,6 +2937,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/releases/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Torrent
+         * @description Upload torrent: judge a .torrent file or a magnet link you give for a movie, an
+         *     episode, a season or a whole show, as Choose a release judges what the indexers found.
+         *     Grab its release_id as usual (POST /grabs; allow_rejected for one with reasons).
+         */
+        post: operations["upload_torrent_api_v1_releases_upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/requests": {
         parameters: {
             query?: never;
@@ -5460,6 +5482,36 @@ export interface components {
             /** File */
             file: string;
         };
+        /** Body_upload_torrent_api_v1_releases_upload_post */
+        Body_upload_torrent_api_v1_releases_upload_post: {
+            /**
+             * Magnet
+             * @description Or a magnet link
+             */
+            magnet?: string | null;
+            /** Season */
+            season?: number | null;
+            /**
+             * Title Id
+             * @description With season: a season; alone, the whole title
+             */
+            title_id?: string | null;
+            /**
+             * Torrent
+             * @description A .torrent file
+             */
+            torrent?: string | null;
+            /**
+             * Version Id
+             * @description With title_id: an extra version's
+             */
+            version_id?: string | null;
+            /**
+             * Wanted Item Id
+             * @description A movie or an episode
+             */
+            wanted_item_id?: string | null;
+        };
         /** CalendarEntry */
         CalendarEntry: {
             /**
@@ -7480,6 +7532,18 @@ export interface components {
              *     ]
              */
             album_kinds: string[];
+            /**
+             * Choose By
+             * @description Between copies that pass, what matters most, first: the kind of copy (its resolution's order), Prefer words (and the preferred protocol), more seeders, indexer order, closest to the ideal size
+             * @default [
+             *       "kind",
+             *       "prefer",
+             *       "seeders",
+             *       "indexer",
+             *       "size"
+             *     ]
+             */
+            choose_by: ("kind" | "prefer" | "seeders" | "indexer" | "size")[];
             /**
              * Cutoff
              * @description Plugin types: good enough at
@@ -9943,6 +10007,13 @@ export interface components {
              *       "album_kinds": [
              *         "album"
              *       ],
+             *       "choose_by": [
+             *         "kind",
+             *         "prefer",
+             *         "seeders",
+             *         "indexer",
+             *         "size"
+             *       ],
              *       "minimum_availability": "released",
              *       "must": [],
              *       "never": [],
@@ -9959,6 +10030,13 @@ export interface components {
              * @default {
              *       "album_kinds": [
              *         "album"
+             *       ],
+             *       "choose_by": [
+             *         "kind",
+             *         "prefer",
+             *         "seeders",
+             *         "indexer",
+             *         "size"
              *       ],
              *       "minimum_availability": "released",
              *       "must": [],
@@ -9989,6 +10067,13 @@ export interface components {
              * @default {
              *       "album_kinds": [
              *         "album"
+             *       ],
+             *       "choose_by": [
+             *         "kind",
+             *         "prefer",
+             *         "seeders",
+             *         "indexer",
+             *         "size"
              *       ],
              *       "minimum_availability": "released",
              *       "must": [],
@@ -20067,6 +20152,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_torrent_api_v1_releases_upload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_torrent_api_v1_releases_upload_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InteractiveOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
                 };
             };
         };

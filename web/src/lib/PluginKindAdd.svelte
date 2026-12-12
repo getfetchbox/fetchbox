@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { ApiError, get, post, type S } from './api.ts';
@@ -154,14 +155,17 @@
 	let more = $state<S['SlideOut'][]>([]);
 	$effect(() => {
 		const p = pending;
-		more = [];
-		viewing = null;
-		keepFor = 'forever';
-		folder = kindFolder?.path ?? '';
-		if (!p) return;
-		get<S['SlideOut'][]>(`/plugins/kinds/${kind.id}/pictures`, { ref: p.ref })
-			.then((got) => pending === p && (more = got))
-			.catch(() => {});
+		// set up once per window: its folder list arriving mustn't undo what you changed
+		untrack(() => {
+			more = [];
+			viewing = null;
+			keepFor = 'forever';
+			folder = kindFolder?.path ?? '';
+			if (!p) return;
+			get<S['SlideOut'][]>(`/plugins/kinds/${kind.id}/pictures`, { ref: p.ref })
+				.then((got) => pending === p && (more = got))
+				.catch(() => {});
+		});
 	});
 	const slides = $derived.by((): Slide[] => {
 		if (!pending) return [];

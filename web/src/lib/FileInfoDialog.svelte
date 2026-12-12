@@ -29,6 +29,7 @@
 </script>
 
 <script lang="ts">
+	import { untrack } from 'svelte';
 	// File info: what you have of something, so it's clear what's on disk: the file's name
 	// and folder, its size, quality, picture, sound, subtitles and length, and the release
 	// it came from; or, while it's on its way, the release and how far along it is.
@@ -68,17 +69,20 @@
 			if (dialog?.open) dialog.close();
 			return;
 		}
-		copied = '';
-		live = [];
-		if (dialog && !dialog.open) dialog.showModal();
-		if (a.downloading?.length || a.tabs?.some((t) => t.downloading?.length)) {
-			// how far along the releases on their way are (the queue's own numbers)
-			get<S['DownloadOut'][]>('/downloads')
-				.then((d) => {
-					if (info === a) live = d;
-				})
-				.catch(() => {});
-		}
+		// set up once per window: nothing the page refreshes may start it over
+		untrack(() => {
+			copied = '';
+			live = [];
+			if (dialog && !dialog.open) dialog.showModal();
+			if (a.downloading?.length || a.tabs?.some((t) => t.downloading?.length)) {
+				// how far along the releases on their way are (the queue's own numbers)
+				get<S['DownloadOut'][]>('/downloads')
+					.then((d) => {
+						if (info === a) live = d;
+					})
+					.catch(() => {});
+			}
+		});
 	});
 
 	const single = $derived(!!cur && !cur.summary && cur.entries.length === 1);

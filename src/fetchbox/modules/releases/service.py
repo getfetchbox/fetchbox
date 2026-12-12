@@ -13,10 +13,12 @@ from the list without resending it.
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal
 
 from sqlalchemy import select
@@ -46,7 +48,14 @@ from fetchbox.modules.releases.grabs import GrabsService, Reason, blocklist_keys
 from fetchbox.modules.releases.models import Grab, GrabItem
 from fetchbox.modules.releases.refusals import Refused, record, round_up, summarize
 from fetchbox.modules.releases.rules import compile_rules
-from fetchbox.modules.releases.search import SearchOutcome, SourceFailure, dedupe, gather, search
+from fetchbox.modules.releases.search import (
+    Recheck,
+    SearchOutcome,
+    SourceFailure,
+    dedupe,
+    gather,
+    search,
+)
 from fetchbox.modules.releases.targets import movie_target, series_target
 from fetchbox.modules.sources.service import SourcesService
 from fetchbox.modules.system.config import ConfigService
@@ -181,6 +190,9 @@ class ReleasesService:
         # What the download clients take (set by the app): a Usenet release with no Usenet
         # client is rejected, saying so, instead of grabbed and stuck
         self.protocols: Callable[[], Awaitable[frozenset[str]]] | None = None
+        # live seeders from the trackers (the app sets it: through the torrent engine's VPN)
+        self.seed_check: Recheck | None = None
+        self.uploads_dir = Path("uploads")  # Upload torrent's .torrent files (the app sets it)
 
     async def recent_names(self, kind: str, limit: int = 40) -> list[str]:
         """Release names seen lately for a media type, for previewing Download rules: what
@@ -309,6 +321,7 @@ class ReleasesService:
             # the title's own file sizes (its page); its profile has its type's
             size_allowance=title.size_allowance,
             check_size=not title.any_size,
+            choose_by=rules_cfg.of(title.kind).choose_by,
         )
         return Plan(title.id, target, query, ctx, by_key)
 
@@ -394,9 +407,14 @@ class ReleasesService:
         actor: Actor,
         season_query: bool = False,
         whole: bool = False,
+        uploaded: Candidate | None = None,
     ) -> tuple[int, SearchOutcome, Plan]:
-        """Search every enabled indexer. Returns (indexers asked, outcome, the plan)."""
+        """Search every enabled indexer. Returns (indexers asked, outcome, the plan).
+        ``uploaded`` (Upload torrent): just that one judged, as a search would, no indexer
+        asked."""
         plan = await self.plan(items, season_query=season_query, whole=whole)
+        if uploaded is not None:
+            return 0, SearchOutcome(decide_all([uploaded], plan.target, plan.ctx), [], []), plan
         sources = await self.sources.release_sources()
         q = plan.query
         what = plan.target.names[0]
@@ -411,7 +429,8 @@ class ReleasesService:
             "search.started", subject=subject, actor=actor, name=what,
             mode=mode, indexers=len(sources),
         )  # fmt: skip
-        outcome = await search(sources, q, plan.target, plan.ctx)
+        recheck = self.seed_check if self.config.current.search.live_seeders else None
+        outcome = await search(sources, q, plan.target, plan.ctx, recheck=recheck)
         now = utcnow()
         for w in items:
             await self.media.mark_searched(w.id, now)
@@ -461,15 +480,19 @@ class ReleasesService:
     def _cache(self, plan: Plan, outcome: SearchOutcome) -> list[str]:
         return [self.cache.put(plan.covered(d), d) for d in outcome.decisions]
 
-    async def interactive(self, wanted_item_id: str, *, actor: Actor) -> InteractiveResult:
+    async def interactive(
+        self, wanted_item_id: str, *, actor: Actor, uploaded: Candidate | None = None
+    ) -> InteractiveResult:
         """One movie or one episode."""
         wanted = await self.media.get_wanted(wanted_item_id)
-        n, outcome, plan = await self.run([wanted], mode="interactive", actor=actor)
+        n, outcome, plan = await self.run([wanted], mode="interactive", actor=actor,
+                                          uploaded=uploaded)  # fmt: skip
         return InteractiveResult(wanted.id, n, outcome, self._cache(plan, outcome), plan.title_id)
 
     async def interactive_season(
-        self, title_id: str, season: int, *, actor: Actor, version_id: str | None = None
-    ) -> InteractiveResult:
+        self, title_id: str, season: int, *, actor: Actor, version_id: str | None = None,
+        uploaded: Candidate | None = None,
+    ) -> InteractiveResult:  # fmt: skip
         """A whole season: packs and single episodes, judged against every episode of it
         that isn't on disk yet (or all of them when every one is); the main version's, or
         an extra version's."""
@@ -480,12 +503,14 @@ class ReleasesService:
         if not rows:
             raise NotFoundError("season", f"{title_id}/{season}")
         items = [w for _, _, w in rows if w.state != "acquired"] or [w for _, _, w in rows]
-        n, outcome, plan = await self.run(items, mode="interactive", actor=actor, season_query=True)
+        n, outcome, plan = await self.run(items, mode="interactive", actor=actor, season_query=True,
+                                          uploaded=uploaded)  # fmt: skip
         return InteractiveResult(None, n, outcome, self._cache(plan, outcome), title_id, season)
 
     async def interactive_title(
-        self, title_id: str, *, actor: Actor, version_id: str | None = None
-    ) -> InteractiveResult:
+        self, title_id: str, *, actor: Actor, version_id: str | None = None,
+        uploaded: Candidate | None = None,
+    ) -> InteractiveResult:  # fmt: skip
         """A title as a whole: a movie's one item; a series' every episode not on disk
         yet (or all of them when every one is), the show asked for, so complete-series
         and season packs come back."""
@@ -498,11 +523,11 @@ class ReleasesService:
                     )
                 if wid is None:
                     raise NotFoundError("version", version_id)
-                return await self.interactive(wid, actor=actor)
+                return await self.interactive(wid, actor=actor, uploaded=uploaded)
             items = (await self.media.wanted_for([title_id])).get(title_id, [])
             if not items:
                 raise NotFoundError("wanted item", title_id)
-            return await self.interactive(items[0].id, actor=actor)
+            return await self.interactive(items[0].id, actor=actor, uploaded=uploaded)
         if title.kind != "series":
             raise ProblemError(
                 409, "Conflict", "only movies and series are searched as a whole", slug="conflict"
@@ -512,9 +537,57 @@ class ReleasesService:
             raise NotFoundError("episodes", title_id)
         items = [w for _, _, w in rows if w.state != "acquired"] or [w for _, _, w in rows]
         n, outcome, plan = await self.run(
-            items, mode="interactive", actor=actor, season_query=True, whole=True
-        )
+            items, mode="interactive", actor=actor, season_query=True, whole=True,
+            uploaded=uploaded,
+        )  # fmt: skip
         return InteractiveResult(None, n, outcome, self._cache(plan, outcome), title_id, None)
+
+    async def upload(
+        self,
+        *,
+        torrent: bytes | None,
+        magnet: str | None,
+        actor: Actor,
+        wanted_item_id: str | None = None,
+        title_id: str | None = None,
+        season: int | None = None,
+        version_id: str | None = None,
+    ) -> InteractiveResult:
+        """Upload torrent: a .torrent file or a magnet link you give, judged for a movie, an
+        episode, a season or a whole show (its version's) as Choose a release judges what the
+        indexers found; downloaded like one of them when chosen."""
+        from fetchbox.modules.releases.torrents import (
+            TorrentError,
+            keep,
+            parse_magnet,
+            parse_torrent,
+        )
+
+        try:
+            t = parse_torrent(torrent) if torrent else parse_magnet(magnet or "")
+        except TorrentError as exc:
+            raise ProblemError(422, "Validation Failed", str(exc), slug="validation") from None
+        url = await asyncio.to_thread(keep, self.uploads_dir, t) if t.data is not None else None
+        c = Candidate(
+            title=t.name,
+            source_name="Uploaded",
+            info_hash=t.info_hash,
+            magnet_url=t.magnet,
+            download_url=url,
+            size=t.size,
+            protocol="torrent",
+            priority=0,
+        )
+        if wanted_item_id:
+            return await self.interactive(wanted_item_id, actor=actor, uploaded=c)
+        if title_id and season is not None:
+            return await self.interactive_season(title_id, season, actor=actor,
+                                                 version_id=version_id, uploaded=c)  # fmt: skip
+        if title_id:
+            return await self.interactive_title(title_id, actor=actor, version_id=version_id,
+                                                uploaded=c)  # fmt: skip
+        raise ProblemError(422, "Validation Failed", "give wanted_item_id, or title_id",
+                           slug="validation")  # fmt: skip
 
     async def find_text(
         self, text: str, kind: str, categories: tuple[int, ...] = ()
