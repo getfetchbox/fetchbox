@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { srv } from '#lib/i18n/serverText.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	// A plugin's chooser in a dialog: its list (OpenSubtitles' subtitles), filters, a
@@ -27,7 +28,7 @@
 			groups = new Set();
 			wanted = new Set();
 			el.showModal();
-			load(o.plugin, o.addon, o.method, o.item);
+			untrack(() => load(o.plugin, o.addon, o.method, o.item)); // (once per window)
 		} else if (!o && el.open) el.close();
 	});
 

@@ -997,12 +997,9 @@
 													{tx.peers_connect_to_the_port_forward}
 												</p>
 												<h4>{tx.search}</h4>
-												<div class="row">
-													<label class="narrow">{tx.fewest_seeders} <input type="number" min="0" required bind:value={engine.minSeeders} disabled={config?.overridden.includes('search.min_seeders')} /></label>
-												</div>
-												<p class="muted small hint">
-													{tx.a_torrent_with_fewer_seeders_than}
-												</p>
+												<!-- set in one place: Download rules (shown here, not changed here) -->
+												<p class="small">{tx.fewest_seeders}: <strong>{engine.minSeeders}</strong> · <a href="/settings/rules">{tx.change_in_download_rules}</a></p>
+												<p class="muted small hint">{tx.a_torrent_with_fewer_seeders_than}</p>
 											</div>
 										{/if}
 										<div class="row engine-save"><button class="primary" form="client-{c.id}" disabled={!!busy}>{tx.save}</button></div>

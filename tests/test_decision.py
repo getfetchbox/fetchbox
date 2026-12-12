@@ -212,6 +212,36 @@ def test_rank_seeders_bucket_then_priority_then_preferred_size() -> None:
     assert [d.candidate.title for d in ds] == [near.title, far.title]
 
 
+def test_choosing_between_copies_in_the_order_chosen() -> None:
+    """Download rules > Choosing between copies: what matters most first. Usually the kind
+    of copy (its resolution's order); seeders first, the best-seeded copy that passes wins,
+    whatever its kind; an order naming only some puts the rest after, as usual."""
+    copies = [c("Dune.2021.1080p.BluRay.x264-FEW", seeders=8),
+              c("Dune.2021.1080p.WEB-DL-MANY", seeders=900)]  # fmt: skip
+    usual = decide_all(copies, DUNE, ctx())
+    assert usual[0].candidate.title == "Dune.2021.1080p.BluRay.x264-FEW"
+    seeders = decide_all(
+        copies, DUNE, ctx(choose_by=("seeders", "kind", "prefer", "indexer", "size"))
+    )
+    assert seeders[0].candidate.title == "Dune.2021.1080p.WEB-DL-MANY"
+    some = decide_all(copies, DUNE, ctx(choose_by=("seeders",)))
+    assert some[0].candidate.title == "Dune.2021.1080p.WEB-DL-MANY"
+    # rejected ones still come last, whatever the order
+    bad = decide_all([c("Dune.2021.1080p.WEB-DL-NONE", seeders=0), *copies], DUNE,
+                     ctx(choose_by=("size",)))  # fmt: skip
+    assert bad[-1].candidate.title == "Dune.2021.1080p.WEB-DL-NONE"
+
+
+def test_choose_by_is_each_once_in_config() -> None:
+    from fetchbox.modules.system.config import KindRules
+
+    assert KindRules().choose_by == ["kind", "prefer", "seeders", "indexer", "size"]
+    assert KindRules(choose_by=["seeders", "seeders", "size"]).choose_by == [
+        "seeders", "size", "kind", "prefer", "indexer"]  # fmt: skip
+    with pytest.raises(ValueError):
+        KindRules(choose_by=["popularity"])  # type: ignore[list-item]
+
+
 def test_select_movie() -> None:
     ds = decide_all([c("Dune.2021.CAM-X"), c("Dune.2021.1080p.WEB-DL-B")], DUNE, ctx())
     assert [d.candidate.title for d in select(ds, DUNE)] == ["Dune.2021.1080p.WEB-DL-B"]

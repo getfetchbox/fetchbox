@@ -228,6 +228,11 @@ async def test_a_passing_hiccup_isnt_an_outage(server: Running, monkeypatch: Any
 
     storage = server.app.state.storage
     storage.retry_delay = 0
+
+    async def no_background() -> list[Any]:  # (the app's own health check stays out of it)
+        return []
+
+    monkeypatch.setattr(storage, "check_all", no_background)
     events: list[str] = []
 
     @server.app.state.fb.bus.on("storage.offline", "storage.online")

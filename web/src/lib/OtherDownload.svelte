@@ -9,6 +9,7 @@
 </script>
 
 <script lang="ts">
+	import { untrack } from 'svelte';
 	// Download a release as it is, with no title (Other downloads): the same dialog as
 	// adding, its best release chosen, the rest a click away. It goes to the download
 	// client's Other folder and isn't added to the library, renamed or upgraded.
@@ -29,12 +30,15 @@
 	$effect(() => {
 		const p = pick;
 		if (!p) return;
-		releases = null;
-		chosen = '';
-		done = false;
-		error = '';
-		if (dialog && !dialog.open) dialog.showModal();
-		p.load()
+		// set up and loaded once per window: what loading reads mustn't load it again
+		untrack(() => {
+			releases = null;
+			chosen = '';
+			done = false;
+			error = '';
+			if (dialog && !dialog.open) dialog.showModal();
+		});
+		untrack(() => p.load())
 			.then((got) => {
 				if (pick !== p) return;
 				releases = got.releases;

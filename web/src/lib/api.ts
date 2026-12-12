@@ -118,6 +118,18 @@ export async function upload<T>(path: string, file: File): Promise<T> {
 	if (!r.ok) throw new ApiError(r.status, srv(parsed?.detail ?? parsed?.title ?? `HTTP ${r.status}`), null, []);
 	return parsed as T;
 }
+/** POST a form (fields and files) as multipart, same credentials as api(). */
+export async function postForm<T>(path: string, form: FormData): Promise<T> {
+	const r = await fetch(`/api/v1${path}`, {
+		method: 'POST',
+		headers: { Accept: 'application/json', 'X-CSRF-Token': csrf() },
+		credentials: 'same-origin',
+		body: form
+	});
+	const parsed = JSON.parse((await r.text()) || 'null');
+	if (!r.ok) throw new ApiError(r.status, srv(parsed?.detail ?? parsed?.title ?? `HTTP ${r.status}`), null, []);
+	return parsed as T;
+}
 export const post = <T>(path: string, body?: unknown, query?: Query) =>
 	api<T>('POST', path, { body, query });
 export const put = <T>(path: string, body: unknown) => api<T>('PUT', path, { body });

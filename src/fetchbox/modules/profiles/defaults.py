@@ -136,7 +136,7 @@ PROFILES: list[dict[str, Any]] = [
         "ladder": [
             {"name": "Unknown", "qualities": ["Unknown"]},
             {
-                "name": "SD",
+                "name": "480p",
                 "qualities": [
                     "SDTV",
                     "DVD",
@@ -151,6 +151,11 @@ PROFILES: list[dict[str, Any]] = [
             {
                 "name": "1080p",
                 "qualities": ["Unknown-1080p", "HDTV-1080p", *WEB_1080, "Bluray-1080p"],
+            },
+            # taken when there's one, but it stops at 1080p: nothing is swapped for a bigger file
+            {
+                "name": "2160p",
+                "qualities": ["Unknown-2160p", "HDTV-2160p", *WEB_2160, "Bluray-2160p"],
             },
         ],
         "cutoff": "1080p",

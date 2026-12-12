@@ -271,6 +271,16 @@ def create_app(
         )
         downloads.choose_files = music.skip_for  # songs wanted from an album: their files only
         releases.protocols = downloads.protocols
+        uploads = settings.downloads_dir / "Torrents" / "Uploaded"
+        downloads.uploads_dir = releases.uploads_dir = uploads
+
+        async def seed_check(torrents: dict[str, tuple[str, ...]]) -> dict[str, int]:
+            from fetchbox.modules.releases.torrents import live_seeders
+
+            go, local = downloads.scrape_from()
+            return await live_seeders(torrents, local=local) if go else {}
+
+        releases.seed_check = seed_check
         storage = StorageService(
             db,
             bus,

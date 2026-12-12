@@ -108,13 +108,13 @@ async def record(
 LABELS = {
     "size_too_large": "too large",
     "size_too_small": "too small",
-    "quality_not_allowed": "not an allowed quality",
+    "quality_not_allowed": "not on its resolution's list",
     "rule": "ruled out by Download rules",
 }
 
 
 def describe(summary: dict[str, Any]) -> str:
-    """ "6 too large (best: 18.2 GB, 230 seeders) · 3 not an allowed quality"."""
+    """ "6 too large (best: 18.2 GB, 230 seeders) · 3 not on its resolution's list"."""
     best = summary["best"]
     parts = []
     for code, n in summary["reasons"].items():

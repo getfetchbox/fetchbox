@@ -27,7 +27,7 @@
 	import { fitting, small as smallPicture } from '#lib/imageSizes.ts';
 	import Section from '#lib/Section.svelte';
 	import PluginBits, { pluginActions, runAction, type Act } from '#lib/PluginBits.svelte';
-	import { ago, ApiError, bytes, del, duration, get, patch, post, put, type S, type Title } from '#lib/api.ts';
+	import { ago, ApiError, bytes, del, duration, get, patch, post, postForm, put, type S, type Title } from '#lib/api.ts';
 
 	const id = $derived(page.params.id ?? '');
 	let title = $state<Title | null>(null);
@@ -533,17 +533,26 @@
 		const f = files.find((x) => (x.wanted_item_ids ?? []).includes(wid));
 		return f ? tx.you_have_it(f.quality.name, bytes(f.size)) : undefined;
 	};
-	const choose = (what: string, load: () => Promise<S['InteractiveOut']>, more: Partial<ReleasesAsk> = {}) => {
-		choosing = { heading: tx.choose_a_release_for(what), load, ...more };
+	// what Choose a release lists for something: the indexers' releases for it, and Upload
+	// torrent judging yours for the same thing
+	const rel = (q: Record<string, string | number | null | undefined>) => ({
+		load: () => get<S['InteractiveOut']>('/releases', Object.fromEntries(Object.entries(q).filter(([, v]) => v != null)) as Record<string, string | number>),
+		upload: (form: FormData) => {
+			for (const [k, v] of Object.entries(q)) if (v != null) form.set(k, String(v));
+			return postForm<S['InteractiveOut']>('/releases/upload', form);
+		}
+	});
+	const choose = (what: string, r: Pick<ReleasesTab, 'load' | 'upload'>, more: Partial<ReleasesAsk> = {}) => {
+		choosing = { heading: tx.choose_a_release_for(what), ...r, ...more };
 	};
 	const releasesFor = (w: { id: string; version_id?: string | null }): ReleasesTab => ({
 		label: resOf(w.version_id),
 		have: haveLine(w.id),
-		load: () => get<S['InteractiveOut']>('/releases', { wanted_item_id: w.id })
+		...rel({ wanted_item_id: w.id })
 	});
 	const interactive = () => {
 		const extras = extrasFor(null);
-		choose(title?.name ?? '', () => get<S['InteractiveOut']>('/releases', { wanted_item_id: wanted!.id }), {
+		choose(title?.name ?? '', rel({ wanted_item_id: wanted!.id }), {
 			have: haveLine(wanted!.id),
 			tabs: extras.length ? [releasesFor(wanted!), ...extras.map(releasesFor)] : undefined
 		});
@@ -551,24 +560,24 @@
 	// a series as a whole: complete-series and season packs, for every episode still to get
 	const chooseTitle = () => {
 		if (title?.kind === 'movie') return interactive();
-		const main: ReleasesTab = { label: mainRes, load: () => get<S['InteractiveOut']>('/releases', { title_id: id }), best: { hint: tx.best_for_show, run: searchNow } };
-		const tabs: ReleasesTab[] = extraVersions.map((v) => ({ label: v.resolution, load: () => get<S['InteractiveOut']>('/releases', { title_id: id, version_id: v.id }) }));
-		choose(title?.name ?? '', main.load, { best: main.best, tabs: tabs.length ? [main, ...tabs] : undefined });
+		const main: ReleasesTab = { label: mainRes, ...rel({ title_id: id }), best: { hint: tx.best_for_show, run: searchNow } };
+		const tabs: ReleasesTab[] = extraVersions.map((v) => ({ label: v.resolution, ...rel({ title_id: id, version_id: v.id }) }));
+		choose(title?.name ?? '', main, { best: main.best, tabs: tabs.length ? [main, ...tabs] : undefined });
 	};
 	const pad = (n: number) => String(n).padStart(2, '0');
 	const seasonName = (n: number) => (n === 0 ? tx.specials : tx.season_n(n));
 	const epCode = (sn: number, e: S['EpisodeOut']) => `S${pad(sn)}E${pad(e.number)}`;
 	const chooseSeason = (n: number) => {
-		const main: ReleasesTab = { label: mainRes, load: () => get<S['InteractiveOut']>('/releases', { title_id: id, season: n }), best: { hint: tx.best_for_season, run: () => searchSeason(n) } };
+		const main: ReleasesTab = { label: mainRes, ...rel({ title_id: id, season: n }), best: { hint: tx.best_for_season, run: () => searchSeason(n) } };
 		const x = seasons.find((s) => s.number === n);
 		const tabs: ReleasesTab[] = x
-			? seasonVersions(x).map(({ v }) => ({ label: v.resolution, load: () => get<S['InteractiveOut']>('/releases', { title_id: id, season: n, version_id: v.id }) }))
+			? seasonVersions(x).map(({ v }) => ({ label: v.resolution, ...rel({ title_id: id, season: n, version_id: v.id }) }))
 			: [];
-		choose(seasonName(n), main.load, { best: main.best, tabs: tabs.length ? [main, ...tabs] : undefined });
+		choose(seasonName(n), main, { best: main.best, tabs: tabs.length ? [main, ...tabs] : undefined });
 	};
 	const chooseEpisode = (sn: number, e: S['EpisodeOut']) => {
 		const extras = extrasFor(e.id);
-		choose(`${epCode(sn, e)}${e.name ? ` ${e.name}` : ''}`, () => get<S['InteractiveOut']>('/releases', { wanted_item_id: e.wanted.id }), {
+		choose(`${epCode(sn, e)}${e.name ? ` ${e.name}` : ''}`, rel({ wanted_item_id: e.wanted.id }), {
 			have: haveLine(e.wanted.id),
 			tabs: extras.length ? [releasesFor(e.wanted), ...extras.map(releasesFor)] : undefined
 		});
@@ -576,7 +585,7 @@
 	// a plugin kind's item (an issue, a book): every release for it, to choose one
 	const itemLabel = (i: S['PluginItemOut']) => [i.number != null ? `#${i.number}` : '', i.name ?? ''].filter(Boolean).join(' · ');
 	const chooseItem = (i: S['PluginItemOut']) =>
-		choose(itemLabel(i), () => get<S['InteractiveOut']>(`/plugins/titles/${id}/releases`, { wanted_item_id: i.id }), { have: haveLine(i.id) });
+		choose(itemLabel(i), { load: () => get<S['InteractiveOut']>(`/plugins/titles/${id}/releases`, { wanted_item_id: i.id }) }, { have: haveLine(i.id) });
 	const grab = (r: S['ReleaseOut'], result: S['InteractiveOut']) =>
 		act('grab', async () => {
 			const item = result.wanted_item_id;
@@ -922,7 +931,7 @@
 	const wantWhole = (a: S['AlbumOut']) =>
 		act('whole', () => post('/music/want', { artist_mbid: title?.mbid ?? '', album_mbid: a.mbid, search: true }), tx.all_of_wanted(a.name));
 	const chooseAlbum = (a: S['AlbumOut']) =>
-		choose(a.name, () => get<S['InteractiveOut']>('/releases', { wanted_item_id: a.wanted.id }), { have: haveLine(a.wanted.id) });
+		choose(a.name, rel({ wanted_item_id: a.wanted.id }), { have: haveLine(a.wanted.id) });
 	async function toggleAlbum(a: S['AlbumOut']) {
 		openAlbum = { ...openAlbum, [a.id]: !openAlbum[a.id] };
 		if (openAlbum[a.id] && !editions[a.id] && a.editions) {

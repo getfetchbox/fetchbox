@@ -384,3 +384,37 @@ def test_fetchboxs_own_languages_are_kept(tmp_path: Path) -> None:
         assert json.loads(plug[0]) == {"subtitles": {}}
     finally:
         engine.dispose()
+
+
+def test_any_names_480p_and_takes_2160p(tmp_path: Path) -> None:
+    """0047: the built-in Any (video) calls its SD row 480p and takes 2160p above 1080p,
+    still stopping at what it stopped at; music's and other lists are left alone; and back."""
+    import json
+
+    from alembic import command
+
+    url = f"sqlite+aiosqlite:///{(tmp_path / 'any.db').as_posix()}"
+    migrations.upgrade(url, "0046_user_version_profiles")
+    engine = create_engine(url.replace("+aiosqlite", ""))
+    old = [{"name": "Unknown", "qualities": ["Unknown"]},
+           {"name": "SD", "qualities": ["SDTV", "DVD"]},
+           {"name": "1080p", "qualities": ["WEBDL-1080p"]}]  # fmt: skip
+    rows = (("a", "Any", "video"), ("b", "Any", "music"), ("c", "1080p", "video"))
+    with engine.begin() as c:
+        for pid, name, media in rows:
+            _insert(c, "quality_profile", id=pid, name=name, media=media,
+                    kind="music" if media == "music" else "movie", ladder=json.dumps(old),
+                    cutoff="SD", format_scores="{}", languages="[]", sizes="{}")  # fmt: skip
+    migrations.upgrade(url)
+    with engine.begin() as c:
+        got = {i: (json.loads(ld), cut) for i, ld, cut in
+               c.execute(text("SELECT id, ladder, cutoff FROM quality_profile"))}  # fmt: skip
+    ladder, cutoff = got["a"]
+    assert [t["name"] for t in ladder] == ["Unknown", "480p", "1080p", "2160p"]
+    assert "Bluray-2160p" in ladder[-1]["qualities"] and cutoff == "480p"
+    assert got["b"][0] == old and got["c"][0] == old  # (not the built-in video Any)
+    command.downgrade(migrations.alembic_config(url), "0046_user_version_profiles")
+    with engine.begin() as c:
+        q = text("SELECT ladder, cutoff FROM quality_profile WHERE id = 'a'")
+        ld, cut = c.execute(q).one()
+    assert json.loads(ld) == old and cut == "SD"

@@ -85,7 +85,7 @@ async def test_rejected_release_needs_allow_rejected(c: httpx.AsyncClient, fakes
     uhd = _by_title(await _search(c, wid), "Dune.2021.2160p.WEB-DL.HEVC-GRP")
     r = await c.post("/grabs", json={"release_id": uhd["release_id"]})
     assert r.status_code == 422 and r.json()["type"].endswith("release-rejected")
-    assert "not in profile" in r.json()["errors"][0]["message"]
+    assert "isn't on the Standard HD list" in r.json()["errors"][0]["message"]
     r = await c.post("/grabs", json={"release_id": uhd["release_id"], "allow_rejected": True})
     assert r.status_code == 201
     assert r.json()["release"]["rejections"][0]["code"] == "quality_not_allowed"

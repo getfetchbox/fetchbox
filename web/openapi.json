@@ -1358,6 +1358,85 @@
     "title": "Body_upload_backup_api_v1_backups_upload_post",
     "type": "object"
    },
+   "Body_upload_torrent_api_v1_releases_upload_post": {
+    "properties": {
+     "magnet": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Or a magnet link",
+      "title": "Magnet"
+     },
+     "season": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Season"
+     },
+     "title_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "With season: a season; alone, the whole title",
+      "title": "Title Id"
+     },
+     "torrent": {
+      "anyOf": [
+       {
+        "contentMediaType": "application/octet-stream",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A .torrent file",
+      "title": "Torrent"
+     },
+     "version_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "With title_id: an extra version's",
+      "title": "Version Id"
+     },
+     "wanted_item_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A movie or an episode",
+      "title": "Wanted Item Id"
+     }
+    },
+    "title": "Body_upload_torrent_api_v1_releases_upload_post",
+    "type": "object"
+   },
    "CalendarEntry": {
     "properties": {
      "album": {
@@ -6413,6 +6492,28 @@
        "type": "string"
       },
       "title": "Album Kinds",
+      "type": "array"
+     },
+     "choose_by": {
+      "default": [
+       "kind",
+       "prefer",
+       "seeders",
+       "indexer",
+       "size"
+      ],
+      "description": "Between copies that pass, what matters most, first: the kind of copy (its resolution's order), Prefer words (and the preferred protocol), more seeders, indexer order, closest to the ideal size",
+      "items": {
+       "enum": [
+        "kind",
+        "prefer",
+        "seeders",
+        "indexer",
+        "size"
+       ],
+       "type": "string"
+      },
+      "title": "Choose By",
       "type": "array"
      },
      "cutoff": {
@@ -12258,6 +12359,13 @@
        "album_kinds": [
         "album"
        ],
+       "choose_by": [
+        "kind",
+        "prefer",
+        "seeders",
+        "indexer",
+        "size"
+       ],
        "minimum_availability": "released",
        "must": [],
        "never": [],
@@ -12274,6 +12382,13 @@
       "default": {
        "album_kinds": [
         "album"
+       ],
+       "choose_by": [
+        "kind",
+        "prefer",
+        "seeders",
+        "indexer",
+        "size"
        ],
        "minimum_availability": "released",
        "must": [],
@@ -12311,6 +12426,13 @@
       "default": {
        "album_kinds": [
         "album"
+       ],
+       "choose_by": [
+        "kind",
+        "prefer",
+        "seeders",
+        "indexer",
+        "size"
        ],
        "minimum_availability": "released",
        "must": [],
@@ -17646,7 +17768,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.18.4"
+  "version": "0.18.5"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -31215,6 +31337,92 @@
      }
     ],
     "summary": "Find Releases",
+    "tags": [
+     "releases"
+    ]
+   }
+  },
+  "/api/v1/releases/upload": {
+   "post": {
+    "description": "Upload torrent: judge a .torrent file or a magnet link you give for a movie, an\nepisode, a season or a whole show, as Choose a release judges what the indexers found.\nGrab its release_id as usual (POST /grabs; allow_rejected for one with reasons).",
+    "operationId": "upload_torrent_api_v1_releases_upload_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_upload_torrent_api_v1_releases_upload_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InteractiveOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "413": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Request Entity Too Large"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Upload Torrent",
     "tags": [
      "releases"
     ]

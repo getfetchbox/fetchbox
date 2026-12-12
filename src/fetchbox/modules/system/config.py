@@ -51,6 +51,11 @@ class TvdbConfig(BaseModel):
 
 class SearchConfig(BaseModel):
     min_seeders: int = Field(default=1, ge=0, description="Reject torrents with fewer seeders")
+    live_seeders: bool = Field(
+        default=True,
+        description="When an indexer's seeder count is below min_seeders, ask the torrent's "
+        "trackers for the live count first (an indexer's can be stale)",
+    )
     season_pack_share: float = Field(
         default=1.0,
         gt=0,
@@ -131,6 +136,11 @@ class ItemSize(BaseModel):
     max: float | None = Field(default=None, ge=0)
 
 
+# between copies that pass, what matters most first (as it always was)
+Choice = Literal["kind", "prefer", "seeders", "indexer", "size"]
+CHOOSE_BY: tuple[Choice, ...] = ("kind", "prefer", "seeders", "indexer", "size")
+
+
 class KindRules(BaseModel):
     """Download rules for one media type (Movies, TV, Music, or a plugin's)."""
 
@@ -158,6 +168,12 @@ class KindRules(BaseModel):
         default=["album"], description="Music: which kinds of release are wanted"
     )
     search_on_add: bool = Field(default=True, description="Search for a new title straight away")
+    choose_by: list[Choice] = Field(
+        default=list(CHOOSE_BY),
+        description="Between copies that pass, what matters most, first: the kind of copy "
+        "(its resolution's order), Prefer words (and the preferred protocol), more seeders, "
+        "indexer order, closest to the ideal size",
+    )
     # a plugin's type (Comics): the formats a new title takes, best first, and when it's
     # good enough (empty: every format the plugin has; the best)
     qualities: list[str] = Field(default=[], description="Plugin types: accepted formats")
@@ -179,6 +195,13 @@ class KindRules(BaseModel):
     @classmethod
     def _words(cls, v: list[str]) -> list[str]:
         return list(dict.fromkeys(w.strip() for w in v if w and w.strip()))
+
+    @field_validator("choose_by")
+    @classmethod
+    def _all_once(cls, v: list[Choice]) -> list[Choice]:
+        # each once, and any left out after the rest in their usual order
+        seen = list(dict.fromkeys(v))
+        return seen + [c for c in CHOOSE_BY if c not in seen]
 
 
 class RulesConfig(BaseModel):
