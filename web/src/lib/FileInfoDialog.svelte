@@ -11,15 +11,20 @@
 	// What the window shows: a movie's, an episode's or an item's file; a season's, an
 	// album's or a whole title's (a summary, then each file, opened one at a time); the
 	// releases still on their way; and files not tied to any row (a title's).
-	export type FileInfoAsk = {
-		heading: string;
+	export type FileInfoTab = {
+		label?: string;
 		entries: FileEntry[];
 		summary?: string;
-		others?: FileEntry[];
 		downloading?: { release: string; grabId: string | null }[];
+		different?: () => unknown;
+	};
+	// With versions, one tab each ("1080p", "2160p"): that version's files
+	export type FileInfoAsk = FileInfoTab & {
+		heading: string;
+		others?: FileEntry[];
 		plexUrl?: string | null;
 		plexApp?: string;
-		different?: () => unknown;
+		tabs?: FileInfoTab[];
 	};
 </script>
 
@@ -49,9 +54,16 @@
 	let dialog = $state<HTMLDialogElement | null>(null);
 	let live = $state<S['DownloadOut'][]>([]);
 	let copied = $state('');
+	let tab = $state(0);
+	let asked: FileInfoAsk | null = null;
+	const cur = $derived<FileInfoTab | null>(info ? (info.tabs?.[tab] ?? info) : null);
 
 	$effect(() => {
 		const a = info;
+		if (a !== asked) {
+			asked = a;
+			tab = 0;
+		}
 		if (!a) {
 			if (dialog?.open) dialog.close();
 			return;
@@ -59,7 +71,7 @@
 		copied = '';
 		live = [];
 		if (dialog && !dialog.open) dialog.showModal();
-		if (a.downloading?.length) {
+		if (a.downloading?.length || a.tabs?.some((t) => t.downloading?.length)) {
 			// how far along the releases on their way are (the queue's own numbers)
 			get<S['DownloadOut'][]>('/downloads')
 				.then((d) => {
@@ -69,7 +81,7 @@
 		}
 	});
 
-	const single = $derived(!!info && !info.summary && info.entries.length === 1);
+	const single = $derived(!!cur && !cur.summary && cur.entries.length === 1);
 
 	function folderOf(p: string): string {
 		const i = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
@@ -189,19 +201,24 @@
 			<h2 id="file-info-title">{info.heading}</h2>
 			<button class="x" onclick={close} aria-label={tx.close} title={tx.close}>✕</button>
 		</header>
-		{#if info.summary}<p class="summary">{info.summary}</p>{/if}
-		{#each info.downloading ?? [] as d (d.release)}
+		{#if info.tabs && info.tabs.length > 1}
+			<div class="tabs" role="tablist">
+				{#each info.tabs as t, i (i)}<button role="tab" aria-selected={tab === i} class:on={tab === i} onclick={() => (tab = i)}>{t.label}</button>{/each}
+			</div>
+		{/if}
+		{#if cur?.summary}<p class="summary">{cur.summary}</p>{/if}
+		{#each cur?.downloading ?? [] as d (d.release)}
 			<div class="coming">
 				<span class="badge">{tx.downloading}</span>
 				<span class="wrap">{d.release}</span>
 				<span class="facts">{progress(d)}</span>
 			</div>
 		{/each}
-		{#if single}
-			{@render details(info.entries[0])}
-		{:else if info.entries.length}
-			<div class="entries">{#each info.entries as e (e.file.id)}{@render line(e)}{/each}</div>
-		{:else if !info.downloading?.length && !info.summary && !info.others?.length}
+		{#if single && cur}
+			{@render details(cur.entries[0])}
+		{:else if cur?.entries.length}
+			<div class="entries">{#each cur.entries as e (e.file.id)}{@render line(e)}{/each}</div>
+		{:else if !cur?.downloading?.length && !cur?.summary && !info.others?.length}
 			<p class="summary">{tx.no_files_yet}</p>
 		{/if}
 		{#if info.others?.length}
@@ -209,10 +226,10 @@
 			<p class="hint">{tx.other_files_hint}</p>
 			<div class="entries">{#each info.others as e (e.file.id)}{@render line(e)}{/each}</div>
 		{/if}
-		{#if info.plexUrl || info.different}
+		{#if info.plexUrl || cur?.different}
 			<footer>
 				{#if info.plexUrl}<a class="button small" href={info.plexUrl} target="_blank" rel="noreferrer">{tx.open_in_2(info.plexApp || 'Plex')}</a>{/if}
-				{#if info.different}<button class="small" onclick={() => (info?.different?.(), close())} disabled={busy}>{tx.download_a_different_release}</button>{/if}
+				{#if cur?.different}<button class="small" onclick={() => (cur?.different?.(), close())} disabled={busy}>{tx.download_a_different_release}</button>{/if}
 			</footer>
 		{/if}
 	{/if}
@@ -258,6 +275,23 @@
 	.x:hover {
 		background: var(--surface-2);
 		color: var(--text);
+	}
+	.tabs {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+		padding: 0.75rem 1rem 0;
+	}
+	.tabs button {
+		padding: 0.25rem 0.8rem;
+		border-radius: 999px;
+		font-size: 0.85rem;
+		min-height: 0;
+	}
+	.tabs button.on {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: var(--accent-text);
 	}
 	.summary,
 	.hint {

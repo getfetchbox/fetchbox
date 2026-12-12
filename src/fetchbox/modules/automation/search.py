@@ -42,6 +42,7 @@ from fetchbox.modules.media.models import (
     HistoryEvent,
     Season,
     Title,
+    TitleVersion,
     WantedItem,
     is_held,
 )
@@ -126,6 +127,7 @@ class AutoSearch:
                 ctx.payload["title_id"],
                 int(ctx.payload["season"]),
                 reason=ctx.payload.get("reason", "automatic"),
+                version_id=ctx.payload.get("version_id"),
             )
 
     async def start(self) -> None:
@@ -176,8 +178,9 @@ class AutoSearch:
     # ---- sweep --------------------------------------------------------------------------------
 
     def due_query(self, *, scheduled: bool) -> Any:
-        """(wanted item id, title id, season number or None) of due items: movies, and
-        episodes that have aired."""
+        """(wanted item id, title id, season number or None, version id or None) of due
+        items: movies, and episodes that have aired; each judged by its version's profile
+        (the main version's: the title's)."""
         now = utcnow()
         when = (
             or_(WantedItem.next_search_at.is_(None), WantedItem.next_search_at <= now)
@@ -197,9 +200,13 @@ class AutoSearch:
             (Title.kind == "music") & (Album.release_date <= now.date()),
         )
         return (
-            select(WantedItem.id, WantedItem.title_id, Season.number)
+            select(WantedItem.id, WantedItem.title_id, Season.number, WantedItem.version_id)
             .join(Title, Title.id == WantedItem.title_id)
-            .join(QualityProfile, QualityProfile.id == Title.profile_id)
+            .outerjoin(TitleVersion, TitleVersion.id == WantedItem.version_id)
+            .join(
+                QualityProfile,
+                QualityProfile.id == func.coalesce(TitleVersion.profile_id, Title.profile_id),
+            )
             .outerjoin(Episode, Episode.id == WantedItem.episode_id)
             .outerjoin(Season, Season.id == Episode.season_id)
             .outerjoin(Album, Album.id == WantedItem.album_id)
@@ -218,21 +225,30 @@ class AutoSearch:
         async with self.db.sessionmaker() as s:
             rows = list((await s.execute(self.due_query(scheduled=scheduled))).all())
         n = 0
-        seasons: set[tuple[str, int]] = set()
-        for wid, title_id, season in rows:
+        seasons: set[tuple[str, int, str | None]] = set()
+        for wid, title_id, season, version_id in rows:
             if season is None:
                 n += await self.queue(wid, reason="automatic") is not None
-            elif (title_id, season) not in seasons:
-                seasons.add((title_id, season))
-                n += await self.queue_season(title_id, season, reason="automatic") is not None
+            elif (title_id, season, version_id) not in seasons:
+                seasons.add((title_id, season, version_id))
+                n += (
+                    await self.queue_season(
+                        title_id, season, reason="automatic", version_id=version_id
+                    )
+                    is not None
+                )
         return n
 
-    async def queue_season(self, title_id: str, season: int, *, reason: Reason) -> Job | None:
-        return await self.jobs.enqueue(
-            SEASON_JOB,
-            {"title_id": title_id, "season": season, "reason": reason},
-            dedupe_key=f"search:season:{title_id}:{season}",
-        )
+    async def queue_season(
+        self, title_id: str, season: int, *, reason: Reason, version_id: str | None = None
+    ) -> Job | None:
+        """A season's search: the main version's, or an extra version's (each its own)."""
+        payload: dict[str, Any] = {"title_id": title_id, "season": season, "reason": reason}
+        key = f"search:season:{title_id}:{season}"
+        if version_id:
+            payload["version_id"] = version_id
+            key += f":{version_id}"
+        return await self.jobs.enqueue(SEASON_JOB, payload, dedupe_key=key)
 
     async def request_title(self, title_id: str) -> Job:
         """A user's "search now" for a title: a movie's item, or every season of a series
@@ -358,11 +374,14 @@ class AutoSearch:
             return {"skipped": "wanted item removed"}
         return await self._search([w], reason=reason, season_query=False)
 
-    async def search_season(self, title_id: str, season: int, *, reason: Reason) -> dict[str, Any]:
+    async def search_season(
+        self, title_id: str, season: int, *, reason: Reason, version_id: str | None = None
+    ) -> dict[str, Any]:
         """Every eligible aired episode of a season: one season search (packs first, then
-        single episodes for the gaps), then a few episode searches for what's left."""
+        single episodes for the gaps), then a few episode searches for what's left. The
+        main version's episodes, or an extra version's."""
         try:
-            rows = await self.media.episode_items(title_id, season=season)
+            rows = await self.media.episode_items(title_id, season=season, version_id=version_id)
         except NotFoundError:
             return {"skipped": "title removed"}
         today = utcnow().date()

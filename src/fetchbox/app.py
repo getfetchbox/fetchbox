@@ -45,7 +45,7 @@ from fetchbox.modules.library.maintenance import LibraryCheck
 from fetchbox.modules.library.migrate import Migrator
 from fetchbox.modules.library.music_tags import DeferredTags
 from fetchbox.modules.library.service import LibraryService
-from fetchbox.modules.media import keep_router, music_router
+from fetchbox.modules.media import keep_router, music_router, versions_router
 from fetchbox.modules.media import router as media_router
 from fetchbox.modules.media.music import MusicService
 from fetchbox.modules.media.service import MediaService
@@ -103,6 +103,7 @@ API_ROUTERS: tuple[APIRouter, ...] = (
     discovery_router.router,
     media_router.router,
     keep_router.router,
+    versions_router.router,
     music_router.router,
     sources_router.router,
     sources_router.definitions_router,
@@ -194,6 +195,9 @@ def create_app(
         profiles = ProfilesService(db, bus)
         await profiles.seed_defaults()
         app.state.profiles = profiles
+        from fetchbox.modules.media.versions import VersionsService
+
+        app.state.versions = VersionsService(db, bus, profiles=profiles)
 
         env = {}
         if settings.tmdb_api_key is not None:

@@ -19,7 +19,15 @@ from fetchbox.core.events import Actor, EventBus, Subject
 from fetchbox.core.jobs import JobContext, JobRunner
 from fetchbox.core.schedules import ScheduleDef, Scheduler
 from fetchbox.modules.discovery.service import DiscoveryService
-from fetchbox.modules.media.models import Episode, HistoryEvent, Season, Title, WantedItem
+from fetchbox.modules.media.models import (
+    Episode,
+    HistoryEvent,
+    Season,
+    Title,
+    TitleVersion,
+    WantedItem,
+    main_version,
+)
 from fetchbox.modules.media.series import (
     SERIES_MODES,
     Ep,
@@ -429,6 +437,11 @@ class MediaService:
             for x in (await s.execute(select(Season).where(Season.title_id == title.id))).scalars()
         }
         latest = latest_season([*seasons, *(sd.number for sd in detail.seasons)])
+        versions = list(
+            (
+                await s.execute(select(TitleVersion).where(TitleVersion.title_id == title.id))
+            ).scalars()
+        )
         added = 0
         for sd in detail.seasons:
             season = seasons.get(sd.number)
@@ -470,6 +483,12 @@ class MediaService:
                         monitored=monitor_new(mode, sd.number, known, latest),
                     )
                 )
+                # and each extra version that covers its season (the whole show, or it)
+                for v in versions:
+                    if v.scope == "title" or (
+                        v.scope == "seasons" and sd.number in (v.seasons or [])
+                    ):
+                        s.add(WantedItem(title_id=title.id, episode_id=ep.id, version_id=v.id))
                 added += 1
         if absolute:
             rows = (
@@ -495,7 +514,7 @@ class MediaService:
                     select(Season, Episode, WantedItem)
                     .join(Episode, Episode.season_id == Season.id)
                     .join(WantedItem, WantedItem.episode_id == Episode.id)
-                    .where(Season.title_id == title_id)
+                    .where(Season.title_id == title_id, main_version())
                     .order_by(Season.number, Episode.number)
                 )
             ).all()
@@ -512,9 +531,15 @@ class MediaService:
         return [(x, by_season[x.id]) for x in seasons]
 
     async def episode_items(
-        self, title_id: str, *, season: int | None = None, item_ids: list[str] | None = None
+        self,
+        title_id: str,
+        *,
+        season: int | None = None,
+        item_ids: list[str] | None = None,
+        version_id: str | None = None,
     ) -> list[tuple[int, Episode, WantedItem]]:
-        """(season number, episode, wanted item) of a series, by season or by item."""
+        """(season number, episode, wanted item) of a series, by season or by item: the
+        main version's, or ``version_id``'s; given item ids, those items, whichever version."""
         q = (
             select(Season.number, Episode, WantedItem)
             .join(Episode, Episode.season_id == Season.id)
@@ -526,6 +551,10 @@ class MediaService:
             q = q.where(Season.number == season)
         if item_ids is not None:
             q = q.where(WantedItem.id.in_(item_ids))
+        elif version_id is not None:
+            q = q.where(WantedItem.version_id == version_id)
+        else:
+            q = q.where(main_version())
         async with self.db.sessionmaker() as s:
             return [(n, ep, w) for n, ep, w in (await s.execute(q)).all()]
 
@@ -553,7 +582,7 @@ class MediaService:
             ep_ids = select(Episode.id).where(Episode.season_id == season.id)
             await s.execute(
                 update(WantedItem)
-                .where(WantedItem.episode_id.in_(ep_ids))
+                .where(WantedItem.episode_id.in_(ep_ids), main_version())
                 .values(monitored=monitored, version=WantedItem.version + 1)
                 .execution_options(synchronize_session=False)
             )
@@ -654,20 +683,34 @@ class MediaService:
                         WantedItem.state,
                         Episode.air_date,
                         Season.number,
+                        Episode.id,
                     )
                     .join(Episode, Episode.id == WantedItem.episode_id)
                     .join(Season, Season.id == Episode.season_id)
-                    .where(WantedItem.title_id.in_(title_ids))
+                    .where(WantedItem.title_id.in_(title_ids), main_version())
                 )
             ).all()
-        for tid, monitored, state, air, season in rows:
+            # an episode with any version there is in the library (watchable)
+            other = set(
+                (
+                    await s.execute(
+                        select(WantedItem.episode_id).where(
+                            WantedItem.title_id.in_(title_ids),
+                            WantedItem.version_id.is_not(None),
+                            WantedItem.state == "acquired",
+                        )
+                    )
+                ).scalars()
+            )
+        for tid, monitored, state, air, season, ep_id in rows:
             st = out[tid]
             if season == 0 and not monitored:
                 continue  # unmonitored specials don't count
+            have = state == "acquired" or ep_id in other
             st["episodes"] += 1
             st["monitored"] += bool(monitored)
-            st["acquired"] += state == "acquired"
-            if monitored and state != "acquired" and air is not None and air <= today:
+            st["acquired"] += have
+            if monitored and not have and air is not None and air <= today:
                 st["missing"] += 1
         return out
 
@@ -694,7 +737,9 @@ class MediaService:
             return {}
         async with self.db.sessionmaker() as s:
             rows = (
-                await s.execute(select(WantedItem).where(WantedItem.title_id.in_(title_ids)))
+                await s.execute(
+                    select(WantedItem).where(WantedItem.title_id.in_(title_ids), main_version())
+                )
             ).scalars()
             out: dict[str, list[WantedItem]] = {}
             for w in rows:
@@ -764,7 +809,9 @@ class MediaService:
                     )
                 row.minimum_availability = changes["minimum_availability"]
             if mode is not None and row.kind == "movie":
-                items = await s.execute(select(WantedItem).where(WantedItem.title_id == row.id))
+                items = await s.execute(
+                    select(WantedItem).where(WantedItem.title_id == row.id, main_version())
+                )
                 for w in items.scalars():
                     w.monitored = mode == "all"
             elif mode is not None and row.kind == "series":
@@ -876,7 +923,7 @@ class MediaService:
                 select(Season, Episode, WantedItem)
                 .join(Episode, Episode.season_id == Season.id)
                 .join(WantedItem, WantedItem.episode_id == Episode.id)
-                .where(Season.title_id == title_id)
+                .where(Season.title_id == title_id, main_version())
             )
         ).all()
         eps = [
@@ -960,7 +1007,7 @@ class MediaService:
     # ---- wanted -----------------------------------------------------------------------------
 
     def wanted_query(self, state: WantedFilter | None, monitored: bool | None) -> Select[Any]:
-        q = select(WantedItem)
+        q = select(WantedItem).where(main_version())
         if state == "missing":
             q = q.where(WantedItem.state != "acquired")
         elif state == "cutoff_unmet":
@@ -1060,7 +1107,7 @@ async def calendar(db: Database, start: date, end: date) -> list[dict[str, Any]]
         .join(Season, Season.id == Episode.season_id)
         .join(Title, Title.id == Season.title_id)
         .join(WantedItem, WantedItem.episode_id == Episode.id)
-        .where(Episode.air_date >= start, Episode.air_date <= end)
+        .where(Episode.air_date >= start, Episode.air_date <= end, main_version())
     )
     async with db.sessionmaker() as s:
         for ep, season, title, w in (await s.execute(q)).all():
@@ -1082,7 +1129,7 @@ async def calendar(db: Database, start: date, end: date) -> list[dict[str, Any]]
         mq = (
             select(Title, WantedItem)
             .join(WantedItem, WantedItem.title_id == Title.id)
-            .where(Title.kind == "movie")
+            .where(Title.kind == "movie", main_version())
         )
         movies = (await s.execute(mq)).all()
         from fetchbox.modules.media.models import Album

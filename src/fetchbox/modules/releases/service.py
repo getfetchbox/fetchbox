@@ -20,13 +20,14 @@ from dataclasses import dataclass
 from typing import Literal
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from fetchbox.core.db import Database, utcnow
 from fetchbox.core.errors import FieldError, NotFoundError, ProblemError
 from fetchbox.core.events import Actor, EventBus, Subject
 from fetchbox.core.ids import new_id
 from fetchbox.modules.library.models import MediaFile, MediaFileItem
-from fetchbox.modules.media.models import Title, WantedItem
+from fetchbox.modules.media.models import Title, TitleVersion, WantedItem
 from fetchbox.modules.media.service import MediaService
 from fetchbox.modules.profiles.service import ProfilesService, to_spec
 from fetchbox.modules.releases.decision import (
@@ -270,11 +271,21 @@ class ReleasesService:
                 air_date=first.air_date if single and _daily(title) else None,
                 ids=ids,
             )
-        profile = to_spec(await self.profiles.get_profile(title.profile_id))
         cfg = self.config.current.search
         async with self.db.sessionmaker() as s:
+            # an extra version's items are judged by its profile; the main version's by the
+            # title's (one plan, one version: its items are always one version's)
+            version = (
+                await s.get(TitleVersion, items[0].version_id) if items[0].version_id else None
+            )
+            profile_id = version.profile_id if version is not None else title.profile_id
             blocked = await blocklist_keys(s, title.id)
             grabbed = [k for w in items for k in await grabbed_keys(s, w.id)]
+            # what the same episodes' (or movie's) other versions grabbed is never grabbed
+            # for this one: two versions are never the same release
+            for w in await self._siblings(s, items):
+                grabbed += await grabbed_keys(s, w.id)
+        profile = to_spec(await self.profiles.get_profile(profile_id))
         # Download rules: Never / Must include reject; Prefer words and patterns score (as
         # formats for video, as a rank for music); the preferred protocol breaks ties
         rules_cfg = self.config.current.rules
@@ -339,6 +350,23 @@ class ReleasesService:
             album_ms=sum(x or 0 for x in lengths) or None,
             album_tracks=len(lengths) or None,
         )
+
+    async def _siblings(self, s: AsyncSession, items: list[WantedItem]) -> list[WantedItem]:
+        """The other versions' items of these items' episodes (or movie)."""
+        ids = [w.id for w in items]
+        eps = [w.episode_id for w in items if w.episode_id]
+        q = select(WantedItem).where(
+            WantedItem.title_id == items[0].title_id,
+            WantedItem.id.not_in(ids),
+            WantedItem.album_id.is_(None),
+            WantedItem.plugin_item_id.is_(None),
+        )
+        q = (
+            q.where(WantedItem.episode_id.in_(eps))
+            if eps
+            else q.where(WantedItem.episode_id.is_(None))
+        )
+        return list((await s.execute(q)).scalars())
 
     async def existing(self, wanted_item_id: str) -> Existing | None:
         """The item's current file, as the decision engine compares upgrades against it."""
@@ -440,26 +468,37 @@ class ReleasesService:
         return InteractiveResult(wanted.id, n, outcome, self._cache(plan, outcome), plan.title_id)
 
     async def interactive_season(
-        self, title_id: str, season: int, *, actor: Actor
+        self, title_id: str, season: int, *, actor: Actor, version_id: str | None = None
     ) -> InteractiveResult:
         """A whole season: packs and single episodes, judged against every episode of it
-        that isn't on disk yet (or all of them when every one is)."""
+        that isn't on disk yet (or all of them when every one is); the main version's, or
+        an extra version's."""
         title = await self.media.get_title(title_id)
         if title.kind != "series":
             raise ProblemError(409, "Conflict", "only series have seasons", slug="conflict")
-        rows = await self.media.episode_items(title_id, season=season)
+        rows = await self.media.episode_items(title_id, season=season, version_id=version_id)
         if not rows:
             raise NotFoundError("season", f"{title_id}/{season}")
         items = [w for _, _, w in rows if w.state != "acquired"] or [w for _, _, w in rows]
         n, outcome, plan = await self.run(items, mode="interactive", actor=actor, season_query=True)
         return InteractiveResult(None, n, outcome, self._cache(plan, outcome), title_id, season)
 
-    async def interactive_title(self, title_id: str, *, actor: Actor) -> InteractiveResult:
+    async def interactive_title(
+        self, title_id: str, *, actor: Actor, version_id: str | None = None
+    ) -> InteractiveResult:
         """A title as a whole: a movie's one item; a series' every episode not on disk
         yet (or all of them when every one is), the show asked for, so complete-series
         and season packs come back."""
         title = await self.media.get_title(title_id)
         if title.kind == "movie":
+            if version_id:
+                async with self.db.sessionmaker() as s:
+                    wid = await s.scalar(
+                        select(WantedItem.id).where(WantedItem.version_id == version_id)
+                    )
+                if wid is None:
+                    raise NotFoundError("version", version_id)
+                return await self.interactive(wid, actor=actor)
             items = (await self.media.wanted_for([title_id])).get(title_id, [])
             if not items:
                 raise NotFoundError("wanted item", title_id)
@@ -468,7 +507,7 @@ class ReleasesService:
             raise ProblemError(
                 409, "Conflict", "only movies and series are searched as a whole", slug="conflict"
             )
-        rows = await self.media.episode_items(title_id)
+        rows = await self.media.episode_items(title_id, version_id=version_id)
         if not rows:
             raise NotFoundError("episodes", title_id)
         items = [w for _, _, w in rows if w.state != "acquired"] or [w for _, _, w in rows]

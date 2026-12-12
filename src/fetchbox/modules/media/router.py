@@ -67,6 +67,9 @@ class WantedOut(_Versioned):
     title_id: str
     episode_id: str | None
     album_id: str | None = None
+    version_id: str | None = Field(
+        default=None, description="An extra version's item (none: the main version's)"
+    )
     state: str
     monitored: bool
     lock: str | None

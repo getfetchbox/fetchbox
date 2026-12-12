@@ -13,8 +13,9 @@
 	import Badge from '#lib/Badge.svelte';
 	import Path from '#lib/Path.svelte';
 	import { ownProfiles } from '#lib/kinds.ts';
-	import ReleasesDialog, { type ReleasesAsk } from '#lib/ReleasesDialog.svelte';
-	import FileInfoDialog, { type FileEntry, type FileInfoAsk } from '#lib/FileInfoDialog.svelte';
+	import ReleasesDialog, { type ReleasesAsk, type ReleasesTab } from '#lib/ReleasesDialog.svelte';
+	import FileInfoDialog, { type FileEntry, type FileInfoAsk, type FileInfoTab } from '#lib/FileInfoDialog.svelte';
+	import VersionDialog, { type VersionAsk } from '#lib/VersionDialog.svelte';
 	import RowMenu from '#lib/RowMenu.svelte';
 	import Cover from '#lib/Cover.svelte';
 	import PictureChooser from '#lib/PictureChooser.svelte';
@@ -96,6 +97,11 @@
 	let choosing = $state<ReleasesAsk | null>(null);
 	// the File info window: what you have of something
 	let fileInfo = $state<FileInfoAsk | null>(null);
+	// versions: the title's (the main one first) and the extra versions' wanted items
+	let versions = $state<S['VersionOut'][]>([]);
+	let versionItems = $state<S['WantedOut'][]>([]);
+	let versionAsk = $state<VersionAsk | null>(null);
+	let versionAsks = 0; // which Add a version window is the newest
 	let seasons = $state<S['SeasonOut'][]>([]);
 	let open = $state<Record<number, boolean>>({});
 	// seasons whose buttons are under their name (no room beside it): their tick box and
@@ -420,6 +426,11 @@
 			title = t;
 			files = f;
 			history = h.items;
+			if (t.kind === 'movie' || t.kind === 'series') {
+				const v = await get<S['VersionsOut']>(`/titles/${id}/versions`);
+				versions = v.versions;
+				versionItems = v.items;
+			}
 			get<S['TitleFolderOut']>(`/titles/${id}/folder`)
 				.then((x) => (folder = x))
 				.catch(() => (folder = null)); // no library folder for its kind yet
@@ -525,24 +536,43 @@
 	const choose = (what: string, load: () => Promise<S['InteractiveOut']>, more: Partial<ReleasesAsk> = {}) => {
 		choosing = { heading: tx.choose_a_release_for(what), load, ...more };
 	};
-	const interactive = () =>
-		choose(title?.name ?? '', () => get<S['InteractiveOut']>('/releases', { wanted_item_id: wanted!.id }), { have: haveLine(wanted!.id) });
+	const releasesFor = (w: { id: string; version_id?: string | null }): ReleasesTab => ({
+		label: resOf(w.version_id),
+		have: haveLine(w.id),
+		load: () => get<S['InteractiveOut']>('/releases', { wanted_item_id: w.id })
+	});
+	const interactive = () => {
+		const extras = extrasFor(null);
+		choose(title?.name ?? '', () => get<S['InteractiveOut']>('/releases', { wanted_item_id: wanted!.id }), {
+			have: haveLine(wanted!.id),
+			tabs: extras.length ? [releasesFor(wanted!), ...extras.map(releasesFor)] : undefined
+		});
+	};
 	// a series as a whole: complete-series and season packs, for every episode still to get
-	const chooseTitle = () =>
-		title?.kind === 'movie'
-			? interactive()
-			: choose(title?.name ?? '', () => get<S['InteractiveOut']>('/releases', { title_id: id }), { best: { hint: tx.best_for_show, run: searchNow } });
+	const chooseTitle = () => {
+		if (title?.kind === 'movie') return interactive();
+		const main: ReleasesTab = { label: mainRes, load: () => get<S['InteractiveOut']>('/releases', { title_id: id }), best: { hint: tx.best_for_show, run: searchNow } };
+		const tabs: ReleasesTab[] = extraVersions.map((v) => ({ label: v.resolution, load: () => get<S['InteractiveOut']>('/releases', { title_id: id, version_id: v.id }) }));
+		choose(title?.name ?? '', main.load, { best: main.best, tabs: tabs.length ? [main, ...tabs] : undefined });
+	};
 	const pad = (n: number) => String(n).padStart(2, '0');
 	const seasonName = (n: number) => (n === 0 ? tx.specials : tx.season_n(n));
 	const epCode = (sn: number, e: S['EpisodeOut']) => `S${pad(sn)}E${pad(e.number)}`;
-	const chooseSeason = (n: number) =>
-		choose(seasonName(n), () => get<S['InteractiveOut']>('/releases', { title_id: id, season: n }), {
-			best: { hint: tx.best_for_season, run: () => searchSeason(n) }
-		});
-	const chooseEpisode = (sn: number, e: S['EpisodeOut']) =>
+	const chooseSeason = (n: number) => {
+		const main: ReleasesTab = { label: mainRes, load: () => get<S['InteractiveOut']>('/releases', { title_id: id, season: n }), best: { hint: tx.best_for_season, run: () => searchSeason(n) } };
+		const x = seasons.find((s) => s.number === n);
+		const tabs: ReleasesTab[] = x
+			? seasonVersions(x).map(({ v }) => ({ label: v.resolution, load: () => get<S['InteractiveOut']>('/releases', { title_id: id, season: n, version_id: v.id }) }))
+			: [];
+		choose(seasonName(n), main.load, { best: main.best, tabs: tabs.length ? [main, ...tabs] : undefined });
+	};
+	const chooseEpisode = (sn: number, e: S['EpisodeOut']) => {
+		const extras = extrasFor(e.id);
 		choose(`${epCode(sn, e)}${e.name ? ` ${e.name}` : ''}`, () => get<S['InteractiveOut']>('/releases', { wanted_item_id: e.wanted.id }), {
-			have: haveLine(e.wanted.id)
+			have: haveLine(e.wanted.id),
+			tabs: extras.length ? [releasesFor(e.wanted), ...extras.map(releasesFor)] : undefined
 		});
+	};
 	// a plugin kind's item (an issue, a book): every release for it, to choose one
 	const itemLabel = (i: S['PluginItemOut']) => [i.number != null ? `#${i.number}` : '', i.name ?? ''].filter(Boolean).join(' · ');
 	const chooseItem = (i: S['PluginItemOut']) =>
@@ -615,34 +645,64 @@
 	const showInfo = (what: string, more: Omit<FileInfoAsk, 'heading'>) => {
 		fileInfo = { heading: tx.file_info_for(what), plexApp: serverApp, ...more };
 	};
+	// one version's file of an item (a movie, an episode): a File info tab
+	const infoTab = (w: S['WantedOut'], name: string): FileInfoTab => ({
+		label: resOf(w.version_id),
+		entries: filesOf(w.id).map((f) => entry(f, undefined, w.id)),
+		downloading: comingFor([w]),
+		different: w.state === 'acquired' ? () => differentRelease(`${name} (${resOf(w.version_id)})`, `/wanted/${w.id}/redownload`) : undefined
+	});
 	const infoMovie = () => {
 		const w = wanted!;
+		const extras = extrasFor(null);
+		const main = { ...infoTab(w, title?.name ?? ''), different: w.state === 'acquired' ? redownload : undefined };
 		showInfo(title?.name ?? '', {
-			entries: filesOf(w.id).map((f) => entry(f, undefined, w.id)),
-			downloading: comingFor([w]),
-			plexUrl: w.state === 'acquired' ? watchAt?.url : null,
-			different: w.state === 'acquired' ? redownload : undefined
+			...main,
+			plexUrl: versionsOf(w, extras).have.length ? watchAt?.url : null,
+			tabs: extras.length ? [main, ...extras.map((x) => infoTab(x, title?.name ?? ''))] : undefined
 		});
 	};
-	const infoEpisode = (sn: number, e: S['EpisodeOut']) =>
+	const infoEpisode = (sn: number, e: S['EpisodeOut']) => {
+		const name = `${title!.name} ${epCode(sn, e)}`;
+		const extras = extrasFor(e.id);
+		const main = infoTab(e.wanted, name);
+		if (!extras.length) main.different = e.wanted.state === 'acquired' ? () => differentRelease(name, `/wanted/${e.wanted.id}/redownload`) : undefined;
 		showInfo(rowNames.get(e.wanted.id) ?? epCode(sn, e), {
-			entries: filesOf(e.wanted.id).map((f) => entry(f, undefined, e.wanted.id)),
-			downloading: comingFor([e.wanted]),
+			...main,
 			plexUrl: plexEp(sn, e),
-			different:
-				e.wanted.state === 'acquired'
-					? () => differentRelease(`${title!.name} ${epCode(sn, e)}`, `/wanted/${e.wanted.id}/redownload`)
-					: undefined
+			tabs: extras.length ? [main, ...extras.map((x) => infoTab(x, name))] : undefined
 		});
+	};
 	const infoSeason = (x: S['SeasonOut']) => {
 		const list = uniq(x.episodes.flatMap((e) => filesOf(e.wanted.id)));
 		const have = x.episodes.some((e) => e.wanted.state === 'acquired');
-		showInfo(`${title?.name ?? ''} ${seasonName(x.number)}`, {
+		const main: FileInfoTab = {
+			label: mainRes,
 			summary: summaryOf(list) || undefined,
 			entries: list.map((f) => entry(f, rowNames.get(f.wanted_item_ids?.[0] ?? '') ?? undefined)),
 			downloading: comingFor(x.episodes.map((e) => e.wanted)),
-			plexUrl: have ? watchAt?.seasons?.[String(x.number)] : null,
 			different: have ? () => differentRelease(`${title!.name} ${seasonName(x.number)}`, `/titles/${id}/seasons/${x.number}/redownload`) : undefined
+		};
+		// each extra version's files of this season, by the episode they're of
+		const epOf = new Map(x.episodes.map((e) => [e.id, e]));
+		const tabs: FileInfoTab[] = seasonVersions(x).map(({ v }) => {
+			const mine = versionItems.filter((w) => w.version_id === v.id && w.episode_id && epOf.has(w.episode_id));
+			const vf = uniq(mine.flatMap((w) => filesOf(w.id)));
+			return {
+				label: v.resolution,
+				summary: summaryOf(vf) || undefined,
+				entries: vf.map((f) => {
+					const w = mine.find((m) => (f.wanted_item_ids ?? []).includes(m.id));
+					const e = w?.episode_id ? epOf.get(w.episode_id) : undefined;
+					return entry(f, e ? rowNames.get(e.wanted.id) : undefined);
+				}),
+				downloading: comingFor(mine)
+			};
+		});
+		showInfo(`${title?.name ?? ''} ${seasonName(x.number)}`, {
+			...main,
+			plexUrl: have || tabs.some((t) => t.entries.length) ? watchAt?.seasons?.[String(x.number)] : null,
+			tabs: tabs.length ? [main, ...tabs] : undefined
 		});
 	};
 	const infoAlbum = (a: S['AlbumOut']) => {
@@ -659,6 +719,106 @@
 			entries: filesOf(i.id).map((f) => entry(f, undefined, i.id)),
 			downloading: comingFor([{ id: i.id, state: i.state }])
 		});
+	// ---- versions ----
+	const extraVersions = $derived(versions.filter((v) => !v.main));
+	const mainRes = $derived(versions.find((v) => v.main)?.resolution ?? '');
+	const resOf = (vid: string | null | undefined) => (vid ? (versions.find((v) => v.id === vid)?.resolution ?? '') : mainRes);
+	// an episode's (or, null, the movie's) extra versions' items
+	const extrasFor = (epId: string | null) => versionItems.filter((w) => (w.episode_id ?? null) === epId);
+	// what's there of it, by resolution, and what's on its way
+	function versionsOf(main: S['WantedOut'] | null | undefined, extras: S['WantedOut'][]) {
+		const all = [...(main ? [main] : []), ...extras];
+		return {
+			have: all.filter((w) => w.state === 'acquired').map((w) => resOf(w.version_id)),
+			coming: all.filter((w) => busyItem(w.state)).map((w) => resOf(w.version_id))
+		};
+	}
+	const haveAny = (e: S['EpisodeOut']) => e.wanted.state === 'acquired' || extrasFor(e.id).some((w) => w.state === 'acquired');
+	// the other profiles of its kind, each with roughly how much more space it takes
+	const otherProfiles = $derived(profiles.filter((p) => p.kind === title?.kind && p.id !== title?.profile_id));
+	const canVersion = $derived((title?.kind === 'movie' || title?.kind === 'series') && otherProfiles.length > 0);
+	// the profiles a version of which already covers all of it: not offered again
+	function coveredBy(scope: { season?: number; itemIds?: string[] }): Set<string> {
+		const full = (v: S['VersionOut']) => {
+			if (scope.itemIds) {
+				const eps = (seasons.flatMap((x) => x.episodes).filter((e) => scope.itemIds!.includes(e.wanted.id)) ?? []).map((e) => e.id);
+				return eps.length > 0 && eps.every((ep) => versionItems.some((w) => w.version_id === v.id && w.episode_id === ep));
+			}
+			if (scope.season != null) {
+				const x = seasons.find((s) => s.number === scope.season);
+				return !!x && x.episodes.length > 0 && x.episodes.every((e) => versionItems.some((w) => w.version_id === v.id && w.episode_id === e.id));
+			}
+			return v.scope === 'title';
+		};
+		return new Set(extraVersions.filter(full).map((v) => v.profile_id));
+	}
+	function addVersion(scope: { season?: number; itemIds?: string[] }, what: string, kind: 'movie' | 'show' | 'season' | 'episode') {
+		const skip = coveredBy(scope);
+		const ask: VersionAsk = {
+			mode: 'add',
+			heading: tx.add_a_version_for(what),
+			what:
+				kind === 'movie'
+					? tx.version_what_movie(mainRes)
+					: kind === 'show'
+						? tx.version_what_show(mainRes)
+						: kind === 'season'
+							? tx.version_what_season(what)
+							: tx.version_what_episode(mainRes),
+			note: kind === 'show' ? tx.version_later_show : kind === 'season' ? tx.version_later_season : tx.version_note_one,
+			choices: null,
+			add: (profileId: string) =>
+				act(
+					'version',
+					async () => {
+						await post(`/titles/${id}/versions`, { profile_id: profileId, season: scope.season ?? null, item_ids: scope.itemIds ?? null });
+						await load();
+					},
+					tx.version_added(otherProfiles.find((p) => p.id === profileId)?.name ?? '')
+				)
+		};
+		versionAsk = ask;
+		const mine = ++versionAsks;
+		const qs = new URLSearchParams();
+		if (scope.season != null) qs.set('season', String(scope.season));
+		for (const i of scope.itemIds ?? []) qs.append('item_ids', i);
+		get<Record<string, number>>(`/titles/${id}/versions/estimate${qs.size ? `?${qs}` : ''}`)
+			.catch(() => ({}) as Record<string, number>)
+			.then((sizes) => {
+				// (still this window: a newer one, or none, takes nothing from it)
+				if (mine === versionAsks && versionAsk)
+					versionAsk = { ...ask, choices: otherProfiles.filter((p) => !skip.has(p.id)).map((p) => ({ profileId: p.id, name: p.name, size: sizes[p.id] ?? null })) };
+			});
+	}
+	function removeVersion(v: S['VersionOut'], scope: { season?: number; itemIds?: string[] }, what: string) {
+		versionAsk = {
+			mode: 'remove',
+			heading: tx.remove_version_for(v.resolution, what),
+			remove: (deleteFiles: boolean) =>
+				act(
+					'version',
+					async () => {
+						const qs = new URLSearchParams({ delete_files: String(deleteFiles) });
+						if (scope.season != null) qs.set('season', String(scope.season));
+						for (const i of scope.itemIds ?? []) qs.append('item_ids', i);
+						await del(`/titles/${id}/versions/${v.id}?${qs}`);
+						await load();
+					},
+					tx.version_removed(v.resolution)
+				)
+		};
+	}
+	// a season's extra versions (those with items in it), each with how many are there
+	function seasonVersions(x: S['SeasonOut']) {
+		const eps = new Set(x.episodes.map((e) => e.id));
+		return extraVersions
+			.map((v) => {
+				const mine = versionItems.filter((w) => w.version_id === v.id && w.episode_id && eps.has(w.episode_id));
+				return { v, n: mine.length, have: mine.filter((w) => w.state === 'acquired').length };
+			})
+			.filter((x) => x.n > 0);
+	}
+
 	// a whole title: its totals, then each file under the row it's of (in their order), and
 	// any file that's no row's (so none is ever hidden)
 	const infoTitle = () => {
@@ -705,7 +865,7 @@
 		return '';
 	}
 	function seasonCount(x: S['SeasonOut']): string {
-		const got = x.episodes.filter((e) => e.wanted.state === 'acquired').length;
+		const got = x.episodes.filter(haveAny).length;
 		return x.episodes.length ? tx.n_of_m_in_library(got, x.episodes.length) : tx.no_episodes_yet;
 	}
 	// ---- music ----
@@ -903,8 +1063,12 @@
 			const all = title.episodes?.episodes ?? title.albums?.albums ?? title.items?.items ?? c.acquired;
 			const noun = title.episodes ? tx.noun_episodes : title.albums ? tx.noun_albums : tx.noun_items;
 			out.push(['check', c.missing ? tx.n_of_all_noun(c.acquired, all, noun) : tx.tone_in_library]);
-		} else if (title.wanted[0]?.state === 'acquired') out.push(['check', tx.tone_in_library]);
-		else return out;
+		} else {
+			// a movie: in the library when any version is (with versions: which ones)
+			const vs = versionsOf(title.wanted[0] as S['WantedOut'] | undefined, extrasFor(null));
+			if (!vs.have.length) return out;
+			out.push(['check', extrasFor(null).length ? `${tx.tone_in_library}: ${vs.have.join(' | ')}` : tx.tone_in_library]);
+		}
 		const f = files[0];
 		if (f && files.length === 1) {
 			out.push(['film', String(f.quality.name)]);
@@ -1045,6 +1209,12 @@
      says), so the row stays on one line: ``words`` (not monitored, not out yet, not
      kept) shown as ``tone``'s icon, else the state's own badge icon -->
 {#snippet stateIcon(words: string, tone: StatusTone, state: string)}{#if words}<span class="muted small row-state" role="img" title={words} aria-label={words}><StatusIcon {tone} /></span>{:else}<Badge {state} iconOnly />{/if}{/snippet}
+<!-- what's there of an item with versions: "1080p | 2160p ✓" (green), and what's on its
+     way, "· 2160p ↓" (blue); with nothing there, its usual icon shows instead -->
+{#snippet versionLine(main: S['WantedOut'] | null, extras: S['WantedOut'][])}
+	{@const vs = versionsOf(main, extras)}
+	<span class="ver">{#if vs.have.length}<span class="ver-have">{vs.have.join(' | ')} ✓</span>{/if}{#if vs.coming.length}<span class="ver-coming">{vs.have.length ? ' · ' : ''}{vs.coming.map((r) => `${r} ↓`).join(' · ')}</span>{/if}</span>
+{/snippet}
 {#snippet seasonUnder(x: S['SeasonOut'])}
 	{#if x.monitored && x.episodes.length && ticked(x) < x.episodes.length}
 		<!-- the season's own setting, said, not hidden in the checkbox -->
@@ -1159,7 +1329,10 @@
 								<!-- Search only when it's missing; when you have it, a different release -->
 								{#if wanted.state !== 'acquired'}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>{tx.search_now}</button>{/if}
 								<button role="menuitem" onclick={pick(interactive)} disabled={!!busy}>{tx.choose_a_release}</button>
-								{#if wanted.state === 'acquired'}<button role="menuitem" onclick={pick(redownload)} disabled={!!busy}>{tx.download_a_different_release}</button>{/if}
+								{#if wanted.state === 'acquired'}<button role="menuitem" onclick={pick(redownload)} disabled={!!busy}>{extraVersions.length ? tx.different_release_of(mainRes) : tx.download_a_different_release}</button>{/if}
+								{#each extrasFor(null).filter((w) => w.state === 'acquired') as w (w.id)}<button role="menuitem" onclick={pick(() => differentRelease(`${title!.name} (${resOf(w.version_id)})`, `/wanted/${w.id}/redownload`))} disabled={!!busy}>{tx.different_release_of(resOf(w.version_id))}</button>{/each}
+								{#if canVersion}<button role="menuitem" onclick={pick(() => addVersion({}, title!.name, 'movie'))} disabled={!!busy}>{tx.add_a_version}</button>{/if}
+								{#each extraVersions as v (v.id)}<button role="menuitem" class="danger" onclick={pick(() => removeVersion(v, {}, title!.name))} disabled={!!busy}>{tx.remove_version(v.resolution)}</button>{/each}
 								{#if wanted.lock === 'manual'}<button role="menuitem" onclick={pick(unlock)} disabled={!!busy}>{tx.unlock}</button>{/if}
 								<hr />
 								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title={tx.count_files_already_in_its_folder}>{tx.rescan_folder}</button>
@@ -1276,6 +1449,8 @@
 							<div class="menu" role="menu">
 								{#if title.episodes?.missing}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy} title={tx.every_season_with_aired_episodes_still}>{tx.search_all_missing}</button>{/if}
 								<button role="menuitem" onclick={pick(chooseTitle)} disabled={!!busy}>{tx.choose_a_release}</button>
+								{#if canVersion}<button role="menuitem" onclick={pick(() => addVersion({}, title!.name, 'show'))} disabled={!!busy}>{tx.add_a_version}</button>{/if}
+								{#each extraVersions as v (v.id)}<button role="menuitem" class="danger" onclick={pick(() => removeVersion(v, {}, title!.name))} disabled={!!busy}>{tx.remove_version(v.resolution)}</button>{/each}
 								{#if !watching && watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">{tx.open_in_2(watchAt.app || 'Plex')}</a>{/if}
 								<hr />
 								{#if files.length}<button role="menuitem" onclick={pick(infoTitle)}>{tx.file_info}</button>{/if}
@@ -1612,6 +1787,7 @@
 													<span class="season-line">
 														<span>{open[x.number] ? '▾' : '▸'} <strong>{seasonName(x.number)}</strong></span>
 														<span class="muted small">{seasonCount(x)}</span>
+														{#each seasonVersions(x) as sv (sv.v.id)}<span class="ver-chip" class:done={sv.have === sv.n}>{tx.version_count(sv.v.resolution, sv.have, sv.n)}</span>{/each}
 													</span>
 													<span class="season-under">{@render seasonUnder(x)}</span>
 												</span>
@@ -1664,9 +1840,12 @@
 												x.episodes.some((e) => e.wanted.state === 'acquired' || busyItem(e.wanted.state)) && { label: tx.file_info, run: () => infoSeason(x) },
 												{ label: tx.choose_a_release, run: () => chooseSeason(x.number) },
 												x.episodes.some((e) => e.wanted.state === 'acquired') && {
-													label: tx.download_a_different_release,
+													label: seasonVersions(x).length ? tx.different_release_of(mainRes) : tx.download_a_different_release,
 													run: () => differentRelease(`${title!.name} ${seasonName(x.number)}`, `/titles/${id}/seasons/${x.number}/redownload`)
 												},
+												'-',
+												canVersion && x.episodes.length > 0 && { label: tx.add_a_version, run: () => addVersion({ season: x.number }, seasonName(x.number), 'season') },
+												...seasonVersions(x).map(({ v }) => ({ label: tx.remove_version(v.resolution), danger: true, run: () => removeVersion(v, { season: x.number }, seasonName(x.number)) })),
 												'-',
 												...seasonPlugins.map((a) => ({ label: srv(a.label), run: () => runItem(a, `${title!.id}:${x.number}`) }))
 											]}
@@ -1678,7 +1857,7 @@
 							{#if open[x.number]}
 								<tbody>
 									{#each x.episodes as e (e.id)}
-										<tr class:unmonitored={!e.wanted.monitored} class="ep {e.wanted.state === 'acquired' ? 'got' : !aired(e) ? 'upcoming' : e.wanted.monitored && e.wanted.state === 'missing' ? 'wanting' : ''}">
+										<tr class:unmonitored={!e.wanted.monitored} class="ep {haveAny(e) ? 'got' : !aired(e) ? 'upcoming' : e.wanted.monitored && e.wanted.state === 'missing' ? 'wanting' : ''}">
 											<td class="num muted">{e.number}</td>
 											<td>
 												<span class="ep-name">
@@ -1690,12 +1869,19 @@
 														<!-- what happens in it: its first lines, More for the rest -->
 														{#if e.overview}<span class="item-about"><Blurb text={e.overview} lines={2} small /></span>{/if}
 														{#if keptLabel(e.wanted.id)}<span class="phone-state"><span class="muted small kept">{keptLabel(e.wanted.id)}</span></span>{/if}
+														{#if extrasFor(e.id).length}{@const vs = versionsOf(e.wanted, extrasFor(e.id))}{#if vs.have.length || vs.coming.length}<span class="ver-phone">{@render versionLine(e.wanted, extrasFor(e.id))}</span>{/if}{/if}
 													</span>
 												</span>
 											</td>
 											<td class="muted small date">{e.air_date ? dayText(e.air_date) : ''}</td>
 											<td class="state">
-												{@render stateIcon(epState(e), e.wanted.state === 'missing' && e.wanted.monitored && !aired(e) ? 'upcoming' : 'unmonitored', e.wanted.state)}
+												{#if extrasFor(e.id).length && versionsOf(e.wanted, extrasFor(e.id)).have.length}
+													<span class="ver-desk">{@render versionLine(e.wanted, extrasFor(e.id))}</span>
+													<span class="ver-mob"><Badge state="acquired" iconOnly /></span>
+												{:else}
+													{@render stateIcon(epState(e), e.wanted.state === 'missing' && e.wanted.monitored && !aired(e) ? 'upcoming' : 'unmonitored', e.wanted.state)}
+													{#if extrasFor(e.id).length && versionsOf(e.wanted, extrasFor(e.id)).coming.length}<span class="ver-desk">{@render versionLine(e.wanted, extrasFor(e.id))}</span>{/if}
+												{/if}
 												{#if keptLabel(e.wanted.id)}<span class="muted small kept">{keptLabel(e.wanted.id)}</span>{/if}
 											</td>
 											<td class="mon">
@@ -1708,9 +1894,21 @@
 														(e.wanted.state === 'acquired' || busyItem(e.wanted.state)) && { label: tx.file_info, run: () => infoEpisode(x.number, e) },
 														{ label: tx.choose_a_release, run: () => chooseEpisode(x.number, e), disabled: !aired(e) },
 														e.wanted.state === 'acquired' && {
-															label: tx.download_a_different_release,
+															label: extrasFor(e.id).length ? tx.different_release_of(mainRes) : tx.download_a_different_release,
 															run: () => differentRelease(`${title!.name} ${epCode(x.number, e)}`, `/wanted/${e.wanted.id}/redownload`)
 														},
+														...extrasFor(e.id)
+															.filter((w) => w.state === 'acquired')
+															.map((w) => ({
+																label: tx.different_release_of(resOf(w.version_id)),
+																run: () => differentRelease(`${title!.name} ${epCode(x.number, e)} (${resOf(w.version_id)})`, `/wanted/${w.id}/redownload`)
+															})),
+														'-',
+														canVersion && { label: tx.add_a_version, run: () => addVersion({ itemIds: [e.wanted.id] }, epCode(x.number, e), 'episode') },
+														...extrasFor(e.id).map((w) => {
+															const v = extraVersions.find((x) => x.id === w.version_id);
+															return v && { label: tx.remove_version(v.resolution), danger: true, run: () => removeVersion(v, { itemIds: [e.wanted.id] }, epCode(x.number, e)) };
+														}),
 														'-',
 														...itemActionsHere.filter((a) => !a.needs_file || e.wanted.state === 'acquired').map((a) => ({ label: srv(a.label), run: () => runItem(a, e.wanted.id) }))
 													]}
@@ -1741,6 +1939,7 @@
 			}}
 			onclose={() => (fileInfo = null)}
 		/>
+		<VersionDialog ask={versionAsk} busy={!!busy} onclose={() => (versionAsk = null)} />
 
 		<PluginBits onchanged={load} titleId={title.id} kind={title.kind} itemId={title.kind === 'movie' ? (title.wanted[0]?.id ?? null) : null} hasFile={files.length > 0} />
 
@@ -2574,6 +2773,35 @@
 	.phone-mon {
 		display: none;
 	}
+	/* versions: what's there (green), what's on its way (blue) */
+	.ver {
+		font-size: 0.85rem;
+		white-space: nowrap;
+	}
+	.ver-have {
+		color: var(--ok);
+	}
+	.ver-coming {
+		color: var(--accent);
+	}
+	.ver-mob,
+	.ver-phone {
+		display: none;
+	}
+	.ver-chip {
+		display: inline-flex;
+		align-items: center;
+		font-size: 0.74rem;
+		padding: 0.05rem 0.45rem;
+		border-radius: 999px;
+		border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+		color: var(--accent);
+		white-space: nowrap;
+	}
+	.ver-chip.done {
+		border-color: color-mix(in srgb, var(--ok) 50%, transparent);
+		color: var(--ok);
+	}
 	.menu hr {
 		border: 0;
 		border-top: 1px solid var(--border);
@@ -2666,6 +2894,17 @@
 		.episodes tbody .mon-word,
 		.episodes td.mon .mon-word {
 			display: none;
+		}
+		/* versions: the icon in its narrow column, the line under the name */
+		.ver-desk {
+			display: none;
+		}
+		.ver-mob {
+			display: inline;
+		}
+		.ver-phone {
+			display: block;
+			margin-top: 0.2rem;
 		}
 		.episodes .season-head:has(.phone-mon) td.mon .monitor {
 			display: none;

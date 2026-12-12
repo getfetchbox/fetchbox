@@ -288,7 +288,7 @@ class RequestsService:
             rows = (
                 await s.execute(
                     select(WantedItem.state, WantedItem.monitored).where(
-                        WantedItem.title_id == title_id
+                        WantedItem.title_id == title_id, WantedItem.version_id.is_(None)
                     )
                 )
             ).all()

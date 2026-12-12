@@ -24,6 +24,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -198,6 +199,26 @@ def is_held(when: datetime | None) -> bool:
     return when is not None and when.year >= HELD_UNTIL.year
 
 
+class TitleVersion(IdMixin, Base):
+    """An extra version of a movie or show: a second (or third) copy in another quality
+    profile, kept beside the main one (the title's own profile, whose wanted items have no
+    version). ``scope``: the whole title (its future episodes too), some seasons (their
+    future episodes too), or just the episodes given when it was added (``items``)."""
+
+    __tablename__ = "title_version"
+
+    title_id: Mapped[str] = mapped_column(ForeignKey("title.id", ondelete="CASCADE"))
+    profile_id: Mapped[str] = mapped_column(ForeignKey("quality_profile.id"))
+    scope: Mapped[str] = mapped_column(String(10), default="title")
+    seasons: Mapped[list[int] | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    __table_args__ = (
+        CheckConstraint("scope IN ('title', 'seasons', 'items')", name="scope"),
+        UniqueConstraint("title_id", "profile_id", name="uq_title_version_title_id_profile_id"),
+    )
+
+
 class WantedItem(IdMixin, VersionMixin, Base):
     __tablename__ = "wanted_item"
 
@@ -210,6 +231,10 @@ class WantedItem(IdMixin, VersionMixin, Base):
     )
     plugin_item_id: Mapped[str | None] = mapped_column(
         ForeignKey("plugin_item.id", ondelete="CASCADE"), nullable=True
+    )
+    # an extra version's item (see TitleVersion); None: the main version's
+    version_id: Mapped[str | None] = mapped_column(
+        ForeignKey("title_version.id", ondelete="CASCADE"), nullable=True
     )
     state: Mapped[str] = mapped_column(String(20), default="missing")
     monitored: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -225,14 +250,38 @@ class WantedItem(IdMixin, VersionMixin, Base):
             name="state",
         ),
         CheckConstraint("lock IS NULL OR lock IN ('acquired', 'manual')", name="lock"),
-        UniqueConstraint("title_id", "episode_id", name="uq_wanted_item_title_id_episode_id"),
+        # one item per episode in each version: the main version's (no version), and each
+        # extra version's
+        Index(
+            "uq_wanted_item_main_episode",
+            "title_id",
+            "episode_id",
+            unique=True,
+            sqlite_where=text("version_id IS NULL"),
+            postgresql_where=text("version_id IS NULL"),
+        ),
+        Index(
+            "uq_wanted_item_version_episode",
+            "version_id",
+            "episode_id",
+            unique=True,
+            sqlite_where=text("version_id IS NOT NULL"),
+            postgresql_where=text("version_id IS NOT NULL"),
+        ),
         UniqueConstraint("title_id", "album_id", name="uq_wanted_item_title_id_album_id"),
         UniqueConstraint(
             "title_id", "plugin_item_id", name="uq_wanted_item_title_id_plugin_item_id"
         ),
         Index("ix_wanted_search", "monitored", "lock", "state", "next_search_at"),
         Index("ix_wanted_item_title_id", "title_id"),
+        Index("ix_wanted_item_version_id", "version_id"),
     )
+
+
+def main_version() -> Any:
+    """The main version's wanted items (not an extra version's): what "the episode" or "the
+    movie" means wherever one item each is meant (counts, monitoring, lists)."""
+    return WantedItem.version_id.is_(None)
 
 
 HISTORY_TYPES = ("grabbed", "imported", "failed", "deleted", "upgraded", "unlocked")
