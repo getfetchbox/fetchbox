@@ -1840,6 +1840,7 @@ export const messages: Messages = {
 
 export const server: [string, string][] = [
 	["You can't ask for that version: ask the admin", 'Эту версию запросить нельзя: попросите администратора'],
+	['That quality is already a version of this title: delete that version first', 'Это качество уже есть среди версий: сначала удалите эту версию'],
 	['only movies and shows have versions', 'Версии бывают только у фильмов и сериалов'],
 	['some of it is downloading: remove its download first, or wait', 'Часть ещё скачивается: сначала удалите эту загрузку или подождите'],
 	["that's the title's main version already", "Это уже основная версия"],

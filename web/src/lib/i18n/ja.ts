@@ -1842,6 +1842,7 @@ export const messages: Messages = {
 
 export const server: [string, string][] = [
 	["You can't ask for that version: ask the admin", 'そのバージョンはリクエストできません。管理者に頼んでください'],
+	['That quality is already a version of this title: delete that version first', 'その画質はすでにこのタイトルのバージョンです。先にそのバージョンを削除してください'],
 	['only movies and shows have versions', 'バージョンを持てるのは映画とシリーズだけです'],
 	['some of it is downloading: remove its download first, or wait', '一部がダウンロード中です。先にそのダウンロードを削除するか、終わるまでお待ちください'],
 	["that's the title's main version already", "それはすでにメインのバージョンです"],

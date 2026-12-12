@@ -476,19 +476,19 @@ class MediaService:
                 )
                 s.add(ep)
                 await s.flush()
-                s.add(
-                    WantedItem(
-                        title_id=title.id,
-                        episode_id=ep.id,
-                        monitored=monitor_new(mode, sd.number, known, latest),
-                    )
-                )
-                # and each extra version that covers its season (the whole show, or it)
+                mon = monitor_new(mode, sd.number, known, latest)
+                s.add(WantedItem(title_id=title.id, episode_id=ep.id, monitored=mon))
+                # and each extra version that covers its season (the whole show, or it),
+                # monitored as the episode is
                 for v in versions:
                     if v.scope == "title" or (
                         v.scope == "seasons" and sd.number in (v.seasons or [])
                     ):
-                        s.add(WantedItem(title_id=title.id, episode_id=ep.id, version_id=v.id))
+                        s.add(
+                            WantedItem(
+                                title_id=title.id, episode_id=ep.id, version_id=v.id, monitored=mon
+                            )
+                        )
                 added += 1
         if absolute:
             rows = (
@@ -582,7 +582,7 @@ class MediaService:
             ep_ids = select(Episode.id).where(Episode.season_id == season.id)
             await s.execute(
                 update(WantedItem)
-                .where(WantedItem.episode_id.in_(ep_ids), main_version())
+                .where(WantedItem.episode_id.in_(ep_ids))
                 .values(monitored=monitored, version=WantedItem.version + 1)
                 .execution_options(synchronize_session=False)
             )
@@ -796,6 +796,17 @@ class MediaService:
             if mode is not None:
                 row.monitor_mode = mode
             if "profile_id" in changes:
+                with s.no_autoflush:  # (a look, not a save: the title's version moves once)
+                    taken = await s.scalar(
+                        select(TitleVersion.id).where(
+                            TitleVersion.title_id == row.id,
+                            TitleVersion.profile_id == changes["profile_id"],
+                        )
+                    )
+                if taken is not None:
+                    raise ConflictError(
+                        "That quality is already a version of this title: delete that version first"
+                    )
                 row.profile_id = changes["profile_id"]
             if "size_allowance" in changes:
                 row.size_allowance = changes["size_allowance"]
@@ -809,13 +820,13 @@ class MediaService:
                     )
                 row.minimum_availability = changes["minimum_availability"]
             if mode is not None and row.kind == "movie":
-                items = await s.execute(
-                    select(WantedItem).where(WantedItem.title_id == row.id, main_version())
-                )
-                for w in items.scalars():
+                items = await s.execute(select(WantedItem).where(WantedItem.title_id == row.id))
+                for w in items.scalars():  # (its versions too)
                     w.monitored = mode == "all"
             elif mode is not None and row.kind == "series":
                 await self._remonitor(s, row.id, mode)
+                await s.flush()
+                await self._follow_main(s, row.id)
             elif mode is not None and row.kind == "music":
                 await self._remonitor_albums(s, row, mode)
             await s.commit()
@@ -915,6 +926,33 @@ class MediaService:
             except StaleDataError:  # changed meanwhile (another refresh, an edit): next time
                 failed.append(f"{tid}: changed while refreshing")
         return {"refreshed": done, "failed": failed}
+
+    async def _follow_main(self, s: AsyncSession, title_id: str) -> None:
+        """Every extra version's item monitored as its episode (or movie) is: what the
+        title's Download and Monitored say goes for all its versions."""
+        main = {
+            w.episode_id: w.monitored
+            for w in (
+                await s.execute(
+                    select(WantedItem).where(
+                        WantedItem.title_id == title_id,
+                        main_version(),
+                        WantedItem.album_id.is_(None),
+                        WantedItem.plugin_item_id.is_(None),
+                    )
+                )
+            ).scalars()
+        }
+        rows = await s.execute(
+            select(WantedItem).where(
+                WantedItem.title_id == title_id, WantedItem.version_id.is_not(None)
+            )
+        )
+        for w in rows.scalars():
+            want = main.get(w.episode_id)
+            if want is not None and w.monitored != want:
+                w.monitored = want
+                w.version += 1
 
     async def _remonitor(self, s: AsyncSession, title_id: str, mode: SeriesMode) -> None:
         """Apply a (new) monitor mode to every season and episode of a series."""
@@ -1054,8 +1092,10 @@ class MediaService:
             check_if_match(row, if_match)
             row.monitored = monitored
             title = await self._title(s, row.title_id)
-            if title.kind == "movie":  # a movie's monitor mode mirrors its one item
-                title.monitor_mode = "all" if monitored else "none"
+            if title.kind == "movie" and row.version_id is None:
+                title.monitor_mode = "all" if monitored else "none"  # mirrors its one item
+            if row.version_id is None:
+                await self._follow_main(s, row.title_id)
             await s.commit()
         await self.bus.emit(
             "wanted.updated",

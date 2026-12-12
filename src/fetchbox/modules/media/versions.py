@@ -177,6 +177,7 @@ class VersionsService:
         season: int | None = None,
         item_ids: list[str] | None = None,
         actor: Actor,
+        search_after: Any = None,
     ) -> tuple[VersionInfo, list[str]]:
         """Add a version (or widen one the title has in that profile) to the whole title, a
         season or some episodes. Returns (the version, its new wanted items' ids): each is
@@ -215,6 +216,18 @@ class VersionsService:
             elif season is not None and v.scope != "title":
                 v.scope, v.seasons = "seasons", sorted({*(v.seasons or []), season})
             targets = await self._targets(s, title, season, item_ids)
+            # each monitored as its episode (or the movie) is: Download and Monitored go
+            # for every version
+            main = {
+                w.episode_id: w.monitored
+                for w in (
+                    await s.execute(
+                        select(WantedItem).where(
+                            WantedItem.title_id == title_id, WantedItem.version_id.is_(None)
+                        )
+                    )
+                ).scalars()
+            }
             have = {
                 w.episode_id
                 for w in (
@@ -225,7 +238,13 @@ class VersionsService:
             for ep in targets:
                 if ep in have:
                     continue
-                w = WantedItem(title_id=title_id, episode_id=ep, version_id=v.id)
+                w = WantedItem(
+                    title_id=title_id,
+                    episode_id=ep,
+                    version_id=v.id,
+                    monitored=main.get(ep, True),
+                    next_search_at=search_after,
+                )
                 s.add(w)
                 new.append(w)
             await s.commit()
