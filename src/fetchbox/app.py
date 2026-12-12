@@ -264,6 +264,11 @@ def create_app(
         )
         downloads.register_jobs()
         app.state.downloads = downloads
+        # removing a title stops its downloads still under way
+        media.before_remove = lambda tid, actor: downloads.stop_for_title(tid, actor=actor)
+        app.state.versions.before_remove = lambda ids, actor: downloads.stop_for_items(
+            ids, actor=actor
+        )
         downloads.choose_files = music.skip_for  # songs wanted from an album: their files only
         releases.protocols = downloads.protocols
         storage = StorageService(

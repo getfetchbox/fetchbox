@@ -1048,7 +1048,11 @@
 		});
 	const remove = async () => {
 		// "files on disk are kept" only when it has some (nothing to keep for one that's missing)
-		const confirm = files.length ? tx.remove_title_confirm(title!.name) : tx.remove_title_confirm_no_files(title!.name);
+		const base = files.length ? tx.remove_title_confirm(title!.name) : tx.remove_title_confirm_no_files(title!.name);
+		// its downloads still under way stop (the server does that): say so
+		const all = [...(title?.wanted ?? []), ...seasons.flatMap((x) => x.episodes.map((e) => e.wanted)), ...versionItems];
+		const going = comingFor(all.filter((w) => w.state !== 'importing')).length;
+		const confirm = going ? `${base}\n\n${tx.remove_title_stops_downloads(going)}` : base;
 		if (!(await ask(confirm, tx.remove, true))) return;
 		act('delete', async () => {
 			await del(`/titles/${id}`, undefined, title!.etag);

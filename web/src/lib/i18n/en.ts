@@ -1679,6 +1679,7 @@ export const en = {
 	rescan_unplaced: (n: number, names: string) => `Couldn't tell which episode ${n === 1 ? 'this is' : 'these are'}: ${names}.`,
 	remove_title_confirm: (name: unknown) => `Remove ${name} from Fetchbox? Files on disk are kept.`,
 	remove_title_confirm_no_files: (name: unknown) => `Remove ${name} from Fetchbox?`,
+	remove_title_stops_downloads: (n: number) => `${n} download${n === 1 ? '' : 's'} in progress will be stopped and ${n === 1 ? 'its' : 'their'} unfinished data deleted.`,
 	n_of_all_noun: (n: unknown, all: unknown, noun: string) => `${n} of ${all} ${noun}`,
 	ev_grabbed: 'Grabbed',
 	ev_imported: 'Imported',

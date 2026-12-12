@@ -46,6 +46,7 @@ class AccessReport(BaseModel):
     hardlink_with: bool | None = None  # can hardlink from the probed source path
     same_fs_as: bool | None = None
     error: str | None = None
+    errno: int | None = None  # the error's number, when the OS gave one ("Resource busy")
 
 
 class StorageBackend(Provider):

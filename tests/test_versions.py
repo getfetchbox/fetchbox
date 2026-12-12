@@ -414,3 +414,46 @@ async def test_the_quality_cant_be_a_version_it_has(c: httpx.AsyncClient, fakes:
         f"/titles/{m['id']}", json={"profile_id": uhd}, headers={"If-Match": t["etag"]}
     )
     assert r.status_code == 409 and "already a version" in r.json()["detail"]
+
+
+async def test_deleting_a_version_stops_its_downloads(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    """Not refused while it's downloading: its download stops, and a grab not added yet
+    (the indexer refusing the .torrent for now, say) has nothing left to add."""
+    from fetchbox.modules.downloads.models import Download
+    from fetchbox.modules.media.models import WantedItem
+    from fetchbox.modules.releases.models import Grab, GrabItem
+
+    db = server.app.state.fb.db
+    for state in ("downloading", "grabbed"):
+        m = await _movie(c)
+        r = await c.post(f"/titles/{m['id']}/versions",
+                         json={"profile_id": await _profile(c, "movie", "2160p")})  # fmt: skip
+        vid = r.json()["version"]["id"]
+        [item] = (await _vitems(c, m["id"])).values()
+        async with db.sessionmaker() as s:
+            g = Grab(release={}, release_title="Dune.2021.2160p", reason="manual", actor="t")
+            s.add(g)
+            await s.flush()
+            s.add(GrabItem(grab_id=g.id, wanted_item_id=item["id"]))
+            w = await s.get(WantedItem, item["id"])
+            assert w is not None
+            w.state = state
+            d = None
+            if state == "downloading":
+                d = Download(grab_id=g.id, client_ref="c" * 40, media_kind="movie",
+                             name="Dune.2021.2160p", status="downloading")  # fmt: skip
+                s.add(d)
+            await s.commit()
+            did = d.id if d else None
+        r = await c.delete(f"/titles/{m['id']}/versions/{vid}")
+        assert r.status_code in (200, 204), r.text
+        assert not (await c.get(f"/titles/{m['id']}/versions")).json()["items"]
+        if did:
+            async with db.sessionmaker() as s:
+                row = await s.get(Download, did)
+                assert row is not None and row.status == "removed"
+        out = await server.app.state.downloads._add_job(g.id, final=False)
+        assert "skipped" in out
+        await c.delete(f"/titles/{m['id']}")

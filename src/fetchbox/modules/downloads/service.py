@@ -1354,6 +1354,42 @@ class DownloadsService:
         self.live.pop(d.id, None)
         await self._emit("download.removed", d, actor=actor, name=d.name, delete_data=delete_data)
 
+    async def stop_for_title(self, title_id: str, *, actor: Actor) -> int:
+        """A title being removed: its downloads stopped (see stop_for_items)."""
+        from fetchbox.modules.media.models import WantedItem
+
+        mine = select(WantedItem.id).where(WantedItem.title_id == title_id)
+        return await self._stop(GrabItem.wanted_item_id.in_(mine), actor)
+
+    async def stop_for_items(self, item_ids: list[str], *, actor: Actor) -> int:
+        """Items being deleted (a version taken off): their downloads still under way
+        (queued, downloading, paused) stopped and their unfinished data deleted, and a
+        finished one not imported (its data kept: the only copy) taken off the queue. One
+        whose files are in the library already (seeding from them) is left alone; a grab
+        not added yet skips itself once its items are gone. Returns how many stopped."""
+        return await self._stop(GrabItem.wanted_item_id.in_(item_ids), actor)
+
+    async def _stop(self, which: Any, actor: Actor) -> int:
+        async with self.db.sessionmaker() as s:
+            rows = list(
+                (
+                    await s.execute(
+                        select(Download)
+                        .join(GrabItem, GrabItem.grab_id == Download.grab_id)
+                        .where(which)
+                        .distinct()
+                    )
+                ).scalars()
+            )
+        stopped = 0
+        for d in rows:
+            unfinished = d.status in ACTIVE
+            unimported = d.status == "completed" and d.import_status not in ("imported", OTHER)
+            if unfinished or unimported:
+                await self.remove(d.id, delete_data=True, blocklist=False, actor=actor)
+                stopped += 1
+        return stopped
+
     async def fail(self, download_id: str, reason: str) -> None:
         d = await self.get(download_id)
         if d.status not in ACTIVE:  # already removed, failed or completed

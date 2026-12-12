@@ -12,11 +12,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import errno
 import os
 import re
 import shutil
 from collections.abc import Callable, Sequence
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +39,13 @@ from fetchbox.providers.storage import StorageError
 from fetchbox.providers.storage.local import LocalStorage, cleanup_partials
 
 log = structlog.get_logger(__name__)
+
+# a folder check failing with one of these is tried again before it's called offline
+PASSING_ERRORS = frozenset(
+    {errno.EBUSY, errno.EAGAIN, errno.ETIMEDOUT, errno.EINTR, errno.EIO, errno.ESTALE}
+)
+PROBE_TRIES = 3
+HICCUP_GRACE = timedelta(minutes=2)  # ...and still failing this long after: offline
 
 LOCAL_NODE = "This computer"
 GB = 1_000_000_000
@@ -230,6 +238,8 @@ class StorageService:
         self.downloads_root = downloads_root
         self.torrents_dir = torrents_dir
         self.local = LocalStorage(LocalStorage.Settings())
+        self.retry_delay = 3.0  # seconds between tries of a passing hiccup
+        self._hiccups: dict[str, datetime] = {}  # folder -> failing since (not reported yet)
 
     # ---- seed + startup ---------------------------------------------------------------------
 
@@ -643,12 +653,12 @@ class StorageService:
         if is_default and not path.exists():
             path.mkdir(parents=True, exist_ok=True)
 
-    async def check(self, dest_id: str) -> Destination:
-        """Probe one destination and record its status. Returns the updated row."""
-        d = await self.destination(dest_id)
-        path = Path(d.path)
+    async def _probe(self, d: Destination, path: Path) -> tuple[str, str, str | None, bool]:
+        """(status, message, its mount point if learned, whether the failure is a passing
+        one worth trying again)."""
         status, message = "online", "ok"
         learned: str | None = None
+        passing = False
         try:
             if why := native_folder_problem(d.path):  # e.g. a Windows folder while in WSL
                 raise StorageError("config", why)
@@ -666,6 +676,7 @@ class StorageService:
                 status, message = "offline", "folder does not exist"
             elif not r.is_dir or not r.writable or not r.deletable:
                 status, message = "offline", r.error or "folder is not writable"
+                passing = r.errno in PASSING_ERRORS
             else:
                 usage = await self.local.usage(str(path))
                 floor = (
@@ -684,6 +695,30 @@ class StorageService:
             )
         except (StorageError, OSError) as exc:
             status, message = "offline", str(getattr(exc, "message", exc))
+            passing = isinstance(exc, OSError) and exc.errno in PASSING_ERRORS
+        return status, message, learned, passing
+
+    async def check(self, dest_id: str) -> Destination:
+        """Probe one destination and record its status. Returns the updated row. A passing
+        hiccup ("Resource busy": a NAS waking its disks, another client in the folder) is
+        tried again a few times, and only called offline when it's still failing a couple of
+        minutes on: a one-off blip isn't an outage."""
+        d = await self.destination(dest_id)
+        path = Path(d.path)
+        for attempt in range(PROBE_TRIES):
+            status, message, learned, passing = await self._probe(d, path)
+            if not passing:
+                break
+            if attempt < PROBE_TRIES - 1:
+                await asyncio.sleep(self.retry_delay)
+        if passing and d.status not in ("offline", "unmounted"):
+            # (by time, not by count: checks come from the schedule and from pages alike)
+            since = self._hiccups.setdefault(d.id, utcnow())
+            if utcnow() - since < HICCUP_GRACE:  # not reported yet
+                log.info("storage.check_hiccup", folder=d.name, error=message)
+                return d
+        else:
+            self._hiccups.pop(d.id, None)
         if status != d.status:
             event = {"online": "storage.online", "low_space": "storage.low_space"}.get(
                 status, "storage.offline"

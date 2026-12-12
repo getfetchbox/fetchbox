@@ -1001,12 +1001,21 @@ class MediaService:
             await self._emit("title.refreshed", row, actor, new_episodes=added)
         return row
 
+    # what's done before a title goes (the app sets it: its downloads stopped)
+    before_remove: Callable[[str, Actor], Awaitable[Any]] | None = None
+
     async def delete_title(self, title_id: str, *, if_match: str | None, actor: Actor) -> None:
         """Remove the title, its wanted items and the records of its files (files on disk are
         untouched: a library check then lists them as not in Fetchbox). A file record shared
         with another title's items is kept."""
         from fetchbox.modules.library.models import MediaFile, MediaFileItem
 
+        async with self.db.sessionmaker() as s:
+            check_if_match(await self._title(s, title_id), if_match)
+        # its downloads still under way: stopped first (their unfinished data deleted),
+        # while they're still linked to it
+        if self.before_remove is not None:
+            await self.before_remove(title_id, actor)
         async with self.db.sessionmaker() as s:
             row = await self._title(s, title_id)
             check_if_match(row, if_match)

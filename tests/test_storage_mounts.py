@@ -216,3 +216,49 @@ def test_a_share_that_isnt_connected_is_named() -> None:
     root = "/Volumes" if os.path.isdir("/Volumes") else "/mnt"
     t = probe(f"{root}/NoSuchShare/Media/Movies")
     assert not t["ok"] and f"Nothing is connected at {root}/NoSuchShare" in t["message"]
+
+
+async def test_a_passing_hiccup_isnt_an_outage(server: Running, monkeypatch: Any) -> None:
+    """ "Resource busy" (a NAS waking its disks, another client in the folder): tried again,
+    and called offline (and told) only if it's still failing a couple of minutes on."""
+    import errno
+    from datetime import timedelta
+
+    from fetchbox.providers.storage import AccessReport
+
+    storage = server.app.state.storage
+    storage.retry_delay = 0
+    events: list[str] = []
+
+    @server.app.state.fb.bus.on("storage.offline", "storage.online")
+    async def seen(ev: Any) -> None:
+        events.append(ev.type)
+
+    busy = AccessReport(exists=True, is_dir=True, readable=True, error="Resource busy",
+                        errno=errno.EBUSY)  # fmt: skip
+    real = storage.local.check_access
+    tries: list[int] = []
+
+    async def flaky(path: str, **kw: Any) -> AccessReport:
+        tries.append(1)
+        return busy if len(tries) <= 2 else await real(path, **kw)
+
+    d = (await storage.destinations())[0]
+    assert (await storage.check(d.id)).status == "online"
+    events.clear()
+    monkeypatch.setattr(storage.local, "check_access", flaky)
+    assert (await storage.check(d.id)).status == "online"  # (third try passed)
+    assert len(tries) == 3 and not events
+
+    async def always(path: str, **kw: Any) -> AccessReport:
+        return busy
+
+    monkeypatch.setattr(storage.local, "check_access", always)
+    assert (await storage.check(d.id)).status == "online"  # (just started: not yet)
+    assert not events
+    storage._hiccups[d.id] -= timedelta(minutes=3)  # still failing minutes on
+    assert (await storage.check(d.id)).status == "offline"
+    assert events == ["storage.offline"]
+    # a folder that's gone is reported at once, as before
+    monkeypatch.setattr(storage.local, "check_access", real)
+    assert (await storage.check(d.id)).status == "online"
