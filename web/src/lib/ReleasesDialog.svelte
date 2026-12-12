@@ -3,12 +3,14 @@
 	// What the window lists releases for: a movie, an episode, a season, a whole show, an
 	// album or a plugin's item. ``load`` asks the indexers; ``best`` (a season or a whole
 	// show) downloads the best for every episode still to get, as a search would.
-	export type ReleasesAsk = {
-		heading: string;
+	export type ReleasesTab = {
+		label?: string;
 		have?: string;
 		load: () => Promise<S['InteractiveOut']>;
 		best?: { hint: string; run: () => unknown };
 	};
+	// With versions, one tab each ("1080p", "2160p"): the releases for that version
+	export type ReleasesAsk = ReleasesTab & { heading: string; tabs?: ReleasesTab[] };
 </script>
 
 <script lang="ts">
@@ -34,22 +36,31 @@
 	let dialog = $state<HTMLDialogElement | null>(null);
 	let result = $state<S['InteractiveOut'] | null>(null);
 	let error = $state('');
+	let tab = $state(0);
+	let asked: ReleasesAsk | null = null;
+	const cur = $derived<ReleasesTab | null>(ask ? (ask.tabs?.[tab] ?? ask) : null);
 
 	$effect(() => {
 		const a = ask;
-		if (!a) {
+		if (a !== asked) {
+			asked = a;
+			tab = 0;
+		}
+		const t = tab;
+		const c = a ? (a.tabs?.[t] ?? a) : null;
+		if (!a || !c) {
 			if (dialog?.open) dialog.close();
 			return;
 		}
 		result = null;
 		error = '';
 		if (dialog && !dialog.open) dialog.showModal();
-		a.load()
+		c.load()
 			.then((r) => {
-				if (ask === a) result = r;
+				if (ask === a && tab === t) result = r;
 			})
 			.catch((e) => {
-				if (ask === a) error = e instanceof ApiError ? e.message : String(e);
+				if (ask === a && tab === t) error = e instanceof ApiError ? e.message : String(e);
 			});
 	});
 
@@ -104,17 +115,22 @@
 			<h2 id="releases-title">{ask.heading}</h2>
 			<button class="x" onclick={close} aria-label={tx.close} title={tx.close}>✕</button>
 		</header>
-		{#if ask.have}<p class="have">{ask.have}</p>{/if}
+		{#if ask.tabs && ask.tabs.length > 1}
+			<div class="tabs" role="tablist">
+				{#each ask.tabs as t, i (i)}<button role="tab" aria-selected={tab === i} class:on={tab === i} onclick={() => (tab = i)}>{t.label}</button>{/each}
+			</div>
+		{/if}
+		{#if cur?.have}<p class="have">{cur.have}</p>{/if}
 		{#if error}
 			<p class="notice error">{error}</p>
 		{:else if !result}
 			<p class="muted pad">{tx.searching_every_indexer}</p>
 		{:else}
 			{#each result.failures as f}<p class="notice warn">{f.indexer_name}: {f.error}</p>{/each}
-			{#if ask.best && accepted.length}
+			{#if cur?.best && accepted.length}
 				<div class="bulk">
-					<button class="primary" onclick={() => (ask?.best?.run(), close())} disabled={busy}>{tx.download_the_best}</button>
-					<span>{ask.best.hint}</span>
+					<button class="primary" onclick={() => (cur?.best?.run(), close())} disabled={busy}>{tx.download_the_best}</button>
+					<span>{cur.best.hint}</span>
 				</div>
 			{/if}
 			{#if result.releases.length === 0}
@@ -174,6 +190,23 @@
 	.x:hover {
 		background: var(--surface-2);
 		color: var(--text);
+	}
+	.tabs {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+		padding: 0 1rem 0.7rem;
+	}
+	.tabs button {
+		padding: 0.25rem 0.8rem;
+		border-radius: 999px;
+		font-size: 0.85rem;
+		min-height: 0;
+	}
+	.tabs button.on {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: var(--accent-text);
 	}
 	.have,
 	.pad {

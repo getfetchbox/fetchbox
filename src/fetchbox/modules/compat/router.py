@@ -432,8 +432,10 @@ async def sonarr_command(request: Request, body: JsonBody) -> dict[str, Any]:
         for n in body.get("episodeIds") or []:
             if ep := await c.ref("episode", int(n)):
                 async with c.db.sessionmaker() as s:
-                    w = (await s.execute(select(WantedItem.id).where(
-                        WantedItem.episode_id == ep))).scalar()  # fmt: skip
+                    q = select(WantedItem.id).where(
+                        WantedItem.episode_id == ep, WantedItem.version_id.is_(None)
+                    )
+                    w = (await s.execute(q)).scalar()
                 if w:
                     wanted.append(w)
     elif name == "MissingEpisodeSearch":

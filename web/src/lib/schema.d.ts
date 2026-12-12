@@ -4213,6 +4213,73 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/titles/{title_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Versions
+         * @description Its versions (the main one first) and the extra versions' items.
+         */
+        get: operations["list_versions_api_v1_titles__title_id__versions_get"];
+        put?: never;
+        /**
+         * Add Version
+         * @description Add a version in another profile, to the whole title (its future episodes too), a
+         *     season (its future episodes too) or some episodes; adding to one it has widens it.
+         */
+        post: operations["add_version_api_v1_titles__title_id__versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titles/{title_id}/versions/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Estimate Versions
+         * @description Roughly how many bytes a version in each profile of its kind would take, for the
+         *     whole title, a season or some episodes: {profile id: bytes}.
+         */
+        get: operations["estimate_versions_api_v1_titles__title_id__versions_estimate_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titles/{title_id}/versions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Version
+         * @description Take a version off the whole title, a season or some episodes; its files are
+         *     recycled (delete_files) or kept on disk. A version covering nothing goes.
+         */
+        delete: operations["remove_version_api_v1_titles__title_id__versions__version_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/trending": {
         parameters: {
             query?: never;
@@ -11578,6 +11645,30 @@ export interface components {
             /** Values */
             values: (string | number)[];
         };
+        /** VersionAddedOut */
+        VersionAddedOut: {
+            /**
+             * Added
+             * @description Wanted items added for it (searched like any other)
+             */
+            added: number;
+            version: components["schemas"]["VersionOut"];
+        };
+        /** VersionIn */
+        VersionIn: {
+            /**
+             * Item Ids
+             * @description Just these episodes (their main wanted items' ids)
+             */
+            item_ids?: string[] | null;
+            /** Profile Id */
+            profile_id: string;
+            /**
+             * Season
+             * @description Just this season (else all)
+             */
+            season?: number | null;
+        };
         /** VersionInfo */
         VersionInfo: {
             /** Libtorrent */
@@ -11588,6 +11679,47 @@ export interface components {
             python: string;
             /** Version */
             version: string;
+        };
+        /** VersionOut */
+        VersionOut: {
+            /**
+             * Id
+             * @description None: the main version (the title's own profile)
+             */
+            id: string | null;
+            /** Main */
+            main: boolean;
+            /** Profile Id */
+            profile_id: string;
+            /** Profile Name */
+            profile_name: string;
+            /**
+             * Resolution
+             * @description "2160p": its good-enough quality's resolution
+             */
+            resolution: string;
+            /**
+             * Scope
+             * @description title (future episodes too), seasons, or items
+             */
+            scope: string;
+            /** Seasons */
+            seasons?: number[] | null;
+        };
+        /** VersionRemovedOut */
+        VersionRemovedOut: {
+            /** Removed */
+            removed: number;
+        };
+        /** VersionsOut */
+        VersionsOut: {
+            /**
+             * Items
+             * @description The extra versions' wanted items
+             */
+            items: components["schemas"]["WantedOut"][];
+            /** Versions */
+            versions: components["schemas"]["VersionOut"][];
         };
         /**
          * Video
@@ -11686,6 +11818,11 @@ export interface components {
             state: string;
             /** Title Id */
             title_id: string;
+            /**
+             * Version Id
+             * @description An extra version's item (none: the main version's)
+             */
+            version_id?: string | null;
         };
         /** WantedPage */
         WantedPage: {
@@ -11737,6 +11874,11 @@ export interface components {
             title_name: string;
             /** Title Year */
             title_year: number | null;
+            /**
+             * Version Id
+             * @description An extra version's item (none: the main version's)
+             */
+            version_id?: string | null;
         };
         /** WatchingOut */
         WatchingOut: {
@@ -19764,6 +19906,8 @@ export interface operations {
                 /** @description With season: a season search; alone, the whole title (a series' every season, complete-series packs too) */
                 title_id?: string | null;
                 season?: number | null;
+                /** @description With title_id: an extra version's (else the main one) */
+                version_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -22651,6 +22795,205 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TitleTextOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_versions_api_v1_titles__title_id__versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                title_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionsOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_version_api_v1_titles__title_id__versions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                title_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionAddedOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    estimate_versions_api_v1_titles__title_id__versions_estimate_get: {
+        parameters: {
+            query?: {
+                season?: number | null;
+                item_ids?: string[] | null;
+            };
+            header?: never;
+            path: {
+                title_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: number;
+                    };
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_version_api_v1_titles__title_id__versions__version_id__delete: {
+        parameters: {
+            query?: {
+                season?: number | null;
+                item_ids?: string[] | null;
+                delete_files?: boolean;
+            };
+            header?: never;
+            path: {
+                title_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionRemovedOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
                 };
             };
             /** @description Validation Error */

@@ -1803,6 +1803,27 @@ export const messages: Messages = {
 	other_files: 'どの行にも属さないファイル',
 	other_files_hint: 'フォルダにはありますが、ここに並ぶエピソード・アルバム・項目のファイルではありません。',
 	no_files_yet: 'まだ何もダウンロードしていません。',
+	add_a_version: 'バージョンを追加…',
+	add_a_version_for: (what: unknown) => `バージョンを追加 · ${sv(what)}`,
+	version_what_movie: (res: unknown) => `別の画質でもう1本持ちます。今の ${sv(res)} のファイルはそのままです。`,
+	version_what_show: (res: unknown) => `すべてのエピソードを別の画質でもう1本持ちます。今の ${sv(res)} のファイルはそのままです。`,
+	version_what_season: (season: unknown) => `${sv(season)} のエピソードを別の画質でもう1本持ちます。ほかのシーズンはそのままです。`,
+	version_what_episode: (res: unknown) => `このエピソードを別の画質でもう1本持ちます。今の ${sv(res)} のファイルはそのままです。`,
+	version_later_show: 'これから放送されるエピソードにも付きます。Plex では各エピソードが1つにまとまり、再生時にバージョンを選べます。',
+	version_later_season: 'このシーズンでこれから放送されるエピソードにも付きます。Plex では各エピソードが1つにまとまり、再生時にバージョンを選べます。',
+	version_note_one: 'Plex では1つにまとまり、再生時にバージョンを選べます。',
+	about_more: (size: unknown) => `約 ${sv(size)} 増えます`,
+	add_version: 'バージョンを追加',
+	no_other_profiles: 'ほかに追加できる品質プロファイルがありません。設定 → ダウンロードのルールで作成してください。',
+	version_added: (res: unknown) => `${sv(res)} のバージョンを追加しました。まもなく探し始めます。`,
+	remove_version: (res: unknown) => `${sv(res)} のバージョンを削除…`,
+	remove_version_for: (res: unknown, what: unknown) => `${sv(res)} のバージョンを削除 · ${sv(what)}`,
+	remove_version_note: '探すのをやめます。もう一方のバージョンはそのままです。',
+	version_keep_files: 'ファイルはディスクに残す',
+	version_recycle_files: 'ファイルをゴミ箱フォルダに移す',
+	version_removed: (res: unknown) => `${sv(res)} のバージョンを削除しました。`,
+	version_count: (res: unknown, have: number, n: number) => `${sv(res)}：${n} 中 ${have}`,
+	different_release_of: (res: unknown) => `別のリリースをダウンロード · ${sv(res)}`,
 };
 
 // ---- the server's text ----
@@ -1810,6 +1831,14 @@ export const messages: Messages = {
 // Keep each English text exactly as the server writes it: tests/test_server_text.py checks.
 
 export const server: [string, string][] = [
+	['only movies and shows have versions', 'バージョンを持てるのは映画とシリーズだけです'],
+	['some of it is downloading: remove its download first, or wait', '一部がダウンロード中です。先にそのダウンロードを削除するか、終わるまでお待ちください'],
+	["that's the title's main version already", "それはすでにメインのバージョンです"],
+	['give a season or episodes, not both', 'シーズンかエピソードのどちらか一方を指定してください'],
+	['no episodes of this title', 'このタイトルのエピソードではありません'],
+	['a {kind} profile is needed', '{kind} のプロファイルが必要です'],
+	['nothing in season {n} is downloaded', 'シーズン {n} にはダウンロード済みのものがありません'],
+	['only movies and series are searched as a whole', 'まとめて探せるのは映画とシリーズだけです'],
 	// ---- health (Settings > General, the header's badge) ----
 	['No torrent client is enabled', '有効なトレントクライアントがありません'],
 	['listening on port {port}', 'ポート {port} で待ち受け中'],
@@ -1990,6 +2019,8 @@ export const activity: Record<string, string> = {
 	'album.wanted': '{name} の {album} を監視しました',
 	'title.refreshed': '{name}（{year}）の情報を更新しました',
 	'title.removed': '{name}（{year}）を削除しました',
+	'title.version_added': '{name} に {version} のバージョンを追加しました',
+	'title.version_removed': '{name} のバージョンを削除しました',
 	'wanted.updated': '{name} の監視を {monitored} にしました',
 	'source.added': "インデクサー「{name}」を追加しました",
 	'source.updated': "インデクサー「{name}」を更新しました",

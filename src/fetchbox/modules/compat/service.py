@@ -131,7 +131,10 @@ class Compat:
                 await s.execute(
                     select(Episode, Season, WantedItem)
                     .join(Season, Season.id == Episode.season_id)
-                    .outerjoin(WantedItem, WantedItem.episode_id == Episode.id)
+                    .outerjoin(
+                        WantedItem,
+                        (WantedItem.episode_id == Episode.id) & WantedItem.version_id.is_(None),
+                    )
                     .where(Season.title_id.in_(title_ids))
                     .order_by(Season.number, Episode.number)
                 )

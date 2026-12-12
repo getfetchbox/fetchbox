@@ -68,6 +68,8 @@ MESSAGES: dict[str, str] = {
     "album.wanted": "Wanted {album} by {name}",
     "title.refreshed": "Refreshed metadata for {name} ({year})",
     "title.removed": "Removed {name} ({year})",
+    "title.version_added": "Added a {version} version of {name}",
+    "title.version_removed": "Removed a version of {name}",
     "wanted.updated": "Monitoring for {name} set to {monitored}",
     "source.added": "Indexer '{name}' added",
     "source.updated": "Indexer '{name}' updated",

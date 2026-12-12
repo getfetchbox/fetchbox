@@ -1791,6 +1791,28 @@ export const en = {
 	other_files: 'Files not tied to a row',
 	other_files_hint: 'In its folder, but not the file of any episode, album or item listed here.',
 	no_files_yet: 'Nothing downloaded yet.',
+	// versions
+	add_a_version: 'Add a version…',
+	add_a_version_for: (what: unknown) => `Add a version · ${sv(what)}`,
+	version_what_movie: (res: unknown) => `A second copy in another quality. Your ${sv(res)} file stays as it is.`,
+	version_what_show: (res: unknown) => `A second copy of every episode, in another quality. Your ${sv(res)} files stay as they are.`,
+	version_what_season: (season: unknown) => `A second copy of ${sv(season)}'s episodes, in another quality. The rest of the show stays as it is.`,
+	version_what_episode: (res: unknown) => `A second copy of this episode, in another quality. Your ${sv(res)} file stays as it is.`,
+	version_later_show: 'Episodes that air later get it too. Plex shows each episode once, with a choice of version.',
+	version_later_season: 'Episodes of this season that air later get it too. Plex shows each episode once, with a choice of version.',
+	version_note_one: 'Plex shows it once, with a choice of version.',
+	about_more: (size: unknown) => `About ${sv(size)} more`,
+	add_version: 'Add version',
+	no_other_profiles: 'There\'s no other quality profile to add. Make one in Settings → Download rules.',
+	version_added: (res: unknown) => `Added a ${sv(res)} version: Fetchbox looks for it shortly.`,
+	remove_version: (res: unknown) => `Remove ${sv(res)} version…`,
+	remove_version_for: (res: unknown, what: unknown) => `Remove the ${sv(res)} version · ${sv(what)}`,
+	remove_version_note: 'Fetchbox stops looking for it. Your other version stays as it is.',
+	version_keep_files: 'Keep its files on disk',
+	version_recycle_files: 'Move its files to the recycle folder',
+	version_removed: (res: unknown) => `Removed the ${sv(res)} version.`,
+	version_count: (res: unknown, have: number, n: number) => `${sv(res)}: ${have} of ${n}`,
+	different_release_of: (res: unknown) => `Download a different release · ${sv(res)}`,
 };
 
 /** Every language has every message, with the same parameters. */

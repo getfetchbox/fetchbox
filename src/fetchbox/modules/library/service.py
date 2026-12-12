@@ -613,6 +613,7 @@ class LibraryService:
         rel = movie_path(
             patterns, movie_context(title, parsed, quality, info), src.suffix, folder=title.folder
         )
+        rel = await self._apart(rel, waiting, info, parsed, quality)
         dst = Path(dest.path) / rel
         mode = await self._place(src, dst, dest, d, video.path, items=waiting)
         mf, replaced, cutoff_met = await self._record(
@@ -1214,6 +1215,9 @@ class LibraryService:
             show = title.folder or series_folder(patterns, ctx)
             season = await asyncio.to_thread(_season_on_disk, Path(dest.path) / show, matched[0][0])
             rel = episode_path(patterns, ctx, src.suffix, folder=show, season_folder=season)
+            rel = await self._apart(
+                rel, [by_key[k][1] for k in matched], info, file_parsed, file_quality
+            )
             dst = Path(dest.path) / rel
             items = [by_key[k][1] for k in matched]
             mode = await self._place(src, dst, dest, d, video.path, items=items)
@@ -1510,6 +1514,67 @@ class LibraryService:
                 else None
             )
         return {**DEFAULT_PATTERNS, **(row.patterns if row else {})}
+
+    async def _apart(
+        self,
+        rel: str,
+        items: list[WantedItem],
+        info: MediaInfo | None,
+        parsed: ParsedRelease,
+        quality: str,
+    ) -> str:
+        """A name of its own beside the same episode's (or movie's) other versions: when the
+        naming would give two versions the same file name (it has no quality in it), the
+        resolution goes on the end (the file's own, else the release's), then the
+        version's profile name if that's still the same. Titles with one version: as is."""
+        from fetchbox.modules.media.models import TitleVersion
+        from fetchbox.modules.profiles.models import QualityProfile
+
+        if not items:
+            return rel
+        ids = [w.id for w in items]
+        eps = [w.episode_id for w in items if w.episode_id]
+        async with self.db.sessionmaker() as s:
+            q = (
+                select(MediaFile.relative_path)
+                .join(MediaFileItem, MediaFileItem.media_file_id == MediaFile.id)
+                .join(WantedItem, WantedItem.id == MediaFileItem.wanted_item_id)
+                .where(WantedItem.title_id == items[0].title_id, WantedItem.id.not_in(ids))
+            )
+            q = (
+                q.where(WantedItem.episode_id.in_(eps))
+                if eps
+                else q.where(WantedItem.episode_id.is_(None), WantedItem.album_id.is_(None))
+            )
+            taken = {p.lower() for p in (await s.execute(q)).scalars()}
+            if not taken or rel.lower() not in taken:
+                return rel
+            vid = items[0].version_id
+            name = None
+            if vid:
+                name = await s.scalar(
+                    select(QualityProfile.name)
+                    .join(TitleVersion, TitleVersion.profile_id == QualityProfile.id)
+                    .where(TitleVersion.id == vid)
+                )
+            else:
+                name = await s.scalar(
+                    select(QualityProfile.name)
+                    .join(Title, Title.profile_id == QualityProfile.id)
+                    .where(Title.id == items[0].title_id)
+                )
+        stem, dot, ext = rel.rpartition(".")
+        if not dot:
+            stem, ext = rel, ""
+        res = (info.resolution if info else None) or parsed.resolution
+        tag = f"{res}p" if isinstance(res, int) else str(res or quality)
+        for extra in (tag, f"{tag} {name}" if name else None, name):
+            if not extra:
+                continue
+            out = f"{stem} - {safe_component(extra)}" + (f".{ext}" if ext else "")
+            if out.lower() not in taken:
+                return out
+        return rel  # (the import then stops on the file there, as ever)
 
     async def _place(
         self,
