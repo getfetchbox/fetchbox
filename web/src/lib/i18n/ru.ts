@@ -1098,6 +1098,7 @@ export const messages: Messages = {
 	music_folder_saved: (name: unknown) => `Папка сохранена. Новые исполнители идут туда. Исполнители, уже лежащие в старой папке, остаются там вместе с новыми альбомами (как «${name} (старая папка)»); ничего не перемещается.`,
 	needs_artist_folder: 'Нужна папка исполнителя: выберите «Исполнитель / Альбом»',
 	album_types_lidarr: 'Album, EP, Single, Broadcast или Other (как их называет Lidarr)',
+	edit_sizes: 'Изменить размеры',
 	size_smallest: 'Наименьший',
 	size_ideal: 'Идеальный',
 	size_largest: 'Наибольший',

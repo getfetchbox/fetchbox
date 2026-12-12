@@ -1100,6 +1100,7 @@ export const messages: Messages = {
 	music_folder_saved: (name: unknown) => `フォルダを保存しました。新しいアーティストはそこに入ります。古いフォルダにあるアーティストは、新しいアルバムも含めてそのまま残ります（「${name} (old folder)」として）。何も移動しません。`,
 	needs_artist_folder: 'アーティストのフォルダが必要です：「アーティスト / アルバム」を選んでください',
 	album_types_lidarr: 'Album、EP、Single、Broadcast、Other（Lidarr と同じ名前）',
+	edit_sizes: 'サイズを編集',
 	size_smallest: '最小',
 	size_ideal: '理想',
 	size_largest: '最大',

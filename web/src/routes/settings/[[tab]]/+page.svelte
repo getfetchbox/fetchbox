@@ -3,6 +3,7 @@
 	import { srv } from '#lib/i18n/serverText.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
+	import RowMenu from '#lib/RowMenu.svelte';
 	const CLIENT_KINDS: Record<string, string> = $derived({ builtin: tx.ck_builtin, direct: tx.ck_direct, qbittorrent: 'qBittorrent', transmission: 'Transmission', deluge: 'Deluge', sabnzbd: 'SABnzbd', nzbget: 'NZBGet' });
 	const CHECKS: Record<string, string> = $derived({ database: tx.chk_database, indexers: tx.chk_indexers, library_files: tx.chk_library_files, metadata: tx.chk_metadata, plugins: tx.chk_plugins, secrets_key: tx.chk_secrets_key, storage: tx.chk_storage, torrent_engine: tx.chk_torrent_engine, download_clients: tx.chk_download_clients, media_servers: tx.chk_media_servers, disk_space: tx.chk_disk_space });
 	import { ApiError, del, get, patch, post, type S } from '#lib/api.ts';
@@ -673,7 +674,7 @@
 		<!-- none yet: just the form below (Health says what's missing) -->
 		{#if indexers.length}
 			<div class="card table-wrap">
-				<table>
+				<table class="cards">
 					<thead><tr><th>{tx.name}</th><th>{tx.kind}</th><th>{tx.status}</th><th></th></tr></thead>
 					<tbody>
 						{#each indexers as i, n (i.id)}
@@ -694,7 +695,13 @@
 									{:else}<span class="badge ok">{tx.enabled}</span>{/if}
 									{#if tests[i.id]}<div class={tests[i.id].ok ? 'okt' : 'errt'}>{srv(tests[i.id].message)}</div>{/if}
 								</td>
-								<td><div class="row end">
+								<td><RowMenu label={tx.more_actions} disabled={!!busy} items={[
+									{ label: editing === i.id ? tx.cancel : tx.edit, run: () => (editing === i.id ? (editing = null) : editIndexer(i)) },
+									{ label: tx.test, run: () => test('indexers', i.id) },
+									{ label: i.enabled ? tx.disable : tx.enable, run: () => act(i.id, () => patch(`/indexers/${i.id}`, { enabled: !i.enabled }, i.etag)) },
+									'-',
+									!i.permanent && { label: tx.remove, danger: true, run: async () => (await ask(tx.remove_name_confirm(i.name), tx.remove, true)) && act(i.id, () => del(`/indexers/${i.id}`, undefined, i.etag)) }
+								]} /><div class="row end">
 									<button class="small" onclick={() => (editing === i.id ? (editing = null) : editIndexer(i))} disabled={!!busy}>
 										{editing === i.id ? tx.cancel : tx.edit}
 									</button>
@@ -796,7 +803,7 @@
 	<section id="download-clients">
 		<h2>{tx.download_clients}</h2>
 		<div class="card table-wrap">
-			<table>
+			<table class="cards">
 				<thead><tr><th>{tx.name}</th><th>{tx.kind}</th><th>{tx.status}</th><th></th></tr></thead>
 				<tbody>
 					{#each torrentClients as c, n (c.id)}
@@ -843,7 +850,13 @@
 								<span class="badge {c.enabled ? (c.running ? 'ok' : 'warn') : ''}">{c.enabled ? (c.running ? tx.running : tx.not_running) : tx.disabled}</span>
 								{#if tests[c.id]}<div class={tests[c.id].ok ? 'okt' : 'errt'}>{srv(tests[c.id].message)}</div>{/if}
 							</td>
-							<td><div class="row end">
+							<td><RowMenu label={tx.more_actions} disabled={!!busy} items={[
+								{ label: editing === c.id ? tx.cancel : tx.edit, run: () => (editing === c.id ? (editing = null) : editClient(c)) },
+								{ label: tx.test, run: () => test('download-clients', c.id) },
+								{ label: c.enabled ? tx.disable : tx.enable, run: () => act(c.id, () => patch(`/download-clients/${c.id}`, { enabled: !c.enabled }, c.etag)) },
+								'-',
+								c.kind !== 'builtin' && c.kind !== 'direct' && { label: tx.remove, danger: true, run: async () => (await ask(tx.remove_name_confirm(c.name), tx.remove, true)) && act(c.id, () => del(`/download-clients/${c.id}`, undefined, c.etag)) }
+							]} /><div class="row end">
 								<button class="small" onclick={() => (editing === c.id ? (editing = null) : editClient(c))} disabled={!!busy}>
 									{editing === c.id ? tx.cancel : tx.edit}
 								</button>
@@ -1025,7 +1038,11 @@
 								<span class="badge {c.enabled ? (c.running ? 'ok' : 'warn') : ''}">{c.enabled ? (c.running ? tx.running : tx.not_running) : tx.disabled}</span>
 								{#if tests[c.id]}<div class={tests[c.id].ok ? 'okt' : 'errt'}>{srv(tests[c.id].message)}</div>{/if}
 							</td>
-							<td><div class="row end">
+							<td><RowMenu label={tx.more_actions} disabled={!!busy} items={[
+								{ label: editing === c.id ? tx.cancel : tx.edit, run: () => (editing === c.id ? (editing = null) : editClient(c)) },
+								{ label: tx.test, run: () => test('download-clients', c.id) },
+								{ label: c.enabled ? tx.disable : tx.enable, run: () => act(c.id, () => patch(`/download-clients/${c.id}`, { enabled: !c.enabled }, c.etag)) }
+							]} /><div class="row end">
 								<button class="small" onclick={() => (editing === c.id ? (editing = null) : editClient(c))} disabled={!!busy}>
 				{editing === c.id ? tx.cancel : tx.edit}
 			</button>
@@ -1390,6 +1407,53 @@
 	}
 	.end {
 		justify-content: flex-end;
+	}
+	/* indexers and download clients: a table on computers; on phones each one a card, its
+	   name, kind and status, with Edit, Test, Disable and Remove in its ⋯ menu */
+	.cards :global(.dots) {
+		display: none;
+	}
+	@media (max-width: 640px) {
+		.cards thead {
+			display: none;
+		}
+		.cards tr:not(.editrow) {
+			display: grid;
+			grid-template-columns: auto minmax(0, 1fr) auto;
+			grid-template-areas: 'name name menu' 'kind status status';
+			column-gap: 0.6rem;
+			align-items: center;
+			padding: 0.5rem 0;
+			border-bottom: 1px solid var(--border);
+		}
+		.cards tr:not(.editrow) > td {
+			border: 0;
+			padding: 0;
+		}
+		.cards tr:not(.editrow) > td:nth-child(1) {
+			grid-area: name;
+		}
+		.cards tr:not(.editrow) > td:nth-child(2) {
+			grid-area: kind;
+			padding-left: 2.2rem; /* under the name, past the ▲▼ */
+		}
+		.cards tr:not(.editrow) > td:nth-child(3) {
+			grid-area: status;
+		}
+		.cards tr:not(.editrow) > td:nth-child(4) {
+			grid-area: menu;
+			align-self: start; /* beside the name, however long what's under it */
+		}
+		.cards tr.editrow,
+		.cards tr.editrow > td {
+			display: block;
+		}
+		.cards :global(.dots) {
+			display: inline-block;
+		}
+		.cards td .row.end {
+			display: none;
+		}
 	}
 	.order {
 		display: inline-flex;

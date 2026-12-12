@@ -27,6 +27,19 @@
 	} = $props();
 
 	let track = $state<HTMLDivElement | null>(null);
+	// A touch screen: the slider only shows the sizes (brushing it while scrolling changes
+	// nothing) and Edit sizes opens three fields to change them, applied with Done.
+	let coarse = $state(false);
+	$effect(() => {
+		const m = matchMedia('(pointer: coarse)');
+		const f = () => (coarse = m.matches);
+		f();
+		m.addEventListener('change', f);
+		return () => m.removeEventListener('change', f);
+	});
+	let draft = $state<Sizes | null>(null);
+	// what's being changed: the draft while editing on a touch screen, else the value
+	const base = $derived(draft ?? value);
 	let sel = $state<Handle | null>(null);
 	let dragging = $state<Handle | null>(null);
 
@@ -53,7 +66,7 @@
 
 	// keep the order: smallest ≤ ideal ≤ largest
 	function set(h: Handle, raw: number | null) {
-		const v = { ...value };
+		const v = { ...base };
 		if (h === 'min') {
 			const top = v.preferred ?? v.max ?? Infinity;
 			v.min = raw === null || raw <= lo ? 0 : Math.min(snap(raw), top);
@@ -65,15 +78,16 @@
 			const top = v.max ?? Infinity;
 			v.preferred = raw === null ? null : Math.min(Math.max(snap(raw), bottom), top);
 		}
-		onchange(v);
+		if (draft) draft = v;
+		else onchange(v);
 	}
 
 	function nudge(h: Handle, dir: 1 | -1) {
-		const cur = h === 'min' ? value.min : h === 'max' ? value.max : value.preferred;
+		const cur = h === 'min' ? base.min : h === 'max' ? base.max : base.preferred;
 		if (cur === null) {
 			// no largest / no ideal yet: start from the far end, or the middle of the range
 			if (h === 'max') return set('max', dir < 0 ? hi / 1.2 : null);
-			const mid = Math.sqrt(Math.max(value.min, lo) * (value.max ?? hi));
+			const mid = Math.sqrt(Math.max(base.min, lo) * (base.max ?? hi));
 			return set('preferred', mid);
 		}
 		if (h === 'min' && cur <= 0) return dir > 0 ? set('min', lo * 1.2) : undefined;
@@ -129,6 +143,22 @@
 		const v = h === 'min' ? value.min : h === 'max' ? value.max : value.preferred;
 		typed = v === null || (h === 'min' && v <= 0) ? '' : String(+v.toFixed(2));
 	});
+	// the edit box: each field's text, and what it means
+	const shown3 = (h: Handle) => {
+		const v = h === 'min' ? base.min : h === 'max' ? base.max : base.preferred;
+		return v === null || (h === 'min' && v <= 0) ? '' : String(round(v));
+	};
+	function typed3(h: Handle, text: string) {
+		const v = text.trim() === '' ? null : parseFloat(text);
+		if (v !== null && !Number.isFinite(v)) return;
+		set(h, h === 'min' && v === null ? 0 : v);
+	}
+	function done() {
+		const v = draft;
+		draft = null;
+		if (v) onchange(v);
+	}
+
 	function typedIn() {
 		if (!sel) return;
 		const v = typed.trim() === '' ? null : parseFloat(typed);
@@ -141,9 +171,10 @@
 	<div class="summary small">
 		<span>{show(value.min, 'min')} – {show(value.max, 'max')}</span>
 		<span class="muted">{tx.ideal_2(show(value.preferred, 'preferred'))}</span>
+		{#if coarse && !disabled && !draft}<button type="button" class="link edit3" onclick={() => (draft = { ...value })}>{tx.edit_sizes}</button>{/if}
 	</div>
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class="track" bind:this={track} onpointerdown={tap} onpointermove={move} onpointerup={() => (dragging = null)} onpointercancel={() => (dragging = null)}>
+	<div class="track" class:readonly={coarse} bind:this={track} onpointerdown={(e) => !coarse && tap(e)} onpointermove={move} onpointerup={() => (dragging = null)} onpointercancel={() => (dragging = null)}>
 		<div class="rail"></div>
 		{#if typical}
 			<div class="typical" style:left="{at(typical[0], 'left') * 100}%" style:width="{(at(typical[1], 'right') - at(typical[0], 'left')) * 100}%" title={tx.what_releases_usually_are}></div>
@@ -187,7 +218,25 @@
 			></button>
 		{/if}
 	</div>
-	{#if sel && !disabled}
+	{#if coarse && !disabled}
+		{#if draft}
+			<div class="box">
+				{#each ['min', 'preferred', 'max'] as const as h (h)}
+					<label class="row3">
+						<span class="name">{NAMES[h]}</span>
+						<button type="button" class="small" aria-label={tx.smaller} onclick={() => nudge(h, -1)}>−</button>
+						<input inputmode="decimal" value={shown3(h)} onchange={(e) => typed3(h, e.currentTarget.value)} placeholder={h === 'max' ? '∞' : h === 'preferred' ? tx.size_any : '0'} aria-label={tx.size_3(label, NAMES[h].toLowerCase(), unit)} />
+						<span class="muted small">{unit}</span>
+						<button type="button" class="small" aria-label={tx.bigger} onclick={() => nudge(h, 1)}>+</button>
+					</label>
+				{/each}
+				<div class="foot3">
+					<button type="button" class="small" onclick={() => (draft = null)}>{tx.cancel}</button>
+					<button type="button" class="small primary" onclick={done}>{tx.done}</button>
+				</div>
+			</div>
+		{/if}
+	{:else if sel && !disabled}
 		<div class="fine">
 			<button type="button" class="small" aria-label={tx.smaller} onclick={() => nudge(sel!, -1)}>◀</button>
 			<label class="value">
@@ -302,6 +351,43 @@
 	.handle:focus,
 	.handle:focus-visible {
 		outline: none; /* the ring on the knob shows it instead */
+	}
+	.track.readonly {
+		touch-action: pan-y; /* scrolling past it is just scrolling */
+		cursor: default;
+		pointer-events: none;
+	}
+	.summary .edit3 {
+		margin-left: auto;
+		padding: 0.15rem 0.2rem 0.15rem 0.6rem;
+		min-height: 1.8rem; /* a finger-sized target on the line */
+	}
+	.box {
+		display: grid;
+		gap: 0.5rem;
+		margin-top: 0.3rem;
+		padding: 0.6rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius, 8px);
+		background: var(--surface-2);
+	}
+	.row3 {
+		display: grid;
+		grid-template-columns: minmax(4.5rem, 1fr) 2.6rem minmax(0, 5rem) auto 2.6rem;
+		align-items: center;
+		gap: 0.4rem;
+	}
+	.row3 button {
+		min-height: 2.4rem;
+	}
+	.row3 input {
+		width: 100%;
+		min-width: 0;
+	}
+	.foot3 {
+		display: flex;
+		justify-content: flex-end;
+		gap: 0.5rem;
 	}
 	.fine {
 		display: flex;
