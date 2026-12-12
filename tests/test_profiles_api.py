@@ -77,6 +77,37 @@ async def test_qualities_catalog(client: httpx.AsyncClient) -> None:
     assert web["resolution"] == 1080 and web["default_size"]["min"] > 0
 
 
+async def test_every_built_in_list_stops_at_its_top(client: httpx.AsyncClient) -> None:
+    """A list stops upgrading at its top kind: each built-in one's cutoff is its last
+    (best) tier."""
+    for kind in ("movie", "series", "music"):
+        for p in (await client.get("/quality-profiles", params={"kind": kind})).json():
+            assert p["cutoff"] == p["ladder"][-1]["name"], p["name"]
+    got = {p["name"]: p for p in (await client.get("/quality-profiles")).json()}
+    best_first = lambda n: [t["name"] for t in got[n]["ladder"]][::-1]  # noqa: E731
+    assert best_first("1080p") == ["WEB 1080p", "Bluray-1080p", "HDTV-1080p"]
+    assert best_first("Any") == ["1080p", "2160p", "720p", "480p", "Unknown"]
+
+
+async def test_kinds_a_list_can_hold(client: httpx.AsyncClient) -> None:
+    """Each resolution's kinds (Remux among them, Unknown not), Any's resolutions and
+    music's; every one's qualities are real, and none is in two kinds of one family."""
+    kinds = (await client.get("/quality-kinds")).json()
+    q = {x["name"] for x in (await client.get("/qualities")).json()}
+    fam: dict[str, list[str]] = {}
+    for k in kinds:
+        assert set(k["qualities"]) <= q
+        fam.setdefault(k["family"], []).append(k["name"])
+    assert fam["1080p"] == ["WEB 1080p", "Bluray-1080p", "HDTV-1080p", "Remux-1080p"]
+    assert fam["720p"] == ["WEB 720p", "Bluray-720p", "HDTV-720p"]  # (no 720p remux)
+    assert "DVD-Remux" in fam["480p"] and "Remux-2160p" in fam["2160p"]
+    assert fam["any"] == ["2160p", "1080p", "720p", "480p"]
+    assert not any(n == "Unknown" for names in fam.values() for n in names)
+    for f in fam:
+        qs = [x for k in kinds if k["family"] == f for x in k["qualities"]]
+        assert len(qs) == len(set(qs)), f
+
+
 async def test_profile_crud_and_etag(client: httpx.AsyncClient) -> None:
     p = await _create_profile(client)
     assert p["upgrade_allowed"] is True and p["languages"] == ["original"]

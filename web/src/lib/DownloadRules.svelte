@@ -48,6 +48,7 @@
 	let search = $state<Search | null>(null);
 	let profiles = $state<Profile[]>([]);
 	let qualities = $state<Quality[]>([]);
+	let kindsAll = $state<S['QualityKindOut'][]>([]); // what a list can hold, by family
 	let titles = $state<{ kind: string; profile_id: string }[]>([]);
 	let busy = $state('');
 	let error = $state('');
@@ -63,12 +64,14 @@
 
 	async function load() {
 		try {
-			const [c, p, q, t] = await Promise.all([
+			const [c, p, q, t, k] = await Promise.all([
 				get<S['ConfigOut']>('/system/config'),
 				get<Profile[]>('/quality-profiles'),
 				get<Quality[]>('/qualities'),
-				get<S['TitlePage']>('/titles', { limit: 500 })
+				get<S['TitlePage']>('/titles', { limit: 500 }),
+				get<S['QualityKindOut'][]>('/quality-kinds').catch(() => [] as S['QualityKindOut'][])
 			]);
+			kindsAll = k;
 			rules = structuredClone(c.config.rules) as Rules;
 			search = structuredClone(c.config.search) as Search;
 			profiles = p;
@@ -163,6 +166,13 @@
 		}
 		return out.sort((a, b) => Math.max(...b.qualities.map(rank)) - Math.max(...a.qualities.map(rank)));
 	});
+	// and a kind put back on a list (Remux) that no list had: its size from its default
+	const sized = $derived.by(() => {
+		const taken = new Set(shared.flatMap((t) => t.qualities));
+		const named = new Set(drafts.flatMap((d) => d.order));
+		const more = kindsAll.filter((k) => k.media === media && named.has(k.name) && !shared.some((t) => t.name === k.name) && !k.qualities.some((q) => taken.has(q)));
+		return [...shared, ...more.map((k) => ({ name: k.name, qualities: k.qualities }))];
+	});
 	type Mb = { min: number; preferred: number | null; max: number | null };
 	let sharedSizes = $state<Record<string, Mb>>({});
 	// each kind's size: from a list that allows it (the default list first), else its default
@@ -178,7 +188,9 @@
 		sharedSizes = out;
 	});
 	const sharedShown = (tier: string): Sizes => {
-		const s = sharedSizes[tier] ?? { min: 0, preferred: null, max: null };
+		const q = sized.find((t) => t.name === tier)?.qualities[0] ?? '';
+		const d = (mine[0]?.default_sizes as Record<string, S['SizeLimit']> | undefined)?.[q];
+		const s = sharedSizes[tier] ?? (d ? { min: d.min, preferred: d.preferred ?? null, max: d.max ?? null } : { min: 0, preferred: null, max: null });
 		return { min: toGb(s.min) ?? 0, preferred: toGb(s.preferred), max: toGb(s.max) };
 	};
 	const setShared = (tier: string, v: Sizes) =>
@@ -188,7 +200,7 @@
 		act('sizes', async () => {
 			for (const p of mine) {
 				const sizes: Record<string, S['SizeLimit']> = { ...((p.sizes as Record<string, S['SizeLimit']> | undefined) ?? {}) };
-				for (const t of shared) for (const q of t.qualities) if (sharedSizes[t.name]) sizes[q] = sharedSizes[t.name];
+				for (const t of sized) for (const q of t.qualities) if (sharedSizes[t.name]) sizes[q] = sharedSizes[t.name];
 				await patch(`/quality-profiles/${p.id}`, { sizes }, p.etag);
 			}
 			await load();
@@ -198,18 +210,33 @@
 	const toGb = (mbPerMin: number | null) => (mbPerMin == null ? null : (mbPerMin * MINUTES) / PER_UNIT);
 	const fromGb = (gb: number | null) => (gb == null ? null : (gb * PER_UNIT) / MINUTES);
 
-	// ---- each resolution's list: which kinds it takes, best first, and when it's good enough
-	// (▲ ▼ change the order: of the copies found, the highest in the list wins)
-	type Draft = { id: string; etag: string; name: string; order: string[]; cutoff: string };
+	// ---- each resolution's list: which kinds it takes, best first ---------------------------
+	// (▲ ▼ change the order: of the copies found, the highest on the list wins, and it keeps
+	// looking until it has the top one. ✕ takes one off: it shows greyed at the bottom, and a
+	// tap puts it back)
+	type Draft = { id: string; etag: string; name: string; order: string[]; hidden: string[] };
 	let drafts = $state<Draft[]>([]);
+	// Unknown (a release that doesn't say what it is): Any takes it, at the bottom, not shown
+	const UNKNOWN = new Set(['Unknown', 'Unknown-Audio']);
+	const isHidden = (t: { qualities: string[] }) => t.qualities.length > 0 && t.qualities.every((q) => UNKNOWN.has(q));
 	$effect(() => {
-		drafts = mine.map((p) => ({ id: p.id, etag: p.etag, name: p.name, order: [...p.ladder].reverse().map((t) => t.name), cutoff: p.cutoff }));
+		drafts = mine.map((p) => {
+			const best = [...p.ladder].reverse();
+			return { id: p.id, etag: p.etag, name: p.name, order: best.filter((t) => !isHidden(t)).map((t) => t.name), hidden: best.filter(isHidden).map((t) => t.name) };
+		});
 	});
-	// what a resolution can fall back to: the kinds below the best it takes (all of them for
-	// one that takes anything)
-	const best = (d: Draft) => Math.max(-1, ...d.order.flatMap((n) => catalog.find((t) => t.name === n)?.qualities ?? []).map(rank));
-	const addable = (d: Draft) => catalog.filter((t) => !d.order.includes(t.name) && (d.order.some((n) => n === 'Unknown' || catalog.find((x) => x.name === n)?.qualities.includes('Unknown')) || Math.max(...t.qualities.map(rank)) < best(d)));
-	const addKind = (d: Draft, name: string) => name && (d.order = [...d.order, name]); // (at the bottom)
+	// each kind as this list has it (Any's grouped "1080p" too), else as the others do, else
+	// as Fetchbox knows it (Remux)
+	const tierOf = (p: Profile | undefined, n: string) => p?.ladder.find((t) => t.name === n) ?? catalog.find((t) => t.name === n) ?? kindsAll.find((k) => k.name === n && k.media === media);
+	// the kinds off a list: the rest of its families' (a resolution's, Any's, music's), those
+	// none of whose copies it already takes
+	const offList = (d: Draft) => {
+		const p = profiles.find((x) => x.id === d.id);
+		const fams = new Set(kindsAll.filter((k) => k.media === media && d.order.includes(k.name)).map((k) => k.family));
+		const taken = new Set(d.order.flatMap((n) => tierOf(p, n)?.qualities ?? []));
+		return kindsAll.filter((k) => k.media === media && fams.has(k.family) && !d.order.includes(k.name) && !k.qualities.some((q) => taken.has(q)));
+	};
+	const addKind = (d: Draft, name: string) => (d.order = [...d.order, name]); // (at the bottom)
 	const dropKind = (d: Draft, name: string) => (d.order = d.order.filter((n) => n !== name));
 	function moveTier(d: Draft, name: string, dir: -1 | 1) {
 		const i = d.order.indexOf(name);
@@ -219,26 +246,23 @@
 		[o[i], o[j]] = [o[j], o[i]];
 		d.order = o;
 	}
-	// one Save for the whole section: every resolution's list (its order; the top one is what it
-	// aims for) and the sizes, the same for a kind wherever it's listed
+	// one Save for the whole section: every resolution's list (its order: it stops once it has
+	// the top one) and the sizes, the same for a kind wherever it's listed
 	const saveAll = () =>
 		act('lists', async () => {
 			for (const d of drafts) {
 				const p = profiles.find((x) => x.id === d.id)!;
-				// each kind as this list has it (Any's grouped "1080p" too), else as the others do
-				const tier = (n: string) => p.ladder.find((t) => t.name === n) ?? catalog.find((t) => t.name === n);
-				const ladder = [...d.order].reverse().map(tier).filter((t): t is { name: string; qualities: string[] } => !!t);
-				if (!ladder.length || ladder.length !== d.order.length) throw new Error(tx.choose_one_quality);
+				// worst first: the order reversed, then Unknown (hidden) at the very bottom
+				const ladder = [...d.order, ...d.hidden].map((n) => tierOf(p, n)).filter((t): t is { name: string; qualities: string[] } => !!t).reverse();
+				if (!d.order.length || ladder.length !== d.order.length + d.hidden.length) throw new Error(tx.choose_one_quality);
 				const sizes: Record<string, S['SizeLimit']> = { ...((p.sizes as Record<string, S['SizeLimit']> | undefined) ?? {}) };
-				for (const t of shared) for (const q of t.qualities) if (sharedSizes[t.name]) sizes[q] = sharedSizes[t.name];
-				// (upgrades: always toward the top; one switched off before stays as it was. A file
-				// you want kept is locked on its own page, by choosing its release)
-				const cutoff = d.order.includes(d.cutoff) ? d.cutoff : d.order[0]; // Stop at
-				await patch(`/quality-profiles/${d.id}`, { name: d.name, ladder, cutoff, sizes }, d.etag);
+				for (const t of sized) for (const q of t.qualities) if (sharedSizes[t.name]) sizes[q] = sharedSizes[t.name];
+				// (it stops upgrading at the top one)
+				await patch(`/quality-profiles/${d.id}`, { name: d.name, ladder: ladder.map((t) => ({ name: t.name, qualities: t.qualities })), cutoff: d.order[0], sizes }, d.etag);
 			}
 			await load();
 		}, tx.list_saved);
-	const hasSize = (n: string) => shared.some((t) => t.name === n);
+	const hasSize = (n: string) => sized.some((t) => t.name === n);
 
 	// ---- choosing between copies: what matters most first (the server's names) ------------
 	const CHOOSE = ['kind', 'prefer', 'seeders', 'indexer', 'size'];
@@ -353,20 +377,20 @@
 								</div>
 							{/each}
 						</div>
-						<div class="row">
-							<label class="stop small">{tx.stop_at}
-								<select value={d.order.includes(d.cutoff) ? d.cutoff : d.order[0]} onchange={(e) => (d.cutoff = e.currentTarget.value)}>
-									{#each d.order as n (n)}<option value={n}>{n}</option>{/each}
-								</select>
-							</label>
-							{#if addable(d).length}
-								<select aria-label={tx.fall_back_to} onchange={(e) => { addKind(d, e.currentTarget.value); e.currentTarget.value = ''; }}>
-									<option value="">{tx.fall_back_to}</option>
-									{#each addable(d) as t (t.name)}<option value={t.name}>{t.name}</option>{/each}
-								</select>
-							{/if}
-							{#if isCustom(d)}<button class="link danger-link" onclick={() => removeProfile(d)} disabled={!!busy}>{tx.delete_this_one}</button>{/if}
-						</div>
+						<!-- off the list: greyed at the bottom, a tap puts one back (at the bottom) -->
+						{#if offList(d).length}
+							<div class="offs">
+								{#each offList(d) as k (k.name)}
+									<button type="button" class="tier kind off-row" title={tx.put_back(k.name)} aria-label={tx.put_back(k.name)} onclick={() => addKind(d, k.name)}>
+										<span class="arrows"></span>
+										<span class="qname">{k.name}</span>
+										<span class="sizes muted small off-note">{tx.off_the_list}</span>
+										<span class="xcell plus" aria-hidden="true">+</span>
+									</button>
+								{/each}
+							</div>
+						{/if}
+						{#if isCustom(d)}<div class="row"><button class="link danger-link" onclick={() => removeProfile(d)} disabled={!!busy}>{tx.delete_this_one}</button></div>{/if}
 					</section>
 				{/each}
 				<div class="row">
@@ -584,11 +608,6 @@
 		grid-template-columns: 4.4rem minmax(0, 1fr);
 		max-width: 30rem;
 	}
-	.stop {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-	}
 	.res {
 		padding: 0.75rem 0 0.5rem;
 		border-top: 1px solid var(--border);
@@ -628,6 +647,42 @@
 	.tier.off .qname {
 		opacity: 0.55;
 	}
+	/* a kind off the list: greyed, the whole row a button that puts it back */
+	.offs {
+		display: grid;
+		margin-top: -1rem; /* (no gap: the greyed rows carry on the list) */
+		border-top: 1px solid var(--border);
+	}
+	.off-row:last-child {
+		border-bottom: none;
+	}
+	.off-row {
+		width: 100%;
+		font: inherit;
+		color: inherit;
+		text-align: left;
+		background: none;
+		border: 0;
+		border-bottom: 1px solid var(--border);
+		border-radius: 0;
+		cursor: pointer;
+		min-height: 2.75rem;
+	}
+	.off-row .qname,
+	.off-row .plus {
+		opacity: 0.5;
+	}
+	.off-row .plus {
+		min-width: 2rem;
+		text-align: center;
+		font-size: 1.1rem;
+	}
+	.off-row:hover .qname,
+	.off-row:hover .plus,
+	.off-row:focus-visible .qname,
+	.off-row:focus-visible .plus {
+		opacity: 0.9;
+	}
 	.link {
 		border: 0;
 		background: none;
@@ -662,6 +717,9 @@
 		.tier.kind .sizes {
 			grid-column: 1 / -1;
 			grid-row: 2;
+		}
+		.off-row .off-note {
+			display: none;
 		}
 		.tier .sizes {
 			grid-column: 1 / -1;

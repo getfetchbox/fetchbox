@@ -405,7 +405,7 @@ def test_any_names_480p_and_takes_2160p(tmp_path: Path) -> None:
             _insert(c, "quality_profile", id=pid, name=name, media=media,
                     kind="music" if media == "music" else "movie", ladder=json.dumps(old),
                     cutoff="SD", format_scores="{}", languages="[]", sizes="{}")  # fmt: skip
-    migrations.upgrade(url)
+    migrations.upgrade(url, "0047_any_480p_2160p")
     with engine.begin() as c:
         got = {i: (json.loads(ld), cut) for i, ld, cut in
                c.execute(text("SELECT id, ladder, cutoff FROM quality_profile"))}  # fmt: skip
@@ -418,3 +418,76 @@ def test_any_names_480p_and_takes_2160p(tmp_path: Path) -> None:
         q = text("SELECT ladder, cutoff FROM quality_profile WHERE id = 'a'")
         ld, cut = c.execute(q).one()
     assert json.loads(ld) == old and cut == "SD"
+
+
+def test_each_lists_cutoff_moves_to_the_top(tmp_path: Path) -> None:
+    """0048: a list stops at its top kind, so its cutoff moves to the top, the others in
+    their order; one already on top, one with no such tier and one that isn't a list are
+    left alone; files already done upgrading stay so. Going back restores each list,
+    except one changed since."""
+    import json
+
+    from alembic import command
+
+    url = f"sqlite+aiosqlite:///{(tmp_path / 'top.db').as_posix()}"
+    migrations.upgrade(url, "0047_any_480p_2160p")
+    engine = create_engine(url.replace("+aiosqlite", ""))
+    t = lambda n: {"name": n, "qualities": [n]}  # noqa: E731
+    p1080 = [t("HDTV-1080p"), {"name": "WEB 1080p", "qualities": ["WEBRip-1080p", "WEBDL-1080p"]},
+             t("Bluray-1080p")]  # fmt: skip
+    rows = {
+        "a": (p1080, "WEB 1080p"),  # the built-in 1080p as it was
+        "b": ([t("HDTV-720p"), t("Bluray-720p")], "Bluray-720p"),  # already on top
+        "c": ([t("SDTV"), t("DVD")], "Gone"),  # no such tier
+        "d": ([t("FLAC-24bit"), t("FLAC")], "FLAC"),  # a music one: the same
+        "e": (p1080, "HDTV-1080p"),  # changed after: kept as it is then
+    }
+    with engine.begin() as c:
+        for pid, (ladder, cutoff) in rows.items():
+            _insert(c, "quality_profile", id=pid, name=pid, media="video", kind="movie",
+                    ladder=json.dumps(ladder), cutoff=cutoff, format_scores="{}",
+                    languages="[]", sizes="{}")  # fmt: skip
+        _insert(
+            c,
+            "quality_profile",
+            id="f",
+            name="f",
+            media="video",
+            kind="movie",
+            ladder="not json",
+            cutoff="x",
+            format_scores="{}",
+            languages="[]",
+            sizes="{}",
+        )
+        title = _insert(c, "title", kind="movie", name="Dune", profile_id="a")
+        _insert(
+            c,
+            "wanted_item",
+            id="w",
+            title_id=title,
+            state="acquired",
+            monitored=1,
+            cutoff_met=1,
+            lock="acquired",
+        )
+    migrations.upgrade(url)
+    names = lambda ld: [x["name"] for x in json.loads(ld)]  # noqa: E731
+    with engine.begin() as c:
+        got = dict(c.execute(text("SELECT id, ladder FROM quality_profile")).all())
+        assert names(got["a"]) == ["HDTV-1080p", "Bluray-1080p", "WEB 1080p"]
+        assert names(got["b"]) == ["HDTV-720p", "Bluray-720p"]
+        assert names(got["c"]) == ["SDTV", "DVD"]
+        assert names(got["d"]) == ["FLAC-24bit", "FLAC"]
+        assert names(got["e"]) == ["WEB 1080p", "Bluray-1080p", "HDTV-1080p"]
+        assert got["f"] == "not json"
+        assert c.execute(text("SELECT cutoff_met FROM wanted_item WHERE id = 'w'")).scalar() == 1
+        c.execute(text("UPDATE quality_profile SET ladder = :l WHERE id = 'e'"),
+                  {"l": json.dumps(p1080[::-1])})  # fmt: skip
+    command.downgrade(migrations.alembic_config(url), "0047_any_480p_2160p")
+    with engine.begin() as c:
+        got = dict(c.execute(text("SELECT id, ladder FROM quality_profile")).all())
+        assert json.loads(got["a"]) == p1080
+        assert json.loads(got["e"]) == p1080[::-1]  # (changed since: as it is)
+        left = c.execute(text("SELECT count(*) FROM app_config WHERE id = 'order_0048'"))
+        assert left.scalar() == 0

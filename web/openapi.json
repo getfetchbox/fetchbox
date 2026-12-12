@@ -10957,6 +10957,43 @@
     "title": "ProfileSpec",
     "type": "object"
    },
+   "QualityKindOut": {
+    "properties": {
+     "family": {
+      "description": "\"2160p\", \"1080p\", \"720p\" or \"480p\": one resolution's kinds; \"any\": Any's resolutions; \"lossless\", \"lossy\", \"any-audio\": music's",
+      "title": "Family",
+      "type": "string"
+     },
+     "media": {
+      "enum": [
+       "video",
+       "music"
+      ],
+      "title": "Media",
+      "type": "string"
+     },
+     "name": {
+      "description": "As a list's tier is named (\"WEB 1080p\")",
+      "title": "Name",
+      "type": "string"
+     },
+     "qualities": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Qualities",
+      "type": "array"
+     }
+    },
+    "required": [
+     "family",
+     "media",
+     "name",
+     "qualities"
+    ],
+    "title": "QualityKindOut",
+    "type": "object"
+   },
    "QualityOut": {
     "properties": {
      "default_size": {
@@ -30628,6 +30665,43 @@
      }
     ],
     "summary": "List Qualities",
+    "tags": [
+     "profiles"
+    ]
+   }
+  },
+  "/api/v1/quality-kinds": {
+   "get": {
+    "description": "The kinds of copy a list can hold, by family, best first: what Settings offers to\nput back on a list (those not on it). Unknown isn't one: only Any takes it, at the\nbottom.",
+    "operationId": "list_kinds_api_v1_quality_kinds_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/QualityKindOut"
+         },
+         "title": "Response List Kinds Api V1 Quality Kinds Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "List Kinds",
     "tags": [
      "profiles"
     ]

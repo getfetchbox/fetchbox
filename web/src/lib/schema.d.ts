@@ -2837,6 +2837,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/quality-kinds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Kinds
+         * @description The kinds of copy a list can hold, by family, best first: what Settings offers to
+         *     put back on a list (those not on it). Unknown isn't one: only Any takes it, at the
+         *     bottom.
+         */
+        get: operations["list_kinds_api_v1_quality_kinds_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/quality-profiles": {
         parameters: {
             query?: never;
@@ -9467,6 +9489,26 @@ export interface components {
              * @default 1
              */
             upgrade_min_score_increment: number;
+        };
+        /** QualityKindOut */
+        QualityKindOut: {
+            /**
+             * Family
+             * @description "2160p", "1080p", "720p" or "480p": one resolution's kinds; "any": Any's resolutions; "lossless", "lossy", "any-audio": music's
+             */
+            family: string;
+            /**
+             * Media
+             * @enum {string}
+             */
+            media: "video" | "music";
+            /**
+             * Name
+             * @description As a list's tier is named ("WEB 1080p")
+             */
+            name: string;
+            /** Qualities */
+            qualities: string[];
         };
         /** QualityOut */
         QualityOut: {
@@ -19774,6 +19816,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QualityOut"][];
+                };
+            };
+        };
+    };
+    list_kinds_api_v1_quality_kinds_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityKindOut"][];
                 };
             };
         };
