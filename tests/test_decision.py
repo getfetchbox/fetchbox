@@ -167,6 +167,33 @@ def test_upgrades() -> None:
     assert codes("Dune.2021.720p.HDTV.x264-GRP", _with(Existing("CAM"))) == []
 
 
+def test_a_list_takes_the_highest_it_can_and_stops_at_its_top() -> None:
+    """Best first WEB, HDTV, Blu-ray (top: WEB): of the copies found the highest on the list
+    wins; it climbs (Blu-ray -> HDTV -> WEB, each a swap) and stops once it has WEB."""
+    t = lambda n, q: {"name": n, "qualities": q}  # noqa: E731
+    web = t("WEB 1080p", ["WEBRip-1080p", "WEBDL-1080p"])
+    mine = hd(ladder=[t("Bluray-1080p", ["Bluray-1080p"]), t("HDTV-1080p", ["HDTV-1080p"]), web],
+              cutoff="WEB 1080p")  # fmt: skip
+    cx = ctx(profile=mine)
+    found = [c("Dune.2021.1080p.BluRay.x264-A"), c("Dune.2021.1080p.HDTV.x264-B"),
+             c("Dune.2021.1080p.WEB-DL-C")]  # fmt: skip
+    assert (
+        next(d.candidate.title for d in decide_all(found, DUNE, cx)) == "Dune.2021.1080p.WEB-DL-C"
+    )
+    assert next(d.candidate.title for d in decide_all(found[:2], DUNE, cx)).endswith("HDTV.x264-B")
+    has = lambda q: _with(Existing(q))  # noqa: E731
+    assert codes("Dune.2021.1080p.HDTV.x264-B", has("Bluray-1080p"), cx) == []  # up the list
+    assert codes("Dune.2021.1080p.WEB-DL-C", has("HDTV-1080p"), cx) == []
+    assert codes("Dune.2021.1080p.BluRay.x264-A", has("HDTV-1080p"), cx) == ["not_an_upgrade"]
+    top = decide(c("Dune.2021.1080p.BluRay.x264-A"), has("WEBDL-1080p"), cx).rejections
+    assert [r.message for r in top] == [
+        "it already has WEBDL-1080p, the top of the Standard HD list"
+    ]
+    # (one set lower through the API still stops there, and says so)
+    low = decide(c("Dune.2021.1080p.BluRay.x264-A"), has("WEBDL-1080p"), ctx()).rejections
+    assert [r.message for r in low] == ["it already has WEBDL-1080p, where Standard HD stops"]
+
+
 # ---- ranking --------------------------------------------------------------------------------
 
 

@@ -607,6 +607,29 @@
 	const BUSY_STATES = ['grabbed', 'downloading', 'importing'];
 	const busyItem = (state: string) => BUSY_STATES.includes(state);
 	const filesOf = (wid: string) => files.filter((f) => (f.wanted_item_ids ?? []).includes(wid));
+	// what a downloaded item has and what it's after: "Has HDTV 1080p · looking for WEB
+	// 1080p" (the top of its list), or "· done upgrading"; nothing for a list that doesn't
+	// swap copies. Its version's list (the main one's: the title's)
+	function goalNote(w: S['WantedOut'] | null | undefined): string {
+		if (!w || w.state !== 'acquired' || !title) return '';
+		const pid = w.version_id ? versions.find((v) => v.id === w.version_id)?.profile_id : title.profile_id;
+		const p = profiles.find((x) => x.id === pid);
+		const f = filesOf(w.id)[0];
+		if (!p || !f) return '';
+		const q = String(f.quality.name);
+		const tier = p.ladder.find((t) => t.qualities.includes(q));
+		const have = tier && !tier.qualities.every((x) => x === 'Unknown' || x === 'Unknown-Audio') ? tier.name : q;
+		if (w.cutoff_met) return tx.has_done_upgrading(have);
+		return p.upgrade_allowed ? tx.has_looking_for(have, p.cutoff) : '';
+	}
+	// an episode's items still looking for better, each said (its version's resolution first
+	// when it has others)
+	const lookingNotes = (e: S['EpisodeOut']) => {
+		const extras = extrasFor(e.id);
+		return [e.wanted, ...extras]
+			.filter((w) => w.state === 'acquired' && !w.cutoff_met && goalNote(w))
+			.map((w) => (extras.length ? `${resOf(w.version_id)}: ${goalNote(w)}` : goalNote(w)));
+	};
 	// each row's name, by its wanted item: "S01E03 In Perpetuity", an album's, an item's
 	const rowNames = $derived.by(() => {
 		const out = new Map<string, string>();
@@ -1269,6 +1292,8 @@
 		<!-- the season's own setting, said, not hidden in the checkbox -->
 		<span class="muted small new-eps">{tx.new_episodes_in_this_season_will}</span>
 	{/if}
+	{@const looking = x.episodes.filter((e) => lookingNotes(e).length).length}
+	{#if looking}<span class="muted small goal">{tx.looking_for_better(looking)}</span>{/if}
 	{#if x.episodes.length}
 		{@const got = x.episodes.filter((e) => e.wanted.state === 'acquired').length}
 		<span class="season-bar" aria-hidden="true"><span style:width="{(100 * got) / x.episodes.length}%"></span></span>
@@ -1354,12 +1379,9 @@
 						{:else if wanted.state === 'missing' && wanted.monitored && title.available_from && title.available_from > todayIso()}
 							<span class="muted small with-icon"><StatusIcon tone="upcoming" />{notOut(title.available_from)}</span>
 						{:else if !(wanted.state === 'acquired' && strip.length)}<Badge state={wanted.state} monitored={wanted.monitored} />{/if}
-						{#if wanted.lock}<span class="badge" title={tx.automatic_search_leaves_it_alone}>{tx.locked}</span>{/if}
-						{#if wanted.state === 'acquired'}
-							<span class="badge {wanted.cutoff_met ? 'ok' : 'warn'}">
-								{wanted.cutoff_met ? tx.quality_target_met : tx.below_quality_target}
-							</span>
-						{/if}
+						{#if wanted.lock === 'manual'}<span class="badge" title={tx.automatic_search_leaves_it_alone}>{tx.locked}</span>{/if}
+						{#if goalNote(wanted)}<span class="muted small goal">{extrasFor(null).length ? `${mainRes}: ` : ''}{goalNote(wanted)}</span>{/if}
+						{#each extrasFor(null) as w (w.id)}{#if goalNote(w)}<span class="muted small goal">{resOf(w.version_id)}: {goalNote(w)}</span>{/if}{/each}
 						<span class="muted small">
 							{wanted.last_search_at ? tx.searched_ago(ago(wanted.last_search_at)) : tx.never_searched}{wanted.next_search_at && new Date(wanted.next_search_at).getUTCFullYear() >= 9999 ? tx.held_by_server : wanted.next_search_at && wanted.state !== 'acquired' ? tx.next_ago(ago(wanted.next_search_at)) : ''}
 						</span>
@@ -1914,6 +1936,7 @@
 													<span class="ep-text">{#if plexEp(x.number, e)}<a class="ep-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title={tx.watch_in(serverApp)}>{epName(x.number, e) ?? tx.episode_n(e.number)}</a>{:else}{epName(x.number, e) ?? tx.episode_n(e.number)}{/if}
 														<!-- what happens in it: its first lines, More for the rest -->
 														{#if e.overview}<span class="item-about"><Blurb text={e.overview} lines={2} small /></span>{/if}
+														{#each lookingNotes(e) as note (note)}<span class="muted small goal">{note}</span>{/each}
 														{#if keptLabel(e.wanted.id)}<span class="phone-state"><span class="muted small kept">{keptLabel(e.wanted.id)}</span></span>{/if}
 														{#if extrasFor(e.id).length}{@const vs = versionsOf(e.wanted, extrasFor(e.id))}{#if vs.have.length || vs.coming.length}<span class="ver-phone">{@render versionLine(e.wanted, extrasFor(e.id))}</span>{/if}{/if}
 													</span>

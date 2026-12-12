@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, computed_field
 from fetchbox.core.concurrency import etag
 from fetchbox.core.errors import problem_responses as pr
 from fetchbox.modules.auth.deps import CurrentPrincipal, require
+from fetchbox.modules.profiles.defaults import KINDS
 from fetchbox.modules.profiles.formats import Condition, ReleaseInfo
 from fetchbox.modules.profiles.models import CustomFormat, QualityProfile
 from fetchbox.modules.profiles.profile import (
@@ -64,6 +65,24 @@ async def list_qualities() -> list[QualityOut]:
         QualityOut(name=q.name, resolution=q.resolution, default_size=default_size(q.name))
         for q in CATALOG
     ]
+
+
+class QualityKindOut(BaseModel):
+    family: str = Field(
+        description='"2160p", "1080p", "720p" or "480p": one resolution\'s kinds; "any": '
+        'Any\'s resolutions; "lossless", "lossy", "any-audio": music\'s'
+    )
+    media: Literal["video", "music"]
+    name: str = Field(description='As a list\'s tier is named ("WEB 1080p")')
+    qualities: list[str]
+
+
+@router.get("/quality-kinds", response_model=list[QualityKindOut], dependencies=_read)
+async def list_kinds() -> list[QualityKindOut]:
+    """The kinds of copy a list can hold, by family, best first: what Settings offers to
+    put back on a list (those not on it). Unknown isn't one: only Any takes it, at the
+    bottom."""
+    return [QualityKindOut(**k) for k in KINDS]
 
 
 # ---- quality profiles ---------------------------------------------------------------------

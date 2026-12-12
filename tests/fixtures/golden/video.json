@@ -489,7 +489,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -867,7 +867,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -1126,7 +1126,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -1385,7 +1385,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -1539,7 +1539,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-720p",
@@ -1732,7 +1732,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -1847,7 +1847,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -2016,7 +2016,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       8,
@@ -2252,7 +2252,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -2403,7 +2403,7 @@
    },
    "480p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -3087,7 +3087,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -3202,7 +3202,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -3317,7 +3317,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -3694,7 +3694,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -3809,7 +3809,7 @@
   "decisions": {
    "1080p": {
     "accepted": false,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -3959,7 +3959,7 @@
    },
    "480p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "DVD",
@@ -4192,7 +4192,7 @@
   "decisions": {
    "1080p": {
     "accepted": false,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -4606,7 +4606,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-720p",
@@ -4809,7 +4809,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -5199,7 +5199,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -5735,7 +5735,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "dolby_vision"
@@ -5807,7 +5807,7 @@
   "decisions": {
    "1080p": {
     "accepted": false,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "three_d"
@@ -5939,7 +5939,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -6231,7 +6231,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "atmos"
@@ -6356,7 +6356,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -7001,7 +7001,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -7383,7 +7383,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -7654,7 +7654,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -7900,7 +7900,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -8424,7 +8424,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -8568,7 +8568,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       4,
@@ -9038,7 +9038,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       3,
@@ -9560,7 +9560,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -9958,7 +9958,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       2,
@@ -10460,7 +10460,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -10550,7 +10550,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -10926,7 +10926,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -11070,7 +11070,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -11322,7 +11322,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       5,
@@ -11644,7 +11644,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       2,
@@ -11858,7 +11858,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -12002,7 +12002,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -12118,7 +12118,7 @@
    },
    "480p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "DVD",
@@ -12207,7 +12207,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -12656,7 +12656,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -12771,7 +12771,7 @@
   "decisions": {
    "1080p": {
     "accepted": false,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -12895,7 +12895,7 @@
   "decisions": {
    "1080p": {
     "accepted": false,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -13204,7 +13204,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-720p",
@@ -13604,7 +13604,7 @@
    },
    "480p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -13738,7 +13738,7 @@
    },
    "480p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "DVD",
@@ -13827,7 +13827,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -14136,7 +14136,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "WEBDL-2160p",
@@ -14382,7 +14382,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "dolby_vision",
@@ -14588,7 +14588,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -14847,7 +14847,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -15371,7 +15371,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -15786,7 +15786,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -15901,7 +15901,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -16174,7 +16174,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-720p",
@@ -16276,7 +16276,7 @@
    },
    "480p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-480p",
@@ -16482,7 +16482,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -16966,7 +16966,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -17124,7 +17124,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -17305,7 +17305,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -17635,7 +17635,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -17896,7 +17896,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -18122,7 +18122,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -18287,7 +18287,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -18464,7 +18464,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -18638,7 +18638,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -18803,7 +18803,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -18968,7 +18968,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -19145,7 +19145,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -19319,7 +19319,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -19418,7 +19418,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       5,
@@ -19852,7 +19852,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -20098,7 +20098,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -20359,7 +20359,7 @@
   "decisions": {
    "1080p": {
     "accepted": false,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "three_d"
@@ -20906,7 +20906,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -21021,7 +21021,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -21175,7 +21175,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-720p",
@@ -21251,7 +21251,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -21416,7 +21416,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "WEBDL-2160p",
@@ -21596,7 +21596,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -21711,7 +21711,7 @@
   "decisions": {
    "1080p": {
     "accepted": false,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -22115,7 +22115,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "WEBDL-2160p",
@@ -22430,7 +22430,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -22545,7 +22545,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -22660,7 +22660,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -22788,7 +22788,7 @@
    },
    "2160p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-2160p",
@@ -22825,7 +22825,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-2160p",
@@ -22890,7 +22890,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -23159,7 +23159,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-720p",
@@ -23393,7 +23393,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-720p",
@@ -23670,7 +23670,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       2,
@@ -23752,7 +23752,7 @@
   "decisions": {
    "1080p": {
     "accepted": false,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       2,
@@ -24081,7 +24081,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -24547,7 +24547,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -24662,7 +24662,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "lossless_audio"
@@ -24789,7 +24789,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -25058,7 +25058,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-720p",
@@ -25255,7 +25255,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -25504,7 +25504,7 @@
    },
    "2160p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "lossless_audio"
@@ -25547,7 +25547,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "lossless_audio"
@@ -25618,7 +25618,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -25890,7 +25890,7 @@
    },
    "2160p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-2160p",
@@ -25927,7 +25927,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-2160p",
@@ -26637,7 +26637,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -26752,7 +26752,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -26867,7 +26867,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -26982,7 +26982,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -27136,7 +27136,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-720p",
@@ -27592,7 +27592,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -27834,7 +27834,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -27949,7 +27949,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -28661,7 +28661,7 @@
    },
    "480p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -28769,7 +28769,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -28938,7 +28938,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -29028,7 +29028,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -29260,7 +29260,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -29545,7 +29545,7 @@
    },
    "480p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "DVD",
@@ -29751,7 +29751,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -30352,7 +30352,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -30467,7 +30467,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "lossless_audio"
@@ -30594,7 +30594,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -30709,7 +30709,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "lossless_audio"
@@ -30836,7 +30836,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -31475,7 +31475,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "dolby_vision"
@@ -31544,7 +31544,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -31659,7 +31659,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -31774,7 +31774,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -32169,7 +32169,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "WEBDL-2160p",
@@ -32351,7 +32351,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -32466,7 +32466,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -32962,7 +32962,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -33077,7 +33077,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -33194,7 +33194,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -33311,7 +33311,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "lossless_audio"
@@ -33439,7 +33439,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "lossless_audio"
@@ -33566,7 +33566,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "lossless_audio"
@@ -33693,7 +33693,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "lossless_audio"
@@ -33820,7 +33820,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "lossless_audio"
@@ -33947,7 +33947,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -34064,7 +34064,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "lossless_audio"
@@ -34191,7 +34191,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -34306,7 +34306,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "lossless_audio"
@@ -34433,7 +34433,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "lossless_audio"
@@ -34691,7 +34691,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "atmos",
@@ -34823,7 +34823,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "atmos",
@@ -34956,7 +34956,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "atmos",
@@ -35207,7 +35207,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -35441,7 +35441,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -35556,7 +35556,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -35671,7 +35671,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -35786,7 +35786,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -35901,7 +35901,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -36016,7 +36016,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -36131,7 +36131,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -36246,7 +36246,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -36361,7 +36361,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -36476,7 +36476,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -36591,7 +36591,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -36706,7 +36706,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -36821,7 +36821,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -36936,7 +36936,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -37051,7 +37051,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -37166,7 +37166,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -37281,7 +37281,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -37396,7 +37396,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -37511,7 +37511,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -37626,7 +37626,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -37741,7 +37741,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -37856,7 +37856,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -37971,7 +37971,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -38088,7 +38088,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "lossless_audio"
@@ -38215,7 +38215,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "lossless_audio"
@@ -38342,7 +38342,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -38462,7 +38462,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -38577,7 +38577,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -38692,7 +38692,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -38807,7 +38807,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -38922,7 +38922,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -43856,7 +43856,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "HDTV-2160p",
@@ -43973,7 +43973,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "WEBDL-2160p",
@@ -44174,7 +44174,7 @@
    },
    "2160p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-2160p",
@@ -44211,7 +44211,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-2160p",
@@ -44326,7 +44326,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "WEBDL-2160p",
@@ -44453,7 +44453,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "dolby_vision",
@@ -44582,7 +44582,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "dolby_vision"
@@ -44710,7 +44710,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "dolby_vision"
@@ -44837,7 +44837,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "dolby_vision"
@@ -44956,7 +44956,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "WEBDL-2160p",
@@ -45081,7 +45081,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "hdr10_plus"
@@ -45200,7 +45200,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "WEBDL-2160p",
@@ -45325,7 +45325,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "hdr10_plus"
@@ -45444,7 +45444,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "WEBDL-2160p",
@@ -45559,7 +45559,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "WEBDL-2160p",
@@ -45663,7 +45663,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-720p",
@@ -45893,7 +45893,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-720p",
@@ -46010,7 +46010,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-720p",
@@ -46127,7 +46127,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-720p",
@@ -46242,7 +46242,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-720p",
@@ -47408,7 +47408,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -47790,7 +47790,7 @@
    },
    "480p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "DVD",
@@ -47905,7 +47905,7 @@
    },
    "480p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "DVD",
@@ -48020,7 +48020,7 @@
    },
    "480p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "DVD",
@@ -48352,7 +48352,7 @@
   "decisions": {
    "1080p": {
     "accepted": false,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -48476,7 +48476,7 @@
   "decisions": {
    "1080p": {
     "accepted": false,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -48841,7 +48841,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -48958,7 +48958,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -49814,7 +49814,7 @@
   "decisions": {
    "1080p": {
     "accepted": false,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -50320,7 +50320,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -50435,7 +50435,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -50602,7 +50602,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "WEBDL-2160p",
@@ -52499,7 +52499,7 @@
   "decisions": {
    "1080p": {
     "accepted": false,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -53471,7 +53471,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -53828,7 +53828,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -54118,7 +54118,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -54656,7 +54656,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-720p",
@@ -54732,7 +54732,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -55688,7 +55688,7 @@
   "decisions": {
    "1080p": {
     "accepted": false,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -55812,7 +55812,7 @@
   "decisions": {
    "1080p": {
     "accepted": false,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -56736,7 +56736,7 @@
    },
    "480p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-480p",
@@ -56825,7 +56825,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -57205,7 +57205,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -57562,7 +57562,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -57677,7 +57677,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -57792,7 +57792,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -57909,7 +57909,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -58517,7 +58517,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -58632,7 +58632,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -58747,7 +58747,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -58862,7 +58862,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -59013,7 +59013,7 @@
    },
    "480p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       4,
@@ -59229,7 +59229,7 @@
    },
    "480p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -59441,7 +59441,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -59638,7 +59638,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       2,
@@ -59917,7 +59917,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       0,
@@ -60007,7 +60007,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       4,
@@ -60415,7 +60415,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -62140,7 +62140,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -64448,7 +64448,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -66462,7 +66462,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -66772,7 +66772,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-720p",
@@ -66874,7 +66874,7 @@
    },
    "480p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-480p",
@@ -66963,7 +66963,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -67078,7 +67078,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -67221,7 +67221,7 @@
    },
    "480p": {
     "accepted": false,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "DVD",
@@ -67375,7 +67375,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "atmos"
@@ -67625,7 +67625,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "hdr10_plus",
@@ -68274,7 +68274,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -68656,7 +68656,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -68771,7 +68771,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -69202,7 +69202,7 @@
    },
    "480p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-576p",
@@ -69369,7 +69369,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       3,
@@ -69464,7 +69464,7 @@
    },
    "2160p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "lossless_audio"
@@ -69507,7 +69507,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "lossless_audio"
@@ -69593,7 +69593,7 @@
    },
    "2160p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "lossless_audio"
@@ -69636,7 +69636,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "lossless_audio"
@@ -69765,7 +69765,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "atmos"
@@ -69953,7 +69953,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -72506,7 +72506,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -73074,7 +73074,7 @@
    },
    "480p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "DVD",
@@ -73278,7 +73278,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -73537,7 +73537,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -73652,7 +73652,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -73767,7 +73767,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -74128,7 +74128,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -74514,7 +74514,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -74711,7 +74711,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       3,
@@ -74912,7 +74912,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -75027,7 +75027,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -75181,7 +75181,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-720p",
@@ -77333,7 +77333,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -77715,7 +77715,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -78637,7 +78637,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -80405,7 +80405,7 @@
    },
    "720p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -81016,7 +81016,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -81131,7 +81131,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -82200,7 +82200,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -82328,7 +82328,7 @@
    },
    "2160p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-2160p",
@@ -82365,7 +82365,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-2160p",
@@ -82576,7 +82576,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -82691,7 +82691,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -82933,7 +82933,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -83048,7 +83048,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -83345,7 +83345,7 @@
    },
    "480p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -83707,7 +83707,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -83822,7 +83822,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -84260,7 +84260,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [
      "atmos"
@@ -85028,7 +85028,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -86078,7 +86078,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -86193,7 +86193,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -88655,7 +88655,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -88809,7 +88809,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       1,
@@ -91863,7 +91863,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -94008,7 +94008,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -94249,7 +94249,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -94364,7 +94364,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -94711,7 +94711,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -94994,7 +94994,7 @@
    },
    "Any": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [
      [
       4,
@@ -95219,7 +95219,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
@@ -95453,7 +95453,7 @@
   "decisions": {
    "1080p": {
     "accepted": true,
-    "cutoff_met": true,
+    "cutoff_met": false,
     "episodes": [],
     "formats": [],
     "quality": "Bluray-1080p",
