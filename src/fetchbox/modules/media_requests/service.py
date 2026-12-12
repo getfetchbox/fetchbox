@@ -282,6 +282,13 @@ class RequestsService:
             return None
         return app if f"tmdb://{tmdb_id}" in ids else None
 
+    async def _new_versions(self, title: Title, asked: list[str]) -> list[str]:
+        """The versions asked for that the title doesn't have yet (its main one counts)."""
+        if not asked or self.versions is None:
+            return []
+        have = {v.profile_id for v in await self.versions.every(title.id)}
+        return [p for p in asked if p not in have]
+
     async def _complete(self, title_id: str) -> bool:
         """Everything wanted of it is here (In library)."""
         async with self.db.sessionmaker() as s:
@@ -333,6 +340,17 @@ class RequestsService:
         if keep == "forever" and not user.keep_forever:
             raise ConflictError("Keeping it for good isn't one of your choices: ask the admin")
         options = {k: v for k, v in (data.get("options") or {}).items() if v is not None}
+        wanted_versions = [str(p) for p in options.get("versions") or []]
+        if wanted_versions:
+            # extra versions: movies and shows, the profiles they're allowed (admins: any)
+            allowed = set(user.version_profiles or [])
+            if kind not in ("movie", "series"):
+                raise _bad("body.options.versions", "only movies and shows have versions")
+            if user.role != "admin" and not set(wanted_versions) <= allowed:
+                raise ConflictError("You can't ask for that version: ask the admin")
+            options["versions"] = list(dict.fromkeys(wanted_versions))
+        else:
+            options.pop("versions", None)
         album = options.get("album_mbid") if kind == "music" else None
         if album is not None and not _is_mbid(album):
             raise _bad("body.options.album_mbid", "an album's MusicBrainz id")
@@ -367,7 +385,11 @@ class RequestsService:
                                          (song or {}).get("title"))  # fmt: skip
             if have in ("album", "song"):
                 raise ConflictError(f"{data.get('name') or 'It'} is already in the library")
-        elif title is not None and await self._complete(title.id):
+        elif (
+            title is not None
+            and not await self._new_versions(title, wanted_versions)
+            and await self._complete(title.id)
+        ):
             raise ConflictError(f"{title.name} is already in the library")
         if title is None and (app := await self._in_server(kind, tmdb_id)):
             raise ConflictError(f"{data.get('name') or 'This'} is already in {app}")
@@ -387,7 +409,9 @@ class RequestsService:
         await self.bus.emit("requests.created", subject=Subject(type="request", id=req.id),
                             actor=Actor(type="user", id=user.id, name=user.username),
                             name=req.name, user=_who(user))  # fmt: skip
-        if title is not None:  # already on its way (someone's request, or the admin's)
+        if title is not None and (
+            user.auto_approve or not await self._new_versions(title, wanted_versions)
+        ):  # already on its way (someone's request, or the admin's), and nothing new asked
             return await self._approve(req, {}, SYSTEM, title=title, user=user)
         if user.auto_approve:
             return await self._approve(req, {}, SYSTEM, user=user, background=background)
@@ -478,6 +502,8 @@ class RequestsService:
             raise NotFoundError("user", user_id)
         return user
 
+    versions: Any = None  # the title versions service (set by the app)
+
     def register(self, jobs: JobRunner) -> None:
         self.jobs = jobs
 
@@ -525,6 +551,10 @@ class RequestsService:
                 owned_before = title is not None
             if title is None:
                 title = await self._add(req, options, actor)
+        if req.kind in ("movie", "series") and self.versions is not None:
+            for pid in options.get("versions") or []:
+                if pid != title.profile_id:
+                    await self.versions.add(title.id, str(pid), actor=actor)
         async with self.db.sessionmaker() as s:
             row = await s.get(MediaRequest, req.id)
             assert row is not None
@@ -812,6 +842,41 @@ class RequestsService:
         where = f": watch it in {app}" if app else ""
         await self.notify([row.user_id], "available", f"{row.name} is ready{where}", req=row)
 
+    async def _check_versions(self, req: MediaRequest) -> int:
+        """Each extra version asked for, once all of it is here: "ready in 2160p", once."""
+        asked = [str(p) for p in (req.options or {}).get("versions") or []]
+        told = set((req.options or {}).get("versions_ready") or [])
+        if not asked or req.title_id is None or self.versions is None:
+            return 0
+        from fetchbox.modules.media.models import TitleVersion, WantedItem
+
+        ready: list[tuple[str, str]] = []
+        for v in await self.versions.every(req.title_id):
+            if v.main or v.profile_id not in asked or v.profile_id in told:
+                continue
+            async with self.db.sessionmaker() as s:
+                states = list(
+                    (
+                        await s.execute(
+                            select(WantedItem.state)
+                            .join(TitleVersion, TitleVersion.id == WantedItem.version_id)
+                            .where(TitleVersion.id == v.id)
+                        )
+                    ).scalars()
+                )
+            if states and all(st == "acquired" for st in states):
+                ready.append((v.profile_id, v.resolution))
+        if not ready:
+            return 0
+        async with self.db.sessionmaker() as s:
+            row = await s.get(MediaRequest, req.id)
+            assert row is not None
+            row.options = {**row.options, "versions_ready": sorted(told | {p for p, _ in ready})}
+            await s.commit()
+        for _, res in ready:
+            await self.notify([req.user_id], "available", f"{req.name} is ready in {res}", req=req)
+        return len(ready)
+
     async def _server_app(self) -> str:
         try:
             return (await self.integrations.media_server())[1]
@@ -828,6 +893,7 @@ class RequestsService:
         counts = {"available": 0, "watched": 0, "warned": 0, "removed": 0, "kept": 0}
         now = utcnow()
         for req, user in await self.find(states=["approved"]):
+            await self._check_versions(req)  # an extra version asked for, all here
             if req.available_at is None:
                 await self._check_available(req)
                 if (req := await self.get(req.id)).available_at is not None:

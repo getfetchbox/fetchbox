@@ -37,6 +37,7 @@ NOTICES: list[tuple[str, str]] = [
     ("{name} is kept until {date}", "{name} останется до {date}"),
     ("{name} is kept", "{name} останется"),
     ("{name} is ready: watch it in {app}", "{name} готово: смотрите в {app}"),
+    ("{name} is ready in {version}", "{name} готово в {version}"),
     ("{name} is ready", "{name} готово"),
     ("{name} will be deleted tomorrow, from {app} too; it's still sharing (ratio {ratio}): deleting stops that",
      "{name} будет удалено завтра, и из {app}; оно ещё раздаётся (рейтинг {ratio}): удаление остановит раздачу"),

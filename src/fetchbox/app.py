@@ -433,6 +433,7 @@ def create_app(
             library=app.state.library, integrations=app.state.integrations,
             discovery=discovery,
         )  # fmt: skip
+        requests.versions = app.state.versions
         app.state.requests = requests
         if getattr(app.state, "plugin_titles", None) is not None:
             # requests for plugins' kinds (Comics, Books): which run, adding one's title

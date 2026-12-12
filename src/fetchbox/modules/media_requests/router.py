@@ -101,6 +101,9 @@ class UserOut(BaseModel):
     auto_approve: bool
     keep_forever: bool
     kinds: list[str] | None = Field(description="What they may request; null: every kind")
+    version_profiles: list[str] = Field(
+        default=[], description="Profiles they may also ask for as extra versions (empty: none)"
+    )
     email: str | None = Field(default=None, description="For emailing their invite")
     notify_email: bool = Field(default=False, description="Their notifications are emailed")
     ntfy_url: str | None = Field(default=None, description="Their notifications are pushed here")
@@ -144,6 +147,9 @@ class UserPatch(BaseModel):
     keep_forever: bool | None = None
     kinds: list[Kind] | None = None
     every_kind: bool = Field(default=False, description="Let them request every kind")
+    version_profiles: list[str] | None = Field(
+        default=None, description="Profiles they may also ask for as extra versions ([]: none)"
+    )
     email: str | None = Field(default=None, max_length=320)
     media_user: MediaUser | None = Field(default=None, description="Link them (null: unlink)")
     notify_email: bool | None = None
@@ -183,6 +189,7 @@ def _user_out(
         id=u.id, username=u.username, name=u.display_name or u.username,
         role="admin" if u.role == "admin" else "requester", enabled=u.enabled,
         auto_approve=u.auto_approve, keep_forever=u.keep_forever, kinds=u.kinds,
+        version_profiles=u.version_profiles or [],
         email=u.email, signs_in_with=ways, media_user=linked,
         notify_email=u.notify_email, ntfy_url=u.ntfy_url,
         watchlist=WatchlistState(via=wl.via, last_read=wl.last_sync_at, titles=wl.last_count,
@@ -707,6 +714,18 @@ class RequestOptions(BaseModel):
         default=None, max_length=200,
         description="A plugin's media kind (comics, books): its id for it, from its search",
     )  # fmt: skip
+    versions: list[str] | None = Field(
+        default=None,
+        description="Movies and shows: profiles to keep extra versions in too (2160p beside "
+        "the main one); only those the requester is allowed",
+    )
+
+
+class RequestVersion(BaseModel):
+    profile_id: str
+    resolution: str = Field(description='"2160p" (else the profile\'s name)')
+    have: int = Field(description="How many of its episodes (or the movie) are here")
+    total: int = Field(description="How many there are to get (0: not added yet)")
 
 
 class RequestOut(BaseModel):
@@ -739,6 +758,9 @@ class RequestOut(BaseModel):
     ended_at: datetime | None
     restorable: bool = Field(default=False, description="Removed, and Restore can try")
     title: TitleState | None = Field(default=None, description="Where its title is now")
+    versions: list[RequestVersion] = Field(
+        default=[], description="The extra versions asked for, and how far each has got"
+    )
 
 
 class RequestIn(BaseModel):
@@ -822,15 +844,59 @@ async def _states(request: Request, title_ids: set[str]) -> dict[str, TitleState
     return {t.id: _stage(t) for t in await _many(media, rows)}
 
 
+async def _versions(
+    request: Request, rows: list[tuple[MediaRequest, AppUser]]
+) -> dict[str, list[RequestVersion]]:
+    """Each request's extra versions asked for: by profile, how many of its items are here."""
+    from sqlalchemy import select
+
+    from fetchbox.modules.media.models import TitleVersion, WantedItem
+    from fetchbox.modules.media.versions import resolution_of
+    from fetchbox.modules.profiles.service import to_spec
+
+    asked = {r.id: [str(p) for p in (r.options or {}).get("versions") or []] for r, _ in rows}
+    if not any(asked.values()):
+        return {}
+    profiles = {p.id: p for p in await request.app.state.profiles.list_profiles()}
+    titles = {r.title_id for r, _ in rows if r.title_id}
+    have: dict[tuple[str, str], tuple[int, int]] = {}
+    if titles:
+        async with request.app.state.media.db.sessionmaker() as s:
+            q = (
+                select(TitleVersion.title_id, TitleVersion.profile_id, WantedItem.state)
+                .join(WantedItem, WantedItem.version_id == TitleVersion.id)
+                .where(TitleVersion.title_id.in_(titles))
+            )
+            for tid, pid, state in (await s.execute(q)).all():
+                n, got = have.get((tid, pid), (0, 0))
+                have[(tid, pid)] = (n + 1, got + (state == "acquired"))
+    out: dict[str, list[RequestVersion]] = {}
+    for r, _ in rows:
+        for pid in asked[r.id]:
+            p = profiles.get(pid)
+            n, got = have.get((r.title_id or "", pid), (0, 0))
+            out.setdefault(r.id, []).append(
+                RequestVersion(
+                    profile_id=pid,
+                    resolution=resolution_of(to_spec(p), p.name) if p else pid,
+                    have=got,
+                    total=n,
+                )
+            )
+    return out
+
+
 async def _outs(request: Request, rows: list[tuple[MediaRequest, AppUser]]) -> list[RequestOut]:
     states = await _states(request, {r.title_id for r, _ in rows if r.title_id})
+    versions = await _versions(request, rows)
     return [
         RequestOut(
             **{
                 k: getattr(r, k)
                 for k in RequestOut.model_fields
-                if k not in ("user", "title") and hasattr(r, k)
+                if k not in ("user", "title", "versions") and hasattr(r, k)
             },
+            versions=versions.get(r.id, []),
             user=u.display_name or u.username,
             title=states.get(r.title_id) if r.title_id and r.state == "approved" else None,
             restorable=r.state == "removed" and bool(r.restore),
@@ -981,6 +1047,7 @@ class ProfileChoice(BaseModel):
     id: str
     name: str
     media: str
+    kind: str | None = Field(default=None, description="movie, series, music")
 
 
 class KindChoice(BaseModel):
@@ -1006,6 +1073,9 @@ class DiscoverOptions(BaseModel):
         description="Plex, Jellyfin, Emby: where you watch (empty: none, requests paused)"
     )
     auto_approve: bool
+    version_profiles: list[str] = Field(
+        default=[], description="Profiles you may also ask for as extra versions"
+    )
     until_watched: bool = Field(
         description="\"Keep until you've watched it\" works for you (you're linked to your "
         "media-server user); never for music"
@@ -1044,11 +1114,13 @@ async def discover_options(request: Request, p: CurrentPrincipal) -> DiscoverOpt
         plugin_kinds=plugin,
         keep_forever=user.keep_forever or user.role == "admin",
         keep_days=list(DAY_CHOICES),
-        profiles=[ProfileChoice(id=x.id, name=x.name, media=x.media) for x in rows],
+        profiles=[ProfileChoice(id=x.id, name=x.name, media=x.media, kind=x.kind) for x in rows],
         default_profiles=defaults,
         series_mode=cfg.rules.series.series_mode,
         minimum_availability=cfg.rules.movie.minimum_availability,
         server_app=app, auto_approve=user.auto_approve or user.role == "admin",
+        version_profiles=[x.id for x in rows if x.kind in ("movie", "series")]
+        if user.role == "admin" else (user.version_profiles or []),
     )  # fmt: skip
 
 

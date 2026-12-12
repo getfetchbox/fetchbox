@@ -2852,6 +2852,15 @@
       "description": "\"Keep until you've watched it\" works for you (you're linked to your media-server user); never for music",
       "title": "Until Watched",
       "type": "boolean"
+     },
+     "version_profiles": {
+      "default": [],
+      "description": "Profiles you may also ask for as extra versions",
+      "items": {
+       "type": "string"
+      },
+      "title": "Version Profiles",
+      "type": "array"
      }
     },
     "required": [
@@ -10429,6 +10438,18 @@
       "title": "Id",
       "type": "string"
      },
+     "kind": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "movie, series, music",
+      "title": "Kind"
+     },
      "media": {
       "title": "Media",
       "type": "string"
@@ -11685,6 +11706,21 @@
        }
       ],
       "description": "Music: just this song of the album"
+     },
+     "versions": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Movies and shows: profiles to keep extra versions in too (2160p beside the main one); only those the requester is allowed",
+      "title": "Versions"
      }
     },
     "title": "RequestOptions",
@@ -11917,6 +11953,15 @@
       "title": "User Id",
       "type": "string"
      },
+     "versions": {
+      "default": [],
+      "description": "The extra versions asked for, and how far each has got",
+      "items": {
+       "$ref": "#/components/schemas/RequestVersion"
+      },
+      "title": "Versions",
+      "type": "array"
+     },
      "watched_at": {
       "anyOf": [
        {
@@ -11973,6 +12018,63 @@
     "title": "RequestOut",
     "type": "object"
    },
+   "RequestVersion": {
+    "properties": {
+     "have": {
+      "description": "How many of its episodes (or the movie) are here",
+      "title": "Have",
+      "type": "integer"
+     },
+     "profile_id": {
+      "title": "Profile Id",
+      "type": "string"
+     },
+     "resolution": {
+      "description": "\"2160p\" (else the profile's name)",
+      "title": "Resolution",
+      "type": "string"
+     },
+     "total": {
+      "description": "How many there are to get (0: not added yet)",
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "profile_id",
+     "resolution",
+     "have",
+     "total"
+    ],
+    "title": "RequestVersion",
+    "type": "object"
+   },
+   "RescanCopy": {
+    "properties": {
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "resolution": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "From its name (2160), when it says",
+      "title": "Resolution"
+     }
+    },
+    "required": [
+     "path",
+     "resolution"
+    ],
+    "title": "RescanCopy",
+    "type": "object"
+   },
    "RescanOut": {
     "properties": {
      "adopted": {
@@ -11984,6 +12086,15 @@
       "description": "Of those, placed by Plex (their names didn't say)",
       "title": "By Plex",
       "type": "integer"
+     },
+     "copies": {
+      "default": [],
+      "description": "Second copies of what it has (no version of their resolution yet): left alone; adding a version keeps both",
+      "items": {
+       "$ref": "#/components/schemas/RescanCopy"
+      },
+      "title": "Copies",
+      "type": "array"
      },
      "folder": {
       "anyOf": [
@@ -15981,6 +16092,15 @@
       "title": "Username",
       "type": "string"
      },
+     "version_profiles": {
+      "default": [],
+      "description": "Profiles they may also ask for as extra versions (empty: none)",
+      "items": {
+       "type": "string"
+      },
+      "title": "Version Profiles",
+      "type": "array"
+     },
      "waiting": {
       "default": 0,
       "description": "Their requests waiting for an admin",
@@ -16184,6 +16304,15 @@
       "title": "Username",
       "type": "string"
      },
+     "version_profiles": {
+      "default": [],
+      "description": "Profiles they may also ask for as extra versions (empty: none)",
+      "items": {
+       "type": "string"
+      },
+      "title": "Version Profiles",
+      "type": "array"
+     },
      "waiting": {
       "default": 0,
       "description": "Their requests waiting for an admin",
@@ -16350,6 +16479,21 @@
        }
       ],
       "title": "Role"
+     },
+     "version_profiles": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Profiles they may also ask for as extra versions ([]: none)",
+      "title": "Version Profiles"
      }
     },
     "title": "UserPatch",

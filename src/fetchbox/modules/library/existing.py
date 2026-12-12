@@ -512,7 +512,9 @@ class ExistingLibrary:
             return await self._rescan_now(title)
 
     async def _rescan_now(self, title: Title) -> dict[str, Any]:
-        empty: dict[str, Any] = {"adopted": 0, "by_plex": 0, "unplaced": [], "folder": None}
+        empty: dict[str, Any] = {
+            "adopted": 0, "by_plex": 0, "unplaced": [], "folder": None, "copies": []
+        }  # fmt: skip
         if title.kind not in ("movie", "series"):
             if title.kind == "music" or self.plugins is None:
                 return empty
@@ -547,10 +549,26 @@ class ExistingLibrary:
         if not new:
             return out
         adopted = 0
+        by_res, vitems = await self._versions(title)
+        copies: list[dict[str, Any]] = []
         if title.kind == "movie":
             wanted = (await self.media.wanted_for([title.id])).get(title.id, [])
-            biggest = max(new, key=lambda f: f[1])[0]
-            adopted = int(await self.library.adopt(title, dest, biggest, wanted))
+            have_main = any(w.state == "acquired" for w in wanted)
+            biggest = max(size for _, size in new)
+            # biggest first: the main version gets the biggest file with no version of its
+            # own; a file of a version's resolution is that version's; another full copy
+            # (not an extra or a featurette: at least half the size) is listed
+            for p, size in sorted(new, key=lambda f: -f[1]):
+                vid = by_res.get(_res(p) or 0)
+                if vid and (vi := vitems.get((vid, None))) is not None:
+                    adopted += int(await self.library.adopt(title, dest, p, [vi]))
+                elif not have_main:
+                    if await self.library.adopt(title, dest, p, wanted):
+                        adopted += 1
+                        have_main = True
+                elif size >= biggest / 2:
+                    copies.append({"path": p, "resolution": _res(p)})
+            out["copies"] = copies
         else:
             rows = await self.media.episode_items(title.id)
             by_key = {(n, ep.number): w for n, ep, w in rows}
@@ -562,8 +580,17 @@ class ExistingLibrary:
                 keys = [k for k in file_episodes(p, by_air, by_abs) if k in by_key]
                 if not keys:
                     left.append((p, size))
+                    continue
+                # a file of a version's resolution is that version's episodes'
+                vid = by_res.get(_res(p) or 0)
+                mine = [vitems.get((vid, by_key[k].episode_id)) for k in keys] if vid else []
+                if vid and all(mine):
+                    adopted += int(await self.library.adopt(title, dest, p, [w for w in mine if w]))
+                elif all(by_key[k].state == "acquired" for k in keys):
+                    copies.append({"path": p, "resolution": _res(p)})  # a second copy
                 elif await self.library.adopt(title, dest, p, [by_key[k] for k in keys]):
                     adopted += 1
+            out["copies"] = copies
             if left and self.link_lookup is not None:
                 plex = await self._plex_episodes(title)
                 for p, size in list(left):
@@ -583,6 +610,39 @@ class ExistingLibrary:
         out["adopted"] = adopted
         return out
 
+    async def _versions(
+        self, title: Title
+    ) -> tuple[dict[int, str], dict[tuple[str, str | None], WantedItem]]:
+        """A title's extra versions: by resolution (2160 -> version id), and their items by
+        (version, episode or None for a movie)."""
+        from fetchbox.modules.media.models import TitleVersion
+        from fetchbox.modules.media.versions import resolution_of
+        from fetchbox.modules.profiles.service import to_spec
+
+        async with self.db.sessionmaker() as s:
+            versions = list(
+                (
+                    await s.execute(select(TitleVersion).where(TitleVersion.title_id == title.id))
+                ).scalars()
+            )
+            items = list(
+                (
+                    await s.execute(
+                        select(WantedItem).where(
+                            WantedItem.title_id == title.id, WantedItem.version_id.is_not(None)
+                        )
+                    )
+                ).scalars()
+            )
+        by_res: dict[int, str] = {}
+        for v in versions:
+            p = await self.library.profiles.get_profile(v.profile_id)
+            res = resolution_of(to_spec(p), p.name)
+            if res.endswith("p") and res[:-1].isdigit():
+                by_res.setdefault(int(res[:-1]), v.id)
+        vitems = {(str(w.version_id), w.episode_id): w for w in items}
+        return by_res, vitems
+
     async def _plex_episodes(self, title: Title) -> dict[str, tuple[int, int, int | None]]:
         """Plex's episode files for this show: file name -> (season, episode, size). One
         request for the whole show; nothing when no Plex has it."""
@@ -595,6 +655,11 @@ class ExistingLibrary:
             log.exception("library.rescan_plex_failed", title=title.name)
             return {}
         return dict(hit[1].files) if hit else {}
+
+
+def _res(path: str) -> int | None:
+    """A file's resolution from its name (2160, 1080, ...), or None."""
+    return parse_release(PurePosixPath(path).name).resolution
 
 
 def _size(p: Path) -> int | None:

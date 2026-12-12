@@ -756,7 +756,7 @@
 		const skip = coveredBy(scope);
 		const ask: VersionAsk = {
 			mode: 'add',
-			heading: tx.add_a_version_for(what),
+			heading: tx.versions_for(what),
 			what:
 				kind === 'movie'
 					? tx.version_what_movie(mainRes)
@@ -767,14 +767,28 @@
 							: tx.version_what_episode(mainRes),
 			note: kind === 'show' ? tx.version_later_show : kind === 'season' ? tx.version_later_season : tx.version_note_one,
 			choices: null,
-			add: (profileId: string) =>
+			have: [...skip],
+			// unticked: deleted from it (this title, season or episode), its files to the recycle folder
+			drop: (profileIds: string[]) =>
+				act('version', async () => {
+					for (const pid of profileIds) {
+						const v = extraVersions.find((x) => x.profile_id === pid);
+						if (!v) continue;
+						const qs = new URLSearchParams({ delete_files: 'true' });
+						if (scope.season != null) qs.set('season', String(scope.season));
+						for (const i of scope.itemIds ?? []) qs.append('item_ids', i);
+						await del(`/titles/${id}/versions/${v.id}?${qs}`);
+					}
+					await load();
+				}),
+			add: (profileIds: string[]) =>
 				act(
 					'version',
 					async () => {
-						await post(`/titles/${id}/versions`, { profile_id: profileId, season: scope.season ?? null, item_ids: scope.itemIds ?? null });
+						for (const profileId of profileIds) await post(`/titles/${id}/versions`, { profile_id: profileId, season: scope.season ?? null, item_ids: scope.itemIds ?? null });
 						await load();
 					},
-					tx.version_added(otherProfiles.find((p) => p.id === profileId)?.name ?? '')
+					tx.version_added(profileIds.map((p) => otherProfiles.find((x) => x.id === p)?.name ?? '').join(', '))
 				)
 		};
 		versionAsk = ask;
@@ -786,8 +800,9 @@
 			.catch(() => ({}) as Record<string, number>)
 			.then((sizes) => {
 				// (still this window: a newer one, or none, takes nothing from it)
+				// every other profile; the ones it has already (all of what's asked about) ticked
 				if (mine === versionAsks && versionAsk)
-					versionAsk = { ...ask, choices: otherProfiles.filter((p) => !skip.has(p.id)).map((p) => ({ profileId: p.id, name: p.name, size: sizes[p.id] ?? null })) };
+					versionAsk = { ...ask, choices: otherProfiles.map((p) => ({ profileId: p.id, name: p.name, size: skip.has(p.id) ? null : (sizes[p.id] ?? null) })) };
 			});
 	}
 	function removeVersion(v: S['VersionOut'], scope: { season?: number; itemIds?: string[] }, what: string) {
@@ -1021,6 +1036,13 @@
 			const r = await post<S['RescanOut']>(`/titles/${id}/rescan`);
 			const parts = [r.adopted ? tx.rescan_found(r.adopted, r.by_plex) : tx.rescan_nothing];
 			if (r.unplaced.length) parts.push(tx.rescan_unplaced(r.unplaced.length, r.unplaced.map((p) => p.split('/').pop()).join(', ')));
+			// second copies it couldn't place (no version of their resolution): by resolution
+			const byRes = new Map<string, number>();
+			for (const c of r.copies ?? []) {
+				const res = c.resolution ? `${c.resolution}p` : '?';
+				byRes.set(res, (byRes.get(res) ?? 0) + 1);
+			}
+			for (const [res, n] of byRes) parts.push(tx.rescan_copies(n, res));
 			message = parts.join(' ');
 			if (r.adopted && pluginTitle) pluginItems = await get<S['PluginItemOut'][]>(`/plugins/titles/${id}/items`);
 		});
@@ -1211,6 +1233,20 @@
 {#snippet stateIcon(words: string, tone: StatusTone, state: string)}{#if words}<span class="muted small row-state" role="img" title={words} aria-label={words}><StatusIcon {tone} /></span>{:else}<Badge {state} iconOnly />{/if}{/snippet}
 <!-- what's there of an item with versions: "1080p | 2160p ✓" (green), and what's on its
      way, "· 2160p ↓" (blue); with nothing there, its usual icon shows instead -->
+<!-- under Quality: the title's other versions (each deleted with its ✕), and Add a version -->
+{#snippet alsoKeep(kind: 'movie' | 'show')}
+	{#if canVersion || extraVersions.length}
+		<div class="set">
+			<span class="set-label">{tx.also_keep_label}</span>
+			<div class="set-value also">
+				{#each extraVersions as v (v.id)}
+					<span class="ver-pick">{v.resolution}<button type="button" class="ver-x" aria-label={tx.remove_version(v.resolution)} title={tx.remove_version(v.resolution)} onclick={() => removeVersion(v, {}, title!.name)} disabled={!!busy}>✕</button></span>
+				{/each}
+				{#if canVersion}<button type="button" class="link small" onclick={() => addVersion({}, title!.name, kind)} disabled={!!busy}>{tx.add_a_version}</button>{/if}
+			</div>
+		</div>
+	{/if}
+{/snippet}
 {#snippet versionLine(main: S['WantedOut'] | null, extras: S['WantedOut'][])}
 	{@const vs = versionsOf(main, extras)}
 	<span class="ver">{#if vs.have.length}<span class="ver-have">{vs.have.join(' | ')} ✓</span>{/if}{#if vs.coming.length}<span class="ver-coming">{vs.have.length ? ' · ' : ''}{vs.coming.map((r) => `${r} ↓`).join(' · ')}</span>{/if}</span>
@@ -1331,8 +1367,6 @@
 								<button role="menuitem" onclick={pick(interactive)} disabled={!!busy}>{tx.choose_a_release}</button>
 								{#if wanted.state === 'acquired'}<button role="menuitem" onclick={pick(redownload)} disabled={!!busy}>{extraVersions.length ? tx.different_release_of(mainRes) : tx.download_a_different_release}</button>{/if}
 								{#each extrasFor(null).filter((w) => w.state === 'acquired') as w (w.id)}<button role="menuitem" onclick={pick(() => differentRelease(`${title!.name} (${resOf(w.version_id)})`, `/wanted/${w.id}/redownload`))} disabled={!!busy}>{tx.different_release_of(resOf(w.version_id))}</button>{/each}
-								{#if canVersion}<button role="menuitem" onclick={pick(() => addVersion({}, title!.name, 'movie'))} disabled={!!busy}>{tx.add_a_version}</button>{/if}
-								{#each extraVersions as v (v.id)}<button role="menuitem" class="danger" onclick={pick(() => removeVersion(v, {}, title!.name))} disabled={!!busy}>{tx.remove_version(v.resolution)}</button>{/each}
 								{#if wanted.lock === 'manual'}<button role="menuitem" onclick={pick(unlock)} disabled={!!busy}>{tx.unlock}</button>{/if}
 								<hr />
 								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title={tx.count_files_already_in_its_folder}>{tx.rescan_folder}</button>
@@ -1358,6 +1392,7 @@
 								</label>
 							</div>
 						</div>
+						{@render alsoKeep('movie')}
 						{@render sizes()}
 						<div class="set">
 							<span class="set-label">{tx.start_searching}</span>
@@ -1449,8 +1484,6 @@
 							<div class="menu" role="menu">
 								{#if title.episodes?.missing}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy} title={tx.every_season_with_aired_episodes_still}>{tx.search_all_missing}</button>{/if}
 								<button role="menuitem" onclick={pick(chooseTitle)} disabled={!!busy}>{tx.choose_a_release}</button>
-								{#if canVersion}<button role="menuitem" onclick={pick(() => addVersion({}, title!.name, 'show'))} disabled={!!busy}>{tx.add_a_version}</button>{/if}
-								{#each extraVersions as v (v.id)}<button role="menuitem" class="danger" onclick={pick(() => removeVersion(v, {}, title!.name))} disabled={!!busy}>{tx.remove_version(v.resolution)}</button>{/each}
 								{#if !watching && watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">{tx.open_in_2(watchAt.app || 'Plex')}</a>{/if}
 								<hr />
 								{#if files.length}<button role="menuitem" onclick={pick(infoTitle)}>{tx.file_info}</button>{/if}
@@ -1473,6 +1506,7 @@
 								</select>
 							</div>
 						</div>
+						{@render alsoKeep('show')}
 						<div class="set">
 							<span class="set-label">{tx.download}</span>
 							<div class="set-value">
@@ -1844,8 +1878,7 @@
 													run: () => differentRelease(`${title!.name} ${seasonName(x.number)}`, `/titles/${id}/seasons/${x.number}/redownload`)
 												},
 												'-',
-												canVersion && x.episodes.length > 0 && { label: tx.add_a_version, run: () => addVersion({ season: x.number }, seasonName(x.number), 'season') },
-												...seasonVersions(x).map(({ v }) => ({ label: tx.remove_version(v.resolution), danger: true, run: () => removeVersion(v, { season: x.number }, seasonName(x.number)) })),
+												(canVersion || seasonVersions(x).length > 0) && x.episodes.length > 0 && { label: tx.versions_menu, run: () => addVersion({ season: x.number }, seasonName(x.number), 'season') },
 												'-',
 												...seasonPlugins.map((a) => ({ label: srv(a.label), run: () => runItem(a, `${title!.id}:${x.number}`) }))
 											]}
@@ -1904,11 +1937,7 @@
 																run: () => differentRelease(`${title!.name} ${epCode(x.number, e)} (${resOf(w.version_id)})`, `/wanted/${w.id}/redownload`)
 															})),
 														'-',
-														canVersion && { label: tx.add_a_version, run: () => addVersion({ itemIds: [e.wanted.id] }, epCode(x.number, e), 'episode') },
-														...extrasFor(e.id).map((w) => {
-															const v = extraVersions.find((x) => x.id === w.version_id);
-															return v && { label: tx.remove_version(v.resolution), danger: true, run: () => removeVersion(v, { itemIds: [e.wanted.id] }, epCode(x.number, e)) };
-														}),
+														(canVersion || extrasFor(e.id).length > 0) && { label: tx.versions_menu, run: () => addVersion({ itemIds: [e.wanted.id] }, epCode(x.number, e), 'episode') },
 														'-',
 														...itemActionsHere.filter((a) => !a.needs_file || e.wanted.state === 'acquired').map((a) => ({ label: srv(a.label), run: () => runItem(a, e.wanted.id) }))
 													]}
@@ -2772,6 +2801,31 @@
 	}
 	.phone-mon {
 		display: none;
+	}
+	.also {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.35rem 0.5rem;
+	}
+	.ver-pick {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.2rem;
+		padding: 0.1rem 0.25rem 0.1rem 0.6rem;
+		border-radius: 999px;
+		border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+		color: var(--accent);
+		font-size: 0.85rem;
+		white-space: nowrap;
+	}
+	.ver-x {
+		border: 0;
+		background: none;
+		padding: 0 0.3rem;
+		min-height: 0;
+		color: inherit;
+		line-height: 1;
 	}
 	/* versions: what's there (green), what's on its way (blue) */
 	.ver {

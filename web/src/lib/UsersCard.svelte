@@ -274,6 +274,17 @@
 		...pluginKinds.map((k): [string, string] => [k.id, k.name])
 	]);
 	const allows = (u: U, k: string) => !u.kinds || u.kinds.includes(k);
+	// the extra versions each may ask for: movie and TV profiles (none ticked: the main only)
+	let videoProfiles = $state<S['ProfileOut'][]>([]);
+	$effect(() => {
+		get<S['ProfileOut'][]>('/quality-profiles')
+			.then((ps) => (videoProfiles = ps.filter((p) => p.kind === 'movie' || p.kind === 'series')))
+			.catch(() => {});
+	});
+	function toggleVersion(u: U, id: string, on: boolean) {
+		const now = videoProfiles.map((p) => p.id).filter((x) => (x === id ? on : (u.version_profiles ?? []).includes(x)));
+		change(u, { version_profiles: now });
+	}
 	function toggleKind(u: U, k: string, on: boolean) {
 		const now = KINDS.map(([x]) => x).filter((x) => (x === k ? on : allows(u, x)));
 		change(u, now.length === KINDS.length ? { every_kind: true } : { kinds: now });
@@ -506,6 +517,17 @@
 										<input type="checkbox" checked={u.keep_forever} disabled={busy === u.id} onchange={(e) => change(u, { keep_forever: e.currentTarget.checked })} />
 										{tx.they_can_choose_to_keep_things}
 									</label>
+									{#if videoProfiles.length}
+										<div class="field">
+											<span>{tx.versions_they_can_ask_for}</span>
+											<span class="checks" role="group" aria-label={tx.versions_they_can_ask_for}>
+												{#each videoProfiles as p (p.id)}
+													<label class="switch"><input type="checkbox" checked={(u.version_profiles ?? []).includes(p.id)} disabled={busy === u.id} onchange={(e) => toggleVersion(u, p.id, e.currentTarget.checked)} /> {p.name} · {p.kind === 'movie' ? tx.tab_movies : tx.tab_tv}</label>
+												{/each}
+											</span>
+											{#if !(u.version_profiles ?? []).length}<span class="muted small">{tx.versions_main_only}</span>{/if}
+										</div>
+									{/if}
 								</section>
 							{/if}
 

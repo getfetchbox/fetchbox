@@ -6096,6 +6096,12 @@ export interface components {
              * @description "Keep until you've watched it" works for you (you're linked to your media-server user); never for music
              */
             until_watched: boolean;
+            /**
+             * Version Profiles
+             * @description Profiles you may also ask for as extra versions
+             * @default []
+             */
+            version_profiles: string[];
         };
         /** DownloadAgainOut */
         DownloadAgainOut: {
@@ -9197,6 +9203,11 @@ export interface components {
         ProfileChoice: {
             /** Id */
             id: string;
+            /**
+             * Kind
+             * @description movie, series, music
+             */
+            kind?: string | null;
             /** Media */
             media: string;
             /** Name */
@@ -9686,6 +9697,11 @@ export interface components {
             ref?: string | null;
             /** @description Music: just this song of the album */
             song?: components["schemas"]["SongIn"] | null;
+            /**
+             * Versions
+             * @description Movies and shows: profiles to keep extra versions in too (2160p beside the main one); only those the requester is allowed
+             */
+            versions?: string[] | null;
         };
         /** RequestOut */
         RequestOut: {
@@ -9773,10 +9789,46 @@ export interface components {
             user: string;
             /** User Id */
             user_id: string;
+            /**
+             * Versions
+             * @description The extra versions asked for, and how far each has got
+             * @default []
+             */
+            versions: components["schemas"]["RequestVersion"][];
             /** Watched At */
             watched_at: string | null;
             /** Year */
             year: number | null;
+        };
+        /** RequestVersion */
+        RequestVersion: {
+            /**
+             * Have
+             * @description How many of its episodes (or the movie) are here
+             */
+            have: number;
+            /** Profile Id */
+            profile_id: string;
+            /**
+             * Resolution
+             * @description "2160p" (else the profile's name)
+             */
+            resolution: string;
+            /**
+             * Total
+             * @description How many there are to get (0: not added yet)
+             */
+            total: number;
+        };
+        /** RescanCopy */
+        RescanCopy: {
+            /** Path */
+            path: string;
+            /**
+             * Resolution
+             * @description From its name (2160), when it says
+             */
+            resolution: number | null;
         };
         /** RescanOut */
         RescanOut: {
@@ -9790,6 +9842,12 @@ export interface components {
              * @description Of those, placed by Plex (their names didn't say)
              */
             by_plex: number;
+            /**
+             * Copies
+             * @description Second copies of what it has (no version of their resolution yet): left alone; adding a version keeps both
+             * @default []
+             */
+            copies: components["schemas"]["RescanCopy"][];
             /**
              * Folder
              * @description The folder looked in
@@ -11469,6 +11527,12 @@ export interface components {
             /** Username */
             username: string;
             /**
+             * Version Profiles
+             * @description Profiles they may also ask for as extra versions (empty: none)
+             * @default []
+             */
+            version_profiles: string[];
+            /**
              * Waiting
              * @description Their requests waiting for an admin
              * @default 0
@@ -11564,6 +11628,12 @@ export interface components {
             /** Username */
             username: string;
             /**
+             * Version Profiles
+             * @description Profiles they may also ask for as extra versions (empty: none)
+             * @default []
+             */
+            version_profiles: string[];
+            /**
              * Waiting
              * @description Their requests waiting for an admin
              * @default 0
@@ -11603,6 +11673,11 @@ export interface components {
             ntfy_url?: string | null;
             /** Role */
             role?: ("admin" | "requester") | null;
+            /**
+             * Version Profiles
+             * @description Profiles they may also ask for as extra versions ([]: none)
+             */
+            version_profiles?: string[] | null;
         };
         /** ValidationError */
         ValidationError: {

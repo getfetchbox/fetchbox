@@ -548,7 +548,7 @@ class AuthService:
                     raise ProblemError(409, "Conflict", "Fetchbox needs an admin: this is "
                                        "the last one", slug="last-admin")  # fmt: skip
             for k in ("enabled", "role", "auto_approve", "keep_forever", "kinds",
-                      "display_name", "email", "media_kind", "media_user_id",
+                      "version_profiles", "display_name", "email", "media_kind", "media_user_id",
                       "media_user_name", "notify_email", "ntfy_url"):  # fmt: skip
                 if k in changes:
                     setattr(user, k, changes[k])

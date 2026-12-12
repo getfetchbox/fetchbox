@@ -258,6 +258,10 @@ class AutoSearch:
             items = (await self.media.wanted_for([title_id])).get(title_id, [])
             if not items:
                 raise ConflictError(f"title {title_id} has no wanted items")
+            # its extra versions still to get too, each its own search
+            for w in await self._version_items(title_id):
+                if w.state not in ("acquired", *BUSY):
+                    await self.queue(w.id, reason="manual")
             return await self.request(items[0].id)
         if title.kind == "music":
             # every wanted, released album still to get: one search each
@@ -291,6 +295,21 @@ class AutoSearch:
             }
         )
         jobs = [await self.queue_season(title_id, n, reason="manual") for n in seasons]
+        # and each extra version's seasons with aired episodes still to get
+        eps = {ep.id: (n, ep) for n, ep, _ in await self.media.episode_items(title_id)}
+        todo: set[tuple[int, str]] = set()
+        for w in await self._version_items(title_id):
+            n, ep = eps.get(w.episode_id or "", (None, None))
+            if (
+                n is not None
+                and ep is not None
+                and w.version_id
+                and w.state not in ("acquired", *BUSY)
+                and aired(ep.air_date, today)
+            ):
+                todo.add((n, w.version_id))
+        for n, vid in sorted(todo):
+            jobs.append(await self.queue_season(title_id, n, reason="manual", version_id=vid))
         queued = [j for j in jobs if j is not None]
         if not queued:
             raise ConflictError(
@@ -298,6 +317,21 @@ class AutoSearch:
                 "or a search is already queued"
             )
         return queued[0]
+
+    async def _version_items(self, title_id: str) -> list[WantedItem]:
+        """A title's extra versions' items, monitored."""
+        async with self.db.sessionmaker() as s:
+            return list(
+                (
+                    await s.execute(
+                        select(WantedItem).where(
+                            WantedItem.title_id == title_id,
+                            WantedItem.version_id.is_not(None),
+                            WantedItem.monitored.is_(True),
+                        )
+                    )
+                ).scalars()
+            )
 
     async def queue(self, wanted_item_id: str, *, reason: Reason) -> Job | None:
         """None when a search for this item is already pending or running."""
