@@ -1384,7 +1384,7 @@
 							<span class="set-label">{tx.quality}</span>
 							<div class="set-value">
 								<select aria-label={tx.quality} value={title.profile_id} onchange={(e) => setProfile(e.currentTarget.value)} disabled={!!busy}>
-									{#each ownProfiles(title?.kind ?? '', profiles) as p (p.id)}<option value={p.id} selected={p.id === title.profile_id}>{p.name}</option>{/each}
+									{#each ownProfiles(title?.kind ?? '', profiles).filter((p) => !extraVersions.some((v) => v.profile_id === p.id)) as p (p.id)}<option value={p.id} selected={p.id === title.profile_id}>{p.name}</option>{/each}
 								</select>
 								<label class="inline">
 									<input type="checkbox" checked={wanted.monitored} onchange={(e) => monitor(e.currentTarget.checked)} disabled={!!busy} />
@@ -1502,7 +1502,7 @@
 							<span class="set-label">{tx.quality}</span>
 							<div class="set-value">
 								<select aria-label={tx.quality} value={title.profile_id} onchange={(e) => setProfile(e.currentTarget.value)} disabled={!!busy}>
-									{#each ownProfiles(title?.kind ?? '', profiles) as p (p.id)}<option value={p.id} selected={p.id === title.profile_id}>{p.name}</option>{/each}
+									{#each ownProfiles(title?.kind ?? '', profiles).filter((p) => !extraVersions.some((v) => v.profile_id === p.id)) as p (p.id)}<option value={p.id} selected={p.id === title.profile_id}>{p.name}</option>{/each}
 								</select>
 							</div>
 						</div>

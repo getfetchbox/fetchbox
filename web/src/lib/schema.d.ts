@@ -11739,6 +11739,12 @@ export interface components {
             /** Profile Id */
             profile_id: string;
             /**
+             * Search
+             * @description Search for it straight away (else at the next search for missing)
+             * @default true
+             */
+            search: boolean;
+            /**
              * Season
              * @description Just this season (else all)
              */

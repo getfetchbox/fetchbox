@@ -294,3 +294,123 @@ async def test_only_movies_and_shows_have_versions(
         f"/titles/{m['id']}/versions", json={"profile_id": await _profile(c, "movie", "2160p")}
     )
     assert r.status_code == 409
+
+
+# ---- a version follows the title's Download and Monitored (0.18.2) --------------------
+
+
+async def _series(c: httpx.AsyncClient, mode: str) -> dict[str, Any]:
+    body = {"kind": "series", "tmdb_id": 95396, "monitor_mode": mode,
+            "profile_id": await _profile(c, "series", "1080p"), "search": False}  # fmt: skip
+    r = await c.post("/titles", json=body)
+    assert r.status_code == 201, r.text
+    out: dict[str, Any] = r.json()
+    return out
+
+
+async def _vitems(c: httpx.AsyncClient, tid: str) -> dict[str, dict[str, Any]]:
+    """The extra versions' items, by episode."""
+    return {w["episode_id"]: w for w in (await c.get(f"/titles/{tid}/versions")).json()["items"]}
+
+
+async def test_download_nothing_means_nothing_in_every_version(
+    c: httpx.AsyncClient, fakes: Fakes
+) -> None:
+    t = await _series(c, "none")
+    uhd = await _profile(c, "series", "2160p")
+    assert (
+        await c.post(f"/titles/{t['id']}/versions", json={"profile_id": uhd})
+    ).status_code == 201
+    items = await _vitems(c, t["id"])
+    assert items and not any(w["monitored"] for w in items.values())
+
+
+async def test_a_version_follows_monitoring_changes(c: httpx.AsyncClient, fakes: Fakes) -> None:
+    """Each episode's versions are monitored as it is: its own tick, its season's, the show's
+    Download setting; specials left out stay out."""
+    t = await _series(c, "future")  # nothing aired is monitored
+    uhd = await _profile(c, "series", "2160p")
+    await c.post(f"/titles/{t['id']}/versions", json={"profile_id": uhd})
+    eps = _episodes((await c.get(f"/titles/{t['id']}/episodes")).json())
+    items = await _vitems(c, t["id"])
+    for e in eps.values():
+        assert items[e["id"]]["monitored"] == e["wanted"]["monitored"]
+    # one episode ticked: its version too
+    e = eps[(1, 3)]
+    r = await c.patch(f"/wanted/{e['wanted']['id']}", json={"monitored": True})
+    assert r.status_code == 200, r.text
+    assert (await _vitems(c, t["id"]))[e["id"]]["monitored"] is True
+    # a whole season on, then off
+    await c.patch(f"/titles/{t['id']}/seasons/2", json={"monitored": True})
+    items = await _vitems(c, t["id"])
+    assert all(items[x["id"]]["monitored"] for (sn, _), x in eps.items() if sn == 2)
+    await c.patch(f"/titles/{t['id']}/seasons/2", json={"monitored": False})
+    items = await _vitems(c, t["id"])
+    assert not any(items[x["id"]]["monitored"] for (sn, _), x in eps.items() if sn == 2)
+    # the show's Download setting: all, then nothing
+    t2 = (await c.get(f"/titles/{t['id']}")).json()
+    r = await c.patch(f"/titles/{t['id']}", json={"monitor_mode": "all"},
+                      headers={"If-Match": t2["etag"]})  # fmt: skip
+    assert r.status_code == 200, r.text
+    items = await _vitems(c, t["id"])
+    eps = _episodes((await c.get(f"/titles/{t['id']}/episodes")).json())
+    assert all(items[x["id"]]["monitored"] == x["wanted"]["monitored"] for x in eps.values())
+    assert any(w["monitored"] for w in items.values())
+    r = await c.patch(f"/titles/{t['id']}", json={"monitor_mode": "none"})
+    assert not any(w["monitored"] for w in (await _vitems(c, t["id"])).values())
+
+
+async def test_a_movies_version_follows_its_monitored(c: httpx.AsyncClient, fakes: Fakes) -> None:
+    m = await _movie(c)
+    await c.post(
+        f"/titles/{m['id']}/versions", json={"profile_id": await _profile(c, "movie", "2160p")}
+    )
+    [item] = (await _vitems(c, m["id"])).values()
+    assert item["monitored"] is True
+    await c.patch(f"/wanted/{m['wanted'][0]['id']}", json={"monitored": False})
+    [item] = (await _vitems(c, m["id"])).values()
+    assert item["monitored"] is False
+
+
+async def test_a_version_added_without_searching_waits(c: httpx.AsyncClient, fakes: Fakes) -> None:
+    """Add's "Search for it right away" unticked: its versions wait for the next search for
+    missing too; one added later is searched straight away."""
+    m = await _movie(c)
+    uhd = await _profile(c, "movie", "2160p")
+    hd = await _profile(c, "movie", "720p")
+    r = await c.post(f"/titles/{m['id']}/versions", json={"profile_id": uhd, "search": False})
+    assert r.status_code == 201, r.text
+    await c.post(f"/titles/{m['id']}/versions", json={"profile_id": hd})
+    items = (await c.get(f"/titles/{m['id']}/versions")).json()
+    by = {v["id"]: v["resolution"] for v in items["versions"]}
+    when = {by[w["version_id"]]: w["next_search_at"] for w in items["items"]}
+    assert when["2160p"] is not None and when["720p"] is None
+
+
+async def test_once_watched_and_deleted_its_other_versions_stop(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    """Keep until watched deletes what's here and unmonitors it (as update_wanted does): the
+    same episode's other versions aren't fetched afterwards either."""
+    from fetchbox.core.events import Actor
+
+    m = await _movie(c)
+    await c.post(
+        f"/titles/{m['id']}/versions", json={"profile_id": await _profile(c, "movie", "2160p")}
+    )
+    await server.app.state.media.update_wanted(
+        m["wanted"][0]["id"], monitored=False, if_match=None, actor=Actor(type="system", id="keep")
+    )
+    [item] = (await _vitems(c, m["id"])).values()
+    assert item["monitored"] is False
+
+
+async def test_the_quality_cant_be_a_version_it_has(c: httpx.AsyncClient, fakes: Fakes) -> None:
+    m = await _movie(c)
+    uhd = await _profile(c, "movie", "2160p")
+    await c.post(f"/titles/{m['id']}/versions", json={"profile_id": uhd})
+    t = (await c.get(f"/titles/{m['id']}")).json()
+    r = await c.patch(
+        f"/titles/{m['id']}", json={"profile_id": uhd}, headers={"If-Match": t["etag"]}
+    )
+    assert r.status_code == 409 and "already a version" in r.json()["detail"]

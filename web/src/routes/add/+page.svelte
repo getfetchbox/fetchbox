@@ -637,7 +637,8 @@
 			const extra = versionsPicked.filter((v) => v !== profile && profiles.some((p) => p.id === v && p.kind === kind));
 			// its extra versions first, then its folder looked in (a copy there goes to its version)
 			const then = async (id: string) => {
-				for (const v of extra) await post(`/titles/${id}/versions`, { profile_id: v }).catch(() => {});
+				// (searched now or later, as the title is: "Search for it right away")
+				for (const v of extra) await post(`/titles/${id}/versions`, { profile_id: v, search: searchNow }).catch(() => {});
 				if (have) await post(`/titles/${id}/rescan`, {}).catch(() => {});
 			};
 			await finish(await addInBackground('/titles', body, name, open), name, extra.length || have ? then : undefined);

@@ -43,6 +43,10 @@ class VersionIn(BaseModel):
     item_ids: list[str] | None = Field(
         default=None, description="Just these episodes (their main wanted items' ids)"
     )
+    search: bool = Field(
+        default=True,
+        description="Search for it straight away (else at the next search for missing)",
+    )
 
 
 class VersionAddedOut(BaseModel):
@@ -97,8 +101,21 @@ async def add_version(
 ) -> VersionAddedOut:
     """Add a version in another profile, to the whole title (its future episodes too), a
     season (its future episodes too) or some episodes; adding to one it has widens it."""
+    after = None
+    if not body.search:
+        from datetime import timedelta
+
+        from fetchbox.core.db import utcnow
+
+        hours = request.app.state.config.current.search.missing_every_hours
+        after = utcnow() + timedelta(hours=hours)
     v, new = await _svc(request).add(
-        title_id, body.profile_id, season=body.season, item_ids=body.item_ids, actor=p.actor()
+        title_id,
+        body.profile_id,
+        season=body.season,
+        item_ids=body.item_ids,
+        actor=p.actor(),
+        search_after=after,
     )
     return VersionAddedOut(version=_out(v), added=len(new))
 

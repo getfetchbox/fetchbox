@@ -16646,6 +16646,12 @@
       "title": "Profile Id",
       "type": "string"
      },
+     "search": {
+      "default": true,
+      "description": "Search for it straight away (else at the next search for missing)",
+      "title": "Search",
+      "type": "boolean"
+     },
      "season": {
       "anyOf": [
        {
