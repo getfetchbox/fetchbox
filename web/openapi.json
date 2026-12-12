@@ -17768,7 +17768,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.18.5"
+  "version": "0.18.6"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -31387,17 +31387,6 @@
        "application/problem+json": {}
       },
       "description": "Conflict"
-     },
-     "413": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       },
-       "application/problem+json": {}
-      },
-      "description": "Request Entity Too Large"
      },
      "422": {
       "content": {

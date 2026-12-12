@@ -125,7 +125,7 @@ def _interactive_out(res: Any) -> InteractiveOut:
 
 @router.post(
     "/upload", response_model=InteractiveOut, dependencies=[Depends(require("releases:write"))],
-    responses=pr(404, 409, 413, 422),
+    responses=pr(404, 409, 422),  # (413 for a too large file: its name differs by Python version)
 )  # fmt: skip
 async def upload_torrent(
     request: Request,
