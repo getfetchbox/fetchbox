@@ -14,6 +14,7 @@
 	import Path from '#lib/Path.svelte';
 	import { ownProfiles } from '#lib/kinds.ts';
 	import ReleasesDialog, { type ReleasesAsk } from '#lib/ReleasesDialog.svelte';
+	import FileInfoDialog, { type FileEntry, type FileInfoAsk } from '#lib/FileInfoDialog.svelte';
 	import RowMenu from '#lib/RowMenu.svelte';
 	import Cover from '#lib/Cover.svelte';
 	import PictureChooser from '#lib/PictureChooser.svelte';
@@ -93,6 +94,8 @@
 	let destinations = $state<S['DestinationOut'][]>([]);
 	// the Choose a release window: what it lists releases for (the newest ask wins)
 	let choosing = $state<ReleasesAsk | null>(null);
+	// the File info window: what you have of something
+	let fileInfo = $state<FileInfoAsk | null>(null);
 	let seasons = $state<S['SeasonOut'][]>([]);
 	let open = $state<Record<number, boolean>>({});
 	// seasons whose buttons are under their name (no room beside it): their tick box and
@@ -560,6 +563,109 @@
 		if (!(await ask(tx.different_release_confirm(name), tx.download_a_different_release, true))) return;
 		act('redownload', () => post(path), tx.looking_for_a_different_release(name));
 	};
+
+	// ---- File info ----
+	const BUSY_STATES = ['grabbed', 'downloading', 'importing'];
+	const busyItem = (state: string) => BUSY_STATES.includes(state);
+	const filesOf = (wid: string) => files.filter((f) => (f.wanted_item_ids ?? []).includes(wid));
+	// each row's name, by its wanted item: "S01E03 In Perpetuity", an album's, an item's
+	const rowNames = $derived.by(() => {
+		const out = new Map<string, string>();
+		for (const x of seasons) for (const e of x.episodes) out.set(e.wanted.id, `${epCode(x.number, e)}${e.name ? ` ${e.name}` : ''}`);
+		for (const a of albums) out.set(a.wanted.id, a.name);
+		for (const i of pluginItems) out.set(i.id, itemLabel(i));
+		for (const w of title?.wanted ?? []) if (!out.has(w.id)) out.set(w.id, title?.name ?? '');
+		return out;
+	});
+	// the release a file came from: its import in the history, and the grab before it
+	function releaseOf(f: S['FileOut']): FileEntry['release'] {
+		const d = (h: S['HistoryOut']) => (h.data ?? {}) as Record<string, any>;
+		const imp = history.find((h) => (h.type === 'imported' || h.type === 'upgraded') && d(h).path === f.relative_path);
+		const name = imp ? d(imp).release_title : null;
+		if (!name) return null;
+		const g = history.find((h) => h.type === 'grabbed' && d(h).release_title === name);
+		return { title: String(name), indexer: g ? d(g).indexer : null, when: g?.created_at ?? imp?.created_at ?? null };
+	}
+	function entry(f: S['FileOut'], label?: string, self?: string): FileEntry {
+		const others = (f.wanted_item_ids ?? []).filter((w) => w !== self).map((w) => rowNames.get(w)).filter(Boolean);
+		return { file: f, label, release: releaseOf(f), alsoHolds: others.length && self ? others.join(', ') : undefined };
+	}
+	// the releases on their way for these items (their latest grab, while it's busy)
+	function comingFor(ids: { id: string; state: string }[]) {
+		const out: { release: string; grabId: string | null }[] = [];
+		for (const w of ids) {
+			if (!busyItem(w.state)) continue;
+			const g = history.find((h) => h.type === 'grabbed' && h.wanted_item_id === w.id);
+			const data = (g?.data ?? {}) as Record<string, any>;
+			const release = String(data.release_title ?? rowNames.get(w.id) ?? '');
+			if (release && !out.some((o) => o.release === release)) out.push({ release, grabId: data.grab_id ?? null });
+		}
+		return out;
+	}
+	// "9 files · 20.1 GB · WEBDL-1080p", or each quality counted when they differ
+	function summaryOf(list: S['FileOut'][]): string {
+		if (!list.length) return '';
+		const size = bytes(list.reduce((n, f) => n + (f.size ?? 0), 0));
+		const counts = new Map<string, number>();
+		for (const f of list) counts.set(String(f.quality.name), (counts.get(String(f.quality.name)) ?? 0) + 1);
+		const q = counts.size === 1 ? [...counts.keys()][0] : [...counts].map(([k, n]) => `${n} × ${k}`).join(', ');
+		return list.length === 1 ? `${q} · ${size}` : `${tx.n_files_size(list.length, size)} · ${q}`;
+	}
+	const uniq = (list: S['FileOut'][]) => list.filter((f, i) => list.findIndex((g) => g.id === f.id) === i);
+	const showInfo = (what: string, more: Omit<FileInfoAsk, 'heading'>) => {
+		fileInfo = { heading: tx.file_info_for(what), plexApp: serverApp, ...more };
+	};
+	const infoMovie = () => {
+		const w = wanted!;
+		showInfo(title?.name ?? '', {
+			entries: filesOf(w.id).map((f) => entry(f, undefined, w.id)),
+			downloading: comingFor([w]),
+			plexUrl: w.state === 'acquired' ? watchAt?.url : null,
+			different: w.state === 'acquired' ? redownload : undefined
+		});
+	};
+	const infoEpisode = (sn: number, e: S['EpisodeOut']) =>
+		showInfo(rowNames.get(e.wanted.id) ?? epCode(sn, e), {
+			entries: filesOf(e.wanted.id).map((f) => entry(f, undefined, e.wanted.id)),
+			downloading: comingFor([e.wanted]),
+			plexUrl: plexEp(sn, e),
+			different:
+				e.wanted.state === 'acquired'
+					? () => differentRelease(`${title!.name} ${epCode(sn, e)}`, `/wanted/${e.wanted.id}/redownload`)
+					: undefined
+		});
+	const infoSeason = (x: S['SeasonOut']) => {
+		const list = uniq(x.episodes.flatMap((e) => filesOf(e.wanted.id)));
+		const have = x.episodes.some((e) => e.wanted.state === 'acquired');
+		showInfo(`${title?.name ?? ''} ${seasonName(x.number)}`, {
+			summary: summaryOf(list) || undefined,
+			entries: list.map((f) => entry(f, rowNames.get(f.wanted_item_ids?.[0] ?? '') ?? undefined)),
+			downloading: comingFor(x.episodes.map((e) => e.wanted)),
+			plexUrl: have ? watchAt?.seasons?.[String(x.number)] : null,
+			different: have ? () => differentRelease(`${title!.name} ${seasonName(x.number)}`, `/titles/${id}/seasons/${x.number}/redownload`) : undefined
+		});
+	};
+	const infoAlbum = (a: S['AlbumOut']) => {
+		const list = filesOf(a.wanted.id);
+		showInfo(a.name, {
+			summary: list.length > 1 ? summaryOf(list) : undefined,
+			entries: list.map((f) => entry(f)),
+			downloading: comingFor([a.wanted]),
+			different: a.wanted.state === 'acquired' ? () => differentRelease(a.name, `/wanted/${a.wanted.id}/redownload`) : undefined
+		});
+	};
+	const infoItem = (i: S['PluginItemOut']) =>
+		showInfo(itemLabel(i), {
+			entries: filesOf(i.id).map((f) => entry(f, undefined, i.id)),
+			downloading: comingFor([{ id: i.id, state: i.state }])
+		});
+	// a whole title: its totals, and any file that's no row's (so none is ever hidden)
+	const infoTitle = () => {
+		if (title?.kind === 'movie') return infoMovie();
+		const rows = new Set(rowNames.keys());
+		const others = files.filter((f) => !(f.wanted_item_ids ?? []).some((w) => rows.has(w)));
+		showInfo(title?.name ?? '', { summary: summaryOf(files) || tx.no_files_yet, entries: [], others: others.map((f) => entry(f)) });
+	};
 	const searchSeason = (n: number) =>
 		act('search', () => post(`/titles/${id}/seasons/${n}/search`), tx.searching_season(seasonName(n)));
 	const ticked = (x: S['SeasonOut']) => x.episodes.filter((e) => e.wanted.monitored).length;
@@ -838,14 +944,6 @@
 		}
 		return out;
 	});
-	// what a closed section has in it, in a line
-	function filesLine(): string {
-		if (!files.length) return tx.no_file_yet_plain;
-		const size = bytes(files.reduce((n, f) => n + (f.size ?? 0), 0));
-		const subs = files.reduce((n, f) => n + (f.sidecars?.length ?? 0), 0);
-		const what = files.length === 1 ? `${files[0].quality.name} · ${size}` : tx.n_files_size(files.length, size);
-		return subs ? tx.n_beside(what, subs, files.length === 1) : what;
-	}
 	function historyLine(): string {
 		const h = grouped[0]?.h;
 		if (!h) return tx.nothing_yet_plain;
@@ -1047,6 +1145,7 @@
 							<!-- only while open: a closed one still widens the page in Safari -->
 							{#if menuOpen}
 							<div class="menu" role="menu">
+								{#if files.length || busyItem(wanted.state)}<button role="menuitem" onclick={pick(infoMovie)}>{tx.file_info}</button>{/if}
 								<!-- Search only when it's missing; when you have it, a different release -->
 								{#if wanted.state !== 'acquired'}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>{tx.search_now}</button>{/if}
 								<button role="menuitem" onclick={pick(interactive)} disabled={!!busy}>{tx.choose_a_release}</button>
@@ -1118,6 +1217,7 @@
 								{#if !watching && watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">{tx.open_in_2(watchAt.app || 'Plex')}</a>{/if}
 								{#if title.mbid}<a role="menuitem" href="https://musicbrainz.org/artist/{title.mbid}" target="_blank" rel="noreferrer">{tx.open_in_musicbrainz}</a>{/if}
 								<hr />
+								{#if files.length}<button role="menuitem" onclick={pick(infoTitle)}>{tx.file_info}</button>{/if}
 								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.show_file_sizes}</button>{/if}
 								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_picture}</button>
 								<hr />
@@ -1168,6 +1268,7 @@
 								<button role="menuitem" onclick={pick(chooseTitle)} disabled={!!busy}>{tx.choose_a_release}</button>
 								{#if !watching && watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">{tx.open_in_2(watchAt.app || 'Plex')}</a>{/if}
 								<hr />
+								{#if files.length}<button role="menuitem" onclick={pick(infoTitle)}>{tx.file_info}</button>{/if}
 								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title={tx.count_files_already_in_its_folder}>{tx.rescan_folder}</button>
 								<button role="menuitem" onclick={pick(refreshTitle)} disabled={!!busy} title={tx.read_again_from_tmdb}>{tx.refresh_info}</button>
 								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.show_file_sizes}</button>{/if}
@@ -1213,6 +1314,7 @@
 							{#if menuOpen}
 							<div class="menu" role="menu">
 								{#if pluginItems.some((i) => i.monitored && i.state === 'missing')}<button role="menuitem" onclick={pick(() => searchPlugin())} disabled={!!busy} title={tx.every_monitored_released_item_still_to}>{tx.search_all_missing}</button><hr />{/if}
+								{#if files.length}<button role="menuitem" onclick={pick(infoTitle)}>{tx.file_info}</button>{/if}
 								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title={tx.count_files_already_in_its_folder}>{tx.rescan_folder}</button>
 								<button role="menuitem" onclick={pick(refreshPlugin)} disabled={!!busy} title={tx.ask_the_plugin_again_for_its}>{tx.refresh_info}</button>
 								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.show_file_sizes}</button>{/if}
@@ -1358,6 +1460,7 @@
 										<RowMenu
 											disabled={!!busy}
 											items={[
+												(a.wanted.state === 'acquired' || busyItem(a.wanted.state)) && { label: tx.file_info, run: () => infoAlbum(a) },
 												{ label: tx.choose_a_release, run: () => chooseAlbum(a), disabled: !released(a) },
 												a.wanted.state === 'acquired' && { label: tx.download_a_different_release, run: () => differentRelease(a.name, `/wanted/${a.wanted.id}/redownload`) }
 											]}
@@ -1450,6 +1553,7 @@
 									<RowMenu
 										disabled={!!busy}
 										items={[
+											(i.state === 'acquired' || busyItem(i.state)) && { label: tx.file_info, run: () => infoItem(i) },
 											{ label: tx.choose_a_release, run: () => chooseItem(i) },
 											'-',
 											...itemActionsHere.filter((a) => !a.needs_file || i.state === 'acquired').map((a) => ({ label: srv(a.label), run: () => runItem(a, i.id) }))
@@ -1547,6 +1651,7 @@
 										<RowMenu
 											disabled={!!busy}
 											items={[
+												x.episodes.some((e) => e.wanted.state === 'acquired' || busyItem(e.wanted.state)) && { label: tx.file_info, run: () => infoSeason(x) },
 												{ label: tx.choose_a_release, run: () => chooseSeason(x.number) },
 												x.episodes.some((e) => e.wanted.state === 'acquired') && {
 													label: tx.download_a_different_release,
@@ -1590,6 +1695,7 @@
 												<RowMenu
 													disabled={!!busy}
 													items={[
+														(e.wanted.state === 'acquired' || busyItem(e.wanted.state)) && { label: tx.file_info, run: () => infoEpisode(x.number, e) },
 														{ label: tx.choose_a_release, run: () => chooseEpisode(x.number, e), disabled: !aired(e) },
 														e.wanted.state === 'acquired' && {
 															label: tx.download_a_different_release,
@@ -1614,43 +1720,20 @@
 		{/if}
 
 		<ReleasesDialog ask={choosing} busy={!!busy} onGrab={grab} onclose={() => (choosing = null)} />
+		<FileInfoDialog
+			info={fileInfo}
+			busy={!!busy}
+			paths={(f) => fullPath(f)}
+			linkWords={LINK}
+			onDelete={(f) => {
+				fileInfo = null;
+				deleteFile(f);
+			}}
+			onclose={() => (fileInfo = null)}
+		/>
 
 		<PluginBits onchanged={load} titleId={title.id} kind={title.kind} itemId={title.kind === 'movie' ? (title.wanted[0]?.id ?? null) : null} hasFile={files.length > 0} />
 
-		<Section id="files" title={tx.files} summary={filesLine()}>
-		{#if files.length === 0}
-			<p class="muted">{tx.no_file_yet}</p>
-		{:else}
-			{#each files as f (f.id)}
-				<div class="card stack file">
-					<div><Path path={fullPath(f)} /></div>
-					<div class="row small muted dots">
-						<span class="badge">{f.quality.name}</span>
-						<span>{bytes(f.size)}</span>
-						{#if f.mediainfo}
-							{@const m = f.mediainfo as Record<string, any>}
-							<span>{m.width}×{m.height} {m.video_codec ?? ''}</span>
-							{#if m.hdr?.length}<span>{m.hdr.join(' ')}</span>{/if}
-							{#if m.audio_codecs?.length}<span>{m.audio_codecs.join(', ')} {m.audio_channels ?? ''}</span>{/if}
-							{#if m.duration_seconds}<span>{duration(m.duration_seconds)}</span>{/if}
-						{/if}
-						{#if f.link_mode}<span>{LINK[f.link_mode] ?? f.link_mode}</span>{/if}
-						<span>{tx.imported(ago(f.imported_at))}</span>
-						<button class="small danger delete" onclick={() => deleteFile(f)} disabled={!!busy}>{tx.delete}</button>
-					</div>
-					<!-- what plugins put beside it: subtitles, say; moved, renamed and deleted with it -->
-					{#each f.sidecars ?? [] as sc (sc.suffix)}
-						{@const lang = sidecarLanguage(sc.suffix)}
-						<div class="sidecar small" title={fullPath(f, sc.relative_path)}>
-							<span class="badge">{sc.suffix.split('.').pop()?.toUpperCase()}</span>
-							<code>{sc.relative_path.split('/').pop()}</code>
-							<span class="muted">{[lang, tx.by_plugin(sc.plugin), ago(sc.created_at)].filter(Boolean).join(' · ')}</span>
-						</div>
-					{/each}
-				</div>
-			{/each}
-		{/if}
-		</Section>
 
 		<Section id="history" title={tx.history} summary={historyLine()}>
 		{#if history.length === 0}
@@ -1717,13 +1800,6 @@
 	tr.other td {
 		opacity: 0.5;
 	}
-	.sidecar {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 0.4rem;
-		padding-left: 1rem;
-	}
 	.toasts {
 		position: fixed;
 		left: 50%;
@@ -1765,9 +1841,6 @@
 	.dismiss:hover:not(:disabled) {
 		opacity: 1;
 		background: none;
-	}
-	.file .delete {
-		margin-left: auto;
 	}
 	.head {
 		display: flex;
@@ -2652,10 +2725,6 @@
 	}
 	.when {
 		white-space: nowrap;
-	}
-	.file {
-		gap: 0.4rem;
-		margin-bottom: 0.5rem;
 	}
 	.asks {
 		list-style: none;
