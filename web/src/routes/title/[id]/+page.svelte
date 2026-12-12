@@ -659,12 +659,22 @@
 			entries: filesOf(i.id).map((f) => entry(f, undefined, i.id)),
 			downloading: comingFor([{ id: i.id, state: i.state }])
 		});
-	// a whole title: its totals, and any file that's no row's (so none is ever hidden)
+	// a whole title: its totals, then each file under the row it's of (in their order), and
+	// any file that's no row's (so none is ever hidden)
 	const infoTitle = () => {
 		if (title?.kind === 'movie') return infoMovie();
-		const rows = new Set(rowNames.keys());
-		const others = files.filter((f) => !(f.wanted_item_ids ?? []).some((w) => rows.has(w)));
-		showInfo(title?.name ?? '', { summary: summaryOf(files) || tx.no_files_yet, entries: [], others: others.map((f) => entry(f)) });
+		const order = [...rowNames.keys()];
+		const at = (f: S['FileOut']) => {
+			const i = Math.min(...(f.wanted_item_ids ?? []).map((w) => order.indexOf(w)).filter((i) => i >= 0));
+			return Number.isFinite(i) ? i : -1;
+		};
+		const mine = files.filter((f) => at(f) >= 0).sort((a, b) => at(a) - at(b));
+		const others = files.filter((f) => at(f) < 0);
+		showInfo(title?.name ?? '', {
+			summary: summaryOf(files) || tx.no_files_yet,
+			entries: mine.map((f) => entry(f, rowNames.get(order[at(f)]))),
+			others: others.map((f) => entry(f))
+		});
 	};
 	const searchSeason = (n: number) =>
 		act('search', () => post(`/titles/${id}/seasons/${n}/search`), tx.searching_season(seasonName(n)));

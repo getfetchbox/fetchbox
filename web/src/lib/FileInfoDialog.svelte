@@ -201,7 +201,7 @@
 			{@render details(info.entries[0])}
 		{:else if info.entries.length}
 			<div class="entries">{#each info.entries as e (e.file.id)}{@render line(e)}{/each}</div>
-		{:else if !info.downloading?.length}
+		{:else if !info.downloading?.length && !info.summary && !info.others?.length}
 			<p class="summary">{tx.no_files_yet}</p>
 		{/if}
 		{#if info.others?.length}
