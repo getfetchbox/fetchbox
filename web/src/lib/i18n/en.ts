@@ -1770,6 +1770,27 @@ export const en = {
 	remove_from_fetchbox: 'Remove from Fetchbox…',
 	open_in_musicbrainz: 'Open in MusicBrainz',
 	show_file_sizes: 'Show file sizes',
+	// File info
+	file_info: 'File info',
+	file_info_for: (what: unknown) => `File info · ${sv(what)}`,
+	copy_path: 'Copy path',
+	path_copied: 'Copied',
+	video: 'Video',
+	audio: 'Audio',
+	length: 'Length',
+	release_group: 'Group',
+	came_from: 'From',
+	embedded: 'embedded',
+	from_plugin: (plugin: unknown) => `from ${sv(plugin)}`,
+	downloaded_from: (indexer: unknown, when: unknown) => `${sv(indexer)} · downloaded ${sv(when)}`,
+	placed_how: (how: unknown, when: unknown) => `${sv(how)} · imported ${sv(when)}`,
+	also_holds: (what: unknown) => `This file also holds ${sv(what)}.`,
+	delete_file: 'Delete file…',
+	waiting_to_download: 'Waiting to download',
+	time_left: (t: unknown) => `${sv(t)} left`,
+	other_files: 'Files not tied to a row',
+	other_files_hint: 'In its folder, but not the file of any episode, album or item listed here.',
+	no_files_yet: 'Nothing downloaded yet.',
 };
 
 /** Every language has every message, with the same parameters. */
