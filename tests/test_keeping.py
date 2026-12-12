@@ -451,3 +451,46 @@ async def test_jellyfin_says_which_episodes_were_watched() -> None:
         assert list(await p.watched_episodes(link)) == ["1:1"]  # (anyone)
     finally:
         await p.aclose()
+
+
+async def test_one_clock_for_all_its_versions(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running, told: list[Any]
+) -> None:
+    """Kept for some days: a version arriving later takes the clock of the first one here,
+    so they're deleted together (and Extend moves them all)."""
+    t = await _movie(c)
+    profiles = (await c.get("/quality-profiles")).json()
+    uhd = next(p["id"] for p in profiles if p["name"] == "2160p")
+    r = await c.post(f"/titles/{t['id']}/versions", json={"profile_id": uhd})
+    assert r.status_code == 201, r.text
+    main = t["wanted"][0]["id"]
+    [extra] = [w["id"] for w in (await c.get(f"/titles/{t['id']}/versions")).json()["items"]]
+    await c.put(f"/titles/{t['id']}/keep", json={"mode": "days", "days": 7})
+    svc = server.app.state.keeping
+    await _file(server, "movie", [main], "Dune (2021)/Dune.mkv")
+    await svc.tick()
+    async with server.app.state.fb.db.sessionmaker() as s:  # (it arrived 3 days ago)
+        await s.execute(update(ItemKeep).where(ItemKeep.wanted_item_id == main).values(
+            arrived_at=utcnow() - timedelta(days=3),
+            expires_at=utcnow() + timedelta(days=4)))  # fmt: skip
+        await s.commit()
+    await _file(server, "movie", [extra], "Dune (2021)/Dune - 2160p.mkv")
+    await svc.tick()
+    async with server.app.state.fb.db.sessionmaker() as s:
+        a, b = await s.get(ItemKeep, main), await s.get(ItemKeep, extra)
+        assert a is not None and b is not None
+        assert b.arrived_at == a.arrived_at and b.expires_at == a.expires_at
+    # Extend on the movie's item: its other version too
+    r = await c.post(f"/titles/{t['id']}/keep/extend", json={"days": 7, "wanted_item_ids": [main]})
+    assert r.status_code == 200, r.text
+    async with server.app.state.fb.db.sessionmaker() as s:
+        a, b = await s.get(ItemKeep, main), await s.get(ItemKeep, extra)
+        assert a is not None and b is not None and a.expires_at == b.expires_at
+    # due: both go, in one notice
+    await _due(server, [main, extra], utcnow() - timedelta(minutes=1))
+    told.clear()
+    await svc.tick()
+    dest = await server.app.state.storage.default_destination("movie")
+    folder = Path(dest.path) / "Dune (2021)"
+    assert not (folder / "Dune.mkv").exists() and not (folder / "Dune - 2160p.mkv").exists()
+    assert len([x for x in told if x[1] == "keep_deleted"]) == 1

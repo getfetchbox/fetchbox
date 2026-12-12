@@ -239,9 +239,27 @@ class KeepService:
         q = select(ItemKeep).where(ItemKeep.title_id == title_id, ItemKeep.deleted_at.is_(None))
         if not any_time:
             q = q.where(ItemKeep.expires_at.is_not(None))
-        if item_ids is not None:
-            q = q.where(ItemKeep.wanted_item_id.in_(list(item_ids)))
+        if item_ids is not None:  # (and their other versions: one clock for them all)
+            q = q.where(ItemKeep.wanted_item_id.in_(await self._with_versions(s, item_ids)))
         return list((await s.execute(q)).scalars())
+
+    @staticmethod
+    async def _with_versions(s: Any, item_ids: Iterable[str]) -> list[str]:
+        """These items and their other versions' (the same episode, or movie)."""
+        ids = list(item_ids)
+        rows = list((await s.execute(select(WantedItem).where(WantedItem.id.in_(ids)))).scalars())
+        out = set(ids)
+        for w in rows:
+            if w.album_id is not None or w.plugin_item_id is not None:
+                continue
+            same = select(WantedItem.id).where(WantedItem.title_id == w.title_id)
+            same = same.where(
+                WantedItem.episode_id == w.episode_id
+                if w.episode_id is not None
+                else WantedItem.episode_id.is_(None)
+            )
+            out |= set((await s.execute(same)).scalars())
+        return list(out)
 
     # ---- every 15 minutes -----------------------------------------------------------------
 
@@ -294,10 +312,32 @@ class KeepService:
                     await s.execute(select(ItemKeep).where(ItemKeep.title_id == title.id))
                 ).scalars()
             }
+
+            # one clock per episode (or movie) for all its versions: a version arriving
+            # later takes the clock of the first one here (albums, items: their own)
+            def key(w: WantedItem) -> str | None:
+                if w.album_id is not None or w.plugin_item_id is not None:
+                    return None
+                return w.episode_id or "movie"
+
+            first: dict[str, ItemKeep] = {}
+            for w in here:
+                ik0, k = have.get(w.id), key(w)
+                # (one deleted already too: a version arriving after it goes as well)
+                if (ik0 is not None and k is not None
+                        and (k not in first or ik0.arrived_at < first[k].arrived_at)):  # fmt: skip
+                    first[k] = ik0
             for w in here:  # arrived: followed from now
                 if w.id not in have:
-                    ik = ItemKeep(wanted_item_id=w.id, title_id=title.id, arrived_at=now)
-                    ik.expires_at = self._deadline(tk, ik)
+                    k = key(w)
+                    lead = first.get(k) if k is not None else None
+                    ik = ItemKeep(wanted_item_id=w.id, title_id=title.id,
+                                  arrived_at=lead.arrived_at if lead else now)  # fmt: skip
+                    if lead is not None:
+                        ik.watched_at, ik.warned_at = lead.watched_at, lead.warned_at
+                        ik.expires_at = lead.expires_at  # (extended with it, too)
+                    else:
+                        ik.expires_at = self._deadline(tk, ik)
                     s.add(ik)
                     have[w.id] = ik
                     counts["arrived"] += 1
@@ -441,8 +481,9 @@ class KeepService:
         what = title.name
         if title.kind == "series":
             where = await self._episodes([i.wanted_item_id for i in soon])
-            if len(soon) > 1:
-                what = f"{len(soon)} episodes of {title.name}"
+            n = len(set(where.values())) or len(soon)  # (episodes, not their versions)
+            if n > 1:
+                what = f"{n} episodes of {title.name}"
             elif where:
                 sn, en = next(iter(where.values())).split(":")
                 what = f"{title.name} S{int(sn):02d}E{int(en):02d}"
@@ -585,10 +626,11 @@ class KeepService:
             )
             await s.commit()
         removing = remove and await self._finished(title)
+        n = len(set((await self._episodes(list(going))).values())) or len(going)  # (episodes)
         if removing:
             text = f"{title.name} was deleted (not kept) and removed from your library"
-        elif title.kind == "series" and len(going) > 1:
-            text = f"{len(going)} episodes of {title.name} were deleted (watched, not kept)"
+        elif title.kind == "series" and n > 1:
+            text = f"{n} episodes of {title.name} were deleted (watched, not kept)"
         elif title.kind == "series":
             where = await self._episodes(list(going))
             se = next(iter(where.values()), "")

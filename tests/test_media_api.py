@@ -298,3 +298,40 @@ async def test_scheduled_refresh_of_stale_titles(
     rows = {r["name"]: r for r in (await c.get("/automation/schedules")).json()}
     assert rows["refresh_metadata"]["job_type"] == "media.refresh_metadata"
     assert rows["refresh_metadata"]["interval_seconds"] == 12 * 3600
+
+
+async def test_removing_a_title_stops_its_downloads(c: httpx.AsyncClient, server: Running) -> None:
+    """Its downloads still under way stop (their unfinished data deleted); one whose files
+    are in the library already, seeding from them, is left alone."""
+    from fetchbox.modules.downloads.models import Download
+    from fetchbox.modules.releases.models import Grab, GrabItem
+
+    t = await _add(c)
+    wid = t["wanted"][0]["id"]
+    db = server.app.state.fb.db
+    async with db.sessionmaker() as s:
+        g1 = Grab(release={}, release_title="Dune.2021.1080p", reason="manual", actor="t")
+        g2 = Grab(release={}, release_title="Dune.2021.720p", reason="manual", actor="t")
+        s.add_all([g1, g2])
+        await s.flush()
+        s.add_all(
+            [
+                GrabItem(grab_id=g1.id, wanted_item_id=wid),
+                GrabItem(grab_id=g2.id, wanted_item_id=wid),
+            ]
+        )
+        going = Download(grab_id=g1.id, client_ref="a" * 40, media_kind="movie",
+                         name="Dune.2021.1080p", status="downloading", progress=0.45)  # fmt: skip
+        seeding = Download(grab_id=g2.id, client_ref="b" * 40, media_kind="movie",
+                           name="Dune.2021.720p", status="completed",
+                           import_status="imported")  # fmt: skip
+        s.add_all([going, seeding])
+        await s.commit()
+        ids = going.id, seeding.id
+    r = await c.delete(f"/titles/{t['id']}", headers={"If-Match": t["etag"]})
+    assert r.status_code == 204, r.text
+    async with db.sessionmaker() as s:
+        a, b = await s.get(Download, ids[0]), await s.get(Download, ids[1])
+        assert a is not None and b is not None
+        assert a.status == "removed"
+        assert b.status == "completed"

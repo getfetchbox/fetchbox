@@ -15,6 +15,7 @@ a version left covering nothing goes.
 from __future__ import annotations
 
 import re
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -69,6 +70,9 @@ def allowed_qualities(spec: Any) -> set[str]:
 
 
 class VersionsService:
+    # what's done before a version's items go (the app sets it: their downloads stopped)
+    before_remove: Callable[[list[str], Actor], Awaitable[Any]] | None = None
+
     def __init__(self, db: Database, bus: EventBus, *, profiles: ProfilesService) -> None:
         self.db = db
         self.bus = bus
@@ -295,9 +299,11 @@ class VersionsService:
                 ).scalars()
                 if targets is None or w.episode_id in targets
             ]
-            busy = [w for w in mine if w.state in ("grabbed", "downloading", "importing")]
-            if busy:
-                raise ConflictError("some of it is downloading: remove its download first, or wait")
+            busy = [w.id for w in mine if w.state in ("grabbed", "downloading", "importing")]
+        # its downloads stop (their unfinished data deleted); one not added yet skips itself
+        if busy and self.before_remove is not None:
+            await self.before_remove(busy, actor)
+        async with self.db.sessionmaker() as s:
             files = set(
                 (
                     await s.execute(

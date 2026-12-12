@@ -9,6 +9,7 @@ which ``cleanup_partials`` removes at startup. Blocking calls run in a worker th
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import errno
 import hashlib
 import os
@@ -189,8 +190,9 @@ def _check(path: Path, link_source: Path | None) -> AccessReport:
         probe.unlink()
         r.deletable = True
     except OSError as exc:
-        r.error = exc.strerror or str(exc)
-        probe.unlink(missing_ok=True)
+        r.error, r.errno = exc.strerror or str(exc), exc.errno
+        with contextlib.suppress(OSError):
+            probe.unlink(missing_ok=True)
     return r
 
 
