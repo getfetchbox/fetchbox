@@ -1086,6 +1086,7 @@ export const en = {
 	music_folder_saved: (name: unknown) => `Folder saved. New artists go there. Artists already in the old folder stay there, with new albums (as "${name} (old folder)"); nothing is moved.`,
 	needs_artist_folder: 'Needs an artist folder: choose Artist / Album',
 	album_types_lidarr: 'Album, EP, Single, Broadcast or Other (as Lidarr names them)',
+	edit_sizes: 'Edit sizes',
 	size_smallest: 'Smallest',
 	size_ideal: 'Ideal',
 	size_largest: 'Largest',
