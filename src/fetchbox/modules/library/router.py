@@ -641,6 +641,11 @@ def _existing(request: Request) -> ExistingLibrary:
     return svc
 
 
+class RescanCopy(BaseModel):
+    path: str
+    resolution: int | None = Field(description="From its name (2160), when it says")
+
+
 class RescanOut(BaseModel):
     adopted: int = Field(description="Files already in its folder now counted as in the library")
     by_plex: int = Field(description="Of those, placed by Plex (their names didn't say)")
@@ -648,6 +653,11 @@ class RescanOut(BaseModel):
         description="Video files in its folder that neither their name nor Plex places: left alone"
     )
     folder: str | None = Field(description="The folder looked in")
+    copies: list[RescanCopy] = Field(
+        default=[],
+        description="Second copies of what it has (no version of their resolution yet): "
+        "left alone; adding a version keeps both",
+    )
 
 
 @router.post(

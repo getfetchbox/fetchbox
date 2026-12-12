@@ -158,7 +158,7 @@
 	// ---- requesting -------------------------------------------------------------------------
 	// a song or an album (music), then where MusicBrainz says it comes from: what's asked for
 	type Release = { what: 'song' | 'album'; artist: string; find: Record<string, string>; pick: S['PickOut'] | null; problem: string | null; token: number };
-	type Pending = { kind: Kind; tmdb_id?: number; mbid?: string; ref?: string; name: string; year?: number | null; poster?: string | null; overview?: string; link?: string; release?: Release };
+	type Pending = { kind: Kind; tmdb_id?: number; mbid?: string; ref?: string; name: string; year?: number | null; poster?: string | null; overview?: string; link?: string; release?: Release; inLibrary?: boolean };
 	let clicks = 0;
 	const askedRelease = (album: string, recording: string | null) =>
 		mine.find((r) => open(r) && r.kind === 'music' && r.options.album_mbid === album && ((r.options.song as { recording?: string } | undefined)?.recording ?? null) === recording);
@@ -205,6 +205,11 @@
 	let note = $state('');
 	let sending = $state(false);
 	let dialogError = $state('');
+	// extra versions they may ask for (the admin allows them, per person): its kind's
+	// profiles, other than the main one picked
+	let versionsPicked = $state<string[]>([]);
+	const versionChoices = (k: Kind, main: string) =>
+		(opts?.profiles ?? []).filter((p) => p.kind === k && (opts?.version_profiles ?? []).includes(p.id) && p.id !== main);
 	const profilesFor = (k: Kind) => (opts?.profiles ?? []).filter((p) => (k === 'music' ? p.media === 'music' : p.media !== 'music'));
 	const keepValue = $derived(keep === 'days' ? `days:${days}` : keep);
 
@@ -223,6 +228,11 @@
 		}
 		const id = p.kind === 'music' ? p.mbid : isPlugin(p.kind) ? p.ref : p.tmdb_id;
 		const st = cardState(p.kind, id);
+		// in the library already: they may still ask for a version of it, if allowed
+		if (here(st) && (p.kind === 'movie' || p.kind === 'series') && versionChoices(p.kind, '').length) {
+			open_({ ...p, inLibrary: true });
+			return;
+		}
 		if (here(st)) {
 			toast = tx.already_in_place(p.name, st!.tone === 'inplex' ? tx.in_place(server.app) : tx.here_word);
 			return;
@@ -243,6 +253,7 @@
 		days = opts?.keep_days[0] ?? 30;
 		note = '';
 		dialogError = '';
+		versionsPicked = [];
 		pending = p;
 	}
 	$effect(() => {
@@ -256,6 +267,10 @@
 		e.preventDefault();
 		if (!pending) return;
 		const p = pending;
+		if (p.inLibrary && !versionsPicked.length) {
+			dialogError = tx.pick_a_version;
+			return;
+		}
 		sending = true;
 		dialogError = '';
 		try {
@@ -268,8 +283,9 @@
 				year: p.year ?? null,
 				poster_url: p.poster ?? null,
 				overview: p.overview ?? null,
-				options: isPlugin(p.kind) ? { ref: p.ref } : {
+				options: isPlugin(p.kind) ? { ref: p.ref } : p.inLibrary ? { versions: versionsPicked } : {
 					profile_id: profile || null,
+					...(versionsPicked.length ? { versions: versionsPicked.filter((v) => v !== profile) } : {}),
 					...(p.release?.pick
 						? { album_mbid: p.release.pick.album_mbid, song: p.release.pick.recording && p.release.pick.title ? { recording: p.release.pick.recording, title: p.release.pick.title } : null }
 						: p.kind === 'series'
@@ -482,7 +498,7 @@
 			<div class="head">
 				<Cover src={local(pending)?.poster_url || pending.poster} name={local(pending)?.name || pending.name} width="84px" radius="6px" ratio={pending.kind === 'music' ? '1' : '2 / 3'} />
 				<div class="what">
-					<h2>{tx.request_2(local(pending)?.name || pending.name, pending.year ? ` (${pending.year})` : '')}</h2>
+					<h2>{pending.inLibrary ? tx.ask_for_a_version(local(pending)?.name || pending.name) : tx.request_2(local(pending)?.name || pending.name, pending.year ? ` (${pending.year})` : '')}</h2>
 					{#if local(pending)?.overview || pending.overview}<p class="small muted about">{local(pending)?.overview || pending.overview}</p>{/if}
 					{#if pending.link}<a class="small" href={pending.link} target="_blank" rel="noreferrer">{pending.kind === 'music' ? 'MusicBrainz' : 'TMDB'}</a>{/if}
 				</div>
@@ -499,14 +515,24 @@
 					<p class="small">{tx.by_2(rel.what === 'song' ? tx.what_song : tx.what_album, rel.pick.artist, rel.what === 'song' ? tx.from_release(from, rel.pick.album).replace('  ', ' ') : '', rel.pick.year ? tx.year_in_parens(rel.pick.year) : '')}</p>
 				{/if}
 			{/if}
-			{#if !isPlugin(pending.kind) && profilesFor(pending.kind).length > 1}
+			{#if !isPlugin(pending.kind) && !pending.inLibrary && profilesFor(pending.kind).length > 1}
 				<label>{tx.quality}
 					<select bind:value={profile}>
 						{#each profilesFor(pending.kind) as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
 					</select>
 				</label>
 			{/if}
-			{#if pending.kind === 'series'}
+			{#if (pending.kind === 'movie' || pending.kind === 'series') && versionChoices(pending.kind, pending.inLibrary ? '' : profile).length}
+				<fieldset class="versions">
+					<legend>{tx.also_keep_label}</legend>
+					{#each versionChoices(pending.kind, pending.inLibrary ? '' : profile) as v (v.id)}
+						<label class="switch"><input type="checkbox" checked={versionsPicked.includes(v.id)} onchange={(e) => (versionsPicked = e.currentTarget.checked ? [...versionsPicked, v.id] : versionsPicked.filter((x) => x !== v.id))} /> {v.name}</label>
+					{/each}
+				</fieldset>
+			{/if}
+			{#if pending.inLibrary}
+				<!-- (just the versions: the rest is as it is) -->
+			{:else if pending.kind === 'series'}
 				<label>{tx.episodes}
 					<select bind:value={mode}>{#each MODES as [v, l] (v)}<option value={v}>{l}</option>{/each}</select>
 				</label>
@@ -542,6 +568,18 @@
 </dialog>
 
 <style>
+	fieldset.versions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem 1rem;
+		border: 0;
+		padding: 0;
+		margin: 0;
+	}
+	fieldset.versions legend {
+		padding: 0;
+		margin-bottom: 0.3rem;
+	}
 	h2.group {
 		margin: 1.2rem 0 0.5rem;
 		font-size: 0.95rem;

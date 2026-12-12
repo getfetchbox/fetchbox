@@ -14,6 +14,7 @@
 	import TrailerViewer, { youtubeId } from '#lib/TrailerViewer.svelte';
 	import { small as smallPicture } from '#lib/imageSizes.ts';
 	import KeepField, { keepBody, type KeepChoice } from '#lib/KeepField.svelte';
+	import VersionDialog, { type VersionAsk } from '#lib/VersionDialog.svelte';
 	import Blurb from '#lib/Blurb.svelte';
 	import { addInBackground, follow, type Added } from '#lib/addInBackground.ts';
 	import PluginKindAdd from '#lib/PluginKindAdd.svelte';
@@ -38,6 +39,24 @@
 	});
 	let profiles = $state<S['ProfileOut'][]>([]);
 	let profile = $state('');
+	// extra versions to keep it in too (another of its type's profiles: 2160p beside 1080p)
+	let versionsPicked = $state<string[]>([]);
+	// picked from ⋯ → Add a version… (as on a title's page): kept beside the main one
+	let versionAsk = $state<VersionAsk | null>(null);
+	const profileName = (id: string) => profiles.find((p) => p.id === id)?.name ?? '';
+	const versionChoices = (k: string) => profiles.filter((p) => p.kind === k && p.id !== profile && !versionsPicked.includes(p.id));
+	function pickVersion(k: string, name: string) {
+		versionAsk = {
+			mode: 'add',
+			heading: tx.versions_for(name),
+			what: k === 'series' ? tx.version_what_show(profileName(profile)) : tx.version_what_movie(profileName(profile)),
+			note: k === 'series' ? tx.version_later_show : tx.version_note_one,
+			choices: profiles.filter((p) => p.kind === k && p.id !== profile).map((p) => ({ profileId: p.id, name: p.name, size: null })),
+			have: versionsPicked.filter((v) => v !== profile),
+			add: (ids: string[]) => (versionsPicked = [...versionsPicked, ...ids.filter((i) => !versionsPicked.includes(i))]),
+			drop: (ids: string[]) => (versionsPicked = versionsPicked.filter((v) => !ids.includes(v)))
+		};
+	}
 	let searchNow = $state(true);
 	// how long it's kept: for good, until it's watched (movies, shows), or some days
 	let keepFor = $state<KeepChoice>('forever');
@@ -369,6 +388,7 @@
 		keepFor = 'forever';
 		if (p.kind !== 'music' && inServer(p.kind, p.r.tmdb_id)) searchNow = false; // in Plex already
 		profile = defaultProfileId(p.kind, profiles, rules);
+		versionsPicked = [];
 		folder = defaultFolder(p.kind)?.path ?? '';
 		own = null;
 		ownPick = 'new';
@@ -614,7 +634,13 @@
 			// in Plex already: count the file in its folder now (if it's in one of Fetchbox's
 			// library folders), rather than at the next library check
 			const have = inServer(kind, r.tmdb_id) || !!onDisk;
-			await finish(await addInBackground('/titles', body, name, open), name, have ? (id) => post(`/titles/${id}/rescan`, {}).catch(() => {}) : undefined);
+			const extra = versionsPicked.filter((v) => v !== profile && profiles.some((p) => p.id === v && p.kind === kind));
+			// its extra versions first, then its folder looked in (a copy there goes to its version)
+			const then = async (id: string) => {
+				for (const v of extra) await post(`/titles/${id}/versions`, { profile_id: v }).catch(() => {});
+				if (have) await post(`/titles/${id}/rescan`, {}).catch(() => {});
+			};
+			await finish(await addInBackground('/titles', body, name, open), name, extra.length || have ? then : undefined);
 		} catch (err) {
 			error = err instanceof ApiError ? err : new ApiError(0, String(err));
 		} finally {
@@ -1001,7 +1027,7 @@
 				<div class="settings stack">
 				<details class="change">
 				<summary>
-					{profiles.find((x) => x.id === profile)?.name ?? ''}
+					{[profile, ...versionsPicked.filter((v) => v !== profile)].map(profileName).filter(Boolean).join(' + ')}
 					{#if pending.kind === 'series'}· {monitorMode === 'episode' && pending.episode ? tx.just_episode(pending.episode) : (MODES.find(([v]) => v === monitorMode)?.[1] ?? monitorMode)}{:else if pending.kind !== 'music'}· {AVAIL.find(([v]) => v === availability)?.[1] ?? availability}{/if}
 					{#if pending.kind === 'series' && monitorMode === 'episode'}
 						<span class="muted small">{tx.from_the_card}</span>
@@ -1019,6 +1045,18 @@
 						{#each profiles as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
 					</select>
 				</label>
+				{#if (pending.kind === 'movie' || pending.kind === 'series') && profiles.some((p) => p.kind === pending!.kind && p.id !== profile)}
+					{@const k = pending.kind}
+					<div class="also">
+						{#if versionsPicked.filter((v) => v !== profile).length}
+							<span class="muted small">{tx.also_keep}</span>
+							{#each versionsPicked.filter((v) => v !== profile) as v (v)}
+								<span class="ver-pick">{profileName(v)}<button type="button" class="ver-x" aria-label={tx.dont_add(profileName(v))} title={tx.dont_add(profileName(v))} onclick={() => (versionsPicked = versionsPicked.filter((x) => x !== v))}>✕</button></span>
+							{/each}
+						{/if}
+						<button type="button" class="link small" onclick={() => pickVersion(k, name)}>{tx.add_a_version}</button>
+					</div>
+				{/if}
 
 				{#if pending.kind === 'series'}
 					<label class="field">
@@ -1142,12 +1180,39 @@
 			</form>
 		{/if}
 	</dialog>
+	<VersionDialog ask={versionAsk} onclose={() => (versionAsk = null)} />
 	<TrailerViewer bind:trailers={playing} />
 	<Slides {slides} bind:at={viewing} />
 	{/if}
 </main>
 
 <style>
+	.also {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.35rem 0.5rem;
+		margin: -0.35rem 0 0.5rem;
+	}
+	.ver-pick {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.2rem;
+		padding: 0.1rem 0.25rem 0.1rem 0.6rem;
+		border-radius: 999px;
+		border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+		color: var(--accent);
+		font-size: 0.85rem;
+		white-space: nowrap;
+	}
+	.ver-x {
+		border: 0;
+		background: none;
+		padding: 0 0.3rem;
+		min-height: 0;
+		color: inherit;
+		line-height: 1;
+	}
 	/* Trailer, the source's page, what's there already: one row under the words */
 	.links {
 		display: flex;

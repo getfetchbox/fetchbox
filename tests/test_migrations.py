@@ -123,7 +123,7 @@ _VALID = {
     "kind": "movie", "media_kind": "movie", "state": "missing", "status": "queued",
     "link_mode": "copy", "lock": None, "monitor_mode": "all", "media": "video",
     "outcome": "ok", "role": "admin", "reason": "manual", "queue": "default",
-    "info_hash": "0" * 40,
+    "info_hash": "0" * 40, "scope": "title",
 }  # fmt: skip
 
 

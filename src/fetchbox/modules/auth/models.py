@@ -29,6 +29,9 @@ class AppUser(IdMixin, Base):
     keep_forever: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     # the media kinds they may request (movie, series, music); None: every one
     kinds: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    # the quality profiles they may also ask for as extra versions (a 2160p copy beside
+    # the main one); None or empty: the main version only
+    version_profiles: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     # an invite not yet used: sha256 of its link's token, and until when it works
     invite_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
     invite_expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)

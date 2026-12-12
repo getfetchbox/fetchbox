@@ -2322,7 +2322,15 @@ class LibraryService:
             quality = parsed.quality
             if quality.startswith("Unknown") and info and info.resolution:
                 quality = f"Unknown-{info.resolution}p"  # the profile may not allow it
-            profile = to_spec(await self.profiles.get_profile(title.profile_id))
+            # judged by its version's profile (an extra version's own; the main's: the title's)
+            profile_id = title.profile_id
+            if items[0].version_id:
+                from fetchbox.modules.media.models import TitleVersion
+
+                async with self.db.sessionmaker() as s:
+                    v = await s.get(TitleVersion, items[0].version_id)
+                profile_id = v.profile_id if v is not None else profile_id
+            profile = to_spec(await self.profiles.get_profile(profile_id))
             tier = profile.tier_index(quality)
             cutoff_met = tier is not None and tier >= profile.cutoff_index
         st = await asyncio.to_thread(path.stat)

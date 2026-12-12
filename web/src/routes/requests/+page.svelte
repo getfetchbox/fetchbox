@@ -33,9 +33,11 @@
 		const t = setInterval(load, 30_000);
 		return () => clearInterval(t);
 	});
+	// (admins: every profile with its kind, for a request's versions)
+	let profileRows = $state<S['ProfileOut'][]>([]);
 	$effect(() => {
 		const from = admin
-			? get<S['ProfileOut'][]>('/quality-profiles').then((ps) => ps.map((p) => [p.id, p.name] as [string, string]))
+			? get<S['ProfileOut'][]>('/quality-profiles').then((ps) => ((profileRows = ps), ps.map((p) => [p.id, p.name] as [string, string])))
 			: get<S['DiscoverOptions']>('/requests/options').then((o) => o.profiles.map((p) => [p.id, p.name] as [string, string]));
 		from.then((pairs) => (profiles = new Map(pairs))).catch(() => {});
 	});
@@ -130,6 +132,8 @@
 			o.profile_id ? profiles.get(o.profile_id) : null,
 			r.kind === 'series' && o.monitor_mode ? MODE[o.monitor_mode] : null,
 			r.kind === 'music' && o.artist_mode ? (o.artist_mode === 'all' ? tx.all_albums : o.artist_mode === 'future' ? tx.new_albums : tx.latest_album) : null,
+			// its extra versions: each with how much of it is here once it's approved
+			r.versions?.length ? tx.also_in(r.versions.map((v) => (v.total ? `${v.resolution} (${v.have}/${v.total})` : v.resolution)).join(', ')) : null,
 			keepText(r)
 		]
 			.filter(Boolean)
@@ -210,6 +214,7 @@
 	let eProfile = $state('');
 	let eMode = $state('all');
 	let eKeep = $state('watched');
+	let eVersions = $state<string[]>([]);
 	$effect(() => {
 		if (editing && dialog && !dialog.open) dialog.showModal();
 	});
@@ -218,6 +223,7 @@
 		eProfile = o.profile_id ?? '';
 		eMode = o.monitor_mode ?? 'all';
 		eKeep = r.keep === 'days' ? `days:${r.keep_days}` : r.keep;
+		eVersions = ((r.options as Record<string, unknown>).versions as string[] | undefined) ?? [];
 		editing = r;
 	}
 	async function approveChanged(e: SubmitEvent) {
@@ -227,7 +233,11 @@
 		dialog?.close();
 		const [keep, d] = eKeep.split(':');
 		await act(r, 'approve', {
-			options: { profile_id: eProfile || null, ...(r.kind === 'series' ? { monitor_mode: eMode } : {}) },
+			options: {
+				profile_id: eProfile || null,
+				...(r.kind === 'series' ? { monitor_mode: eMode } : {}),
+				...(r.kind === 'movie' || r.kind === 'series' ? { versions: eVersions.filter((v) => v !== eProfile) } : {})
+			},
 			keep,
 			keep_days: d ? Number(d) : null
 		});
@@ -341,6 +351,14 @@
 					{#each profileList as [id, name] (id)}<option value={id}>{name}</option>{/each}
 				</select>
 			</label>
+			{#if (editing.kind === 'movie' || editing.kind === 'series') && profileRows.some((p) => p.kind === editing!.kind)}
+				<fieldset class="versions">
+					<legend>{tx.also_keep_label}</legend>
+					{#each profileRows.filter((p) => p.kind === editing!.kind && p.id !== eProfile) as p (p.id)}
+						<label class="switch"><input type="checkbox" checked={eVersions.includes(p.id)} onchange={(e) => (eVersions = e.currentTarget.checked ? [...eVersions, p.id] : eVersions.filter((x) => x !== p.id))} /> {p.name}</label>
+					{/each}
+				</fieldset>
+			{/if}
 			{#if editing.kind === 'series'}
 				<label>{tx.episodes}
 					<select bind:value={eMode}>{#each Object.entries(MODE).filter(([k]) => k !== 'none') as [v, l] (v)}<option value={v}>{l}</option>{/each}</select>
@@ -363,6 +381,18 @@
 </dialog>
 
 <style>
+	fieldset.versions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem 1rem;
+		border: 0;
+		padding: 0;
+		margin: 0;
+	}
+	fieldset.versions legend {
+		padding: 0;
+		margin-bottom: 0.3rem;
+	}
 	.head {
 		display: flex;
 		flex-wrap: wrap;

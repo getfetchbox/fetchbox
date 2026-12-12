@@ -100,6 +100,7 @@
 
 {#if shown.length}
 	<button
+		type="button"
 		class="small dots"
 		bind:this={button}
 		onclick={toggle}
@@ -113,7 +114,7 @@
 		<div class="row-menu" role="menu" bind:this={menu} style:left="{left}px" style:top="{top}px">
 			{#each shown as it, i (i)}
 				{#if it === '-'}<hr />
-				{:else}<button role="menuitem" class:danger={it.danger} title={it.title} disabled={it.disabled} onclick={() => choose(it)}>{it.label}</button>{/if}
+				{:else}<button type="button" role="menuitem" class:danger={it.danger} title={it.title} disabled={it.disabled} onclick={() => choose(it)}>{it.label}</button>{/if}
 			{/each}
 		</div>
 	{/if}
