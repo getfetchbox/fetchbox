@@ -41,11 +41,18 @@ from fetchbox.providers.storage.local import LocalStorage, cleanup_partials, wri
 log = structlog.get_logger(__name__)
 
 # a folder check failing with one of these is tried again before it's called offline
+# A network share's passing troubles: busy, slow, or its connection dropped for a moment
+# ("Bad file descriptor": macOS's handle to the share gone stale until it reconnects)
 PASSING_ERRORS = frozenset(
-    {errno.EBUSY, errno.EAGAIN, errno.ETIMEDOUT, errno.EINTR, errno.EIO, errno.ESTALE}
-)
+    {errno.EBUSY, errno.EAGAIN, errno.ETIMEDOUT, errno.EINTR, errno.EIO, errno.ESTALE,
+     errno.EBADF, errno.ENOTCONN, errno.ECONNRESET, errno.ECONNABORTED, errno.EHOSTDOWN}
+)  # fmt: skip
 PROBE_TRIES = 3
 HICCUP_GRACE = timedelta(minutes=2)  # ...and still failing this long after: offline
+# One message per outage: a folder that keeps dropping out is told once; again only when it
+# was back this long before it dropped out again, or this long after the last message
+TOLD_AGAIN_AFTER_STABLE = timedelta(minutes=30)
+TOLD_AGAIN_AFTER = timedelta(hours=24)
 
 LOCAL_NODE = "This computer"
 GB = 1_000_000_000
@@ -236,6 +243,8 @@ class StorageService:
         self.local = LocalStorage(LocalStorage.Settings())
         self.retry_delay = 3.0  # seconds between tries of a passing hiccup
         self._hiccups: dict[str, datetime] = {}  # folder -> failing since (not reported yet)
+        self._told: dict[str, datetime] = {}  # folder -> when its being offline was last told
+        self._back: dict[str, datetime] = {}  # folder -> back online since
 
     # ---- seed + startup ---------------------------------------------------------------------
 
@@ -719,12 +728,27 @@ class StorageService:
             event = {"online": "storage.online", "low_space": "storage.low_space"}.get(
                 status, "storage.offline"
             )
+            now = utcnow()
+            quiet = False
+            if event == "storage.offline":
+                told, back = self._told.get(d.id), self._back.get(d.id)
+                quiet = (
+                    told is not None
+                    and now - told < TOLD_AGAIN_AFTER
+                    and (back is None or now - back < TOLD_AGAIN_AFTER_STABLE)
+                )
+                if not quiet:
+                    self._told[d.id] = now
+                self._back.pop(d.id, None)
+            elif status == "online":
+                self._back[d.id] = now
             await self.bus.emit(
                 event,
                 subject=Subject(type="destination", id=d.id),
                 name=d.name,
                 path=d.path,
                 message=message,
+                quiet=quiet,  # (offline again soon after it was told: recorded, not sent)
             )
         async with self.db.sessionmaker() as s:
             await s.execute(

@@ -152,6 +152,8 @@ class NotificationsService:
 
         @bus.on(*EVENTS)
         async def on_event(ev: Event) -> None:
+            if ev.data.get("quiet"):  # (already told: a folder dropping out again, say)
+                return
             n = message(ev)
             if n is None:
                 return
