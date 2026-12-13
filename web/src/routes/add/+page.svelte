@@ -1142,7 +1142,7 @@
 
 				{#if rel || !(pending.kind !== 'movie' && (isMusic ? artistMode : monitorMode) === 'none')}
 					<label class="inline check">
-						<input type="checkbox" bind:checked={searchNow} /> {tx.search_for_it_right_away}
+						<input type="checkbox" bind:checked={searchNow} /> {tx.search_for_it_straight_away}
 					</label>
 				{/if}
 				<KeepField kind={pending.kind} bind:value={keepFor} />
