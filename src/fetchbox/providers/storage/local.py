@@ -14,6 +14,7 @@ import errno
 import hashlib
 import os
 import shutil
+import time
 import uuid
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
@@ -162,37 +163,96 @@ def _delete(p: Path, recycle_dir: str | None) -> str | None:
     return str(target)
 
 
+# The files a folder check writes and deletes again, always by these names: one a delete
+# couldn't remove (a busy network share) is the same file next time, not one more
+PROBE = ".fetchbox-probe"
+PROBE_LINK = ".fetchbox-probe.link"
+PROBE_SOURCE = ".fetchbox-probe-source"
+WRITE_TEST = ".fetchbox-write-test"
+# What earlier versions left: probes with a random part in their names, macOS's "._" copies
+_OLD_PROBES = (".fetchbox-probe-", "._.fetchbox-probe", "._.fetchbox-write-test")
+UNLINK_TRIES = (0.0, 0.1, 0.3, 0.6)  # seconds before each try: a share busy for a moment
+
+
+def remove(p: Path) -> None:
+    """Delete a file, again for a moment while the share says it's busy; gone already: fine.
+    Raises the last OSError when it never goes."""
+    last: OSError | None = None
+    for wait in UNLINK_TRIES:
+        if wait:
+            time.sleep(wait)
+        try:
+            p.unlink(missing_ok=True)
+            return
+        except OSError as exc:
+            last = exc
+    assert last is not None
+    raise last
+
+
+def sweep_probes(folder: Path) -> list[str]:
+    """Remove the check files left in ``folder`` (its top only: they're written nowhere
+    else), this version's names and earlier ones'. Paths removed."""
+    removed: list[str] = []
+    try:
+        names = [
+            e.name for e in os.scandir(folder) if e.name.startswith((".fetchbox-", "._.fetchbox-"))
+        ]
+    except OSError:
+        return removed
+    ours = {PROBE, PROBE_LINK, PROBE_SOURCE, WRITE_TEST}
+    for n in names:
+        if n in ours or n.startswith(_OLD_PROBES) or n.removeprefix("._") in ours:
+            with contextlib.suppress(OSError):
+                remove(folder / n)
+                removed.append(str(folder / n))
+    return removed
+
+
+def write_test(folder: Path) -> None:
+    """Write a file in ``folder`` and delete it (raises OSError when either fails); and
+    sweep away any a check left before."""
+    probe = folder / WRITE_TEST
+    probe.write_bytes(b"")
+    remove(probe)
+    sweep_probes(folder)
+
+
 def _check(path: Path, link_source: Path | None) -> AccessReport:
     if not path.exists():
         return AccessReport(exists=False)
     if not path.is_dir():
         return AccessReport(exists=True, error="not a directory")
     r = AccessReport(exists=True, is_dir=True, readable=os.access(path, os.R_OK))
-    probe = path / f".fetchbox-probe-{uuid.uuid4().hex[:8]}"
+    probe = path / PROBE
     try:
         probe.write_bytes(b"fetchbox")
         r.writable = True
         if link_source is not None and link_source.exists():
             r.same_fs_as = link_source.stat().st_dev == path.stat().st_dev
-            src_probe = (link_source if link_source.is_dir() else link_source.parent) / (
-                f".fetchbox-probe-{uuid.uuid4().hex[:8]}"
-            )
-            linked = path / (probe.name + ".link")
+            source_dir = link_source if link_source.is_dir() else link_source.parent
+            src_probe = source_dir / PROBE_SOURCE
+            linked = path / PROBE_LINK
             try:
+                remove(linked)  # (one a busy share kept: os.link won't write over it)
                 src_probe.write_bytes(b"fetchbox")
                 os.link(src_probe, linked)
                 r.hardlink_with = True
             except OSError:
                 r.hardlink_with = False
             finally:
-                linked.unlink(missing_ok=True)
-                src_probe.unlink(missing_ok=True)
-        probe.unlink()
+                with contextlib.suppress(OSError):
+                    remove(linked)
+                with contextlib.suppress(OSError):
+                    remove(src_probe)
+                sweep_probes(source_dir)
+        remove(probe)
         r.deletable = True
     except OSError as exc:
         r.error, r.errno = exc.strerror or str(exc), exc.errno
         with contextlib.suppress(OSError):
-            probe.unlink(missing_ok=True)
+            remove(probe)
+    sweep_probes(path)
     return r
 
 

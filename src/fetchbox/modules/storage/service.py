@@ -36,7 +36,7 @@ from fetchbox.core.providers import HealthStatus
 from fetchbox.core.schedules import ScheduleDef, Scheduler
 from fetchbox.modules.storage.models import LINK_MODES, Destination, StorageNode
 from fetchbox.providers.storage import StorageError
-from fetchbox.providers.storage.local import LocalStorage, cleanup_partials
+from fetchbox.providers.storage.local import LocalStorage, cleanup_partials, write_test
 
 log = structlog.get_logger(__name__)
 
@@ -159,10 +159,8 @@ def test_folder(path: str) -> dict[str, Any]:
         if not p.is_dir():
             return out | {"message": f"{p} is a file, not a folder"}
         out["exists"] = True
-        probe = p / ".fetchbox-write-test"
         try:
-            probe.write_bytes(b"")
-            probe.unlink()
+            write_test(p)
         except OSError as exc:
             return out | {"message": f"Fetchbox can't write to {p}: {exc.strerror or exc}"}
         target = p
@@ -209,9 +207,7 @@ def _can_write(folder: Path) -> str | None:
     """None if ``folder`` exists or can be created, and can be written to; else why not."""
     try:
         folder.mkdir(parents=True, exist_ok=True)
-        probe = folder / ".fetchbox-write-test"
-        probe.write_bytes(b"")
-        probe.unlink()
+        write_test(folder)
     except OSError as exc:
         return f"can't use {folder}: {exc.strerror or exc}"
     return None
