@@ -35,6 +35,7 @@ from fetchbox.providers.metadata import (
 
 API_URL = "https://api.themoviedb.org/3"
 IMAGE_URL = "https://image.tmdb.org/t/p/w500"
+BACKDROP_URL = "https://image.tmdb.org/t/p/w1280"  # wide pictures: Add's banner and tiles
 BACKDROP_URL = "https://image.tmdb.org/t/p/w1280"
 STILL_URL = "https://image.tmdb.org/t/p/w300"
 MAX_BACKDROPS = 16  # a title's scenes (its slides show them all, before its posters)
@@ -345,6 +346,45 @@ class TmdbProvider(MetadataProvider):
         what = "movie" if kind == "movie" else "tv"
         data = await self._get(f"/trending/{what}/{'day' if window == 'day' else 'week'}")
         return [self._summary(kind, r) for r in data.get("results", []) if r.get("id")]
+
+    # ---- browsing (Add's and Discover's rows) ------------------------------------------------
+
+    async def browse(
+        self, kind: MediaKind, path: str, **params: Any
+    ) -> list[tuple[TitleSummary, str | None, list[int]]]:
+        """A TMDB list (popular, top rated, a discover query…): each title with its wide
+        picture (its backdrop) and its genres' ids."""
+        data = await self._get(path, **params)
+        return [
+            (
+                self._summary(kind, r),
+                f"{BACKDROP_URL}{r['backdrop_path']}" if isinstance(r.get("backdrop_path"), str)
+                and r["backdrop_path"] else None,
+                [g for g in r.get("genre_ids") or [] if isinstance(g, int)],
+            )
+            for r in data.get("results", [])
+            if r.get("id")
+        ]  # fmt: skip
+
+    async def watch_providers(self, kind: MediaKind, region: str) -> list[dict[str, Any]]:
+        """The streaming services TMDB knows in a country (their data is JustWatch's): id,
+        name, logo and its order there."""
+        what = "movie" if kind == "movie" else "tv"
+        data = await self._get(f"/watch/providers/{what}", watch_region=region)
+        return [
+            {"id": r["provider_id"], "name": r.get("provider_name") or "",
+             "logo": _poster(r.get("logo_path")),
+             "order": (r.get("display_priorities") or {}).get(
+                 region, r.get("display_priority", 999))}
+            for r in data.get("results") or []
+            if isinstance(r.get("provider_id"), int)
+        ]  # fmt: skip
+
+    async def genres(self, kind: MediaKind) -> dict[int, str]:
+        """Genre names by id, in the chosen language."""
+        return await self._genre_names(
+            "movie" if kind == "movie" else "tv", self._params["language"]
+        )
 
     async def get_movie(self, ext_id: str) -> MovieDetail:
         r = await self._get(

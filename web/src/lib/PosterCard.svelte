@@ -66,7 +66,6 @@
 </script>
 
 <script lang="ts">
-	import { localUrl } from '#lib/i18n/links.ts';
 	import { titleName, titlePoster } from '#lib/i18n/titles.svelte.ts';
 	import Cover from './Cover.svelte';
 	import StatusIcon from './StatusIcon.svelte';
@@ -81,13 +80,6 @@
 
 	const stage = $derived(stageOf(title, progress != null));
 	const c = $derived(counts(title));
-	const away = $derived<[string, string] | null>(
-		(title.kind === 'movie' || title.kind === 'series') && title.tmdb_id
-			? [localUrl(`https://www.themoviedb.org/${title.kind === 'movie' ? 'movie' : 'tv'}/${title.tmdb_id}`), 'TMDB']
-			: title.kind === 'music' && title.mbid
-				? [`https://musicbrainz.org/artist/${title.mbid}`, 'MusicBrainz']
-				: null
-	);
 	// as search results and Trending say it (Missing episodes when some are there)
 	// (`note`: what's true of it beyond its files, said instead: "Watched · not kept")
 	// (the hover text: with what's known beyond the word, "Downloading · 42%")
@@ -101,8 +93,7 @@
 	const ring = $derived(progress == null ? 0 : Math.max(0.02, Math.min(progress, 1)));
 </script>
 
-<!-- the poster opens the title; its corner, the title on TMDB or MusicBrainz (to be sure
-     it's the right one): a link beside the poster's, not inside it -->
+<!-- the poster opens the title (its page links to TMDB or MusicBrainz) -->
 <div class="poster-box">
 <a class="card-poster" href="/title/{title.id}" title={titleName(title)}>
 	<!-- the title on its colour first; the poster fades in over it (see Cover) -->
@@ -132,9 +123,6 @@
 		</div>
 	</div>
 </a>
-	{#if away}
-		<a class="away" href={away[0]} target="_blank" rel="noreferrer" title={tx.on(title.name, away[1])} aria-label={tx.on(title.name, away[1])}>↗</a>
-	{/if}
 </div>
 
 <style>
@@ -146,29 +134,6 @@
 	}
 	.poster-box > .card-poster {
 		flex: 1;
-	}
-	.away {
-		position: absolute;
-		top: 0.4rem;
-		left: 0.4rem;
-		z-index: 2;
-		width: 1.6rem;
-		height: 1.6rem;
-		display: grid;
-		place-items: center;
-		border-radius: 6px;
-		background: rgb(0 0 0 / 0.6);
-		color: #fff;
-		font-size: 0.8rem;
-		text-decoration: none;
-		opacity: 0.85;
-	}
-	.away:hover,
-	.away:focus-visible {
-		opacity: 1;
-		background: var(--accent);
-		color: var(--accent-text);
-		text-decoration: none;
 	}
 	.card-poster {
 		display: flex;
@@ -182,10 +147,19 @@
 	.card-poster:hover {
 		text-decoration: none;
 	}
-	.card-poster:hover .art,
+	/* the pointer on it: a slight zoom (as Add's posters); the keyboard: an outline */
 	.card-poster:focus-visible .art {
 		outline: 2px solid var(--accent);
 		outline-offset: 2px;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.poster-box:has(.art:hover) {
+			z-index: 3; /* (over its neighbours) */
+		}
+		.art:hover {
+			transform: scale(1.08);
+			box-shadow: 0 2px 12px rgb(0 0 0 / 0.3);
+		}
 	}
 	.art {
 		position: relative;
@@ -196,6 +170,9 @@
 		background-size: cover;
 		background-position: center;
 		border: 1px solid var(--border);
+		transition:
+			transform 0.18s ease,
+			box-shadow 0.18s ease;
 	}
 	.chip {
 		position: absolute;
@@ -272,7 +249,7 @@
 		background: linear-gradient(transparent, rgb(0 0 0 / 0.75));
 	}
 	.meta {
-		padding: 0.4rem 0.1rem 0;
+		padding: 0.8rem 0.1rem 0; /* (clear of its poster grown on hover) */
 		display: grid;
 		gap: 0.1rem;
 	}

@@ -15,6 +15,7 @@ from fetchbox.core.errors import ProblemError
 from fetchbox.modules.auth.deps import CurrentPrincipal, require
 from fetchbox.modules.releases.offered import OfferedOut, offered
 from fetchbox.modules.releases.service import ReleasesService
+from fetchbox.modules.trending.explore import Explore, ExploreItem, ExploreOut
 from fetchbox.modules.trending.names import search_text
 from fetchbox.modules.trending.popular import PopularLists
 from fetchbox.modules.trending.service import MATCH_TOP, TRENDING_JOB, TrendingService, best
@@ -468,3 +469,25 @@ async def popular(
     return PopularOut(kind=kind, window=window if kind != "music" else "week",
                       source=got.source, note=got.note, items=items,
                       name=lists.plugin_list(kind))  # fmt: skip
+
+
+@router.get("/explore", response_model=ExploreOut, dependencies=_read)
+async def explore(request: Request, kind: Literal["movie", "series"] = "movie") -> ExploreOut:
+    """Movies or shows to browse: a banner, rows and genre tiles. With a TMDB key: trending,
+    more like the title added last, popular on each big streaming service in the country, in
+    cinemas or on the air, coming soon, top rated. Without one: shows with new episodes this
+    week (TVmaze: by popularity, by streaming service, on TV), films out lately and coming
+    (Wikidata, with Wikipedia's posters). What's in the library is marked. ``available``
+    false: nothing could be read (Trending's Popular list is the one)."""
+    ex: Explore = request.app.state.explore
+    return await ex.get(kind)
+
+
+@router.get("/explore/genre", response_model=list[ExploreItem], dependencies=_read)
+async def explore_genre(
+    request: Request, genre: int = Query(ge=1), kind: Literal["movie", "series"] = "movie"
+) -> list[ExploreItem]:
+    """One genre's most popular movies or shows, for its tile (without a TMDB key: this
+    week's shows of that genre)."""
+    ex: Explore = request.app.state.explore
+    return await ex.genre(kind, genre)

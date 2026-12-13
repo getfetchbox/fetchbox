@@ -244,10 +244,12 @@ def create_app(
         )
         autosearch.register_jobs(state.scheduler)
         app.state.autosearch = autosearch
+        from fetchbox.modules.trending.explore import Explore
         from fetchbox.modules.trending.popular import PopularLists
         from fetchbox.modules.trending.service import TrendingService
 
         app.state.popular = PopularLists(config, discovery, media)
+        app.state.explore = Explore(discovery, media)
         trending = TrendingService(db, jobs, sources, discovery, media, music)
         trending.register_jobs(state.scheduler)
         app.state.trending = trending
@@ -542,10 +544,12 @@ def create_app(
             plugins=plugins,
         )
         await state.bus.emit("system.started", version=fetchbox.__version__)
+        app.state.explore.warm()  # (Add's and Explore's rows, read in the background)
         try:
             yield
         finally:
             await state.bus.emit("system.stopping")
+            await app.state.explore.stop()
             if (stop := getattr(app.state, "watchdog_stop", None)) is not None:
                 stop.set()
             await app.state.plugins.stop()

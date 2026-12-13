@@ -3667,6 +3667,280 @@
     "title": "EventKindOut",
     "type": "object"
    },
+   "ExploreGenre": {
+    "properties": {
+     "backdrop_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Backdrop Url"
+     },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name"
+    ],
+    "title": "ExploreGenre",
+    "type": "object"
+   },
+   "ExploreItem": {
+    "properties": {
+     "animation": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Animation"
+     },
+     "backdrop_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Its wide picture, when there's one",
+      "title": "Backdrop Url"
+     },
+     "genre_ids": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Genre Ids",
+      "type": "array"
+     },
+     "kind": {
+      "enum": [
+       "movie",
+       "series"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "original_language": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Original Language"
+     },
+     "original_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Original Name"
+     },
+     "overview": {
+      "default": "",
+      "title": "Overview",
+      "type": "string"
+     },
+     "poster_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Poster Url"
+     },
+     "rating": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rating"
+     },
+     "released": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Released"
+     },
+     "title_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "In the library already: its title",
+      "title": "Title Id"
+     },
+     "tmdb_id": {
+      "title": "Tmdb Id",
+      "type": "integer"
+     },
+     "votes": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Votes"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     }
+    },
+    "required": [
+     "kind",
+     "tmdb_id",
+     "name"
+    ],
+    "title": "ExploreItem",
+    "type": "object"
+   },
+   "ExploreOut": {
+    "properties": {
+     "available": {
+      "default": true,
+      "description": "False: nothing to browse (none could be read)",
+      "title": "Available",
+      "type": "boolean"
+     },
+     "genres": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/ExploreGenre"
+      },
+      "title": "Genres",
+      "type": "array"
+     },
+     "hero": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/ExploreItem"
+      },
+      "title": "Hero",
+      "type": "array"
+     },
+     "region": {
+      "default": "",
+      "description": "The country the services' and TV rows are for (US)",
+      "title": "Region",
+      "type": "string"
+     },
+     "rows": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/ExploreRow"
+      },
+      "title": "Rows",
+      "type": "array"
+     },
+     "source": {
+      "default": "",
+      "description": "tmdb, or open (TVmaze for shows, Wikidata for films)",
+      "title": "Source",
+      "type": "string"
+     }
+    },
+    "title": "ExploreOut",
+    "type": "object"
+   },
+   "ExploreRow": {
+    "properties": {
+     "because": {
+      "default": "",
+      "description": "because: the title it's like",
+      "title": "Because",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ExploreItem"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "key": {
+      "description": "trending, because (more like a title you have), service (on a streaming service), now_playing, on_the_air, upcoming, top_rated, popular_week (without a key: shows with new episodes this week), new_releases (without a key: films out lately)",
+      "title": "Key",
+      "type": "string"
+     },
+     "service": {
+      "default": "",
+      "description": "service: its name (Netflix)",
+      "title": "Service",
+      "type": "string"
+     },
+     "service_logo": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Service Logo"
+     }
+    },
+    "required": [
+     "key",
+     "items"
+    ],
+    "title": "ExploreRow",
+    "type": "object"
+   },
    "ExportIn": {
     "properties": {
      "password": {
@@ -36812,6 +37086,138 @@
      }
     ],
     "summary": "Most Downloaded",
+    "tags": [
+     "trending"
+    ]
+   }
+  },
+  "/api/v1/trending/explore": {
+   "get": {
+    "description": "Movies or shows to browse: a banner, rows and genre tiles. With a TMDB key: trending,\nmore like the title added last, popular on each big streaming service in the country, in\ncinemas or on the air, coming soon, top rated. Without one: shows with new episodes this\nweek (TVmaze: by popularity, by streaming service, on TV), films out lately and coming\n(Wikidata, with Wikipedia's posters). What's in the library is marked. ``available``\nfalse: nothing could be read (Trending's Popular list is the one).",
+    "operationId": "explore_api_v1_trending_explore_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "default": "movie",
+       "enum": [
+        "movie",
+        "series"
+       ],
+       "title": "Kind",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ExploreOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Explore",
+    "tags": [
+     "trending"
+    ]
+   }
+  },
+  "/api/v1/trending/explore/genre": {
+   "get": {
+    "description": "One genre's most popular movies or shows, for its tile (without a TMDB key: this\nweek's shows of that genre).",
+    "operationId": "explore_genre_api_v1_trending_explore_genre_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "genre",
+      "required": true,
+      "schema": {
+       "minimum": 1,
+       "title": "Genre",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "default": "movie",
+       "enum": [
+        "movie",
+        "series"
+       ],
+       "title": "Kind",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ExploreItem"
+         },
+         "title": "Response Explore Genre Api V1 Trending Explore Genre Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Explore Genre",
     "tags": [
      "trending"
     ]

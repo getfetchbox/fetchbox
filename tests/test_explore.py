@@ -1,0 +1,207 @@
+"""Explore (Add's and Explore's rows): with a TMDB key, and without one (TVmaze's schedule,
+Wikidata's films); what's in the library marked; kept, and read again when old; nothing
+read: the old Popular list, and tried again later."""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from fetchbox.modules.trending import explore as ex
+from fetchbox.modules.trending.explore import Explore, genre_id, region_of, service_name
+from fetchbox.providers.metadata import MetadataError, TitleSummary
+from fetchbox.providers.metadata.open import OpenProvider
+from fetchbox.providers.metadata.tmdb import TmdbProvider, TmdbSettings
+
+
+def summary(n: int, kind: str = "movie", **kw: Any) -> TitleSummary:
+    return TitleSummary(kind=kind, tmdb_id=n, name=f"T{n}", year=2026,  # type: ignore[arg-type]
+                        poster_url=f"https://img/{n}.jpg", **kw)  # fmt: skip
+
+
+class FakeTmdb(TmdbProvider):
+    def __init__(self) -> None:
+        super().__init__(TmdbSettings(api_key="k"))  # type: ignore[arg-type]
+        self.calls: list[str] = []
+
+    async def browse(self, kind: Any, path: str, **params: Any) -> Any:
+        self.calls.append(path)
+        if "recommendations" in path:
+            return [(summary(n), None, [18]) for n in (1, 50, 51, 52, 53)]
+        base = 100 * (len(self.calls))
+        return [(summary(base + n), f"https://wide/{base + n}.jpg", [28, 18]) for n in range(6)]
+
+    async def watch_providers(self, kind: Any, region: str) -> list[dict[str, Any]]:
+        return [
+            {"id": 2, "name": "Apple TV", "logo": None, "order": 0},  # (the store: never)
+            {"id": 8, "name": "Netflix", "logo": "https://logo/8", "order": 1},
+            {"id": 1796, "name": "Netflix basic with Ads", "logo": None, "order": 2},
+            {"id": 9, "name": "Amazon Prime Video", "logo": None, "order": 3},
+        ]
+
+    async def genres(self, kind: Any) -> dict[int, str]:
+        return {28: "Action", 18: "Drama"}
+
+
+def show(
+    i: int, weight: int, channel: str | None, genres: list[str], net: bool = False
+) -> dict[str, Any]:
+    return {"id": i, "name": f"S{i}", "weight": weight, "genres": genres, "premiered": "2024-01-01",
+            "image": {"original": f"https://maze/{i}.jpg"}, "rating": {"average": 7.5},
+            "webChannel": {"name": channel} if channel else None,
+            "network": {"name": "NBC"} if net else None, "externals": {}}  # fmt: skip
+
+
+class FakeOpen(OpenProvider):
+    def __init__(self) -> None:
+        super().__init__()
+        self.film_fails = 0
+        self.asked: list[tuple[date, date]] = []
+
+    async def schedule_shows(self, days: list[date], *, web: bool, country: str = "US") -> Any:
+        if not web:
+            return [show(90 + n, 50 - n, None, ["Comedy"], net=True) for n in range(5)]
+        return [
+            *(show(n, 100 - n, "Netflix", ["Drama", "Crime"]) for n in range(6)),
+            *(show(20 + n, 80 - n, "HBO Max", ["Drama"]) for n in range(4)),
+            show(40, 99, "YouTube", ["Comedy"]),  # (not a service with a row)
+            show(41, 98, "Netflix", ["Drama"]),  # (no TMDB id: left out)
+        ]
+
+    async def shows_tmdb(self, shows: list[dict[str, Any]]) -> dict[int, int]:
+        return {s["id"]: 5000 + s["id"] for s in shows if s["id"] != 41}
+
+    async def show_background(self, maze_id: int) -> str | None:
+        return f"https://maze/wide/{maze_id}.jpg"
+
+    async def films_between(self, start: date, end: date, limit: int = 30) -> Any:
+        self.asked.append((start, end))
+        if self.film_fails:
+            self.film_fails -= 1
+            raise MetadataError("unavailable", "Wikidata unreachable: ReadTimeout")
+        n = len(self.asked) * 10
+        return [(summary(n + i, overview="A film."), ["Action", "Drama"]) for i in range(6)] + [
+            (TitleSummary(kind="movie", tmdb_id=n + 9, name="No poster"), [])
+        ]
+
+
+class Media:
+    def __init__(self, titles: list[Any] | None = None) -> None:
+        self.titles = titles or []
+
+    async def all_titles(self) -> list[Any]:
+        return self.titles
+
+
+def explore(provider: Any, titles: list[Any] | None = None, lang: str = "en-US") -> Explore:
+    config = SimpleNamespace(current=SimpleNamespace(tmdb=SimpleNamespace(language=lang)))
+    discovery = SimpleNamespace(provider=lambda: provider, config=config)
+    e = Explore(discovery, Media(titles))  # type: ignore[arg-type]
+    e.today = lambda: date(2026, 12, 12)
+    return e
+
+
+def title(tid: str, tmdb: int, kind: str = "movie", days: int = 0) -> Any:
+    when = datetime(2026, 1, 1, tzinfo=UTC) + timedelta(days=days)
+    return SimpleNamespace(id=tid, kind=kind, tmdb_id=tmdb, name=f"Mine {tmdb}", added_at=when)
+
+
+def test_names_regions_and_genre_ids() -> None:
+    assert service_name("Paramount Plus Premium") == "Paramount+"
+    assert service_name("HBO Max") == service_name("Max") == "Max"
+    assert service_name("Maxdome") is None and service_name("Max Amazon Channel") is None
+    assert service_name("Netflix basic with Ads") is None and service_name("Apple TV Store") is None
+    assert region_of("en-GB") == "GB" and region_of("ja") == "US"
+    assert genre_id("Drama") == genre_id("drama") != genre_id("Crime")
+
+
+async def test_with_tmdb_rows_services_and_the_library_marked() -> None:
+    e = explore(FakeTmdb(), [title("t1", 101), title("t2", 1, days=5)])
+    out = await e.get("movie")
+    assert out.available and out.source == "tmdb" and out.region == "US"
+    keys = [(r.key, r.service) for r in out.rows]
+    assert keys[:4] == [("trending", ""), ("because", ""), ("service", "Netflix"),
+                        ("service", "Prime Video")]  # fmt: skip
+    assert (
+        ("now_playing", "") in keys and ("upcoming", "") in keys and keys[-1] == ("top_rated", "")
+    )
+    assert out.rows[1].because == "Mine 1"  # (more like the title added last)
+    assert all(i.tmdb_id != 1 for i in out.rows[1].items)  # (not what you have)
+    trending = out.rows[0].items
+    assert trending[1].title_id == "t1" and trending[0].title_id is None  # marked
+    assert len(out.hero) == ex.HERO_ITEMS and all(h.backdrop_url for h in out.hero)
+    assert [g.name for g in out.genres] == ["Action", "Drama"]
+    # shows: on the air instead of cinemas
+    tv = await e.get("series")
+    assert [r.key for r in tv.rows if r.key in ("now_playing", "upcoming", "on_the_air")] == [
+        "on_the_air"
+    ]
+
+
+async def test_without_a_key_shows_from_the_schedule() -> None:
+    e = explore(FakeOpen(), [title("s1", 5001, kind="series")])
+    out = await e.get("series")
+    assert out.available and out.source == "open"
+    rows = {(r.key, r.service): r for r in out.rows}
+    assert set(rows) == {("popular_week", ""), ("service", "Netflix"), ("service", "Max"),
+                         ("on_the_air", "")}  # fmt: skip
+    assert [i.name for i in rows[("popular_week", "")].items][:3] == ["S0", "S1", "S40"]
+    assert all(i.tmdb_id != 5041 for r in out.rows for i in r.items)  # (no TMDB id)
+    assert rows[("service", "Netflix")].items[1].title_id == "s1"
+    assert all(h.backdrop_url for h in out.hero) and out.hero[0].name == "S0"
+    names = [g.name for g in out.genres]
+    assert "Drama" in names and all(g.backdrop_url for g in out.genres)
+    drama = await e.genre("series", genre_id("Drama"))
+    assert {i.name for i in drama} >= {"S0", "S20"}
+
+
+async def test_without_a_key_films_from_wikidata(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ex, "RETRY_AFTER", 0)
+    p = FakeOpen()
+    p.film_fails = 1  # (the first ask fails: asked again)
+    e = explore(p)
+    out = await e.get("movie")
+    assert [r.key for r in out.rows] == ["new_releases", "upcoming", "past_year"]
+    assert all(i.poster_url for r in out.rows for i in r.items)  # (none without a poster)
+    assert p.asked[0] == p.asked[1] == (date(2026, 8, 14), date(2026, 12, 12))
+    assert out.hero and not out.hero[0].backdrop_url  # (a poster banner)
+    assert [g.name for g in out.genres] == ["Action", "Drama"]
+    assert len(await e.genre("movie", genre_id("Action"))) >= ex.MIN_ROW
+
+
+async def test_kept_then_read_again_in_the_background(monkeypatch: pytest.MonkeyPatch) -> None:
+    p = FakeTmdb()
+    e = explore(p)
+    await e.get("movie")
+    n = len(p.calls)
+    await e.get("movie")
+    assert len(p.calls) == n  # kept
+    monkeypatch.setattr(ex, "KEEP_TMDB", 0.0)
+    old = await e.get("movie")  # (old: given at once, read again behind it)
+    assert old.rows
+    await asyncio.sleep(0.05)
+    assert len(p.calls) > n
+    await e.stop()
+
+
+async def test_nothing_read_is_tried_again_later(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Offline(FakeTmdb):
+        async def browse(self, kind: Any, path: str, **params: Any) -> Any:
+            self.calls.append(path)
+            raise MetadataError("unavailable", "TMDB unreachable")
+
+    p = Offline()
+    e = explore(p)
+    out = await e.get("movie")
+    assert not out.available and not out.rows  # (the Popular list instead)
+    n = len(p.calls)
+    await e.get("movie")
+    assert len(p.calls) == n  # (not again straight away)
+    monkeypatch.setattr(ex, "RETRY_EMPTY", -1.0)
+    e._kept.clear()
+    await e.get("movie")
+    assert len(p.calls) > n
