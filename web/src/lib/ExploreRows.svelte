@@ -592,7 +592,7 @@
 					{#if titleId(hero) && !requesting}
 						<a class="button primary" href="/title/{titleId(hero)}">{tx.explore_open}</a>
 					{:else}
-						<button type="button" class="primary" onclick={() => pick(hero)}>{requesting ? tx.request : tx.nav_add}</button>
+						<button type="button" class="primary" onclick={() => pick(hero)}>{tx.explore_more_info}</button>
 					{/if}
 					{#if hero.video}<button type="button" onclick={() => playTrailer(hero)}>▶ {tx.trailer}</button>{/if}
 				</div>
@@ -641,7 +641,7 @@
 			{#if about(i)}<p class="small p-about">{about(i)}</p>{/if}
 			<div class="buttons">
 				{#if titleId(i) && !requesting}<a class="button primary small" href="/title/{titleId(i)}">{tx.explore_open}</a>
-				{:else}<button type="button" class="primary small" onclick={() => pick(i)}>{requesting ? tx.request : tx.nav_add}</button>{/if}
+				{:else}<button type="button" class="primary small" onclick={() => pick(i)}>{tx.explore_more_info}</button>{/if}
 				{#if i.video}<button type="button" class="small" onclick={() => playTrailer(i)}>▶ {tx.trailer}</button>{/if}
 			</div>
 		</div>
