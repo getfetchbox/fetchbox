@@ -401,7 +401,7 @@ async def test_folders_are_checked_together_and_health_never_times_out(
     t0 = time.monotonic()
     h = await storage.health()
     assert time.monotonic() - t0 < 0.4 and h.status == "ok"  # (the last known: online)
-    again = await storage.health()  # (the same check, still running: not a second one)
-    assert again.status == "ok" and len(calls) == len(rows)
-    await asyncio.sleep(0.6)  # it finished in the background
-    assert storage._checking.done() and not storage._checking.exception()
+    running = storage._checking
+    assert not running.done() and calls  # (still checking, behind health's answer)
+    await asyncio.wait_for(asyncio.shield(running), timeout=30)  # it finishes on its own
+    assert not running.exception() and len(calls) == len(rows)

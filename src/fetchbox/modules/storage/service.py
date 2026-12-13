@@ -848,10 +848,10 @@ class StorageService:
         """The folders' state for Fetchbox's health: checked now, or, when a check is still
         running near the health check's limit (a share taking its time), what each folder was
         last found to be; that check carries on and records what it finds."""
-        task = self._checking
-        if task is None or task.done():
-            task = asyncio.create_task(self.check_all(), name="storage-check-all")
-            self._checking = task
+        # (a check of its own, fresh: one already running may have started before a change,
+        # a share unplugged since, say)
+        task = asyncio.create_task(self.check_all(), name="storage-check-all")
+        self._checking = task
         try:
             rows: Sequence[Destination] = await asyncio.wait_for(
                 asyncio.shield(task), HEALTH_BUDGET
