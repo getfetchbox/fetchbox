@@ -136,6 +136,7 @@ async def test_a_movie_kept_until_its_watched(
     event = deleted.queue.get_nowait()
     assert event.data["from_disk"] and event.data["folders"] == [str(path.parent)]
     assert not path.exists()
+    assert not path.parent.exists(), "its folder, left empty, goes too"
     assert any(p.name == "Dune.mkv" for p in Path(path.parents[1]).rglob("*.mkv")), "recycled"
     [item] = (await c.get(f"/titles/{t['id']}/keep")).json()["items"]
     assert item["deleted_at"] is not None

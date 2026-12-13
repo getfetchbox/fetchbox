@@ -1956,6 +1956,11 @@ class LibraryService:
                 raise ConflictError(f"could not delete the file: {exc.message}") from None
             suffixes = (await self._sidecar_suffixes([file_id])).get(file_id, [])
             await self._drop_sidecar_files(dest, f.relative_path, suffixes)
+            # the folders it leaves empty go too (the movie's, a season's, then the show's),
+            # never past the library folder; one with anything else in it stays
+            await asyncio.to_thread(
+                _prune_emptied, (Path(dest.path) / f.relative_path).parent, Path(dest.path)
+            )
         async with self.db.sessionmaker() as s:
             row = await s.get(MediaFile, file_id)
             if row is not None:
@@ -2419,6 +2424,35 @@ def _prune(folder: Path, root: Path) -> None:
             folder.rmdir()  # only if empty
         except OSError:
             break
+        folder = folder.parent
+
+
+# What the computer looking at a folder leaves in it, not anyone's file: a folder with only
+# these (and macOS "._" files whose file is gone) counts as empty once its media is deleted
+FOLDER_JUNK = frozenset({".DS_Store", "Thumbs.db", "desktop.ini"})
+
+
+def _prune_emptied(folder: Path, root: Path) -> None:
+    """After a delete: ``folder`` and its parents, up to ``root``, removed while nothing is
+    left in them but a computer's own leftovers (``FOLDER_JUNK``, orphaned ``._`` files)."""
+    while folder != root and root in folder.parents:
+        try:
+            left = list(folder.iterdir())
+        except OSError:
+            return
+        if left and all(
+            p.is_file()
+            and (p.name in FOLDER_JUNK or (p.name.startswith(macfiles.PREFIX)
+                                           and not (folder / p.name[2:]).exists()))
+            for p in left
+        ):  # fmt: skip
+            for p in left:
+                with contextlib.suppress(OSError):
+                    p.unlink()
+        try:
+            folder.rmdir()  # only if empty
+        except OSError:
+            return
         folder = folder.parent
 
 
