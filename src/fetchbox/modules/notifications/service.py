@@ -65,7 +65,7 @@ def _downloaded(d: dict[str, Any]) -> tuple[str, str, Level]:
 Maker = Callable[[dict[str, Any]], tuple[str, str, Level]]
 EVENTS: dict[str, tuple[str, bool, Maker]] = {
     "import.completed": ("Downloaded and added to the library", True, _downloaded),
-    "file.upgraded": ("Upgraded to a better copy", True, lambda d: (
+    "file.upgraded": ("Upgraded to a better release", True, lambda d: (
         f"Upgraded {d.get('name', '')}", d.get("path") or "", "success")),
     "download.failed": ("A download failed", True, lambda d: (
         f"Download failed: {d.get('name', '')}",
