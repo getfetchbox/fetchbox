@@ -13,6 +13,10 @@ import sys
 from pathlib import Path
 
 PREFIX = "._"
+# macOS on a network share: a file deleted while something still had it open is renamed to
+# ".smbdelete<hex>" and goes once the last one lets go; one nobody ever let go (a dropped
+# connection) stays. It's a deleted file: removing it is safe (one still open just refuses)
+SMB_DELETED = ".smbdelete"
 _XATTR_NOFOLLOW = 0x0001
 
 
@@ -57,7 +61,8 @@ def tidy(path: str | Path) -> None:
 
 def sweep(folder: str | Path) -> list[str]:
     """Remove ``._`` files in ``folder`` and below, where the file they belong to is a file
-    or is gone (one beside a folder, e.g. its custom icon, stays). Paths removed."""
+    or is gone (one beside a folder, e.g. its custom icon, stays); and the ``.smbdelete``
+    files macOS left (files already deleted). Paths removed."""
     removed: list[str] = []
     root = Path(folder)
     if not root.is_dir():
@@ -65,6 +70,11 @@ def sweep(folder: str | Path) -> list[str]:
     for dirpath, _dirs, files in os.walk(root):
         names = set(files)
         for f in files:
+            if f.startswith(SMB_DELETED):
+                with contextlib.suppress(OSError):
+                    (Path(dirpath) / f).unlink()
+                    removed.append(str(Path(dirpath) / f))
+                continue
             if not f.startswith(PREFIX) or f == PREFIX:
                 continue
             owner = Path(dirpath) / f[len(PREFIX) :]

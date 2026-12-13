@@ -26,7 +26,7 @@
 	let { children } = $props();
 
 	// An admin sees everything (and Requests once someone can request); a requester (a
-	// friend or family member) only Discover and their own requests.
+	// friend or family member) only Explore and their own requests.
 	const admin = $derived(isAdmin(session.me));
 	let asks = $state<S['Summary'] | null>(null);
 	const nav = $derived(
@@ -41,7 +41,7 @@
 					{ href: '/settings', label: tx.nav_settings }
 				]
 			: [
-					{ href: '/discover', label: tx.nav_discover },
+					{ href: '/explore', label: tx.nav_discover },
 					{ href: '/requests', label: tx.nav_my_requests }
 				]
 	);
@@ -60,12 +60,13 @@
 		const t = setInterval(loadAsks, 60_000);
 		return () => clearInterval(t);
 	});
-	// a requester's pages: Discover and My requests (anything else: Discover)
-	const REQUESTER_PAGES = ['/discover', '/requests'];
+	// a requester's pages: Explore and My requests (anything else: Explore; /discover is
+	// its old address)
+	const REQUESTER_PAGES = ['/explore', '/discover', '/requests'];
 	$effect(() => {
 		const p = page.url.pathname;
 		if (session.me && !admin && !isOpen(p) && !REQUESTER_PAGES.some((r) => p.startsWith(r))) {
-			goto('/discover', { replaceState: true });
+			goto('/explore', { replaceState: true });
 		}
 	});
 	const isOpen = (p: string) => p === '/login' || p.startsWith('/invite/');
@@ -200,7 +201,7 @@
 {#if session.me && !open.includes(page.url.pathname)}
 	<header>
 		<div class="bar">
-			<a class="brand" href={admin ? '/' : '/discover'} aria-label={tx.fetchbox}>
+			<a class="brand" href={admin ? '/' : '/explore'} aria-label={tx.fetchbox}>
 				<img src="/favicon.svg" alt="" width="24" height="24" />
 				<span class="brand-name">{tx.fetchbox}</span>
 			</a>

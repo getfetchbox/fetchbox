@@ -19,7 +19,7 @@ import re
 import time
 from datetime import date, datetime
 from typing import Any, ClassVar
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import httpx
 from pydantic import BaseModel
@@ -46,12 +46,14 @@ TVMAZE = "https://api.tvmaze.com"
 WIKIDATA_API = "https://www.wikidata.org/w/api.php"
 WIKIDATA_SPARQL = "https://query.wikidata.org/sparql"
 WIKIPEDIA_SUMMARY = "https://en.wikipedia.org/api/rest_v1/page/summary/"
+WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
 COMMONS_FILE = "https://commons.wikimedia.org/wiki/Special:FilePath/"
 COMMONS_PAGE = "https://commons.wikimedia.org/wiki/File:"
 TIMEOUT = httpx.Timeout(20.0, connect=8.0)
 # Wikimedia asks automated clients to say who they are: the app, not the person using it
 USER_AGENT = "Fetchbox (https://github.com/getfetchbox/fetchbox; self-hosted media manager)"
 MAX_CAST = 12
+BROWSE_TIMEOUT = 60.0  # seconds: browsing's slower Wikidata queries (in the background)
 TVMAZE_GAP = 0.5  # seconds between TVmaze requests (its limit: 20 in 10 seconds)
 
 # Wikidata properties
@@ -62,6 +64,16 @@ P_TMDB_MOVIE, P_TMDB_TV, P_TVDB, P_TVMAZE, P_LANGUAGE = "P4947", "P4983", "P4835
 P_LANG_CODE = "P218"
 MINUTE = "Q7727"
 _TAGS = re.compile(r"<[^>]+>")
+# A film's genre as people say it, from Wikidata's (finer) ones: the first match wins
+GENRES: list[tuple[str, str]] = [
+    ("superhero", "Action"), ("action", "Action"), ("adventure", "Adventure"),
+    ("animat", "Animation"), ("comedy", "Comedy"), ("crime", "Crime"),
+    ("documentar", "Documentary"), ("drama", "Drama"), ("family", "Family"),
+    ("children", "Family"), ("fantasy", "Fantasy"),
+    ("horror", "Horror"), ("musical", "Music"), ("music", "Music"), ("mystery", "Mystery"),
+    ("romanc", "Romance"), ("romantic", "Romance"), ("science fiction", "Science Fiction"),
+    ("thriller", "Thriller"), ("war film", "War"), ("western", "Western"),
+]  # fmt: skip
 _LANGUAGES = {"English": "en", "Japanese": "ja", "Korean": "ko", "Spanish": "es",
               "French": "fr", "German": "de", "Italian": "it", "Chinese": "zh",
               "Hindi": "hi", "Portuguese": "pt", "Danish": "da", "Swedish": "sv",
@@ -189,11 +201,22 @@ class OpenProvider(MetadataProvider):
     # ---- requests ---------------------------------------------------------------------------
 
     async def _get(
-        self, url: str, source: str, *, _headers: dict[str, str] | None = None, **params: Any
+        self,
+        url: str,
+        source: str,
+        *,
+        _headers: dict[str, str] | None = None,
+        _timeout: float | None = None,
+        **params: Any,
     ) -> Any:
         for attempt in range(2):
             try:
-                r = await self._http.get(url, params=params or None, headers=_headers)
+                r = await self._http.get(
+                    url,
+                    params=params or None,
+                    headers=_headers,
+                    timeout=httpx.Timeout(_timeout, connect=8.0) if _timeout else TIMEOUT,
+                )
             except httpx.HTTPError as exc:
                 raise MetadataError(
                     "unavailable", f"{source} unreachable: {type(exc).__name__}"
@@ -227,8 +250,11 @@ class OpenProvider(MetadataProvider):
             finally:
                 self._tvmaze_last = time.monotonic()
 
-    async def _sparql(self, query: str) -> list[dict[str, Any]]:
-        data = await self._get(WIKIDATA_SPARQL, "Wikidata", query=query, format="json")
+    async def _sparql(self, query: str, *, slow: bool = False) -> list[dict[str, Any]]:
+        """A Wikidata query's rows (``slow``: one that may take a while, browsing's, in the
+        background: up to a minute)."""
+        data = await self._get(WIKIDATA_SPARQL, "Wikidata", query=query, format="json",
+                               _timeout=BROWSE_TIMEOUT if slow else None)  # fmt: skip
         return [{k: v.get("value") for k, v in b.items()}
                 for b in (data.get("results") or {}).get("bindings") or []]  # fmt: skip
 
@@ -314,7 +340,9 @@ class OpenProvider(MetadataProvider):
         scored.sort(key=lambda x: (-(x[2].year == year if year else 0), -x[0], -x[1]))
         return [t for _, _, t in scored[:20]]
 
-    async def _tmdb_for_shows(self, shows: list[dict[str, Any]]) -> dict[int, int]:
+    async def _tmdb_for_shows(
+        self, shows: list[dict[str, Any]], *, slow: bool = False
+    ) -> dict[int, int]:
         """TVmaze show id -> TMDB id, through Wikidata (by TVDB, IMDb or TVmaze id)."""
         tvdb = {str(s["externals"]["thetvdb"]): s["id"] for s in shows
                 if (s.get("externals") or {}).get("thetvdb")}  # fmt: skip
@@ -333,7 +361,7 @@ class OpenProvider(MetadataProvider):
           UNION {{ VALUES ?maze {{ {q(maze)} }} ?item wdt:{P_TVMAZE} ?maze . }}
           ?item wdt:{P_TMDB_TV} ?tmdb . }}"""
         out: dict[int, int] = {}
-        for row in await self._sparql(query):
+        for row in await self._sparql(query, slow=slow):
             sid = (tvdb.get(row.get("tvdb") or "") or imdb.get(row.get("imdb") or "")
                    or maze.get(row.get("maze") or ""))  # fmt: skip
             if sid and (row.get("tmdb") or "").isdigit():
@@ -366,6 +394,118 @@ class OpenProvider(MetadataProvider):
             poster_url=_image(s.get("image")),
             rating=score((s.get("rating") or {}).get("average")),  # (TVmaze: no vote count)
         )  # fmt: skip
+
+    # ---- browsing (Add's and Explore's rows, without a TMDB key) ------------------------------
+
+    async def schedule_shows(self, days: list[date], *, web: bool, country: str = "US"
+                             ) -> list[dict[str, Any]]:  # fmt: skip
+        """The shows with a new episode on these days (TVmaze's schedule): streaming
+        services' (``web``, every country's) or a country's TV channels', each show once."""
+        shows: dict[int, dict[str, Any]] = {}
+        for d in days:
+            try:
+                where = {} if web else {"country": country}
+                path = "/schedule/web" if web else "/schedule"
+                rows = await self._tvmaze(path, date=d.isoformat(), **where)
+            except MetadataError:
+                continue
+            for e in rows if isinstance(rows, list) else []:
+                show = (e.get("_embedded") or {}).get("show") or e.get("show")
+                if isinstance(show, dict) and isinstance(show.get("id"), int):
+                    shows.setdefault(show["id"], show)
+        return list(shows.values())
+
+    async def shows_tmdb(self, shows: list[dict[str, Any]]) -> dict[int, int]:
+        """TVmaze show id -> TMDB id (Wikidata's), for these shows (50 at a time)."""
+        out: dict[int, int] = {}
+        for i in range(0, len(shows), 50):
+            out.update(await self._tmdb_for_shows(shows[i : i + 50], slow=True))
+        return out
+
+    def show_summary(self, show: dict[str, Any], tmdb_id: int) -> TitleSummary:
+        return self._show_summary(show, tmdb_id)
+
+    async def show_background(self, maze_id: int) -> str | None:
+        """A show's wide picture (TVmaze's background), else None."""
+        try:
+            imgs = await self._tvmaze(f"/shows/{maze_id}/images")
+        except MetadataError:
+            return None
+        wide = [i for i in imgs if isinstance(i, dict) and i.get("type") == "background"]
+        wide.sort(key=lambda i: not i.get("main"))
+        for i in wide:
+            url = ((i.get("resolutions") or {}).get("original") or {}).get("url")
+            if url:
+                return str(url)
+        return None
+
+    async def films_between(
+        self, start: date, end: date, limit: int = 30
+    ) -> list[tuple[TitleSummary, list[str]]]:
+        """Films first released between these days that TMDB knows, the best known first (by
+        how many Wikipedias have an article on them: Wikidata), with their posters and first
+        lines from the English Wikipedia, and their genres in plain words (``GENRES``)."""
+        query = f"""SELECT ?item ?tmdb ?links ?name (MIN(?d) AS ?date) ?article WHERE {{
+          ?item wdt:{P_INSTANCE} wd:Q11424; wdt:{P_TMDB_MOVIE} ?tmdb; wdt:{P_DATE} ?d;
+                wikibase:sitelinks ?links.
+          FILTER(?d >= "{start.isoformat()}T00:00:00Z"^^xsd:dateTime
+                 && ?d <= "{end.isoformat()}T00:00:00Z"^^xsd:dateTime)
+          FILTER NOT EXISTS {{ ?item wdt:{P_DATE} ?e.
+                               FILTER(?e < "{start.isoformat()}T00:00:00Z"^^xsd:dateTime) }}
+          ?item rdfs:label ?name. FILTER(LANG(?name) = "en")
+          ?article schema:about ?item; schema:isPartOf <https://en.wikipedia.org/>.
+        }} GROUP BY ?item ?tmdb ?links ?name ?article ORDER BY DESC(?links) LIMIT {limit}"""
+        rows = [r for r in await self._sparql(query, slow=True) if (r.get("tmdb") or "").isdigit()]
+        pages = {unquote(r["article"].rsplit("/", 1)[-1]).replace("_", " "): r for r in rows}
+        about: dict[str, dict[str, Any]] = {}
+        names = list(pages)
+        for i in range(0, len(names), 20):  # (Wikipedia: 20 first lines at a time)
+            try:
+                data = await self._get(
+                    WIKIPEDIA_API, "Wikipedia", action="query", format="json", redirects=1,
+                    prop="pageimages|extracts", piprop="thumbnail", pithumbsize=500,
+                    pilicense="any", exintro=1, explaintext=1, exsentences=2, exlimit=20,
+                    titles="|".join(names[i:i + 20]),
+                )  # fmt: skip
+            except MetadataError:
+                continue
+            q = data.get("query") or {}
+            moved = {
+                m.get("to"): m.get("from")
+                for m in (q.get("redirects") or []) + (q.get("normalized") or [])
+            }
+            for page in (q.get("pages") or {}).values():
+                title = page.get("title") or ""
+                about[moved.get(title, title)] = page
+        genres = await self._film_genres([r["item"].rsplit("/", 1)[-1] for r in rows])
+        out: list[tuple[TitleSummary, list[str]]] = []
+        for name, r in pages.items():
+            page = about.get(name) or {}
+            day = _date(r.get("date"))
+            out.append((TitleSummary(
+                kind="movie", tmdb_id=int(r["tmdb"]), name=r.get("name") or name,
+                year=day.year if day else None, released=day,
+                overview=(page.get("extract") or "").strip(),
+                poster_url=(page.get("thumbnail") or {}).get("source"),
+            ), genres.get(r["item"].rsplit("/", 1)[-1], [])))  # fmt: skip
+        return out
+
+    async def _film_genres(self, qids: list[str]) -> dict[str, list[str]]:
+        """Films' genres in plain words ("superhero film": Action), by Wikidata item."""
+        try:
+            films = await self._entities(qids, "claims")
+            kinds = {qid: [g for v in _values(e, P_GENRE) if (g := _qid(v))]
+                     for qid, e in films.items()}  # fmt: skip
+            labels = await self._entities([g for gs in kinds.values() for g in gs], "labels")
+        except MetadataError:
+            return {}
+        out: dict[str, list[str]] = {}
+        for qid, gs in kinds.items():
+            words = [(_label(labels.get(g, {}).get("labels")) or "").casefold() for g in gs]
+            out[qid] = list(
+                dict.fromkeys(plain for w in words for key, plain in GENRES if key in w)
+            )
+        return out
 
     # ---- details ----------------------------------------------------------------------------
 

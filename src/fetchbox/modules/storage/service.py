@@ -36,16 +36,24 @@ from fetchbox.core.providers import HealthStatus
 from fetchbox.core.schedules import ScheduleDef, Scheduler
 from fetchbox.modules.storage.models import LINK_MODES, Destination, StorageNode
 from fetchbox.providers.storage import StorageError
-from fetchbox.providers.storage.local import LocalStorage, cleanup_partials
+from fetchbox.providers.storage.local import LocalStorage, cleanup_partials, write_test
 
 log = structlog.get_logger(__name__)
 
 # a folder check failing with one of these is tried again before it's called offline
+# A network share's passing troubles: busy, slow, or its connection dropped for a moment
+# ("Bad file descriptor": macOS's handle to the share gone stale until it reconnects)
 PASSING_ERRORS = frozenset(
-    {errno.EBUSY, errno.EAGAIN, errno.ETIMEDOUT, errno.EINTR, errno.EIO, errno.ESTALE}
-)
+    {errno.EBUSY, errno.EAGAIN, errno.ETIMEDOUT, errno.EINTR, errno.EIO, errno.ESTALE,
+     errno.EBADF, errno.ENOTCONN, errno.ECONNRESET, errno.ECONNABORTED, errno.EHOSTDOWN}
+)  # fmt: skip
 PROBE_TRIES = 3
 HICCUP_GRACE = timedelta(minutes=2)  # ...and still failing this long after: offline
+# One message per outage: a folder that keeps dropping out is told once; again only when it
+# was back this long before it dropped out again, or this long after the last message
+TOLD_AGAIN_AFTER_STABLE = timedelta(minutes=30)
+TOLD_AGAIN_AFTER = timedelta(hours=24)
+WRITE_TEST_EVERY = timedelta(hours=1)  # a check writes a file at most this often
 
 LOCAL_NODE = "This computer"
 GB = 1_000_000_000
@@ -159,10 +167,8 @@ def test_folder(path: str) -> dict[str, Any]:
         if not p.is_dir():
             return out | {"message": f"{p} is a file, not a folder"}
         out["exists"] = True
-        probe = p / ".fetchbox-write-test"
         try:
-            probe.write_bytes(b"")
-            probe.unlink()
+            write_test(p)
         except OSError as exc:
             return out | {"message": f"Fetchbox can't write to {p}: {exc.strerror or exc}"}
         target = p
@@ -209,9 +215,7 @@ def _can_write(folder: Path) -> str | None:
     """None if ``folder`` exists or can be created, and can be written to; else why not."""
     try:
         folder.mkdir(parents=True, exist_ok=True)
-        probe = folder / ".fetchbox-write-test"
-        probe.write_bytes(b"")
-        probe.unlink()
+        write_test(folder)
     except OSError as exc:
         return f"can't use {folder}: {exc.strerror or exc}"
     return None
@@ -240,6 +244,9 @@ class StorageService:
         self.local = LocalStorage(LocalStorage.Settings())
         self.retry_delay = 3.0  # seconds between tries of a passing hiccup
         self._hiccups: dict[str, datetime] = {}  # folder -> failing since (not reported yet)
+        self._told: dict[str, datetime] = {}  # folder -> when its being offline was last told
+        self._back: dict[str, datetime] = {}  # folder -> back online since
+        self._wrote: dict[str, datetime] = {}  # folder -> when a file was last written in it
 
     # ---- seed + startup ---------------------------------------------------------------------
 
@@ -538,6 +545,7 @@ class StorageService:
     async def update_destination(
         self, dest_id: str, changes: dict[str, Any], *, if_match: str | None, actor: Actor
     ) -> Destination:
+        self._wrote.pop(dest_id, None)  # (changed: its next check writes a file)
         self._check_fields(changes)
         before = await self.destination(dest_id)
         moved = "path" in changes and not await asyncio.to_thread(
@@ -671,7 +679,13 @@ class StorageService:
                 if current is not None and not _is_root(current):
                     learned = current
             await asyncio.to_thread(self._prepare, path, d.is_default)
-            r = await self.local.check_access(str(path))
+            # a file written (and deleted) at most hourly, or when it wasn't fine last time;
+            # otherwise the folder is only looked at (a share's watchers keep nothing then)
+            last = self._wrote.get(d.id)
+            write = d.status != "online" or last is None or utcnow() - last >= WRITE_TEST_EVERY
+            r = await self.local.check_access(str(path), write=write)
+            if write and r.writable and r.deletable:
+                self._wrote[d.id] = utcnow()
             if not r.exists:
                 status, message = "offline", "folder does not exist"
             elif not r.is_dir or not r.writable or not r.deletable:
@@ -723,12 +737,27 @@ class StorageService:
             event = {"online": "storage.online", "low_space": "storage.low_space"}.get(
                 status, "storage.offline"
             )
+            now = utcnow()
+            quiet = False
+            if event == "storage.offline":
+                told, back = self._told.get(d.id), self._back.get(d.id)
+                quiet = (
+                    told is not None
+                    and now - told < TOLD_AGAIN_AFTER
+                    and (back is None or now - back < TOLD_AGAIN_AFTER_STABLE)
+                )
+                if not quiet:
+                    self._told[d.id] = now
+                self._back.pop(d.id, None)
+            elif status == "online":
+                self._back[d.id] = now
             await self.bus.emit(
                 event,
                 subject=Subject(type="destination", id=d.id),
                 name=d.name,
                 path=d.path,
                 message=message,
+                quiet=quiet,  # (offline again soon after it was told: recorded, not sent)
             )
         async with self.db.sessionmaker() as s:
             await s.execute(
@@ -768,7 +797,8 @@ class StorageService:
         scheduler.define(
             ScheduleDef(
                 "mac_files_cleanup", MAC_FILES_JOB, timedelta(days=1),
-                "Remove macOS ._ files from library folders", run_at_start=True,
+                "Remove macOS's leftover files (._, .smbdelete) from library folders",
+                run_at_start=True,
             )
         )  # fmt: skip
 

@@ -60,6 +60,7 @@ from fetchbox.providers.download_clients import (
 from fetchbox.providers.download_clients.builtin import BuiltinClient
 from fetchbox.providers.download_clients.direct import DirectClient
 from fetchbox.providers.indexers import IndexerError, ReleaseCandidate, TorrentSource
+from fetchbox.providers.storage.local import write_test
 
 log = structlog.get_logger(__name__)
 
@@ -158,9 +159,7 @@ def _writable(folder: Path) -> str | None:
     try:
         folder = folder.expanduser()
         folder.mkdir(parents=True, exist_ok=True)
-        probe = folder / ".fetchbox-write-test"
-        probe.write_bytes(b"")
-        probe.unlink()
+        write_test(folder)
     except OSError as exc:
         return f"can't write to {folder}: {exc.strerror or exc}"
     return None

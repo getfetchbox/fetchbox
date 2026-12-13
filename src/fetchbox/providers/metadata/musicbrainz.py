@@ -205,7 +205,12 @@ class MusicBrainzClient:
             try:
                 data: dict[str, Any] = r.json()
             except ValueError:
-                raise MusicBrainzError("MusicBrainz sent an unexpected reply") from None
+                # a page instead (MetaBrainz's "verifying your browser", now and then):
+                # backed off and asked again, as when it's busy
+                if attempt == RETRIES - 1:
+                    raise MusicBrainzError("MusicBrainz sent an unexpected reply") from None
+                await asyncio.sleep(self.interval * (2**attempt))
+                continue
             return data
         raise MusicBrainzError(BUSY)
 

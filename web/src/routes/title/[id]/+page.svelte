@@ -1391,14 +1391,14 @@
 					<div class="row actions">
 						{#if watching}{@render plex()}{/if}
 						{@render trailer()}
+						<!-- searching: a button of its own, in front of the menu (every title page) -->
+						<span class="search-and-menu"><button type="button" class="search-btn" onclick={searchNow} disabled={!!busy || wanted.state === 'acquired'} title={wanted.state === 'acquired' ? tx.nothing_missing : undefined}>{tx.search_missing}</button>
 						<details class="more" bind:open={menuOpen}>
 							<summary class="button" aria-label={tx.more_actions} title={tx.more_actions}>⋯</summary>
 							<!-- only while open: a closed one still widens the page in Safari -->
 							{#if menuOpen}
 							<div class="menu" role="menu">
 								{#if files.length || busyItem(wanted.state)}<button role="menuitem" onclick={pick(infoMovie)}>{tx.file_info}</button>{/if}
-								<!-- Search only when it's missing; when you have it, a different release -->
-								{#if wanted.state !== 'acquired'}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy}>{tx.search_now}</button>{/if}
 								<button role="menuitem" onclick={pick(interactive)} disabled={!!busy}>{tx.choose_a_release}</button>
 								{#if wanted.state === 'acquired'}<button role="menuitem" onclick={pick(redownload)} disabled={!!busy}>{extraVersions.length ? tx.different_release_of(mainRes) : tx.download_a_different_release}</button>{/if}
 								{#each extrasFor(null).filter((w) => w.state === 'acquired') as w (w.id)}<button role="menuitem" onclick={pick(() => differentRelease(`${title!.name} (${resOf(w.version_id)})`, `/wanted/${w.id}/redownload`))} disabled={!!busy}>{tx.different_release_of(resOf(w.version_id))}</button>{/each}
@@ -1412,7 +1412,7 @@
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove_from_fetchbox}</button>
 							</div>
 							{/if}
-						</details>
+						</details></span>
 					</div>
 					<div class="settings">
 						<div class="set">
@@ -1461,12 +1461,13 @@
 					{@const watching = !!watchAt && !!title.albums && title.albums.acquired > 0 && !title.albums.missing}
 					<div class="row actions">
 						{#if watching}{@render plex()}{/if}
+						<!-- searching: a button of its own, in front of the menu (every title page) -->
+						<span class="search-and-menu"><button type="button" class="search-btn" onclick={searchNow} disabled={!!busy || !title.albums?.missing} title={title.albums?.missing ? tx.every_monitored_released_album_still_to : tx.nothing_missing}>{tx.search_missing}</button>
 						<details class="more" bind:open={menuOpen}>
 							<summary class="button" aria-label={tx.more_actions} title={tx.more_actions}>⋯</summary>
 							<!-- only while open: a closed one still widens the page in Safari -->
 							{#if menuOpen}
 							<div class="menu" role="menu">
-								{#if title.albums?.missing}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy} title={tx.every_monitored_released_album_still_to}>{tx.search_all_missing}</button>{/if}
 								{#if !watching && watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">{tx.open_in_2(watchAt.app || 'Plex')}</a>{/if}
 								{#if title.mbid}<a role="menuitem" href="https://musicbrainz.org/artist/{title.mbid}" target="_blank" rel="noreferrer">{tx.open_in_musicbrainz}</a>{/if}
 								<hr />
@@ -1477,7 +1478,7 @@
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove_from_fetchbox}</button>
 							</div>
 							{/if}
-						</details>
+						</details></span>
 					</div>
 					<div class="settings">
 						<div class="set">
@@ -1512,12 +1513,13 @@
 					<div class="row actions">
 						{#if watching}{@render plex()}{/if}
 						{@render trailer()}
+						<!-- searching: a button of its own, in front of the menu (every title page) -->
+						<span class="search-and-menu"><button type="button" class="search-btn" onclick={searchNow} disabled={!!busy || !title.episodes?.missing} title={title.episodes?.missing ? tx.every_season_with_aired_episodes_still : tx.nothing_missing}>{tx.search_missing}</button>
 						<details class="more" bind:open={menuOpen}>
 							<summary class="button" aria-label={tx.more_actions} title={tx.more_actions}>⋯</summary>
 							<!-- only while open: a closed one still widens the page in Safari -->
 							{#if menuOpen}
 							<div class="menu" role="menu">
-								{#if title.episodes?.missing}<button role="menuitem" onclick={pick(searchNow)} disabled={!!busy} title={tx.every_season_with_aired_episodes_still}>{tx.search_all_missing}</button>{/if}
 								<button role="menuitem" onclick={pick(chooseTitle)} disabled={!!busy}>{tx.choose_a_release}</button>
 								{#if !watching && watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">{tx.open_in_2(watchAt.app || 'Plex')}</a>{/if}
 								<hr />
@@ -1530,7 +1532,7 @@
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove_from_fetchbox}</button>
 							</div>
 							{/if}
-						</details>
+						</details></span>
 					</div>
 					<div class="settings">
 						<div class="set">
@@ -1562,12 +1564,13 @@
 					{/if}
 					{@render refusedNote()}
 					<div class="row actions">
+						<!-- searching: a button of its own, in front of the menu (every title page) -->
+						<span class="search-and-menu"><button type="button" class="search-btn" onclick={() => searchPlugin()} disabled={!!busy || !pluginItems.some((i) => i.monitored && i.state === 'missing')} title={pluginItems.some((i) => i.monitored && i.state === 'missing') ? tx.every_monitored_released_item_still_to : tx.nothing_missing}>{tx.search_missing}</button>
 						<details class="more" bind:open={menuOpen}>
 							<summary class="button" aria-label={tx.more_actions} title={tx.more_actions}>⋯</summary>
 							<!-- only while open: a closed one still widens the page in Safari -->
 							{#if menuOpen}
 							<div class="menu" role="menu">
-								{#if pluginItems.some((i) => i.monitored && i.state === 'missing')}<button role="menuitem" onclick={pick(() => searchPlugin())} disabled={!!busy} title={tx.every_monitored_released_item_still_to}>{tx.search_all_missing}</button><hr />{/if}
 								{#if files.length}<button role="menuitem" onclick={pick(infoTitle)}>{tx.file_info}</button>{/if}
 								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title={tx.count_files_already_in_its_folder}>{tx.rescan_folder}</button>
 								<button role="menuitem" onclick={pick(refreshPlugin)} disabled={!!busy} title={tx.ask_the_plugin_again_for_its}>{tx.refresh_info}</button>
@@ -1577,7 +1580,7 @@
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove_from_fetchbox}</button>
 							</div>
 							{/if}
-						</details>
+						</details></span>
 					</div>
 					{#if busy === 'search'}<p class="muted small">{tx.searching_your_indexers_for_each_this(itemWord)}</p>{:else if searchNote}<p class="small">{searchNote}</p>{/if}
 					{#if pq || sizeShown || keep}
@@ -2068,6 +2071,13 @@
 </div>
 
 <style>
+	/* "Search missing" and the ⋯ menu: kept side by side (a narrow row wraps them together) */
+	.search-and-menu {
+		display: inline-flex;
+		align-items: center;
+		gap: inherit;
+		flex-wrap: nowrap;
+	}
 	.nowrap {
 		white-space: nowrap;
 	}

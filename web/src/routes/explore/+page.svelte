@@ -2,7 +2,7 @@
 	import { loadFound, local } from '#lib/i18n/found.svelte.ts';
 	import { localUrl } from '#lib/i18n/links.ts';
 	import { i18n, tx } from '#lib/i18n/index.svelte.ts';
-	// Discover: a requester's Add page. The same search, Trending and cards; "Request"
+	// Explore: a requester's Add page. The same search, Trending and cards; "Request"
 	// instead of "Add", and the same choices (quality, which episodes or albums, when to
 	// start searching), plus how long to keep it and a note for the admin.
 	import { ApiError, get, post, type S } from '#lib/api.ts';

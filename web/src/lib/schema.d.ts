@@ -4345,6 +4345,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/trending/explore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Explore
+         * @description Movies or shows to browse: a banner, rows and genre tiles. With a TMDB key: trending,
+         *     more like the title added last, popular on each big streaming service in the country, in
+         *     cinemas or on the air, coming soon, top rated. Without one: shows with new episodes this
+         *     week (TVmaze: by popularity, by streaming service, on TV), films out lately and coming
+         *     (Wikidata, with Wikipedia's posters). What's in the library is marked. ``available``
+         *     false: nothing could be read (Trending's Popular list is the one).
+         */
+        get: operations["explore_api_v1_trending_explore_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trending/explore/genre": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Explore Genre
+         * @description One genre's most popular movies or shows, for its tile (without a TMDB key: this
+         *     week's shows of that genre).
+         */
+        get: operations["explore_genre_api_v1_trending_explore_genre_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/trending/kinds": {
         parameters: {
             query?: never;
@@ -6401,6 +6447,120 @@ export interface components {
             event: string;
             /** Label */
             label: string;
+        };
+        /** ExploreGenre */
+        ExploreGenre: {
+            /** Backdrop Url */
+            backdrop_url?: string | null;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /** ExploreItem */
+        ExploreItem: {
+            /** Animation */
+            animation?: boolean | null;
+            /**
+             * Backdrop Url
+             * @description Its wide picture, when there's one
+             */
+            backdrop_url?: string | null;
+            /** Genre Ids */
+            genre_ids?: number[];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "movie" | "series";
+            /** Name */
+            name: string;
+            /** Original Language */
+            original_language?: string | null;
+            /** Original Name */
+            original_name?: string | null;
+            /**
+             * Overview
+             * @default
+             */
+            overview: string;
+            /** Poster Url */
+            poster_url?: string | null;
+            /** Rating */
+            rating?: number | null;
+            /** Released */
+            released?: string | null;
+            /**
+             * Title Id
+             * @description In the library already: its title
+             */
+            title_id?: string | null;
+            /** Tmdb Id */
+            tmdb_id: number;
+            /** Votes */
+            votes?: number | null;
+            /** Year */
+            year?: number | null;
+        };
+        /** ExploreOut */
+        ExploreOut: {
+            /**
+             * Available
+             * @description False: nothing to browse (none could be read)
+             * @default true
+             */
+            available: boolean;
+            /**
+             * Genres
+             * @default []
+             */
+            genres: components["schemas"]["ExploreGenre"][];
+            /**
+             * Hero
+             * @default []
+             */
+            hero: components["schemas"]["ExploreItem"][];
+            /**
+             * Region
+             * @description The country the services' and TV rows are for (US)
+             * @default
+             */
+            region: string;
+            /**
+             * Rows
+             * @default []
+             */
+            rows: components["schemas"]["ExploreRow"][];
+            /**
+             * Source
+             * @description tmdb, or open (TVmaze for shows, Wikidata for films)
+             * @default
+             */
+            source: string;
+        };
+        /** ExploreRow */
+        ExploreRow: {
+            /**
+             * Because
+             * @description because: the title it's like
+             * @default
+             */
+            because: string;
+            /** Items */
+            items: components["schemas"]["ExploreItem"][];
+            /**
+             * Key
+             * @description trending, because (more like a title you have), service (on a streaming service), now_playing, on_the_air, upcoming, top_rated, popular_week (without a key: shows with new episodes this week), new_releases (without a key: films out lately)
+             */
+            key: string;
+            /**
+             * Service
+             * @description service: its name (Netflix)
+             * @default
+             */
+            service: string;
+            /** Service Logo */
+            service_logo?: string | null;
         };
         /** ExportIn */
         ExportIn: {
@@ -23311,6 +23471,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrendingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    explore_api_v1_trending_explore_get: {
+        parameters: {
+            query?: {
+                kind?: "movie" | "series";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExploreOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    explore_genre_api_v1_trending_explore_genre_get: {
+        parameters: {
+            query: {
+                genre: number;
+                kind?: "movie" | "series";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExploreItem"][];
                 };
             };
             /** @description Validation Error */

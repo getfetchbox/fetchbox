@@ -34,6 +34,7 @@
 	import ResultCard from './ResultCard.svelte';
 	import type { OtherPick } from './OtherDownload.svelte';
 	import ChooseTitle, { type ChoosePick } from './ChooseTitle.svelte';
+	import ExploreRows from './ExploreRows.svelte';
 
 	export type Pick = {
 		summary?: S['TitleSummary'] | null;
@@ -122,6 +123,10 @@
 		hasPopular && (list === 'popular' || !readsDownloads) ? 'popular' : readsDownloads ? 'downloads' : null
 	);
 	const animeOnly = $derived(showing === 'downloads' && hasAnime && list === 'anime');
+	// movies and shows with a TMDB key: Popular as rows to browse (ExploreRows); false once
+	// it says there's no key (Popular's list, as before)
+	let explorable = $state(true);
+	const exploring = $derived(showing === 'popular' && explorable && (kind === 'movie' || kind === 'series'));
 
 	function savedList(): 'popular' | 'downloads' | 'anime' {
 		try {
@@ -313,7 +318,7 @@
 						{#if hasAnime}<button class:on={animeOnly} role="radio" aria-checked={animeOnly} onclick={() => choose('anime')}>{kind === 'comics' ? tx.manga : tx.anime}</button>{/if}
 					</div>
 				{/if}
-				{#if !(showing === 'popular' && !popularWindows)}
+				{#if !(showing === 'popular' && !popularWindows) && !exploring}
 					<div class="seg" role="radiogroup" aria-label={tx.over}>
 						<button class:on={windowName === 'day'} role="radio" aria-checked={windowName === 'day'} onclick={() => (windowName = 'day')}>{tx.today}</button>
 						<button class:on={windowName === 'week'} role="radio" aria-checked={windowName === 'week'} onclick={() => (windowName = 'week')}>{tx.this_week}</button>
@@ -321,7 +326,7 @@
 				{/if}
 			</div>
 		</div>
-		<p class="muted small note">
+		{#if !exploring}<p class="muted small note">
 			{#if showing === 'popular'}
 				{#if pop?.source === 'TMDB'}{tx.trending_on_tmdb(windowName === 'day' ? tx.window_today : tx.window_this_week)}
 				{:else if pop?.source === 'Trakt'}{tx.what_trakt_s_users_are(windowName === 'day' ? tx.trakt_watching_now : tx.trakt_watching_week)}
@@ -332,9 +337,11 @@
 				{tx.what_other_people_are_downloading_most(data?.updated_at ? tx.read_ago(ago(data.updated_at)) : '')}
 				{#if data && !data.reading && !requesting}<button class="link small" onclick={readNow} disabled={reading}>{reading ? tx.reading_ellipsis : tx.read_now}</button>{/if}
 			{/if}
-		</p>
+		</p>{/if}
 
-		{#if error}
+		{#if exploring}
+			<ExploreRows kind={kind as 'movie' | 'series'} {requesting} {statusOf} {inServer} {serverApp} onpick={(p) => onpick(p)} onunavailable={() => (explorable = false)} />
+		{:else if error}
 			<p class="notice error small">{error}</p>
 		{:else if cards === null}
 			<ol class="results" aria-hidden="true">
@@ -443,6 +450,21 @@
 	.seg button.on {
 		background: var(--accent);
 		color: var(--accent-text);
+	}
+	/* the smallest phones: the switch fits (Russian's longer names too), a long name on
+	   two lines rather than past the screen */
+	.controls,
+	.seg {
+		max-width: 100%;
+		min-width: 0;
+	}
+	@media (max-width: 400px) {
+		.seg button {
+			padding: 0.25rem 0.55rem;
+			min-width: 0;
+			white-space: normal;
+			line-height: 1.2;
+		}
 	}
 	.note {
 		margin: 0.4rem 0 0.9rem;

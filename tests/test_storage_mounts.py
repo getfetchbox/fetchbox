@@ -267,3 +267,94 @@ async def test_a_passing_hiccup_isnt_an_outage(server: Running, monkeypatch: Any
     # a folder that's gone is reported at once, as before
     monkeypatch.setattr(storage.local, "check_access", real)
     assert (await storage.check(d.id)).status == "online"
+
+
+async def test_a_dropped_share_connection_is_a_hiccup_and_one_outage_is_told_once(
+    server: Running, monkeypatch: Any
+) -> None:
+    """ "Bad file descriptor" (macOS's handle to a share gone stale): a passing hiccup too.
+    A folder that keeps dropping out is told once; again only after it was back a while, or
+    a day on. Each change is still recorded (Activity)."""
+    import errno
+    from datetime import timedelta
+
+    from fetchbox.core.db import utcnow
+    from fetchbox.modules.storage import service as svc
+    from fetchbox.providers.storage import AccessReport
+
+    storage = server.app.state.storage
+    storage.retry_delay = 0
+
+    async def no_background() -> list[Any]:
+        return []
+
+    monkeypatch.setattr(storage, "check_all", no_background)
+    seen: list[tuple[str, bool]] = []
+
+    @server.app.state.fb.bus.on("storage.offline", "storage.online")
+    async def watch(ev: Any) -> None:
+        seen.append((ev.type, bool(ev.data.get("quiet"))))
+
+    stale = AccessReport(exists=True, is_dir=True, readable=True, error="Bad file descriptor",
+                         errno=errno.EBADF)  # fmt: skip
+    real = storage.local.check_access
+    state = {"bad": False}
+
+    async def share(path: str, **kw: Any) -> AccessReport:
+        return stale if state["bad"] else await real(path, **kw)
+
+    monkeypatch.setattr(storage.local, "check_access", share)
+    d = (await storage.destinations())[0]
+    assert (await storage.check(d.id)).status == "online"
+
+    async def outage() -> str:
+        state["bad"] = True
+        assert (await storage.check(d.id)).status == "online"  # (a hiccup at first)
+        storage._hiccups[d.id] -= timedelta(minutes=3)
+        st = (await storage.check(d.id)).status
+        state["bad"] = False
+        assert (await storage.check(d.id)).status == "online"
+        return st
+
+    seen.clear()
+    assert await outage() == "offline"
+    assert await outage() == "offline"  # flapping: recorded, not told again
+    assert seen == [("storage.offline", False), ("storage.online", False),
+                    ("storage.offline", True), ("storage.online", False)]  # fmt: skip
+    seen.clear()
+    storage._back[d.id] -= svc.TOLD_AGAIN_AFTER_STABLE  # back a good while: a new outage
+    assert await outage() == "offline"
+    assert seen[0] == ("storage.offline", False)
+    seen.clear()
+    await outage()  # (flapping again: quiet)
+    storage._told[d.id] = utcnow() - svc.TOLD_AGAIN_AFTER  # a day on: told again
+    await outage()
+    assert [q for t, q in seen if t == "storage.offline"] == [True, False]
+
+
+async def test_a_quiet_event_sends_nothing(server: Running) -> None:
+    """The notifications skip an event marked quiet (already told)."""
+
+    sent: list[Any] = []
+    notes = server.app.state.notifications
+
+    async def capture(t: Any, n: Any) -> None:
+        sent.append(n)
+
+    notes._send = capture  # type: ignore[method-assign]
+
+    async def everyone() -> list[Any]:
+        from types import SimpleNamespace
+
+        return [SimpleNamespace(enabled=True, events=["storage.offline"], name="mail")]
+
+    notes.all = everyone  # type: ignore[method-assign]
+    bus = server.app.state.fb.bus
+    await bus.emit("storage.offline", name="Comics", path="/x", message="Bad file descriptor",
+                   quiet=True)  # fmt: skip
+    await bus.emit("storage.offline", name="Comics", path="/x", message="Bad file descriptor",
+                   quiet=False)  # fmt: skip
+    import asyncio
+
+    await asyncio.sleep(0.05)
+    assert len(sent) == 1

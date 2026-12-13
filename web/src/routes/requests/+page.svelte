@@ -257,7 +257,7 @@
 				<label class="check small"><input type="checkbox" bind:checked={showEnded} /> {tx.show_ended}</label>
 			</div>
 		{:else}
-			<a class="button primary" href="/discover">{tx.request_something}</a>
+			<a class="button primary" href="/explore">{tx.request_something}</a>
 		{/if}
 	</div>
 	{#if error}<p class="notice error">{error}</p>{/if}
