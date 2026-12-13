@@ -2916,6 +2916,107 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/release-scoring/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Update
+         * @description Read TRaSH Guides' newest files from GitHub (and keep them).
+         */
+        post: operations["update_api_v1_release_scoring_update_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/release-scoring/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Guides
+         * @description The presets (TRaSH's quality profiles), their groups and every format.
+         */
+        get: operations["guides_api_v1_release_scoring__kind__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/release-scoring/{kind}/paste": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Paste
+         * @description A format pasted as JSON (Radarr's, Sonarr's or TRaSH's): can Fetchbox read it?
+         */
+        post: operations["paste_api_v1_release_scoring__kind__paste_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/release-scoring/{kind}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve Scoring
+         * @description What these settings score (they needn't be saved): each format and its score.
+         */
+        post: operations["resolve_scoring_api_v1_release_scoring__kind__resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/release-scoring/{kind}/try": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try Names
+         * @description Release names scored as a title of this type would score them, with these settings
+         *     (and the type's Prefer words): what matched, and whether one would be taken.
+         */
+        post: operations["try_names_api_v1_release_scoring__kind__try_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/releases": {
         parameters: {
             query?: never;
@@ -7079,6 +7180,25 @@ export interface components {
              */
             paused: string | null;
         };
+        /** GuidesOut */
+        GuidesOut: {
+            /** Formats */
+            formats: components["schemas"]["ScoringFormatOut"][];
+            /** Groups */
+            groups: components["schemas"]["ScoringGroupOut"][];
+            /** Presets */
+            presets: components["schemas"]["ScoringPresetOut"][];
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "bundled" | "updated";
+            /**
+             * Updated
+             * @description When TRaSH Guides' files were read
+             */
+            updated: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -7448,7 +7568,7 @@ export interface components {
             from_name: string;
             /**
              * Public Url
-             * @description Settings > Network's public address
+             * @description Settings > Remote access's public address
              */
             public_url: string | null;
             /**
@@ -7828,6 +7948,8 @@ export interface components {
              * @default []
              */
             qualities: string[];
+            /** @description Movies and TV: release scoring (TRaSH Guides) */
+            scoring?: components["schemas"]["Scoring"];
             /**
              * Search On Add
              * @description Search for a new title straight away
@@ -8931,6 +9053,24 @@ export interface components {
             /** Username */
             username?: string | null;
         };
+        /** PasteIn */
+        PasteIn: {
+            /** Format */
+            format: {
+                [key: string]: unknown;
+            };
+        };
+        /** PasteOut */
+        PasteOut: {
+            /** Name */
+            name: string;
+            /** Problem */
+            problem: string;
+            /** Score */
+            score: number;
+            /** Supported */
+            supported: boolean;
+        };
         /** PathMapIn */
         PathMapIn: {
             /**
@@ -8959,7 +9099,8 @@ export interface components {
         };
         /**
          * PatternCondition
-         * @description Case-insensitive regular expression search.
+         * @description Case-insensitive regular expression search (as .NET's, Radarr's and Sonarr's: the
+         *     ``regex`` module, which also takes their look-behinds of any length).
          */
         PatternCondition: {
             /**
@@ -10216,6 +10357,24 @@ export interface components {
              */
             not_stopped: string[];
         };
+        /** ResolvedOut */
+        ResolvedOut: {
+            /** Formats */
+            formats: components["schemas"]["ScoredFormat"][];
+            /** Min Score */
+            min_score: number;
+            /** On */
+            on: boolean;
+            /** Preset */
+            preset: string;
+            /**
+             * Unread
+             * @description Pasted formats Fetchbox can't read, and why
+             */
+            unread: string[];
+            /** Until Score */
+            until_score: number | null;
+        };
         /** RestoreIn */
         RestoreIn: {
             /**
@@ -10277,6 +10436,13 @@ export interface components {
              *       "patterns": [],
              *       "prefer": [],
              *       "qualities": [],
+             *       "scoring": {
+             *         "custom": [],
+             *         "groups": {},
+             *         "preset": "",
+             *         "scores": {},
+             *         "upgrade_until": false
+             *       },
              *       "search_on_add": true,
              *       "series_mode": "all",
              *       "sizes": {}
@@ -10301,6 +10467,13 @@ export interface components {
              *       "patterns": [],
              *       "prefer": [],
              *       "qualities": [],
+             *       "scoring": {
+             *         "custom": [],
+             *         "groups": {},
+             *         "preset": "",
+             *         "scores": {},
+             *         "upgrade_until": false
+             *       },
              *       "search_on_add": false,
              *       "series_mode": "all",
              *       "sizes": {}
@@ -10338,6 +10511,13 @@ export interface components {
              *       "patterns": [],
              *       "prefer": [],
              *       "qualities": [],
+             *       "scoring": {
+             *         "custom": [],
+             *         "groups": {},
+             *         "preset": "",
+             *         "scores": {},
+             *         "upgrade_until": false
+             *       },
              *       "search_on_add": true,
              *       "series_mode": "all",
              *       "sizes": {}
@@ -10441,6 +10621,144 @@ export interface components {
             description: string;
             /** Scope */
             scope: string;
+        };
+        /** ScoredFormat */
+        ScoredFormat: {
+            /**
+             * Key
+             * @description "trash:<trash_id>" or "custom:<n>"
+             */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "preset" | "yours" | "pasted";
+            /** Score */
+            score: number;
+        };
+        /**
+         * Scoring
+         * @description Release scoring with TRaSH Guides' formats (movies and TV): a preset (one of TRaSH's
+         *     quality profiles), its groups switched on or off, and scores of your own. Off (no
+         *     preset, nothing of your own): releases are chosen as before.
+         */
+        Scoring: {
+            /**
+             * Custom
+             * @description Formats pasted as JSON (Radarr's, Sonarr's or TRaSH's), each with its default score
+             * @default []
+             */
+            custom: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Groups
+             * @description A TRaSH group (trash_id) switched on or off (else its default)
+             * @default {}
+             */
+            groups: {
+                [key: string]: boolean;
+            };
+            /**
+             * Min Score
+             * @description Releases scoring less are never taken (empty: the preset's)
+             */
+            min_score?: number | null;
+            /**
+             * Preset
+             * @description A TRaSH quality profile's trash_id; empty: off
+             * @default
+             */
+            preset: string;
+            /**
+             * Scores
+             * @description Your own scores: "trash:<trash_id>" or "custom:<n>" -> score (0: none)
+             * @default {}
+             */
+            scores: {
+                [key: string]: number;
+            };
+            /**
+             * Until Score
+             * @description Empty: the preset's
+             */
+            until_score?: number | null;
+            /**
+             * Upgrade Until
+             * @description Keep upgrading a file for a better score (until until_score); off: the score only chooses between releases
+             * @default false
+             */
+            upgrade_until: boolean;
+        };
+        /** ScoringFormatOut */
+        ScoringFormatOut: {
+            /**
+             * Id
+             * @description "trash:<trash_id>"
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Score
+             * @description TRaSH's recommended (default) score
+             */
+            score: number;
+        };
+        /** ScoringGroupFormatOut */
+        ScoringGroupFormatOut: {
+            /** Default */
+            default: boolean;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Required */
+            required: boolean;
+        };
+        /** ScoringGroupOut */
+        ScoringGroupOut: {
+            /** Default */
+            default: boolean;
+            /** Description */
+            description: string;
+            /** Formats */
+            formats: components["schemas"]["ScoringGroupFormatOut"][];
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Presets
+             * @description The presets it's for (on by default when `default`)
+             */
+            presets: string[];
+            /**
+             * Section
+             * @description "Audio", "Unwanted", "Release Groups", ...
+             */
+            section: string;
+        };
+        /** ScoringPresetOut */
+        ScoringPresetOut: {
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Min Score */
+            min_score: number;
+            /** Name */
+            name: string;
+            /**
+             * Standard
+             * @description One of TRaSH's main profiles (else a language's, anime's or an advanced one)
+             */
+            standard: boolean;
+            /** Until Score */
+            until_score: number;
         };
         /** SeasonDetail */
         SeasonDetail: {
@@ -10735,6 +11053,12 @@ export interface components {
              * @description A TMDB key is set (movies and shows need it)
              */
             tmdb: boolean;
+            /**
+             * Tvdb
+             * @description A TheTVDB key is set (anime by absolute episode)
+             * @default false
+             */
+            tvdb: boolean;
         };
         /** ShelfItem */
         ShelfItem: {
@@ -11854,6 +12178,38 @@ export interface components {
              */
             window: "day" | "week";
         };
+        /** TryIn */
+        TryIn: {
+            /**
+             * Profile Id
+             * @description A quality list (else the type's default)
+             */
+            profile_id?: string | null;
+            scoring: components["schemas"]["Scoring"];
+            /** Titles */
+            titles: string[];
+        };
+        /** TryOut */
+        TryOut: {
+            /**
+             * Allowed
+             * @description Its quality is on the list
+             */
+            allowed: boolean;
+            /** Matched */
+            matched: components["schemas"]["ScoredFormat"][];
+            /** Quality */
+            quality: string;
+            /** Score */
+            score: number;
+            /**
+             * Taken
+             * @description Allowed, and scores at least the minimum
+             */
+            taken: boolean;
+            /** Title */
+            title: string;
+        };
         /** UnlockIn */
         UnlockIn: {
             /**
@@ -12178,7 +12534,7 @@ export interface components {
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            type: "audio_channels" | "audio_codec" | "flag" | "hdr" | "indexer_flag" | "language" | "modifier" | "resolution" | "source" | "streaming_service" | "subtitle_language" | "video_codec";
+            type: "audio_channels" | "audio_codec" | "flag" | "hdr" | "indexer_flag" | "language" | "modifier" | "release_type" | "resolution" | "source" | "streaming_service" | "subtitle_language" | "video_codec";
             /** Values */
             values: (string | number)[];
         };
@@ -20457,6 +20813,212 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    update_api_v1_release_scoring_update_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuidesOut"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    guides_api_v1_release_scoring__kind__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "movie" | "series";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuidesOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    paste_api_v1_release_scoring__kind__paste_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "movie" | "series";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasteOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_scoring_api_v1_release_scoring__kind__resolve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "movie" | "series";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Scoring"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResolvedOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    try_names_api_v1_release_scoring__kind__try_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "movie" | "series";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TryIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TryOut"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

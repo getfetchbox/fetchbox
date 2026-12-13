@@ -18,7 +18,7 @@ How it plugs into Fetchbox, start to finish (each place is marked "Fetchbox:" be
    Fetchbox stores the series and makes each issue a wanted item (with its date, for the
    Calendar). The title page's Refresh calls title() again for new issues.
 5. Searching (on request, and every 6 hours for what's missing): queries() says what to
-   ask the indexers (in Settings > Sources) for; Fetchbox searches them in `categories`.
+   ask the indexers (in Settings > Indexers) for; Fetchbox searches them in `categories`.
 6. Choosing: parse() reads each release name the indexers return; Fetchbox keeps those
    for this series and a wanted issue, in a quality the title accepts (`qualities`, best
    first; the cutoff is chosen per title), and grabs the best. RSS feeds go the same way.

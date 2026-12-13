@@ -11,6 +11,8 @@ build/
 # Runtime data: `fetchbox serve --data <dir>` anywhere in the tree (database, keys, logs,
 # torrent and direct-download state)
 data/
+# (but not Fetchbox's own: the TRaSH Guides snapshot it ships)
+!src/fetchbox/data/
 *.log
 *.fastresume
 .env

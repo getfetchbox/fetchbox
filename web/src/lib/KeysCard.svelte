@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tx } from '#lib/i18n/index.svelte.ts';
-	// Settings > General: API keys, for apps that talk to Fetchbox (Bazarr, nzb360, LunaSea
+	// Settings > Apps & API keys, for apps that talk to Fetchbox (Bazarr, nzb360, LunaSea
 	// through its Sonarr/Radarr addresses; scripts). A new key is shown once.
 	import { ago, ApiError, del, get, post, type S } from './api.ts';
 	import { ask } from './dialogs.svelte.ts';

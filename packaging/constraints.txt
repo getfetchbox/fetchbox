@@ -131,6 +131,8 @@ pyyaml==6.0.3
     # via
     #   fetchbox
     #   uvicorn
+regex==2026.11.19
+    # via fetchbox
 secretstorage==3.5.0 ; sys_platform == 'linux'
     # via keyring
 six==1.17.0

@@ -4,12 +4,13 @@
 	import { goto } from '$app/navigation';
 	import MediaServersCard from '#lib/MediaServersCard.svelte';
 	import { ApiError, get, patch, post, type S } from '#lib/api.ts';
+	import { defaultProfileId } from '#lib/kinds.ts';
 
 	// First-run setup: one step at a time, every step optional (Skip), the whole thing too
 	// (Skip setup). Each step uses the same endpoints as Settings, so what's done here is
-	// what Settings shows. Run it again any time from Settings > General.
+	// what Settings shows. Run it again any time from Settings > System.
 	type Status = S['SetupStatus'];
-	const STEPS = $derived([tx.step_welcome, tx.step_library_folders, tx.step_movies_tv, tx.step_indexer, tx.step_downloads, tx.step_media_server, tx.step_done]);
+	const STEPS = $derived([tx.step_welcome, tx.step_library_folders, tx.step_movies_tv, tx.step_quality, tx.step_indexer, tx.step_media_server, tx.step_done]);
 	let step = $state(0);
 	let status = $state<Status | null>(null);
 	let destinations = $state<S['DestinationOut'][]>([]);
@@ -35,9 +36,15 @@
 	const done = (i: number): boolean => {
 		const s = status;
 		if (!s) return false;
-		return [false, saved.has(1), true, s.indexers > 0, saved.has(4) || s.download_clients > 0, s.media_servers > 0, false][i] ?? false;
+		return [false, saved.has(1), true, saved.has(3), s.indexers > 0, s.media_servers > 0, false][i] ?? false;
 	};
 	const go = (i: number) => ((step = i), (error = ''), (note = ''));
+	// the media server step: one added there (its card) shows here as soon as it's saved
+	$effect(() => {
+		if (step !== 5) return;
+		const t = setInterval(load, 3000);
+		return () => clearInterval(t);
+	});
 	const skip = () => ((skipped = new Set([...skipped, step])), go(step + 1));
 
 	async function finish() {
@@ -79,15 +86,50 @@
 			go(step + 1);
 		});
 
-	// 2. TMDB
+	// 2. movies and TV information: a TMDB key (the fuller experience) and a TheTVDB key
+	// (anime by absolute episode), both optional; whichever is filled in is saved
 	let tmdbKey = $state('');
-	const saveTmdb = () =>
+	let tvdbKey = $state('');
+	let tvdbPin = $state('');
+	const saveKeys = () =>
 		run(async () => {
-			await patch('/system/config', { tmdb: { api_key: tmdbKey.trim() } });
-			note = tx.tmdb_key_saved;
+			const tmdb = tmdbKey.trim();
+			const tvdb = tvdbKey.trim();
+			await patch('/system/config', {
+				...(tmdb ? { tmdb: { api_key: tmdb } } : {}),
+				...(tvdb ? { tvdb: { api_key: tvdb, pin: tvdbPin.trim() || null } } : {})
+			});
+			go(step + 1);
 		});
 
-	// 3. indexer (Prowlarr)
+	// 3. quality: the list new movies and shows get (1080p unless chosen)
+	type Video = 'movie' | 'series';
+	let profiles = $state<S['ProfileOut'][]>([]);
+	let quality = $state<Record<Video, string>>({ movie: '', series: '' });
+	$effect(() => {
+		if ((step !== 3 && step !== STEPS.length - 1) || profiles.length) return; // (and Done's summary)
+		Promise.all([
+			get<S['ProfileOut'][]>('/quality-profiles'),
+			get<S['ConfigOut']>('/system/config')
+		])
+			.then(([p, c]) => {
+				profiles = p;
+				for (const k of ['movie', 'series'] as const) quality[k] = defaultProfileId(k, p, c.config.rules as object);
+			})
+			.catch((e) => (error = e instanceof ApiError ? e.message : String(e)));
+	});
+	const listsOf = (k: Video) => profiles.filter((p) => p.kind === k);
+	const saveQuality = () =>
+		run(async () => {
+			const rules = Object.fromEntries(
+				(['movie', 'series'] as const).map((k) => [k, { default_profile_id: quality[k] || null }])
+			);
+			await patch('/system/config', { rules });
+			saved = new Set([...saved, 3]);
+			go(step + 1);
+		});
+
+	// 4. indexer (Prowlarr)
 	let prowlarr = $state({ url: '', api_key: '' });
 	const addIndexer = () =>
 		run(async () => {
@@ -100,46 +142,12 @@
 			note = t.ok ? tx.prowlarr_added(t.message) : '';
 			if (!t.ok) throw new Error(tx.added_test_failed(t.message));
 		});
-
-	// 4. downloads: the built-in engine, or a client of your own
-	let own = $state(false);
-	// The built-in engine through a VPN only (optional): the connection to keep torrents on
-	let interfaces = $state<S['NetworkInterface'][]>([]);
-	let vpn = $state('');
-	$effect(() => {
-		if (step === 4 && !interfaces.length)
-			get<S['NetworkInterface'][]>('/system/network-interfaces')
-				.then((x) => ((interfaces = x), (vpn = x.find((n) => n.vpn && n.address)?.name ?? '')))
-				.catch(() => {});
-	});
-	const useBuiltin = () =>
-		run(async () => {
-			if (vpn) {
-				const b = (await get<S['ClientOut'][]>('/download-clients')).find((c) => c.kind === 'builtin');
-				if (b) await patch(`/download-clients/${b.id}`, { settings: { interface: vpn, kill_switch: true } });
-			}
-			saved = new Set([...saved, 4]);
-			go(step + 1);
-		});
-	let client = $state({ kind: 'qbittorrent', url: '', username: '', password: '', api_key: '' });
-	const CLIENT_NAMES: Record<string, string> = {
-		qbittorrent: 'qBittorrent', transmission: 'Transmission', deluge: 'Deluge', sabnzbd: 'SABnzbd', nzbget: 'NZBGet'
-	};
-	const addClient = () =>
-		run(async () => {
-			const settings: Record<string, string> = { url: client.url.trim() };
-			if (client.kind === 'sabnzbd') settings.api_key = client.api_key.trim();
-			else {
-				if (client.username && client.kind !== 'deluge') settings.username = client.username;
-				if (client.password) settings.password = client.password;
-			}
-			const name = CLIENT_NAMES[client.kind] ?? client.kind;
-			const c = await post<S['ClientOut']>('/download-clients', { kind: client.kind, name, settings });
-			const t = await post<S['TestResult']>(`/download-clients/${c.id}/test`);
-			note = t.ok ? `${name} added: ${t.message}` : '';
-			if (!t.ok) throw new Error(tx.added_test_failed(t.message));
-		});
 </script>
+
+<!-- every step's way on: Skip while nothing's set up in it, Continue once something is -->
+{#snippet next(set: boolean)}
+	{#if set}<button onclick={() => go(step + 1)}>{tx.continue_word}</button>{:else}<button onclick={skip}>{tx.skip}</button>{/if}
+{/snippet}
 
 <main class="setup">
 	<div class="spread">
@@ -181,21 +189,57 @@
 			{/each}
 			<div class="row">
 				<button class="primary" onclick={saveFolders} disabled={busy}>{tx.save_and_continue}</button>
-				<button onclick={skip}>{tx.skip}</button>
+				{@render next(false)}
 			</div>
 		{:else if step === 2}
 			<h2>{tx.movies_and_tv_information}</h2>
-			<p class="muted">
-				<strong>{tx.nothing_to_do_here_unless_you}</strong> {tx.without_a_key_shows_come_from} <strong>{tx.optional_3}</strong> {tx.a_free_tmdb_key_gives_the}
-				<a href={localUrl('https://www.themoviedb.org/settings/api')} target="_blank" rel="noreferrer">{tx.themoviedb_org_settings_api}</a> {tx.and_paste_the_api_key_v3}
-			</p>
-			{#if status?.tmdb}<p class="ok small">{tx.a_tmdb_key_is_set}</p>{/if}
-			<label class="field"><span>{tx.tmdb_api_key_optional}</span><input bind:value={tmdbKey} autocomplete="off" spellcheck="false" /></label>
+			<p class="muted"><strong>{tx.nothing_to_do_here_unless_you}</strong> {tx.without_a_key_shows_come_from}</p>
+			<fieldset class="pair">
+				<legend>TMDB</legend>
+				<p class="muted small">
+					<strong>{tx.optional_3}</strong> {tx.a_free_tmdb_key_gives_the}
+					<a href={localUrl('https://www.themoviedb.org/settings/api')} target="_blank" rel="noreferrer">{tx.themoviedb_org_settings_api}</a> {tx.and_paste_the_api_key_v3}
+				</p>
+				{#if status?.tmdb}<p class="ok small">{tx.a_tmdb_key_is_set}</p>{/if}
+				<label class="field"><span>{tx.tmdb_api_key}</span><input type="password" bind:value={tmdbKey} autocomplete="off" spellcheck="false" /></label>
+			</fieldset>
+			<fieldset class="pair">
+				<legend>TheTVDB</legend>
+				<p class="muted small">
+					<strong>{tx.anime_optional}</strong> {tx.releases_numbered_by_absolute_episode_show}
+					<a href="https://thetvdb.com/api-information" target="_blank" rel="noreferrer">{tx.thetvdb_com_api_information}</a>
+					{tx.setup_tvdb_pin_note}
+				</p>
+				{#if status?.tvdb}<p class="ok small">{tx.a_tvdb_key_is_set}</p>{/if}
+				<div class="key-row">
+					<label class="field grow"><span>{tx.tvdb_api_key}</span><input type="password" bind:value={tvdbKey} autocomplete="off" spellcheck="false" /></label>
+					<label class="field pin"><span>{tx.pin} <span class="muted">{tx.if_needed}</span></span><input type="password" bind:value={tvdbPin} autocomplete="off" spellcheck="false" /></label>
+				</div>
+			</fieldset>
 			<div class="row">
-				<button class="primary" onclick={saveTmdb} disabled={busy || !tmdbKey.trim()}>{tx.save}</button>
-				<button onclick={() => go(step + 1)}>{status?.tmdb ? tx.continue_word : tx.continue_without_key}</button>
+				<button class="primary" onclick={saveKeys} disabled={busy || !(tmdbKey.trim() || tvdbKey.trim())}>{tx.save_and_continue}</button>
+				{@render next(!!(status?.tmdb || status?.tvdb))}
 			</div>
 		{:else if step === 3}
+			<h2>{tx.setup_quality}</h2>
+			<p class="muted">{tx.setup_quality_hint}</p>
+			{#each [['movie', tx.movies], ['series', tx.tv_shows]] as const as [k, label] (k)}
+				<fieldset class="pair">
+					<legend>{label}</legend>
+					<label class="field"
+						><span>{tx.setup_quality_list}</span>
+						<select bind:value={quality[k]} disabled={!profiles.length}>
+							{#each listsOf(k) as p (p.id)}<option value={p.id}>{p.name}{p.name === '1080p' ? ` (${tx.recommended_lower})` : ''}</option>{/each}
+						</select></label
+					>
+				</fieldset>
+			{/each}
+			<p class="muted small">{tx.setup_quality_later}</p>
+			<div class="row">
+				<button class="primary" onclick={saveQuality} disabled={busy || !profiles.length}>{tx.save_and_continue}</button>
+				{@render next(false)}
+			</div>
+		{:else if step === 4}
 			<h2>{tx.indexer}</h2>
 			<p class="muted">
 				<strong>{tx.recommended}</strong> {tx.fetchbox_searches_indexers_for_releases_with} <a href="https://prowlarr.com" target="_blank" rel="noreferrer">{tx.prowlarr}</a>
@@ -212,65 +256,25 @@
 			>
 			<div class="row">
 				<button class="primary" onclick={addIndexer} disabled={busy || !prowlarr.url.trim()}>{busy ? tx.testing_ellipsis : tx.add_and_test}</button>
-				<button onclick={() => go(step + 1)}>{status?.indexers ? tx.continue_word : tx.skip}</button>
+				{@render next(!!status?.indexers)}
 			</div>
-		{:else if step === 4}
-			<h2>{tx.downloads}</h2>
-			<p class="muted">{tx.fetchbox_has_its_own_torrent_engine}</p>
-			<label class="check"><input type="checkbox" bind:checked={own} /> {tx.add_a_client_of_my_own}</label>
-			{#if own}
-				{#if status?.download_clients}<p class="ok small">{tx.client_set_up(status.download_clients, status.download_clients === 1 ? '' : 's')}</p>{/if}
-				<label class="field"
-					><span>{tx.client}</span>
-					<select bind:value={client.kind}>
-						<optgroup label={tx.torrents}>
-							<option value="qbittorrent">{tx.qbittorrent}</option><option value="transmission">{tx.transmission}</option><option value="deluge">{tx.deluge}</option>
-						</optgroup>
-						<optgroup label={tx.usenet}>
-							<option value="sabnzbd">{tx.sabnzbd}</option><option value="nzbget">{tx.nzbget}</option>
-						</optgroup>
-					</select></label
-				>
-				<label class="field"><span>{tx.address}</span><input bind:value={client.url} placeholder={`http://192.168.1.10:${client.kind === 'nzbget' ? 6789 : 8080}`} spellcheck="false" /></label>
-				{#if client.kind === 'sabnzbd'}
-					<label class="field"><span>{tx.api_key}</span><input type="password" bind:value={client.api_key} autocomplete="off" placeholder={tx.config_general_security} /></label>
-				{:else}
-					{#if client.kind !== 'deluge'}<label class="field"><span>{tx.username}</span><input bind:value={client.username} autocomplete="off" /></label>{/if}
-					<label class="field"><span>{tx.password}</span><input type="password" bind:value={client.password} autocomplete="off" /></label>
-				{/if}
-				{#if client.kind === 'sabnzbd' || client.kind === 'nzbget'}
-					<p class="muted small">{tx.usenet_releases_go_to_it_torrents(CLIENT_NAMES[client.kind])}</p>
-				{/if}
-				<div class="row">
-					<button class="primary" onclick={addClient} disabled={busy || !client.url.trim()}>{busy ? tx.testing_ellipsis : tx.add_and_test}</button>
-					<button onclick={() => go(step + 1)}>{tx.continue}</button>
-				</div>
-			{:else}
-				<label class="field"
-					><span>{tx.only_download_through_my_vpn_optional}</span>
-					<select bind:value={vpn}>
-						<option value="">{tx.no_any_connection}</option>
-						{#each interfaces as n (n.name)}<option value={n.name}>{n.name}{n.vpn ? tx.vpn_suffix : ''} — {n.address ?? tx.iface_down}</option>{/each}
-					</select></label
-				>
-				{#if vpn}<p class="muted small">{tx.torrents_use_only_if_it_disconnects(vpn)}</p>{/if}
-				<div class="row"><button class="primary" onclick={useBuiltin} disabled={busy}>{tx.use_the_built_in_engine}</button></div>
-			{/if}
 		{:else if step === 5}
 			<h2>{tx.media_server}</h2>
 			<p class="muted">{tx.plex_jellyfin_or_emby_fetchbox_asks}</p>
 			<MediaServersCard {destinations} />
 			<div class="row">
-				<button class="primary" onclick={() => (load(), go(step + 1))}>{tx.continue}</button>
+				<!-- (the card saves a server as it's added: this goes on, once there's one) -->
+				<button class="primary" onclick={() => go(step + 1)} disabled={!status?.media_servers}>{tx.save_and_continue}</button>
 				<button onclick={skip}>{tx.skip}</button>
 			</div>
 		{:else}
 			<h2>{tx.done}</h2>
 			<ul class="summary">
 				<li>{tx.movies_and_tv_information_2(status?.tmdb ? tx.tmdb_parens : tx.tvmaze_wikidata_parens)}</li>
+				<li>{tx.setup_quality_done(profiles.find((p) => p.id === quality.movie)?.name ?? '1080p', profiles.find((p) => p.id === quality.series)?.name ?? '1080p')}</li>
 				<li>{tx.indexer_2(status?.indexers ? '✓' : '·', status?.indexers ? '' : tx.skipped_public_domain)}</li>
-				<li>{tx.downloads_2(status?.download_clients ? 'your client' : 'the built-in engine')}</li>
-				<li>{tx.media_server_2(status?.media_servers ? '✓' : '·', status?.media_servers ? '' : '(skipped)')}</li>
+				<li>{tx.downloads_2(status?.download_clients ? tx.setup_your_client : tx.setup_builtin_engine)}</li>
+				<li>{tx.media_server_2(status?.media_servers ? '✓' : '·', status?.media_servers ? '' : tx.setup_skipped)}</li>
 			</ul>
 			<p class="muted small">{tx.all_of_it_is_in_settings}</p>
 			<div class="row">
@@ -282,6 +286,38 @@
 </main>
 
 <style>
+	.pair {
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		padding: 0.6rem 0.9rem 0.85rem;
+		display: grid;
+		gap: 0.6rem;
+		min-width: 0;
+	}
+	.pair legend {
+		padding: 0 0.3rem;
+		font-weight: 600;
+	}
+	.pair select {
+		max-width: 100%;
+	}
+	.key-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.6rem;
+	}
+	.key-row .grow {
+		flex: 1 1 14rem;
+		min-width: 0;
+	}
+	.key-row .pin {
+		flex: 0 1 9rem;
+		min-width: 0;
+	}
+	.key-row input {
+		width: 100%;
+		box-sizing: border-box;
+	}
 	.setup {
 		max-width: 46rem;
 	}

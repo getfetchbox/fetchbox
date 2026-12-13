@@ -20,16 +20,20 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Annotated, Literal
 
+import regex
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from fetchbox.modules.releases.parser import ParsedRelease
 
-MAX_PATTERN = 500
+MAX_PATTERN = 4000  # (TRaSH's longest, a list of release groups, is about 1500)
 
 SOURCES = {
     "cam", "telesync", "telecine", "workprint", "screener", "regional", "sdtv", "hdtv", "dvd",
     "webrip", "webdl", "bluray",
+    # (Sonarr's: raw HD TV; a Blu-ray remux or disc; a Blu-ray encode)
+    "tv_raw", "bluray_raw", "bluray_encode",
 }  # fmt: skip
+RELEASE_TYPES = {"single_episode", "multi_episode", "season_pack"}
 MODIFIERS = {"remux", "brdisk", "rawhd"}
 RESOLUTIONS = {360, 480, 576, 720, 1080, 2160}
 VIDEO_CODECS = {"h264", "h265", "av1", "vc1", "mpeg2", "xvid", "divx", "vp9"}
@@ -55,6 +59,7 @@ _ALLOWED: dict[str, set[str] | set[int] | None] = {
     "audio_channels": CHANNELS,
     "flag": FLAGS,
     "indexer_flag": INDEXER_FLAGS,
+    "release_type": RELEASE_TYPES,
     "language": None,  # ISO 639-1, checked by shape
     "subtitle_language": None,
     "streaming_service": None,  # open set (AMZN, NF, ...)
@@ -68,7 +73,8 @@ class _Base(BaseModel):
 
 
 class PatternCondition(_Base):
-    """Case-insensitive regular expression search."""
+    """Case-insensitive regular expression search (as .NET's, Radarr's and Sonarr's: the
+    ``regex`` module, which also takes their look-behinds of any length)."""
 
     type: Literal["release_title", "release_group", "edition"]
     pattern: str = Field(min_length=1, max_length=MAX_PATTERN)
@@ -77,8 +83,8 @@ class PatternCondition(_Base):
     @classmethod
     def _compiles(cls, v: str) -> str:
         try:
-            re.compile(v, re.I)
-        except re.error as exc:
+            regex.compile(v, regex.I | regex.V0)
+        except (regex.error, ValueError) as exc:
             raise ValueError(f"invalid regular expression: {exc}") from None
         return v
 
@@ -99,6 +105,7 @@ class ValueCondition(_Base):
         "streaming_service",
         "flag",
         "indexer_flag",
+        "release_type",
     ]
     values: list[str | int] = Field(min_length=1, max_length=50)
 
@@ -111,8 +118,9 @@ class ValueCondition(_Base):
             bad = [v for v in self.values if v not in allowed]
         elif self.type in ("language", "subtitle_language"):
             bad = [
-                v for v in self.values if not (isinstance(v, str) and re.fullmatch("[a-z]{2}", v))
-            ]
+                v for v in self.values
+                if not (isinstance(v, str) and (re.fullmatch("[a-z]{2}", v) or v == "original"))
+            ]  # fmt: skip
         else:
             bad = [v for v in self.values if not (isinstance(v, str) and 0 < len(v) <= 20)]
         if bad:
@@ -149,11 +157,12 @@ class ReleaseInfo:
     parsed: ParsedRelease
     size: int | None = None  # bytes
     indexer_flags: frozenset[str] = field(default_factory=frozenset)
+    original_language: str | None = None  # the title's (a format's "Original language")
 
 
-@lru_cache(maxsize=1024)
-def _compiled(pattern: str) -> re.Pattern[str]:
-    return re.compile(pattern, re.I)
+@lru_cache(maxsize=4096)
+def _compiled(pattern: str) -> regex.Pattern[str]:
+    return regex.compile(pattern, regex.I | regex.V0)
 
 
 def _flags(p: ParsedRelease) -> set[str]:
@@ -180,7 +189,14 @@ def _attribute(info: ReleaseInfo, kind: str) -> set[str | int]:
     p = info.parsed
     match kind:
         case "source":
-            return {p.source} if p.source else set()
+            if not p.source:
+                return set()
+            out: set[str | int] = {p.source}
+            if p.source == "bluray":  # (Sonarr's two kinds of Blu-ray)
+                out.add("bluray_raw" if p.modifier in ("remux", "brdisk") else "bluray_encode")
+            if p.modifier == "rawhd":
+                out.add("tv_raw")
+            return out
         case "modifier":
             return {p.modifier} if p.modifier else set()
         case "resolution":
@@ -194,7 +210,17 @@ def _attribute(info: ReleaseInfo, kind: str) -> set[str | int]:
         case "audio_channels":
             return {p.audio_channels} if p.audio_channels else set()
         case "language":
-            return set(p.languages)
+            # a release that states none is in the original language (as Radarr and Sonarr
+            # take it); a multi-language one has it too
+            langs: set[str | int] = set(p.languages)
+            orig = info.original_language
+            if not p.languages:
+                langs.add("original")
+                if orig:
+                    langs.add(orig)
+            if p.multi_language or (orig and orig in langs):
+                langs.add("original")
+            return langs
         case "subtitle_language":
             return set(p.subtitle_languages)
         case "streaming_service":
@@ -203,6 +229,11 @@ def _attribute(info: ReleaseInfo, kind: str) -> set[str | int]:
             return set(_flags(p))
         case "indexer_flag":
             return set(info.indexer_flags)
+        case "release_type":
+            if p.full_season or (p.seasons and not p.episodes and not p.absolute_episodes):
+                return {"season_pack"}
+            n = len(p.episodes) or len(p.absolute_episodes)
+            return {"multi_episode"} if n > 1 else {"single_episode"} if n == 1 else set()
     raise ValueError(kind)  # pragma: no cover
 
 
@@ -268,9 +299,11 @@ class FormatScore:
 def score_release(
     info: ReleaseInfo, formats: Iterable[FormatSpec], scores: Mapping[str, int]
 ) -> FormatScore:
+    # (TRaSH's and pasted formats count only where a list scores them: the rest are offered)
     matched = tuple(
         MatchedFormat(f.id, f.name, scores.get(f.id, f.default_score))
         for f in formats
-        if format_matches(f.conditions, info)
+        if (f.id in scores or not f.id.startswith(("trash:", "custom:")))
+        and format_matches(f.conditions, info)
     )
     return FormatScore(sum(m.score for m in matched), matched)

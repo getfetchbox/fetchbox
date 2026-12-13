@@ -75,7 +75,7 @@ class Delivery:
     async def email(self, to: str, subject: str, body: str) -> None:
         mailer = await self.notifications.mailer()
         if mailer is None:
-            raise RuntimeError("email isn't set up (Settings > Connections > Notifications)")
+            raise RuntimeError("email isn't set up (Settings > Notifications)")
         await mailer.send_to(to, subject, body, sender_name="Fetchbox")
 
     async def push(self, url: str, title: str, text: str, link: str | None) -> None:

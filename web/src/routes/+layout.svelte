@@ -234,7 +234,7 @@
 					{@const said = health.status === 'ok' ? tx.healthy : tx.n_issues(problems.length)}
 					<a
 						class="badge health {health.status === 'ok' ? 'ok' : health.status === 'warning' ? 'warn' : 'error'}"
-						href="/settings/general#health"
+						href="/settings/system#health"
 						aria-label={said}
 						title={problems.map((p) => `${p.name}: ${srv(p.message)}`).join('\n') || tx.all_checks_pass}
 					>
@@ -259,7 +259,7 @@
 		<footer>
 			{tx.fetchbox_is_running_on(session.version ? ` ${session.version}` : '')} <strong>{session.host.name}</strong>
 			({session.host.wsl_distro ? tx.linux_in_wsl(session.host.wsl_distro) : session.host.os}).
-			<a href="/settings/general#computer">{tx.details}</a>
+			<a href="/settings/system#computer">{tx.details}</a>
 		</footer>
 	{/if}
 {:else if open.includes(page.url.pathname)}

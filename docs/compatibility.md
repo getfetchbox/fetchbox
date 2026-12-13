@@ -5,7 +5,7 @@ with it: **Bazarr** (subtitles), **nzb360** and **LunaSea** (phones), **Home Ass
 
 ## Connecting an app
 
-1. Make an API key: **Settings → General → API keys** (a key with *media* read and write;
+1. Make an API key: **Settings → Apps & API keys** (a key with *media* read and write;
    read only is enough for Bazarr).
 2. In the app, add a **Sonarr** (for shows) and/or **Radarr** (for movies) server:
 

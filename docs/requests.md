@@ -31,7 +31,7 @@ their own, like a child's profile):
 1. **Settings → Users → Invite someone**: their name (and email, if you want to email the
    link).
 2. Send them the message Fetchbox writes: **Copy message**, **Share…**, or **Send by email**
-   (when email is set up under Settings → Connections → Notifications).
+   (when email is set up under Settings → Notifications).
 
 They open the link and choose a password. The link works once, for 7 days.
 
@@ -63,7 +63,7 @@ sign in with their password.
 ### Reaching Fetchbox from outside your home
 
 Invite links and "Sign in with Plex" only work where people can open Fetchbox. If friends
-are away from your home network, set **Settings → Network → Public address** to the
+are away from your home network, set **Settings → Remote access → Public address** to the
 address they use (your own domain behind a reverse proxy, or a Tailscale name). Fetchbox
 warns you when a link would only work at home.
 

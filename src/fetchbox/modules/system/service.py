@@ -91,8 +91,6 @@ def register_core_checks(state: AppState) -> None:
             return HealthStatus(status="error", message="secrets.key missing; secrets unreadable")
         return HealthStatus(status="ok", message="present (keep it in your backups)")
 
-    state.health.register("database", database, fix_url="/settings/general#health")
-    state.health.register("secrets_key", secrets_key, fix_url="/settings/data#backups")
-    state.health.register(
-        "torrent_engine", torrent_engine, fix_url="/settings/sources#download-clients"
-    )
+    state.health.register("database", database, fix_url="/settings/system#health")
+    state.health.register("secrets_key", secrets_key, fix_url="/settings/backup#backups")
+    state.health.register("torrent_engine", torrent_engine, fix_url="/settings/downloads")

@@ -119,7 +119,9 @@ class Lists:
         if ref.kind == "letterboxd":
             return await self._letterboxd(ref, known or {})
         if tmdb_get is None:
-            raise ListError("TMDB lists and collections need a TMDB key (Settings > Sources)")
+            raise ListError(
+                "TMDB lists and collections need a TMDB key (Settings > Posters & info)"
+            )
         return await self._tmdb(ref, tmdb_get)
 
     # ---- IMDb --------------------------------------------------------------------------------

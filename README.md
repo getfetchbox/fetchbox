@@ -159,13 +159,13 @@ and Plex, and the media lives on a NAS.
 3. **Library folders.** In Settings → Library, set the Movies, TV shows and Music folders
    to the folders on the NAS (e.g. `/Volumes/Media/Movies`). Already have media there?
    **Import what's already here** adds it without moving anything.
-4. **Sources.** In Settings → Sources, add Prowlarr as an indexer and, optionally, a TMDB
-   key (see [What you need](#what-you-need)). Leave the built-in download client on: it
+4. **Indexers.** In Settings → Indexers, add Prowlarr; optionally, a TMDB key in Settings →
+   Posters & info (see [What you need](#what-you-need)). Leave the built-in download client on: it
    downloads straight into the library folder on the NAS, files the finished download in
    place and seeds from there, so there's one copy of each file and nothing to move
    between a download folder and the library.
-5. **Plex.** Point Plex's libraries at the same NAS folders. In Settings → Connections →
-   Media servers, add Plex with its address (`http://127.0.0.1:32400` on the same Mac)
+5. **Plex.** Point Plex's libraries at the same NAS folders. In Settings → Media servers,
+   add Plex with its address (`http://127.0.0.1:32400` on the same Mac)
    and its token (the form says where to find it), then **Test**. Fetchbox finds which
    Plex library holds each of its folders, even though Plex on a Mac may spell them
    `/Volumes/Macintosh HD/Volumes/...`, and asks Plex to rescan just the folder it
@@ -183,7 +183,7 @@ What Fetchbox does for this setup by itself:
   folders macOS asks about. It asks the first time Fetchbox uses each protected place
   (Downloads, Documents, the NAS), which can be later than installing (when you first
   add a library folder there), and only on the Mac's screen.
-- **From anywhere after that, updates included:** **Install** in Settings → General (or
+- **From anywhere after that, updates included:** **Install** in Settings → System (or
   the menu bar menu) works from any browser that reaches Fetchbox, a phone or another
   computer. It downloads the new version, replaces the app and restarts it, the server
   included, and no permission questions come back (the app is signed the same way every
@@ -193,7 +193,7 @@ What Fetchbox does for this setup by itself:
 
 ### Behind a reverse proxy
 
-In Settings → Network, list the proxy's address (or its Docker network, e.g.
+In Settings → Remote access, list the proxy's address (or its Docker network, e.g.
 `172.18.0.0/16`) under **Trusted proxies**, so Fetchbox logs and limits failed sign-ins
 by the visitor's real address. Pass the usual forwarding headers:
 
@@ -230,13 +230,13 @@ both recommended: a **TMDB key** and **Prowlarr**.
 | | What it's for | Where to get it |
 | --- | --- | --- |
 | Movie and show information | Finding titles, their years, episodes, cast and dates | Nothing: built in. Shows from [TVmaze](https://www.tvmaze.com), movies from [Wikidata](https://www.wikidata.org) and Wikipedia, no key needed |
-| **TMDB API key** (free, recommended) | The fuller experience: a poster for every movie (without it, movies Wikimedia has no free poster for get a generated one), scenes behind the title, release dates for cinemas, digital and disc, search in your language | [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api) (a free account; request a key for personal use); paste the API Key in Settings → Sources → API keys. Remove it there any time to go back to the built-in sources |
+| **TMDB API key** (free, recommended) | The fuller experience: a poster for every movie (without it, movies Wikimedia has no free poster for get a generated one), scenes behind the title, release dates for cinemas, digital and disc, search in your language | [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api) (a free account; request a key for personal use); paste the API Key in Settings → Posters & info → API keys. Remove it there any time to go back to the built-in sources |
 | MusicBrainz | Music: artists, albums and tracks | Nothing: built in, no key needed |
 | Deezer search | Music search: songs, albums and artists ranked by popularity, with covers and artist photos (what's added still comes from MusicBrainz) | Nothing: built in, no key; only the words you search for are sent |
-| TheTVDB key | Optional: anime released by absolute episode number (`Show - 1071`) | [thetvdb.com](https://thetvdb.com/api-information); Settings → Sources |
-| **Prowlarr** (or Jackett, recommended) | Mainstream movies, shows and music (and comics, with the plugin) | [Prowlarr](https://prowlarr.com), set up with the sites you use. In Settings → Sources → Indexers, add **Prowlarr** with the address you open it at (e.g. `http://192.168.1.10:9696`) and its API key (Prowlarr: Settings → General → Security). Every enabled Prowlarr indexer is searched, torrent and Usenet, including ones added later. For Jackett or a single feed, use **Torznab feed** with that feed's URL |
-| Usenet (optional) | Releases from Usenet, alongside torrents | A Usenet indexer (add it as **Newznab**, or in Prowlarr) and a news server account, set up in **SABnzbd** or **NZBGet**; add that client in Settings → Sources → Download clients. Fetchbox sends it each NZB, files the finished download, then removes it from the client |
-| Download client | Nothing: the built-in engine works on its own | Optional: qBittorrent, Transmission or Deluge (torrents), SABnzbd or NZBGet (Usenet), in Settings → Sources → Download clients |
+| TheTVDB key | Optional: anime released by absolute episode number (`Show - 1071`) | [thetvdb.com](https://thetvdb.com/api-information); Settings → Posters & info |
+| **Prowlarr** (or Jackett, recommended) | Mainstream movies, shows and music (and comics, with the plugin) | [Prowlarr](https://prowlarr.com), set up with the sites you use. In Settings → Indexers, add **Prowlarr** with the address you open it at (e.g. `http://192.168.1.10:9696`) and its API key (Prowlarr: Settings → General → Security). Every enabled Prowlarr indexer is searched, torrent and Usenet, including ones added later. For Jackett or a single feed, use **Torznab feed** with that feed's URL |
+| Usenet (optional) | Releases from Usenet, alongside torrents | A Usenet indexer (add it as **Newznab**, or in Prowlarr) and a news server account, set up in **SABnzbd** or **NZBGet**; add that client in Settings → Download clients. Fetchbox sends it each NZB, files the finished download, then removes it from the client |
+| Download client | Nothing: the built-in engine works on its own | Optional: qBittorrent, Transmission or Deluge (torrents), SABnzbd or NZBGet (Usenet), in Settings → Download clients |
 
 Without Prowlarr or Jackett, Fetchbox still works, but it searches only:
 

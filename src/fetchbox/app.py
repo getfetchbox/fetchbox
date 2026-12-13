@@ -53,6 +53,7 @@ from fetchbox.modules.media_requests import router as requests_router
 from fetchbox.modules.notifications import router as notifications_router
 from fetchbox.modules.notifications.service import NotificationsService
 from fetchbox.modules.profiles import router as profiles_router
+from fetchbox.modules.profiles import scoring_router
 from fetchbox.modules.profiles.service import ProfilesService
 from fetchbox.modules.releases import router as releases_router
 from fetchbox.modules.releases.grabs import GrabsService
@@ -100,6 +101,7 @@ API_ROUTERS: tuple[APIRouter, ...] = (
     automation_router.router,
     automation_router.search_router,
     profiles_router.router,
+    scoring_router.router,
     discovery_router.router,
     media_router.router,
     keep_router.router,
@@ -154,6 +156,10 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.data_dir.mkdir(parents=True, exist_ok=True)
+        from fetchbox.modules.profiles.trash import STORE as trash_guides
+
+        trash_guides.data_dir = settings.data_dir  # (TRaSH Guides' newest, once updated)
+        trash_guides.reset()
         from fetchbox.core.logbuffer import buffer
 
         buffer()  # the live logs page's recent lines (also when logging wasn't set up by serve)
@@ -207,7 +213,7 @@ def create_app(
         app.state.config = config
         discovery = DiscoveryService(config)
         app.state.discovery = discovery
-        state.health.register("metadata", discovery.health, fix_url="/settings/sources#tmdb")
+        state.health.register("metadata", discovery.health, fix_url="/settings/metadata#tmdb")
         media = MediaService(db, bus, discovery, profiles)
         media.register_jobs(jobs, state.scheduler)
         app.state.media = media
@@ -227,7 +233,7 @@ def create_app(
         sources = SourcesService(db, bus, box, provider_registry)
         await sources.sync_definitions(seed=settings.seed_indexers)
         app.state.sources = sources
-        state.health.register("indexers", sources.health, fix_url="/settings/sources#indexers")
+        state.health.register("indexers", sources.health, fix_url="/settings/indexers")
         grabs = GrabsService(db, bus)
         app.state.grabs = grabs
         releases = ReleasesService(db, bus, grabs, media, profiles, config, sources)
@@ -358,9 +364,7 @@ def create_app(
         plugins = state.providers.load_entry_points()
         register_core_checks(state)
         # Replaces the core "bindings import" check with the running engine's state.
-        state.health.register(
-            "torrent_engine", downloads.health, fix_url="/settings/sources#download-clients"
-        )
+        state.health.register("torrent_engine", downloads.health, fix_url="/settings/downloads")
         state.health.register("storage", storage.health, fix_url="/settings/library")
         app.state.fb = state
         system_jobs.register(state)

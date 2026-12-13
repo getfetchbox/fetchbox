@@ -114,8 +114,8 @@ class PopularLists:
         client_id = self.config.current.watchlist.trakt_client_id
         if client_id is None:
             return Popular(
-                "", "Add a TMDB key (Settings, Sources, API keys) or a Trakt "
-                "Client ID (Settings, Watchlists) to see what's popular."
+                "", "Add a TMDB key (Settings > Posters & info) or a Trakt "
+                "Client ID (Settings > Media servers > Watchlists) to see what's popular."
             )  # fmt: skip
         trakt = Trakt(client_id.get_secret_value(), transport=self.transport)
         try:

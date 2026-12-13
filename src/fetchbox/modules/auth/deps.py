@@ -63,7 +63,7 @@ def get_auth(conn: HTTPConnection) -> AuthService:
     return svc
 
 
-# ---- reverse proxies (Settings > Network) ----------------------------------------------
+# ---- reverse proxies (Settings > Remote access) ----------------------------------------------
 
 
 def _network(conn: HTTPConnection) -> Any:

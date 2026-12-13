@@ -49,7 +49,7 @@ class NotifierProvider(Provider):
     ) -> None:
         super().__init__(settings)
         self._transport = transport
-        self._public_only = public_only  # Settings > Network: no private addresses
+        self._public_only = public_only  # Settings > Remote access: no private addresses
 
     async def send(self, n: Notification) -> None:
         raise NotImplementedError

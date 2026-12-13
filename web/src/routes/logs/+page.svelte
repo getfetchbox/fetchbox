@@ -123,7 +123,7 @@
 <main class="page stack">
 	<div class="spread head">
 		<div>
-			<a class="small" href="/settings/data#logs">{tx.settings}</a>
+			<a class="small" href="/settings/system#logs">{tx.settings}</a>
 			<h1>{tx.logs}</h1>
 		</div>
 		<div class="row">

@@ -134,6 +134,7 @@ class SetupStatus(BaseModel):
     show: bool = Field(description="Open the setup by itself: a fresh install, not skipped")
     dismissed: bool
     tmdb: bool = Field(description="A TMDB key is set (movies and shows need it)")
+    tvdb: bool = Field(False, description="A TheTVDB key is set (anime by absolute episode)")
     indexers: int = Field(description="Indexers added (Prowlarr, Torznab feeds)")
     download_clients: int = Field(description="Clients added besides the built-in ones")
     media_servers: int
@@ -167,6 +168,7 @@ async def setup_status(request: Request) -> SetupStatus:
         show=fresh and not cfg.setup.dismissed,
         dismissed=cfg.setup.dismissed,
         tmdb=tmdb,
+        tvdb=cfg.tvdb.api_key is not None,
         indexers=indexers,
         download_clients=clients,
         media_servers=servers,
