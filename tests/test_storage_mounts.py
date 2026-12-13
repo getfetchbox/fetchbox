@@ -358,3 +358,50 @@ async def test_a_quiet_event_sends_nothing(server: Running) -> None:
 
     await asyncio.sleep(0.05)
     assert len(sent) == 1
+
+
+async def test_folders_are_checked_together_and_health_never_times_out(
+    server: Running, monkeypatch: Any
+) -> None:
+    """All library folders are checked at once (the slowest sets the pace, not their sum);
+    a check still running near health's limit gives each folder's last known state rather
+    than "check timed out", and carries on, recording what it finds."""
+    import asyncio
+    import time
+
+    from fetchbox.modules.storage import service as svc
+
+    storage = server.app.state.storage
+    real = storage.check
+    rows = await storage.destinations()
+    assert len(rows) >= 2
+    started: list[float] = []
+
+    async def slow(dest_id: str) -> Any:
+        started.append(time.monotonic())
+        await asyncio.sleep(0.3)
+        return await real(dest_id)
+
+    monkeypatch.setattr(storage, "check", slow)
+    t0 = time.monotonic()
+    got = await storage.check_all()
+    assert len(got) == len(rows)
+    assert time.monotonic() - t0 < 0.3 * len(rows)  # together, not one after another
+    assert max(started) - min(started) < 0.2
+
+    monkeypatch.setattr(svc, "HEALTH_BUDGET", 0.1)
+    calls: list[str] = []
+
+    async def stuck(dest_id: str) -> Any:
+        calls.append(dest_id)
+        await asyncio.sleep(0.5)
+        return await real(dest_id)
+
+    monkeypatch.setattr(storage, "check", stuck)
+    t0 = time.monotonic()
+    h = await storage.health()
+    assert time.monotonic() - t0 < 0.4 and h.status == "ok"  # (the last known: online)
+    again = await storage.health()  # (the same check, still running: not a second one)
+    assert again.status == "ok" and len(calls) == len(rows)
+    await asyncio.sleep(0.6)  # it finished in the background
+    assert storage._checking.done() and not storage._checking.exception()
