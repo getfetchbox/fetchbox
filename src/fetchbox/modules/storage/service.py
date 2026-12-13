@@ -54,6 +54,8 @@ HICCUP_GRACE = timedelta(minutes=2)  # ...and still failing this long after: off
 TOLD_AGAIN_AFTER_STABLE = timedelta(minutes=30)
 TOLD_AGAIN_AFTER = timedelta(hours=24)
 WRITE_TEST_EVERY = timedelta(hours=1)  # a check writes a file at most this often
+# seconds health waits for the folders' check (its own limit is 10): then the last known state
+HEALTH_BUDGET = 7.0
 
 LOCAL_NODE = "This computer"
 GB = 1_000_000_000
@@ -244,6 +246,7 @@ class StorageService:
         self.local = LocalStorage(LocalStorage.Settings())
         self.retry_delay = 3.0  # seconds between tries of a passing hiccup
         self._hiccups: dict[str, datetime] = {}  # folder -> failing since (not reported yet)
+        self._checking: asyncio.Task[list[Destination]] | None = None  # health's, running
         self._told: dict[str, datetime] = {}  # folder -> when its being offline was last told
         self._back: dict[str, datetime] = {}  # folder -> back online since
         self._wrote: dict[str, datetime] = {}  # folder -> when a file was last written in it
@@ -830,10 +833,31 @@ class StorageService:
         return removed
 
     async def check_all(self) -> list[Destination]:
-        return [await self.check(d.id) for d in await self.destinations()]
+        """Every library folder checked, all at once (a slow one doesn't hold up the rest)."""
+
+        async def one(d: Destination) -> Destination | None:
+            try:
+                return await self.check(d.id)
+            except NotFoundError:
+                return None  # (removed meanwhile)
+
+        got = await asyncio.gather(*(one(d) for d in await self.destinations()))
+        return [d for d in got if d is not None]
 
     async def health(self) -> HealthStatus:
-        rows: Sequence[Destination] = await self.check_all()
+        """The folders' state for Fetchbox's health: checked now, or, when a check is still
+        running near the health check's limit (a share taking its time), what each folder was
+        last found to be; that check carries on and records what it finds."""
+        task = self._checking
+        if task is None or task.done():
+            task = asyncio.create_task(self.check_all(), name="storage-check-all")
+            self._checking = task
+        try:
+            rows: Sequence[Destination] = await asyncio.wait_for(
+                asyncio.shield(task), HEALTH_BUDGET
+            )
+        except TimeoutError:
+            rows = await self.destinations()
         if not rows:
             return HealthStatus(status="error", message="No destinations: add a library folder")
         bad = [
