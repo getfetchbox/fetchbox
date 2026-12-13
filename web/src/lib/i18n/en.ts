@@ -1406,6 +1406,7 @@ export const en = {
 	explore_genres: 'Genres',
 	explore_back: 'Back',
 	explore_open: 'Open',
+	explore_more_info: 'More info',
 	explore_justwatch: 'Where each one streams: JustWatch, through TMDB.',
 	explore_left: 'Scroll left',
 	explore_right: 'Scroll right',

@@ -1420,6 +1420,7 @@ export const messages: Messages = {
 	explore_genres: 'ジャンル',
 	explore_back: '戻る',
 	explore_open: '開く',
+	explore_more_info: '詳細',
 	explore_justwatch: '配信先の情報：JustWatch（TMDB 経由）。',
 	explore_left: '左へ',
 	explore_right: '右へ',

@@ -1418,6 +1418,7 @@ export const messages: Messages = {
 	explore_genres: 'Жанры',
 	explore_back: 'Назад',
 	explore_open: 'Открыть',
+	explore_more_info: 'Подробнее',
 	explore_justwatch: 'Где что смотреть: JustWatch, через TMDB.',
 	explore_left: 'Прокрутить влево',
 	explore_right: 'Прокрутить вправо',
