@@ -89,6 +89,8 @@ class PopularLists:
             got = await self._plugin(kind, window)
             if got.items:
                 self._kept[key] = (time.monotonic(), got)
+            elif hit is not None:
+                return hit[1]  # (failing this time: the last list)
             return got
         key = (kind, window if kind != "music" else "week")
         if (hit := self._kept.get(key)) and time.monotonic() - hit[0] < KEEP_SECONDS:
@@ -96,6 +98,8 @@ class PopularLists:
         got = await (self._music() if kind == "music" else self._video(kind, window))
         if got.items:  # an empty answer (an error, nothing set up) is asked again next time
             self._kept[key] = (time.monotonic(), got)
+        elif hit is not None and hit[1].source == got.source:
+            return hit[1]  # (the source failing this time: the last list it gave, not an error)
         return got
 
     async def _video(self, kind: str, window: str) -> Popular:

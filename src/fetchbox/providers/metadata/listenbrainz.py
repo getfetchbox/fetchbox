@@ -3,6 +3,7 @@ statistics, free, no key). Each with its MusicBrainz ids, so Add can take it."""
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 from typing import Any
 
@@ -10,6 +11,9 @@ import httpx
 
 API = "https://api.listenbrainz.org"
 TIMEOUT = httpx.Timeout(20.0, connect=10.0)
+# Its servers sometimes answer with a "verifying your browser" page (against scrapers), or
+# that they're busy: asked again after these pauses (seconds)
+RETRY_WAITS = (2.0, 4.0)
 
 
 class ListenBrainzError(Exception):
@@ -31,27 +35,42 @@ class ListenBrainz:
 
         self._http = httpx.AsyncClient(
             base_url=API, timeout=TIMEOUT, transport=transport,
-            headers={"User-Agent": user_agent()},
+            headers={"User-Agent": user_agent(), "Accept": "application/json"},
         )  # fmt: skip
 
     async def aclose(self) -> None:
         await self._http.aclose()
 
     async def top_albums(self, range_: str = "week", count: int = 40) -> list[TopAlbum]:
-        try:
-            r = await self._http.get(
-                "/1/stats/sitewide/release-groups", params={"range": range_, "count": count}
-            )
-        except httpx.HTTPError as exc:
-            raise ListenBrainzError(f"ListenBrainz unreachable: {type(exc).__name__}") from None
-        if r.status_code == 204:  # not computed yet
-            return []
-        if r.status_code >= 400:
-            raise ListenBrainzError(f"ListenBrainz returned HTTP {r.status_code}")
-        try:
-            rows: list[dict[str, Any]] = (r.json().get("payload") or {}).get("release_groups") or []
-        except ValueError:
-            raise ListenBrainzError("ListenBrainz sent something unexpected") from None
+        rows: list[dict[str, Any]] = []
+        for wait in (0.0, *RETRY_WAITS):
+            if wait:
+                await asyncio.sleep(wait)
+            try:
+                r = await self._http.get(
+                    "/1/stats/sitewide/release-groups", params={"range": range_, "count": count}
+                )
+            except httpx.HTTPError as exc:
+                problem = f"ListenBrainz unreachable: {type(exc).__name__}"
+                continue
+            if r.status_code == 204:  # not computed yet
+                return []
+            if r.status_code in (429, 502, 503, 504):
+                problem = "ListenBrainz is busy; try again shortly"
+                continue
+            if r.status_code >= 400:
+                raise ListenBrainzError(f"ListenBrainz returned HTTP {r.status_code}")
+            try:
+                data = r.json()
+            except ValueError:  # (its "verifying your browser" page, now and then)
+                problem = "ListenBrainz sent something unexpected"
+                continue
+            rows = ((data if isinstance(data, dict) else {}).get("payload") or {}).get(
+                "release_groups"
+            ) or []
+            break
+        else:
+            raise ListenBrainzError(problem)
         out = []
         seen: set[tuple[str, str]] = set()
         for g in rows:
