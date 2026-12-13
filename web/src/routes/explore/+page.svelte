@@ -477,6 +477,7 @@
 				// an album (or single): that, not all of the artist's music
 				if (i.artist && i.album?.mbid)
 					askRelease('album', i.album.name, i.artist.name, `https://coverartarchive.org/release-group/${i.album.mbid}/front-250`, { mbid: i.album.mbid });
+				else if (i.artist && i.album) askRelease('album', i.album.name, i.artist.name, i.cover ?? null, { title: i.album.name, artist: i.artist.name });
 				else if (i.artist) ask({ kind: 'music', mbid: i.artist.mbid, name: i.artist.name });
 				else if (i.summary)
 					ask({ kind, tmdb_id: i.summary.tmdb_id, name: i.summary.name, year: i.summary.year, poster: i.summary.poster_url, overview: i.summary.overview });

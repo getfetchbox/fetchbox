@@ -22,6 +22,12 @@ format countryOfOrigin description(asHtml: false) coverImage { large }
 staff(perPage: 4, sort: RELEVANCE) { edges { role node { name { full } } } }"""
 SEARCH = f"""query ($s: String) {{ Page(perPage: 10) {{
   media(search: $s, type: MANGA, sort: SEARCH_MATCH) {{ {FIELDS} }} }} }}"""
+# Explore's lists: by a sort, genres in and out, a country ("KR": manhwa); not for adults
+BROWSE = f"""query ($sort: [MediaSort], $genres: [String], $not: [String], $country: CountryCode,
+  $n: Int, $page: Int) {{ Page(perPage: $n, page: $page) {{
+  media(type: MANGA, isAdult: false, sort: $sort, genre_in: $genres, genre_not_in: $not,
+  countryOfOrigin: $country) {{
+  {FIELDS} genres bannerImage coverImage {{ extraLarge }} }} }} }}"""
 ONE = f"""query ($id: Int) {{ Media(id: $id, type: MANGA) {{ {FIELDS} }} }}"""
 FORMATS = {"MANGA": "Manga", "ONE_SHOT": "One-shot", "NOVEL": "Light novel"}
 
@@ -104,6 +110,23 @@ class AniList:
     async def search(self, text: str) -> list[dict[str, Any]]:
         """Manga by any of their names, the best matches first."""
         data = await self._ask(SEARCH, {"s": text})
+        return [m for m in ((data.get("Page") or {}).get("media") or []) if m.get("id")]
+
+    async def browse(
+        self,
+        sort: str,
+        genres: list[str] | None = None,
+        not_genres: list[str] | None = None,
+        country: str | None = None,
+        n: int = 30,
+        page: int = 1,
+    ) -> list[dict[str, Any]]:
+        """Manga by a sort (TRENDING_DESC, POPULARITY_DESC, SCORE_DESC), of any of
+        ``genres`` and none of ``not_genres``, from a country."""
+        given = {"sort": [sort], "genres": genres, "not": not_genres, "country": country, "n": n,
+                 "page": page}  # fmt: skip
+        # (a filter given as null matches nothing: left out instead)
+        data = await self._ask(BROWSE, {k: v for k, v in given.items() if v is not None})
         return [m for m in ((data.get("Page") or {}).get("media") or []) if m.get("id")]
 
     async def manga(self, ref: str) -> dict[str, Any]:

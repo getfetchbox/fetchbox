@@ -72,6 +72,49 @@ def service_name(name: str) -> str | None:
     return None
 
 
+# Moods: genres that fit one, and genres that don't (by their English names; TMDB's by id,
+# as its names are in the chosen language). A title is in a mood with any of the first and
+# none of the second
+MOODS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "cozy": (("family", "animation", "kids", "children"), ("horror", "thriller", "crime", "war")),
+    "funny": (("comedy",), ("horror", "war")),
+    "romantic": (("romance",), ("horror", "war")),
+    "thrilling": (("thriller", "action", "espionage"),
+                  ("animation", "family", "kids", "children", "comedy")),
+    "spooky": (("horror", "supernatural"), ("comedy", "family", "kids", "children", "animation")),
+    "mind_bending": (("science fiction", "mystery"),
+                     ("animation", "family", "kids", "children", "comedy")),
+    "epic": (("adventure", "fantasy", "war"),
+             ("comedy", "animation", "kids", "children", "family", "documentary")),
+    "true_stories": (("documentary", "history"), ("animation",)),
+}  # fmt: skip
+TMDB_GENRES: dict[str, dict[str, tuple[int, ...]]] = {
+    "movie": {"action": (28,), "adventure": (12,), "animation": (16,), "comedy": (35,),
+              "crime": (80,), "documentary": (99,), "family": (10751,), "fantasy": (14,),
+              "history": (36,), "horror": (27,), "mystery": (9648,), "romance": (10749,),
+              "science fiction": (878,), "thriller": (53,), "war": (10752,)},
+    "series": {"action": (10759,), "adventure": (10759,), "animation": (16,), "comedy": (35,),
+               "crime": (80,), "documentary": (99,), "family": (10751,), "kids": (10762,),
+               "mystery": (9648,), "science fiction": (10765,), "fantasy": (10765,),
+               "war": (10768,)},
+}  # fmt: skip
+
+
+def mood_genres(kind: str, mood: str) -> tuple[set[int], set[int]]:
+    """A mood's TMDB genre ids for the type: those in it, those kept out."""
+    ids = TMDB_GENRES["movie" if kind == "movie" else "series"]
+    inc, exc = MOODS[mood]
+    return ({i for g in inc for i in ids.get(g, ())},
+            {i for g in exc for i in ids.get(g, ())})  # fmt: skip
+
+
+def in_mood(mood: str, genres: list[str]) -> bool:
+    """A title (its genres' names, any language's English ones) fits the mood."""
+    names = [g.casefold().replace("-", " ") for g in genres]
+    inc, exc = MOODS[mood]
+    return any(w in n for n in names for w in inc) and not any(w in n for n in names for w in exc)
+
+
 def region_of(language: str) -> str:
     """The country in TMDB's language setting ("en-GB": GB), else the US."""
     return language.split("-")[1] if "-" in language else "US"
@@ -107,6 +150,7 @@ class ExploreGenre(BaseModel):
     id: int
     name: str
     backdrop_url: str | None = None
+    mood: str = Field("", description="A mood tile: which (cozy, funny, ...; named by the page)")
 
 
 class ExploreOut(BaseModel):
@@ -116,6 +160,7 @@ class ExploreOut(BaseModel):
     hero: list[ExploreItem] = []
     rows: list[ExploreRow] = []
     genres: list[ExploreGenre] = []
+    moods: list[ExploreGenre] = Field([], description="Mood tiles (cozy, funny, ...)")
 
 
 @dataclass
@@ -123,6 +168,7 @@ class _Kept:
     at: float
     out: ExploreOut
     pool: dict[int, list[ExploreItem]] = field(default_factory=dict)  # keyless genres' titles
+    moods: dict[str, list[ExploreItem]] = field(default_factory=dict)  # keyless moods' titles
 
 
 class Explore:
@@ -221,15 +267,31 @@ class Explore:
         out.available = bool(out.rows)
         return out
 
-    async def genre(self, kind: Video, genre: int) -> list[ExploreItem]:
+    async def genre(
+        self, kind: Video, genre: int | None, mood: str = "", page: int = 1
+    ) -> list[ExploreItem]:
+        """A genre's (or a mood's) most popular titles, a page (20) at a time."""
         owned, last = await self._owned(kind)
         p = self.discovery.provider()
         if isinstance(p, TmdbProvider):
             what = "movie" if kind == "movie" else "tv"
-            known = {"sort_by": "popularity.desc", "vote_count.gte": 50}
-            items = await self._tmdb_list(p, kind, f"/discover/{what}", with_genres=genre, **known)
+            known: dict[str, Any] = {"sort_by": "popularity.desc", "vote_count.gte": 50}
+            if mood:
+                inc, exc = mood_genres(kind, mood)
+                if not inc:
+                    return []
+                known["with_genres"] = "|".join(map(str, sorted(inc)))  # (any of them)
+                if exc:
+                    known["without_genres"] = ",".join(map(str, sorted(exc)))
+            else:
+                known["with_genres"] = genre
+            if page > 1:
+                known["page"] = page
+            items = await self._tmdb_list(p, kind, f"/discover/{what}", **known)
         else:
-            items = [i.model_copy() for i in (await self._kept_for(kind, last)).pool.get(genre, [])]
+            kept = await self._kept_for(kind, last)
+            got = kept.moods.get(mood, []) if mood else kept.pool.get(genre or 0, [])
+            items = [i.model_copy() for i in got[(page - 1) * ROW_ITEMS : page * ROW_ITEMS]]
         for i in items:
             i.title_id = owned.get(i.tmdb_id)
         return items
@@ -248,6 +310,7 @@ class Explore:
     async def _tmdb_list(
         tmdb: TmdbProvider, kind: Video, path: str, **params: Any
     ) -> list[ExploreItem]:
+        """A list's first titles with posters (ROW_ITEMS of them)."""
         try:
             got = await tmdb.browse(kind, path, **params)
         except MetadataError as exc:
@@ -304,8 +367,18 @@ class Explore:
             names = await tmdb.genres(kind)
         except MetadataError:
             names = {}
-        return ExploreOut(source="tmdb", region=region, hero=hero, rows=rows,
-                          genres=_tiles(names, [i for r in rows for i in r.items]))  # fmt: skip
+        pool = [i for r in rows for i in r.items]
+        genres = _tiles(names, pool)
+        taken: set[str | None] = {g.backdrop_url for g in genres}
+
+        def fits(mood: str, i: ExploreItem) -> bool:
+            inc, exc = mood_genres(kind, mood)
+            return bool(inc & set(i.genre_ids)) and not exc & set(i.genre_ids)
+
+        moods = _mood_tiles(kind, {m: [i for i in pool if fits(m, i)] for m in MOODS}, taken,
+                            any_count=True)  # fmt: skip
+        return ExploreOut(source="tmdb", region=region, hero=hero, rows=rows, genres=genres,
+                          moods=moods)  # fmt: skip
 
     # ---- without a key ------------------------------------------------------------------------
 
@@ -337,9 +410,15 @@ class Explore:
                     continue
                 used.add(pic.tmdb_id)
                 genres.append(ExploreGenre(id=g, name=names[g], backdrop_url=pic.poster_url))
+            every = list({i.tmdb_id: i for i in [*new, *year, *soon]}.values())
+            by_mood = {m: [i for i in every
+                           if in_mood(m, [names[g] for g in i.genre_ids if g in names])]
+                       for m in MOODS}  # fmt: skip
+            taken: set[str | None] = {g.backdrop_url for g in genres}
             out = ExploreOut(source="open", region=region, hero=new[:HERO_ITEMS], rows=rows,
-                             genres=genres[:OPEN_TILES])  # fmt: skip
-            return _Kept(time.monotonic(), out, films)
+                             genres=genres[:OPEN_TILES],
+                             moods=_mood_tiles(kind, by_mood, taken, poster=True))  # fmt: skip
+            return _Kept(time.monotonic(), out, films, by_mood)
         week = [today - timedelta(days=n) for n in range(7)]
         web = await p.schedule_shows(week, web=True)
         tv = await p.schedule_shows(week, web=False, country=region)
@@ -401,8 +480,18 @@ class Explore:
             for g, s in tiles.items()
             if len(pool.get(genre_id(g), [])) >= MIN_ROW
         ]  # fmt: skip
-        out = ExploreOut(source="open", region=region, hero=hero, rows=rows, genres=genres)
-        return _Kept(time.monotonic(), out, pool)
+        by_mood = {m: [items[s["id"]] for s in known if in_mood(m, s.get("genres") or [])]
+                   for m in MOODS}  # fmt: skip
+        taken = {g.backdrop_url for g in genres}
+        out = ExploreOut(
+            source="open",
+            region=region,
+            hero=hero,
+            rows=rows,
+            genres=genres,
+            moods=_mood_tiles(kind, by_mood, taken),
+        )
+        return _Kept(time.monotonic(), out, pool, by_mood)
 
 
 async def _films(p: OpenProvider, start: date, end: date) -> list[ExploreItem]:
@@ -434,4 +523,31 @@ def _tiles(names: dict[int, str], pool: list[ExploreItem]) -> list[ExploreGenre]
             continue
         seen.add(pic.tmdb_id)
         out.append(ExploreGenre(id=gid, name=names[gid], backdrop_url=pic.backdrop_url))
+    return out
+
+
+def _mood_tiles(
+    kind: str,
+    by_mood: dict[str, list[ExploreItem]],
+    used: set[str | None],
+    *,
+    poster: bool = False,
+    any_count: bool = False,
+) -> list[ExploreGenre]:
+    """Mood tiles, in MOODS' order: each with a picture of one of its titles (one no other
+    tile shows). Without a key a mood needs a row's worth of titles (its page is them);
+    with TMDB its page is read when opened, so one title for the picture is enough."""
+    out: list[ExploreGenre] = []
+    for n, mood in enumerate(MOODS):
+        its = by_mood.get(mood, [])
+        if any_count and not mood_genres(kind, mood)[0]:
+            continue  # (TMDB has no such genre for shows: Horror, Romance)
+        if not its or (not any_count and len(its) < MIN_ROW):
+            continue
+        pics = [(i.poster_url if poster else i.backdrop_url or i.poster_url) for i in its]
+        pic = next((p for p in pics if p and p not in used), None) or next(
+            (p for p in pics if p), None
+        )
+        used.add(pic)
+        out.append(ExploreGenre(id=2_000_000 + n, name=mood, backdrop_url=pic, mood=mood))
     return out

@@ -250,6 +250,9 @@ def create_app(
 
         app.state.popular = PopularLists(config, discovery, media)
         app.state.explore = Explore(discovery, media)
+        from fetchbox.modules.trending.shelves import Shelves
+
+        app.state.shelves = Shelves(media)
         trending = TrendingService(db, jobs, sources, discovery, media, music)
         trending.register_jobs(state.scheduler)
         app.state.trending = trending
@@ -392,6 +395,7 @@ def create_app(
         app.state.plugin_titles = PluginTitles(plugin_host, storage)
         adds.plugins = app.state.plugin_titles
         app.state.popular.plugins = app.state.plugin_titles
+        app.state.shelves.plugins = app.state.plugin_titles
         from fetchbox.plugin.pipeline import SEARCH_MISSING, PluginPipeline
 
         pipeline = PluginPipeline(
@@ -545,11 +549,13 @@ def create_app(
         )
         await state.bus.emit("system.started", version=fetchbox.__version__)
         app.state.explore.warm()  # (Add's and Explore's rows, read in the background)
+        app.state.shelves.warm(["music", *(k for k, _, _ in app.state.plugin_titles.running())])
         try:
             yield
         finally:
             await state.bus.emit("system.stopping")
             await app.state.explore.stop()
+            await app.state.shelves.stop()
             if (stop := getattr(app.state, "watchdog_stop", None)) is not None:
                 stop.set()
             await app.state.plugins.stop()

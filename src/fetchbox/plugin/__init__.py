@@ -8,6 +8,7 @@ same; plugins use ``fetchbox_plugin`` so they need only ``fetchbox-plugin-api``.
 from fetchbox.plugin.events import public_events, to_public
 from fetchbox_plugin import (
     API_VERSION,
+    MOODS,
     PERMISSION_WORDS,
     PUBLIC_EVENTS,
     Addon,
@@ -37,7 +38,10 @@ from fetchbox_plugin import (
     Refused,
     Secret,
     Settings,
+    Shelf,
+    Shelves,
     SidecarInfo,
+    Tile,
     TitleDetails,
     TitleInfo,
     Url,
@@ -50,6 +54,7 @@ from fetchbox_plugin import (
 
 __all__ = [
     "API_VERSION",
+    "MOODS",
     "PERMISSION_WORDS",
     "PUBLIC_EVENTS",
     "Addon",
@@ -79,7 +84,10 @@ __all__ = [
     "Refused",
     "Secret",
     "Settings",
+    "Shelf",
+    "Shelves",
     "SidecarInfo",
+    "Tile",
     "TitleDetails",
     "TitleInfo",
     "Url",

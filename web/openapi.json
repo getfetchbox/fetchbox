@@ -3684,6 +3684,12 @@
       "title": "Id",
       "type": "integer"
      },
+     "mood": {
+      "default": "",
+      "description": "A mood tile: which (cozy, funny, ...; named by the page)",
+      "title": "Mood",
+      "type": "string"
+     },
      "name": {
       "title": "Name",
       "type": "string"
@@ -3870,6 +3876,15 @@
        "$ref": "#/components/schemas/ExploreItem"
       },
       "title": "Hero",
+      "type": "array"
+     },
+     "moods": {
+      "default": [],
+      "description": "Mood tiles (cozy, funny, ...)",
+      "items": {
+       "$ref": "#/components/schemas/ExploreGenre"
+      },
+      "title": "Moods",
       "type": "array"
      },
      "region": {
@@ -13707,6 +13722,236 @@
     "title": "SetupStatus",
     "type": "object"
    },
+   "ShelfItem": {
+    "properties": {
+     "album": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TrendingAlbum"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Music: the album to add (no mbid: found by its name and artist)"
+     },
+     "artist": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TrendingArtist"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Music: the artist"
+     },
+     "backdrop_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A wide (or bigger) picture",
+      "title": "Backdrop Url"
+     },
+     "byline": {
+      "default": "",
+      "description": "Music: the artist; a book's author",
+      "title": "Byline",
+      "type": "string"
+     },
+     "hit": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TrendingHit"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A plugin's kind: its search result"
+     },
+     "key": {
+      "description": "Its id in the rows (stable between reads)",
+      "title": "Key",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "overview": {
+      "default": "",
+      "title": "Overview",
+      "type": "string"
+     },
+     "poster_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Poster Url"
+     },
+     "title_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Already in the library: its title",
+      "title": "Title Id"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     }
+    },
+    "required": [
+     "key",
+     "name"
+    ],
+    "title": "ShelfItem",
+    "type": "object"
+   },
+   "ShelfRow": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ShelfItem"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "key": {
+      "description": "most_listened, top_albums, year_listened; a plugin's: its own",
+      "title": "Key",
+      "type": "string"
+     },
+     "name": {
+      "default": "",
+      "description": "A plugin's row: its name (in English: the page translates)",
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "key",
+     "items"
+    ],
+    "title": "ShelfRow",
+    "type": "object"
+   },
+   "ShelfTile": {
+    "properties": {
+     "mood": {
+      "default": "",
+      "description": "A mood: which (chill, party, cozy, ...)",
+      "title": "Mood",
+      "type": "string"
+     },
+     "name": {
+      "default": "",
+      "description": "A genre's name (a mood's: the page names it)",
+      "title": "Name",
+      "type": "string"
+     },
+     "picture": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Picture"
+     },
+     "ref": {
+      "description": "GET /trending/shelves/tile takes it",
+      "title": "Ref",
+      "type": "string"
+     }
+    },
+    "required": [
+     "ref"
+    ],
+    "title": "ShelfTile",
+    "type": "object"
+   },
+   "ShelvesOut": {
+    "properties": {
+     "available": {
+      "default": true,
+      "description": "False: none (Trending's Popular list is the one)",
+      "title": "Available",
+      "type": "boolean"
+     },
+     "credit": {
+      "default": "",
+      "description": "Where it's from (a plugin's: in English)",
+      "title": "Credit",
+      "type": "string"
+     },
+     "genres": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/ShelfTile"
+      },
+      "title": "Genres",
+      "type": "array"
+     },
+     "hero": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/ShelfItem"
+      },
+      "title": "Hero",
+      "type": "array"
+     },
+     "moods": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/ShelfTile"
+      },
+      "title": "Moods",
+      "type": "array"
+     },
+     "rows": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/ShelfRow"
+      },
+      "title": "Rows",
+      "type": "array"
+     },
+     "square": {
+      "default": false,
+      "description": "Square covers (music)",
+      "title": "Square",
+      "type": "boolean"
+     }
+    },
+    "title": "ShelvesOut",
+    "type": "object"
+   },
    "SidecarOut": {
     "properties": {
      "created_at": {
@@ -18079,7 +18324,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.18.13"
+  "version": "0.19.0"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -37152,17 +37397,41 @@
   },
   "/api/v1/trending/explore/genre": {
    "get": {
-    "description": "One genre's most popular movies or shows, for its tile (without a TMDB key: this\nweek's shows of that genre).",
+    "description": "One genre's (or mood's: cozy, funny, ...) most popular movies or shows, for its tile\n(without a TMDB key: this week's shows, or the films read, of that genre or mood).",
     "operationId": "explore_genre_api_v1_trending_explore_genre_get",
     "parameters": [
      {
       "in": "query",
       "name": "genre",
-      "required": true,
+      "required": false,
       "schema": {
-       "minimum": 1,
-       "title": "Genre",
-       "type": "integer"
+       "anyOf": [
+        {
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Genre"
+      }
+     },
+     {
+      "in": "query",
+      "name": "mood",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 20,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Mood"
       }
      },
      {
@@ -37177,6 +37446,20 @@
        ],
        "title": "Kind",
        "type": "string"
+      }
+     },
+     {
+      "description": "Which 20: the next as the page scrolls",
+      "in": "query",
+      "name": "page",
+      "required": false,
+      "schema": {
+       "default": 1,
+       "description": "Which 20: the next as the page scrolls",
+       "maximum": 50,
+       "minimum": 1,
+       "title": "Page",
+       "type": "integer"
       }
      }
     ],
@@ -37507,6 +37790,160 @@
      }
     ],
     "summary": "Trending Releases",
+    "tags": [
+     "trending"
+    ]
+   }
+  },
+  "/api/v1/trending/shelves": {
+   "get": {
+    "description": "Music's or a plugin kind's Explore: a banner, rows, genre and mood tiles. Music:\nListenBrainz's most listened albums (this week, this year) and Deezer's charts, genres\nand moods (blends of its genres). A plugin's kind: its explore() (plugin API 1.9).\n``available`` false: none (Trending's Popular list is the one).",
+    "operationId": "shelves_api_v1_trending_shelves_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "default": "music",
+       "maxLength": 40,
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Music's genres named in it",
+      "in": "query",
+      "name": "language",
+      "required": false,
+      "schema": {
+       "default": "en",
+       "description": "Music's genres named in it",
+       "maxLength": 10,
+       "title": "Language",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ShelvesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Shelves",
+    "tags": [
+     "trending"
+    ]
+   }
+  },
+  "/api/v1/trending/shelves/tile": {
+   "get": {
+    "description": "A genre's or a mood's titles (a tile's ``ref``), a page at a time (none: the end).",
+    "operationId": "shelves_tile_api_v1_trending_shelves_tile_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "ref",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "minLength": 1,
+       "title": "Ref",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "default": "music",
+       "maxLength": 40,
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The next as the page scrolls",
+      "in": "query",
+      "name": "page",
+      "required": false,
+      "schema": {
+       "default": 1,
+       "description": "The next as the page scrolls",
+       "maximum": 50,
+       "minimum": 1,
+       "title": "Page",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ShelfItem"
+         },
+         "title": "Response Shelves Tile Api V1 Trending Shelves Tile Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Shelves Tile",
     "tags": [
      "trending"
     ]

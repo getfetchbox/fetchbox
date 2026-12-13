@@ -4379,8 +4379,8 @@ export interface paths {
         };
         /**
          * Explore Genre
-         * @description One genre's most popular movies or shows, for its tile (without a TMDB key: this
-         *     week's shows of that genre).
+         * @description One genre's (or mood's: cozy, funny, ...) most popular movies or shows, for its tile
+         *     (without a TMDB key: this week's shows, or the films read, of that genre or mood).
          */
         get: operations["explore_genre_api_v1_trending_explore_genre_get"];
         put?: never;
@@ -4487,6 +4487,49 @@ export interface paths {
          *     couldn't identify): busiest first.
          */
         get: operations["trending_releases_api_v1_trending_releases_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trending/shelves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Shelves
+         * @description Music's or a plugin kind's Explore: a banner, rows, genre and mood tiles. Music:
+         *     ListenBrainz's most listened albums (this week, this year) and Deezer's charts, genres
+         *     and moods (blends of its genres). A plugin's kind: its explore() (plugin API 1.9).
+         *     ``available`` false: none (Trending's Popular list is the one).
+         */
+        get: operations["shelves_api_v1_trending_shelves_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trending/shelves/tile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Shelves Tile
+         * @description A genre's or a mood's titles (a tile's ``ref``), a page at a time (none: the end).
+         */
+        get: operations["shelves_tile_api_v1_trending_shelves_tile_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6454,6 +6497,12 @@ export interface components {
             backdrop_url?: string | null;
             /** Id */
             id: number;
+            /**
+             * Mood
+             * @description A mood tile: which (cozy, funny, ...; named by the page)
+             * @default
+             */
+            mood: string;
             /** Name */
             name: string;
         };
@@ -6520,6 +6569,12 @@ export interface components {
              * @default []
              */
             hero: components["schemas"]["ExploreItem"][];
+            /**
+             * Moods
+             * @description Mood tiles (cozy, funny, ...)
+             * @default []
+             */
+            moods: components["schemas"]["ExploreGenre"][];
             /**
              * Region
              * @description The country the services' and TV rows are for (US)
@@ -10680,6 +10735,126 @@ export interface components {
              * @description A TMDB key is set (movies and shows need it)
              */
             tmdb: boolean;
+        };
+        /** ShelfItem */
+        ShelfItem: {
+            /** @description Music: the album to add (no mbid: found by its name and artist) */
+            album?: components["schemas"]["TrendingAlbum"] | null;
+            /** @description Music: the artist */
+            artist?: components["schemas"]["TrendingArtist"] | null;
+            /**
+             * Backdrop Url
+             * @description A wide (or bigger) picture
+             */
+            backdrop_url?: string | null;
+            /**
+             * Byline
+             * @description Music: the artist; a book's author
+             * @default
+             */
+            byline: string;
+            /** @description A plugin's kind: its search result */
+            hit?: components["schemas"]["TrendingHit"] | null;
+            /**
+             * Key
+             * @description Its id in the rows (stable between reads)
+             */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * Overview
+             * @default
+             */
+            overview: string;
+            /** Poster Url */
+            poster_url?: string | null;
+            /**
+             * Title Id
+             * @description Already in the library: its title
+             */
+            title_id?: string | null;
+            /** Year */
+            year?: number | null;
+        };
+        /** ShelfRow */
+        ShelfRow: {
+            /** Items */
+            items: components["schemas"]["ShelfItem"][];
+            /**
+             * Key
+             * @description most_listened, top_albums, year_listened; a plugin's: its own
+             */
+            key: string;
+            /**
+             * Name
+             * @description A plugin's row: its name (in English: the page translates)
+             * @default
+             */
+            name: string;
+        };
+        /** ShelfTile */
+        ShelfTile: {
+            /**
+             * Mood
+             * @description A mood: which (chill, party, cozy, ...)
+             * @default
+             */
+            mood: string;
+            /**
+             * Name
+             * @description A genre's name (a mood's: the page names it)
+             * @default
+             */
+            name: string;
+            /** Picture */
+            picture?: string | null;
+            /**
+             * Ref
+             * @description GET /trending/shelves/tile takes it
+             */
+            ref: string;
+        };
+        /** ShelvesOut */
+        ShelvesOut: {
+            /**
+             * Available
+             * @description False: none (Trending's Popular list is the one)
+             * @default true
+             */
+            available: boolean;
+            /**
+             * Credit
+             * @description Where it's from (a plugin's: in English)
+             * @default
+             */
+            credit: string;
+            /**
+             * Genres
+             * @default []
+             */
+            genres: components["schemas"]["ShelfTile"][];
+            /**
+             * Hero
+             * @default []
+             */
+            hero: components["schemas"]["ShelfItem"][];
+            /**
+             * Moods
+             * @default []
+             */
+            moods: components["schemas"]["ShelfTile"][];
+            /**
+             * Rows
+             * @default []
+             */
+            rows: components["schemas"]["ShelfRow"][];
+            /**
+             * Square
+             * @description Square covers (music)
+             * @default false
+             */
+            square: boolean;
         };
         /** SidecarOut */
         SidecarOut: {
@@ -23517,9 +23692,12 @@ export interface operations {
     };
     explore_genre_api_v1_trending_explore_genre_get: {
         parameters: {
-            query: {
-                genre: number;
+            query?: {
+                genre?: number | null;
+                mood?: string | null;
                 kind?: "movie" | "series";
+                /** @description Which 20: the next as the page scrolls */
+                page?: number;
             };
             header?: never;
             path?: never;
@@ -23672,6 +23850,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OfferedList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    shelves_api_v1_trending_shelves_get: {
+        parameters: {
+            query?: {
+                kind?: string;
+                /** @description Music's genres named in it */
+                language?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShelvesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    shelves_tile_api_v1_trending_shelves_tile_get: {
+        parameters: {
+            query: {
+                ref: string;
+                kind?: string;
+                /** @description The next as the page scrolls */
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShelfItem"][];
                 };
             };
             /** @description Validation Error */

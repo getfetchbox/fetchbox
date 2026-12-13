@@ -15,48 +15,18 @@ from fetchbox.core.errors import ProblemError
 from fetchbox.modules.auth.deps import CurrentPrincipal, require
 from fetchbox.modules.releases.offered import OfferedOut, offered
 from fetchbox.modules.releases.service import ReleasesService
-from fetchbox.modules.trending.explore import Explore, ExploreItem, ExploreOut
+from fetchbox.modules.trending.explore import MOODS, Explore, ExploreItem, ExploreOut
 from fetchbox.modules.trending.names import search_text
 from fetchbox.modules.trending.popular import PopularLists
+from fetchbox.modules.trending.schemas import TrendingAlbum, TrendingArtist, TrendingHit
 from fetchbox.modules.trending.service import MATCH_TOP, TRENDING_JOB, TrendingService, best
+from fetchbox.modules.trending.shelves import ShelfItem, Shelves, ShelvesOut
 from fetchbox.providers.indexers import ReleaseCandidate
 from fetchbox.providers.metadata import TitleSummary, summary_of
 
 router = APIRouter(prefix="/trending", tags=["trending"])
 _read = [Depends(require("discovery:read"))]
 _write = [Depends(require("automation:write"))]
-
-
-class TrendingArtist(BaseModel):
-    """As the music search gives it (Add's artist dialog takes it as is)."""
-
-    mbid: str
-    name: str
-    sort_name: str
-    type: str | None
-    country: str | None
-    disambiguation: str
-    begin_year: int | None
-    in_library: str | None
-
-
-class TrendingAlbum(BaseModel):
-    mbid: str
-    name: str
-    year: int | None = None
-
-
-class TrendingHit(BaseModel):
-    """A plugin kind's title, as its search gives it (Add for that kind takes it)."""
-
-    ref: str
-    name: str
-    year: int | None
-    overview: str
-    poster_url: str | None
-    title_id: str | None = Field(None, description="Already in the library: its title")
-    byline: str = Field("", description="Who made it (plugin API 1.5)")
-    facts: list[str] = Field([], description="Short facts about it (plugin API 1.5)")
 
 
 class TrendingItem(BaseModel):
@@ -485,9 +455,43 @@ async def explore(request: Request, kind: Literal["movie", "series"] = "movie") 
 
 @router.get("/explore/genre", response_model=list[ExploreItem], dependencies=_read)
 async def explore_genre(
-    request: Request, genre: int = Query(ge=1), kind: Literal["movie", "series"] = "movie"
+    request: Request,
+    genre: int | None = Query(None, ge=1),
+    mood: str | None = Query(None, max_length=20),
+    kind: Literal["movie", "series"] = "movie",
+    page: int = Query(1, ge=1, le=50, description="Which 20: the next as the page scrolls"),
 ) -> list[ExploreItem]:
-    """One genre's most popular movies or shows, for its tile (without a TMDB key: this
-    week's shows of that genre)."""
+    """One genre's (or mood's: cozy, funny, ...) most popular movies or shows, for its tile
+    (without a TMDB key: this week's shows, or the films read, of that genre or mood)."""
+    if mood is not None and mood not in MOODS:
+        raise ProblemError(422, "Validation Failed", f"no such mood: {mood}")
+    if genre is None and mood is None:
+        raise ProblemError(422, "Validation Failed", "a genre or a mood")
     ex: Explore = request.app.state.explore
-    return await ex.genre(kind, genre)
+    return await ex.genre(kind, genre, mood or "", page)
+
+
+@router.get("/shelves", response_model=ShelvesOut, dependencies=_read)
+async def shelves(
+    request: Request,
+    kind: str = Query("music", max_length=40),
+    language: str = Query("en", max_length=10, description="Music's genres named in it"),
+) -> ShelvesOut:
+    """Music's or a plugin kind's Explore: a banner, rows, genre and mood tiles. Music:
+    ListenBrainz's most listened albums (this week, this year) and Deezer's charts, genres
+    and moods (blends of its genres). A plugin's kind: its explore() (plugin API 1.9).
+    ``available`` false: none (Trending's Popular list is the one)."""
+    sh: Shelves = request.app.state.shelves
+    return await sh.get(kind, language)
+
+
+@router.get("/shelves/tile", response_model=list[ShelfItem], dependencies=_read)
+async def shelves_tile(
+    request: Request,
+    ref: str = Query(min_length=1, max_length=200),
+    kind: str = Query("music", max_length=40),
+    page: int = Query(1, ge=1, le=50, description="The next as the page scrolls"),
+) -> list[ShelfItem]:
+    """A genre's or a mood's titles (a tile's ``ref``), a page at a time (none: the end)."""
+    sh: Shelves = request.app.state.shelves
+    return await sh.tile(kind, ref, page)
