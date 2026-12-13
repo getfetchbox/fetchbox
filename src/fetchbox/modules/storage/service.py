@@ -53,6 +53,7 @@ HICCUP_GRACE = timedelta(minutes=2)  # ...and still failing this long after: off
 # was back this long before it dropped out again, or this long after the last message
 TOLD_AGAIN_AFTER_STABLE = timedelta(minutes=30)
 TOLD_AGAIN_AFTER = timedelta(hours=24)
+WRITE_TEST_EVERY = timedelta(hours=1)  # a check writes a file at most this often
 
 LOCAL_NODE = "This computer"
 GB = 1_000_000_000
@@ -245,6 +246,7 @@ class StorageService:
         self._hiccups: dict[str, datetime] = {}  # folder -> failing since (not reported yet)
         self._told: dict[str, datetime] = {}  # folder -> when its being offline was last told
         self._back: dict[str, datetime] = {}  # folder -> back online since
+        self._wrote: dict[str, datetime] = {}  # folder -> when a file was last written in it
 
     # ---- seed + startup ---------------------------------------------------------------------
 
@@ -543,6 +545,7 @@ class StorageService:
     async def update_destination(
         self, dest_id: str, changes: dict[str, Any], *, if_match: str | None, actor: Actor
     ) -> Destination:
+        self._wrote.pop(dest_id, None)  # (changed: its next check writes a file)
         self._check_fields(changes)
         before = await self.destination(dest_id)
         moved = "path" in changes and not await asyncio.to_thread(
@@ -676,7 +679,13 @@ class StorageService:
                 if current is not None and not _is_root(current):
                     learned = current
             await asyncio.to_thread(self._prepare, path, d.is_default)
-            r = await self.local.check_access(str(path))
+            # a file written (and deleted) at most hourly, or when it wasn't fine last time;
+            # otherwise the folder is only looked at (a share's watchers keep nothing then)
+            last = self._wrote.get(d.id)
+            write = d.status != "online" or last is None or utcnow() - last >= WRITE_TEST_EVERY
+            r = await self.local.check_access(str(path), write=write)
+            if write and r.writable and r.deletable:
+                self._wrote[d.id] = utcnow()
             if not r.exists:
                 status, message = "offline", "folder does not exist"
             elif not r.is_dir or not r.writable or not r.deletable:
@@ -788,7 +797,8 @@ class StorageService:
         scheduler.define(
             ScheduleDef(
                 "mac_files_cleanup", MAC_FILES_JOB, timedelta(days=1),
-                "Remove macOS ._ files from library folders", run_at_start=True,
+                "Remove macOS's leftover files (._, .smbdelete) from library folders",
+                run_at_start=True,
             )
         )  # fmt: skip
 

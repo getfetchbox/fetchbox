@@ -218,7 +218,29 @@ def write_test(folder: Path) -> None:
     sweep_probes(folder)
 
 
-def _check(path: Path, link_source: Path | None) -> AccessReport:
+def _look(path: Path) -> AccessReport:
+    """A folder checked without writing anything in it: there, a folder, its listing read (a
+    share whose connection dropped fails here), and allowed to be written to. Nothing is
+    created, so nothing is left for a busy share (or anyone watching the folder) to keep."""
+    try:
+        if not path.is_dir():
+            return AccessReport(
+                exists=path.exists(), error="not a directory" if path.exists() else None
+            )
+        with os.scandir(path) as it:
+            next(it, None)
+        ok = os.access(path, os.W_OK)
+    except OSError as exc:
+        return AccessReport(
+            exists=True, is_dir=True, error=exc.strerror or str(exc), errno=exc.errno
+        )
+    return AccessReport(exists=True, is_dir=True, readable=True, writable=ok, deletable=ok,
+                        error=None if ok else "folder is not writable")  # fmt: skip
+
+
+def _check(path: Path, link_source: Path | None, write: bool = True) -> AccessReport:
+    if not write:
+        return _look(path)
     if not path.exists():
         return AccessReport(exists=False)
     if not path.is_dir():
@@ -301,8 +323,13 @@ class LocalStorage(StorageBackend):
         u = await self._run(shutil.disk_usage, path)
         return DiskUsage(total=u.total, used=u.used, free=u.free)
 
-    async def check_access(self, path: str, *, link_source: str | None = None) -> AccessReport:
-        return await self._run(_check, Path(path), Path(link_source) if link_source else None)
+    async def check_access(
+        self, path: str, *, link_source: str | None = None, write: bool = True
+    ) -> AccessReport:
+        """``write``: a file written and deleted (else the folder only looked at: ``_look``)."""
+        return await self._run(
+            _check, Path(path), Path(link_source) if link_source else None, write
+        )
 
     async def move(self, src: str, dst: str) -> None:
         await self._run(_move, Path(src), Path(dst))

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import errno
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -66,3 +67,46 @@ def test_write_test_and_sweep(tmp_path: Path) -> None:
     write_test(tmp_path)
     assert list(tmp_path.iterdir()) == []
     assert sweep_probes(tmp_path / "missing") == []
+
+
+def test_smbdelete_leftovers_are_swept(tmp_path: Path) -> None:
+    """macOS's .smbdelete files (files already deleted, never let go) go in the daily sweep."""
+    from fetchbox.core import macfiles
+
+    series = tmp_path / "Saga" / "Volume 1"
+    series.mkdir(parents=True)
+    (series / ".smbdelete00a1b2c3").write_bytes(b"x")
+    (tmp_path / ".smbdeleteffff").write_bytes(b"x")
+    (series / "Saga 001.cbz").write_bytes(b"x")
+    removed = macfiles.sweep(tmp_path)
+    assert len(removed) == 2 and [p.name for p in series.iterdir()] == ["Saga 001.cbz"]
+
+
+async def test_a_check_writes_a_file_at_most_hourly(server: Any, monkeypatch: Any) -> None:
+    """Most checks only look at the folder (no file written, so nothing for a share's
+    watchers to keep); a file is written when it's an hour on, or the folder wasn't fine."""
+    from datetime import timedelta
+
+    storage = server.app.state.storage
+
+    async def no_background() -> list[Any]:  # (the app's own health check stays out of it)
+        return []
+
+    monkeypatch.setattr(storage, "check_all", no_background)
+    real = storage.local.check_access
+    writes: list[bool] = []
+
+    async def seen(path: str, **kw: Any) -> Any:
+        writes.append(kw.get("write", True))
+        return await real(path, **kw)
+
+    monkeypatch.setattr(storage.local, "check_access", seen)
+    d = (await storage.destinations())[0]
+    storage._wrote.pop(d.id, None)
+    for _ in range(3):
+        assert (await storage.check(d.id)).status == "online"
+    assert writes == [True, False, False]
+    storage._wrote[d.id] -= timedelta(hours=1)
+    await storage.check(d.id)
+    assert writes[-1] is True
+    assert not any(p.name.startswith(".fetchbox-") for p in Path(d.path).iterdir())
