@@ -1920,7 +1920,6 @@ export const server: [string, string][] = [
 
 	// ---- release rejections (search results, the title page) ----
 	['upgrades are off for {p}', '{p} はアップグレードしません'],
-	['{p} doesn\'t swap copies', '{p} はコピーを入れ替えません'],
 	['it already has {q}, the top of the {p} list', 'すでに {q} があり、{p} のリストの一番上です'],
 	['it already has {q}, where {p} stops', 'すでに {q} があり、{p} はそこで止まります'],
 	['{q} is below the existing {e} file', '{q} は既存の {e} のファイルより下です'],
@@ -1973,7 +1972,6 @@ export const server: [string, string][] = [
 	// ---- notification events (Settings > Notifications) ----
 	['Downloaded and added to the library', 'ダウンロードしてライブラリに追加したとき'],
 	['Upgraded to a better release', 'より良いものにアップグレードしたとき'],
-	['Upgraded to a better copy', 'より良いものにアップグレードしたとき'],
 	['A download failed', 'ダウンロードが失敗したとき'],
 	["A finished download couldn't be imported", '完了したダウンロードを取り込めなかったとき'],
 	['A library folder is offline or unmounted', 'ライブラリフォルダがオフラインまたは未マウントのとき'],

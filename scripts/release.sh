@@ -128,12 +128,24 @@ else
 fi
 say "PR #$N ($SHA)"
 
-checks_done() {  # the PR's checks for this commit all finished (and some were reported)
-  local out
-  out=$(gh pr checks "$N" -R "$R" 2>/dev/null || true)
-  printf '%s' "$out" | grep -q "$(printf '\t')" && ! printf '%s\n' "$out" | awk -F'\t' '{print $2}' | grep -q pending
+ci_runs() {  # this commit's CI runs: "<status> <conclusion>" each
+  gh run list -R "$R" --commit "$SHA" --workflow ci.yml --json status,conclusion \
+    -q '.[] | "\(.status) \(.conclusion)"' 2>/dev/null || true
 }
-checks_pass() { ! gh pr checks "$N" -R "$R" 2>/dev/null | awk -F'\t' '{print $2}' | grep -qvE "^pass$|^skipping$"; }
+checks_done() {  # the PR's checks for this commit all finished: its CI run among them, with
+  # its test jobs listed (a job that's skipped at once, freeze-smoke, shows up a moment
+  # before the others: alone it isn't "all finished")
+  local out runs
+  out=$(gh pr checks "$N" -R "$R" 2>/dev/null || true)
+  printf '%s\n' "$out" | grep -q "^test " || return 1
+  printf '%s\n' "$out" | awk -F'\t' '{print $2}' | grep -q pending && return 1
+  runs=$(ci_runs)
+  [ -n "$runs" ] && ! printf '%s\n' "$runs" | grep -qv "^completed "
+}
+checks_pass() {
+  ! gh pr checks "$N" -R "$R" 2>/dev/null | awk -F'\t' '{print $2}' | grep -qvE "^pass$|^skipping$" \
+    && ! ci_runs | grep -qv "^completed success$"
+}
 sleep 20
 until checks_done; do fresh_token; sleep 30; done
 if ! checks_pass; then
