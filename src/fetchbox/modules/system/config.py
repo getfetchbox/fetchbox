@@ -141,6 +141,40 @@ Choice = Literal["kind", "prefer", "seeders", "indexer", "size"]
 CHOOSE_BY: tuple[Choice, ...] = ("kind", "prefer", "seeders", "indexer", "size")
 
 
+class Scoring(BaseModel):
+    """Release scoring with TRaSH Guides' formats (movies and TV): a preset (one of TRaSH's
+    quality profiles), its groups switched on or off, and scores of your own. Off (no
+    preset, nothing of your own): releases are chosen as before."""
+
+    preset: str = Field(default="", description="A TRaSH quality profile's trash_id; empty: off")
+    groups: dict[str, bool] = Field(
+        default={}, description="A TRaSH group (trash_id) switched on or off (else its default)"
+    )
+    scores: dict[str, int] = Field(
+        default={},
+        description='Your own scores: "trash:<trash_id>" or "custom:<n>" -> score (0: none)',
+    )
+    custom: list[dict[str, Any]] = Field(
+        default=[],
+        max_length=200,
+        description="Formats pasted as JSON (Radarr's, Sonarr's or TRaSH's), each with its "
+        "default score",
+    )
+    min_score: int | None = Field(
+        default=None, description="Releases scoring less are never taken (empty: the preset's)"
+    )
+    upgrade_until: bool = Field(
+        default=False,
+        description="Keep upgrading a file for a better score (until until_score); off: the "
+        "score only chooses between releases",
+    )
+    until_score: int | None = Field(default=None, description="Empty: the preset's")
+
+    @property
+    def on(self) -> bool:
+        return bool(self.preset or self.custom or self.scores)
+
+
 class KindRules(BaseModel):
     """Download rules for one media type (Movies, TV, Music, or a plugin's)."""
 
@@ -190,6 +224,9 @@ class KindRules(BaseModel):
         description="Plugin types: a format's size of one item, MB (smallest, ideal, "
         "largest); replaces what the plugin declares",
     )
+    scoring: Scoring = Field(
+        default_factory=Scoring, description="Movies and TV: release scoring (TRaSH Guides)"
+    )
 
     @field_validator("never", "must", "prefer")
     @classmethod
@@ -233,7 +270,7 @@ class RulesConfig(BaseModel):
 
 
 class WatchlistConfig(BaseModel):
-    """Plex watchlists (Settings > Connections): how a watchlisted title is added."""
+    """Plex watchlists (Settings > Media servers): how a watchlisted title is added."""
 
     movie_profile_id: str | None = Field(
         default=None, description="Quality profile for watchlisted movies; empty: the first one"

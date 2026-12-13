@@ -466,7 +466,7 @@ class SourcesService:
             return HealthStatus(
                 status="warning",
                 message=(
-                    "No indexers: add Prowlarr (or a Torznab feed) in Settings > Sources "
+                    "No indexers: add Prowlarr (or a Torznab feed) in Settings > Indexers "
                     "to search for releases"
                 ),
             )

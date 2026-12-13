@@ -60,7 +60,7 @@ RECENTLY = timedelta(days=3)  # watched by anyone this recently: not removed yet
 OPEN = ("pending", "approved")
 PAUSED = (
     "Requests are paused: there's no media server to watch on (the admin connects one "
-    "under Settings > Connections)"
+    "under Settings > Media servers)"
 )  # still asking, or here (or on its way)
 
 

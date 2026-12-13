@@ -145,7 +145,7 @@ class NotificationsService:
         self.box = box
         self.providers = providers
         self.provider_kwargs: dict[str, Any] = {}  # tests: a fake transport
-        self.public_only: Callable[[], bool] = lambda: False  # Settings > Network
+        self.public_only: Callable[[], bool] = lambda: False  # Settings > Remote access
         # events plugins add (plugin messages): offered while a plugin is running
         self.extra_events: Callable[[], dict[str, str]] = dict
         self._tasks: set[asyncio.Task[None]] = set()

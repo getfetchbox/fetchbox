@@ -245,3 +245,13 @@ def test_a_year_only_date_is_no_day() -> None:
     assert _wd_day({"time": "+1999-00-00T00:00:00Z", "precision": 9}) is None
     assert _wd_day({"time": "+1999-03-00T00:00:00Z", "precision": 10}) is None
     assert _wd_day({"time": "+1999-03-31T00:00:00Z", "precision": 11}) == date(1999, 3, 31)
+
+
+async def test_setup_says_whether_a_tvdb_key_is_set(client: httpx.AsyncClient) -> None:
+    """The setup's Movies and TV step: TheTVDB's key (anime by absolute episode) too."""
+    assert (await client.get("/system/setup")).json()["tvdb"] is False
+    r = await client.patch("/system/config", json={"tvdb": {"api_key": "k", "pin": "1234"}})
+    assert r.status_code == 200
+    assert (await client.get("/system/setup")).json()["tvdb"] is True
+    await client.patch("/system/config", json={"tvdb": {"api_key": None, "pin": None}})
+    assert (await client.get("/system/setup")).json()["tvdb"] is False

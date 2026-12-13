@@ -353,7 +353,7 @@ same way; the built-in ones in `src/fetchbox/providers` are the examples.
 | The plugin is listed but not running | It isn't approved or turned on yet (Settings > Plugins), or it failed to start: its error is shown there and in Health |
 | *paused for an hour after failing repeatedly* | Five failures within an hour. Its last error says why; it starts again on its own, or when turned off and on |
 | Fetchbox won't start after installing a plugin | Start it with every plugin off: `fetchbox serve --no-plugins` (the desktop app's program takes the same arguments, e.g. `/Applications/Fetchbox.app/Contents/MacOS/Fetchbox serve --no-plugins`), then remove the plugin in Settings > Plugins |
-| A media kind finds nothing | Your indexers may not carry it. A kind searches its `categories` (Comics: 7030) on the indexers in Settings > Sources; add one that has them |
+| A media kind finds nothing | Your indexers may not carry it. A kind searches its `categories` (Comics: 7030) on the indexers in Settings > Indexers; add one that has them |
 | `plugin test` says *No module named pytest* | Install `pytest` and `pytest-asyncio` into the environment Fetchbox is in |
 | `uv sync` can't find `fetchbox-plugin-api` | It isn't on PyPI. A project made by `plugin new` (Fetchbox 0.10.3 or later) points uv at a release's files under `[tool.uv.sources]`; add those two lines to an older one, or install from a release's files (see [Quick start](#quick-start)) |
 

@@ -265,13 +265,21 @@ async def evaluate_releases(
     profile_id: str, body: EvaluateIn, request: Request
 ) -> list[EvaluationOut]:
     """Preview how this profile treats release names: quality tier, formats, score."""
+    from fetchbox.modules.profiles.scoring import scored
+    from fetchbox.modules.releases.rules import compile_rules
+
     svc = _svc(request)
     spec = to_spec(await svc.get_profile(profile_id))
-    formats = await svc.format_specs()
+    # (scored as its titles are: with Download rules' Prefer words and release scoring)
+    rules = request.app.state.config.current.rules
+    kind = spec.kind or "movie"
+    extra, extra_scores = compile_rules(rules, kind).formats() if kind != "music" else ([], {})
+    spec, formats = scored(spec, await svc.format_specs(), rules, kind, extra, extra_scores)
     out = []
     for rel in body.releases:
         parsed = parse_release(rel.title)
-        info = ReleaseInfo(parsed, rel.size, frozenset(f.lower() for f in rel.indexer_flags))
+        info = ReleaseInfo(parsed, rel.size, frozenset(f.lower() for f in rel.indexer_flags),
+                           original_language=body.original_language)  # fmt: skip
         ev = evaluate(spec, info, formats)
         fits: bool | None = None
         if rel.size is not None and body.runtime_minutes:

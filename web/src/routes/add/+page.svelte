@@ -693,7 +693,7 @@
 			<p class="muted small hint">{tx.a_song_or_an_album_downloads}</p>
 		{:else if !tmdbKey && (kind === 'movie' || kind === 'series')}
 			<p class="muted small hint">
-				{tx.no_key_needed_not_finding_it(kind === 'series' ? tx.shows_from_tvmaze : tx.movies_from_wikidata)} <a href="/settings/sources#tmdb">{tx.add_a_tmdb_key}</a> {tx.optional}
+				{tx.no_key_needed_not_finding_it(kind === 'series' ? tx.shows_from_tvmaze : tx.movies_from_wikidata)} <a href="/settings/metadata#tmdb">{tx.add_a_tmdb_key}</a> {tx.optional}
 			</p>
 		{/if}
 	</form>
@@ -705,7 +705,7 @@
 				{tx.get_a_free_key_at}
 				<a href={localUrl('https://www.themoviedb.org/settings/api')} target="_blank" rel="noreferrer"
 					>{tx.themoviedb_org_settings_api}</a
-				>{tx.then} <a href="/settings/sources#tmdb">{tx.paste_it_in_settings}</a>.
+				>{tx.then} <a href="/settings/metadata#tmdb">{tx.paste_it_in_settings}</a>.
 			{/if}
 		</div>
 	{/if}

@@ -1,5 +1,5 @@
 """Outbound requests that must only reach the public internet (webhooks on an install
-reachable from the internet; Settings > Network > "Only send webhooks to public
+reachable from the internet; Settings > Remote access > "Only send webhooks to public
 addresses"): otherwise a webhook could be pointed at the router or other machines on
 the private network (SSRF).
 
@@ -53,7 +53,7 @@ async def public_target(url: str) -> tuple[httpx.URL, dict[str, str], dict[str, 
         if not ip.is_global:
             raise BlockedAddress(
                 f"{host} is a private or local address ({a}); only public addresses are "
-                "allowed (Settings > Network)"
+                "allowed (Settings > Remote access)"
             )
     pinned = u.copy_with(host=addrs[0])
     headers = {"Host": u.netloc.decode("ascii")}

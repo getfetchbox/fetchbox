@@ -29,57 +29,130 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 
-	// Tabs, one per group of settings, each at its own address (/settings/library). Every
-	// tab stays loaded, only hidden, so an unsaved edit survives switching tabs.
-	const TABS = [
-		['general', 'General'],
-		['sources', 'Sources'],
-		['library', 'Library'],
-		['rules', 'Download rules'],
-		['connections', 'Connections'],
-		['users', 'Users'],
-		['network', 'Network'],
-		['plugins', 'Plugins'],
-		['data', 'Data']
+	// Tabs, one per job, under three headings (Getting media; Sharing and alerts; Fetchbox),
+	// each at its own address (/settings/indexers). Every tab stays loaded, only hidden, so
+	// an unsaved edit survives switching tabs. "Find a setting" above them goes straight to one.
+	const GROUPS = [
+		['media', ['library', 'rules', 'indexers', 'downloads', 'metadata']],
+		['sharing', ['media-servers', 'notifications', 'users', 'apps']],
+		['fetchbox', ['network', 'plugins', 'system', 'backup']]
 	] as const;
-	type Tab = (typeof TABS)[number][0];
+	type Tab = (typeof GROUPS)[number][1][number];
+	const TABS: Tab[] = GROUPS.flatMap(([, t]) => [...t]);
+	const GROUP_LABEL = $derived<Record<string, string>>({ media: tx.nav_media, sharing: tx.nav_sharing, fetchbox: tx.nav_fetchbox });
 	const TAB_LABEL: Record<Tab, string> = $derived({
-		general: tx.tab_general,
-		sources: tx.tab_sources,
 		library: tx.tab_library,
 		rules: tx.tab_rules,
-		connections: tx.tab_connections,
+		indexers: tx.tab_indexers,
+		downloads: tx.tab_downloads,
+		metadata: tx.tab_metadata,
+		'media-servers': tx.tab_media_servers,
+		notifications: tx.tab_notifications,
 		users: tx.tab_users,
+		apps: tx.tab_apps,
 		network: tx.tab_network,
 		plugins: tx.tab_plugins,
-		data: tx.tab_data
+		system: tx.tab_system,
+		backup: tx.tab_backup
 	});
 	const SECTION_TAB: Record<string, Tab> = {
-		computer: 'general',
-		health: 'general',
-		'api-keys': 'general',
-		tmdb: 'sources',
-		indexers: 'sources',
-		'download-clients': 'sources',
+		computer: 'system',
+		health: 'system',
+		logs: 'system',
+		'api-keys': 'apps',
+		tmdb: 'metadata',
+		indexers: 'indexers',
+		'download-clients': 'downloads',
 		library: 'library',
-		'media-servers': 'connections',
-		notifications: 'connections',
+		check: 'library',
+		rules: 'rules',
+		'media-servers': 'media-servers',
+		watchlist: 'media-servers',
+		notifications: 'notifications',
 		users: 'users',
 		network: 'network',
 		plugins: 'plugins',
-		backups: 'data',
-		'move-settings': 'data',
-		'delete-all-data': 'data'
+		backups: 'backup',
+		'move-settings': 'backup',
+		'delete-all-data': 'backup'
 	};
-	const isTab = (t: string | undefined): t is Tab => TABS.some(([k]) => k === t);
-	const tab = $derived<Tab>(isTab(page.params.tab) ? page.params.tab : 'general');
-	// Older links (/settings#tmdb) and unknown tabs: to the tab that has it.
+	// the tabs before (bookmarks, older links): where their settings are now
+	const OLD_TAB: Record<string, Tab> = { general: 'system', sources: 'indexers', connections: 'media-servers', data: 'backup' };
+	const isTab = (t: string | undefined): t is Tab => TABS.some((k) => k === t);
+	const tab = $derived<Tab>(isTab(page.params.tab) ? page.params.tab : 'library');
+	// Older links (/settings#tmdb, /settings/sources#tmdb) and unknown tabs: to the tab that
+	// has it now.
 	$effect(() => {
 		const t = page.params.tab;
 		const h = page.url.hash.slice(1);
-		if (!t && h && SECTION_TAB[h]) goto(`/settings/${SECTION_TAB[h]}#${h}`, { replaceState: true });
-		else if (t && !isTab(t)) goto('/settings', { replaceState: true });
+		if (t && isTab(t)) return;
+		const to = (h && SECTION_TAB[h]) || (t && OLD_TAB[t]);
+		if (to) goto(`/settings/${to}${h ? `#${h}` : ''}`, { replaceState: true });
+		else if (t) goto('/settings', { replaceState: true });
 	});
+
+	// ---- Find a setting: what people call things, to where they are --------------------
+	const FIND = $derived<[string, string, string][]>([
+		[tx.quality, 'quality resolution 1080p 2160p 720p 4k lists profiles sizes cutoff upgrade', '/settings/rules'],
+		[tx.scoring_title, 'trash guides custom formats score scoring hdr atmos release groups', '/settings/rules'],
+		[tx.release_names, 'preferred words never must patterns regex x265 block', '/settings/rules'],
+		[tx.choosing_between_copies, 'pick priority choose seeders indexer size order', '/settings/rules'],
+		[tx.searching, 'automatic search minimum seeders interval season packs rss', '/settings/rules'],
+		[tx.when_adding, 'new title monitor episodes availability search on add albums', '/settings/rules'],
+		[tx.library, 'library folders root paths naming file names rename import nas', '/settings/library'],
+		[tx.naming, 'naming file names folder format rename', '/settings/library'],
+		[tx.subtitles, 'subtitles languages srt', '/settings/library'],
+		[tx.keep_until_watched_title, 'watch once keep delete after watched leaving', '/settings/library'],
+		[tx.indexers, 'indexers prowlarr jackett torznab newznab usenet trackers', '/settings/indexers'],
+		[tx.download_clients, 'download clients qbittorrent transmission deluge sabnzbd nzbget torrent engine vpn interface port', '/settings/downloads'],
+		[tx.seeding, 'seeding ratio upload share seed time', '/settings/downloads'],
+		[tx.tmdb_api_key, 'tmdb key posters metadata movie info language', '/settings/metadata'],
+		[tx.tvdb_api_key, 'tvdb anime absolute episodes pin', '/settings/metadata'],
+		[tx.media_servers, 'media servers plex jellyfin emby refresh library', '/settings/media-servers'],
+		[tx.watchlists, 'watchlists plex trakt', '/settings/media-servers#watchlist'],
+		[tx.notifications, 'notifications email smtp discord telegram pushover ntfy gotify webhook alerts', '/settings/notifications'],
+		[tx.users, 'users accounts friends family invites requests passwords', '/settings/users'],
+		[tx.api_keys, 'api keys apps bazarr nzb360 lunasea home assistant sonarr radarr', '/settings/apps'],
+		[tx.public_address, 'public address remote access domain https outside', '/settings/network'],
+		[tx.reverse_proxy, 'reverse proxy nginx caddy traefik', '/settings/network'],
+		[tx.webhooks, 'webhooks private addresses', '/settings/network'],
+		[tx.plugins, 'plugins comics books subtitles install', '/settings/plugins'],
+		[tx.version, 'version updates update install upgrade fetchbox', '/settings/system'],
+		[tx.health, 'health status problems disk space', '/settings/system#health'],
+		[tx.logs, 'logs errors debug', '/settings/system#logs'],
+		[tx.download_diagnostics, 'diagnostics bug report support zip', '/settings/system'],
+		[tx.run_the_setup, 'setup wizard start over', '/setup'],
+		[tx.backups, 'backups restore database', '/settings/backup'],
+		[tx.move_settings, 'move settings export import transfer another computer', '/settings/backup#move-settings'],
+		[tx.delete_all_data, 'delete all data reset wipe start over', '/settings/backup#delete-all-data']
+	]);
+	let findText = $state('');
+	const found = $derived.by(() => {
+		const q = findText.trim().toLowerCase();
+		if (!q) return [];
+		const words = q.split(/\s+/);
+		// its name first ("API keys" for "api key"), then a name containing it, then the rest
+		const rank = (label: string) => {
+			const l = label.toLowerCase();
+			return l.startsWith(q) ? 0 : l.includes(q) ? 1 : 2;
+		};
+		return FIND.filter(([label, keys]) => {
+			const hay = `${label} ${keys}`.toLowerCase();
+			return words.every((w) => hay.includes(w));
+		})
+			.map((f, i) => [f, rank(f[0]), i] as const)
+			.sort((a, b) => a[1] - b[1] || a[2] - b[2])
+			.map(([f]) => f)
+			.slice(0, 7);
+	});
+	function findGo(e: SubmitEvent) {
+		e.preventDefault();
+		if (found[0]) {
+			goto(found[0][2]);
+			findText = '';
+		}
+	}
+
 	type Cfg = {
 		tmdb: { api_key: string | null; language: string };
 		updates?: { check: boolean };
@@ -506,11 +579,12 @@
 
 	// A dot on a tab with something to fix (from Health: each problem says where).
 	const tabOf = (url: string | null | undefined): Tab | null => {
-		const m = url?.match(/^\/settings\/([a-z-]+)/);
-		return m && isTab(m[1]) ? m[1] : null;
+		const m = url?.match(/^\/settings\/([a-z-]+)(?:#([a-z-]+))?/);
+		if (!m) return null;
+		return (m[2] && SECTION_TAB[m[2]]) || (isTab(m[1]) ? m[1] : (OLD_TAB[m[1]] ?? null));
 	};
 	const attention = $derived(
-		new Set((health?.checks ?? []).filter((c) => c.status !== 'ok').map((c) => tabOf(c.fix_url) ?? 'general'))
+		new Set((health?.checks ?? []).filter((c) => c.status !== 'ok').map((c) => tabOf(c.fix_url) ?? 'system'))
 	);
 
 	const tone = (s: string) => (s === 'ok' || s === 'online' ? 'ok' : s === 'warning' || s === 'low_space' || s === 'degraded' ? 'warn' : 'error');
@@ -520,155 +594,70 @@
 
 <main>
 	<h1>{tx.settings_2}</h1>
+	<!-- the setup: the quickest way to a working Fetchbox, so first, above everything -->
+	<div class="setup-cta">
+		<div class="setup-text">
+			<strong>{tx.new_here_or_starting_over}</strong>
+			<span class="muted small">{tx.setup_walks}</span>
+		</div>
+		<a class="button primary" href="/setup">{tx.run_the_setup}</a>
+	</div>
 	{#if error}<p class="notice error">{error}</p>{/if}
 	{#if saved}<p class="notice">{saved}</p>{/if}
 
 	<div class="layout">
 	<nav class="tabs" aria-label={tx.settings_2}>
-		{#each TABS as [k] (k)}{@const label = TAB_LABEL[k]}
-			<a href="/settings/{k}" class:active={tab === k} aria-current={tab === k ? 'page' : undefined}
-				>{label}{#if attention.has(k)}<span class="dot" title={tx.something_here_needs_attention}></span>{/if}</a
-			>
-		{/each}
-	</nav>
-	<div class="panes">
-	<div hidden={tab !== 'general'}>
-	<p class="muted small setup-again">{tx.new_here_or_starting_over} <a href="/setup">{tx.run_the_setup}</a>{tx.library_folders_an_indexer_downloads_and}</p>
-	{#if session.host}
-		<section id="computer">
-			<h2>{tx.this_computer}</h2>
-			<div class="card">
-				<table class="about">
-					<tbody>
-						<tr>
-							<td class="w muted">{tx.running_on}</td>
-							<td>
-								<strong>{session.host.name}</strong>
-								{session.host.wsl_distro
-									? tx.linux_wsl_windows(session.host.wsl_distro)
-									: tx.dot_os(session.host.os)}
-								<div class="muted small">
-									{tx.every_folder_in_these_settings_is}
-								</div>
-							</td>
-						</tr>
-						<tr><td class="w muted">{tx.fetchbox_data}</td><td><Path path={session.host.data_dir} /></td></tr>
-						<tr>
-							<td class="w muted">{tx.version}</td>
-							<td>
-								{update?.current ?? ''}
-								{#if update?.update_available}
-									<a class="badge warn" href={update.url} target="_blank" rel="noreferrer">{tx.update_available(update.latest)}</a>
-									{#if update.can_install}
-										<button class="small primary" onclick={installUpdate} disabled={!!installing}>
-											{installing ? tx.installing_restarts(installing) : tx.install_version(update.latest)}
-										</button>
-									{/if}
-								{:else if update?.checked}
-									<span class="muted small">{tx.up_to_date}</span>
-								{:else if update?.error}
-									<span class="muted small">· {update.error}</span>
-								{/if}
-								{#if (config?.config.updates?.check ?? true) && !installing}
-									<button class="small" onclick={checkNow} disabled={busy === 'check-updates'}>
-										{busy === 'check-updates' ? tx.checking_ellipsis : tx.check_now}
-									</button>
-								{/if}
-								{#if installNote}<div class="small">{installNote}</div>{/if}
-								<label class="muted small inline-check"
-									><input type="checkbox" checked={config?.config.updates?.check ?? true}
-										onchange={(e) => setUpdates(e.currentTarget.checked)} /> {tx.check_for_updates_asks_github}</label
-								>
-							</td>
-						</tr>
-						<tr>
-							<td class="w muted">{tx.problems}</td>
-							<td>
-								<a class="button small" href="/api/v1/system/diagnostics" download>{tx.download_diagnostics}</a>
-								<div class="muted small">{tx.a_zip_for_bug_reports_versions}</div>
-							</td>
-						</tr>
-					</tbody>
-				</table>
-			</div>
-		</section>
-	{/if}
-
-	<section id="health">
-		<h2>{tx.health}</h2>
-		{#if health}
-			<div class="card">
-				<table class="health">
-					<tbody>
-						{#each health.checks as c (c.name)}
-							<tr>
-								<td class="w"><span class="badge {tone(c.status)}">{c.status}</span></td>
-								<td class="w"><strong>{CHECKS[c.name] ?? c.name.replace(/_/g, ' ').replace(/^./, (m) => m.toUpperCase())}</strong></td>
-								<td class="small">{srv(c.message)}</td>
-								<td class="w">{#if c.status !== 'ok' && c.fix_url}<a href={c.fix_url}>{tx.fix}</a>{/if}</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
-		{/if}
-	</section>
-
-	<section id="api-keys">
-		<h2>{tx.api_keys}</h2>
-		{#if tab === 'general'}<KeysCard />{/if}
-	</section>
-	</div>
-
-	<div hidden={tab !== 'sources'}>
-	<section id="tmdb">
-		<h2>{tx.api_keys}</h2>
-		<!-- the optional keys, TMDB's and TVDB's alike; without one, what's used instead -->
-		{#if config && !config.config.tmdb.api_key}
-			<!-- without a key it already works: say where it all comes from (with one, the TMDB card says so) -->
-			<p class="small intro">
-				<span class="ok-text">✓</span> <strong>{tx.using_tvmaze_and_wikidata_no_key}</strong>
-				{tx.shows_come_from} <a href="https://www.tvmaze.com" target="_blank" rel="noreferrer">{tx.tvmaze}</a>{tx.movies_from}
-				<a href={localUrl('https://www.wikidata.org')} target="_blank" rel="noreferrer">{tx.wikidata}</a> {tx.and_wikipedia_music_from_deezer_and}
-			</p>
-		{/if}
-		<form class="card stack" onsubmit={saveTmdb}>
-			<p class="muted small">
-				<strong>{tx.posters_for_every_movie_optional}</strong> {tx.a_free_key_from_tmdb_the} <a href={localUrl('https://www.themoviedb.org/settings/api')} target="_blank" rel="noreferrer">{tx.themoviedb_org_settings_api}</a>
-				{tx.the_api_key_or_the_longer}
-			</p>
-			{#if config?.overridden.includes('tmdb.api_key')}
-				<p class="notice warn">{tx.the_key_is_set_by_the}</p>
-			{:else}
-				<div class="row key-row">
-					<label class="field grow">
-						<span>{tx.tmdb_api_key}</span>
-						<input type="password" bind:value={tmdbKey} autocomplete="off" />
-					</label>
-					<button class="primary" disabled={tmdbKey.trim() === keysNow().tmdb || busy === 'tmdb'}>{tx.save}</button>
+		<form class="find" role="search" onsubmit={findGo}>
+			<input type="search" bind:value={findText} placeholder={tx.find_a_setting} aria-label={tx.find_a_setting} />
+			{#if findText.trim()}
+				<div class="found">
+					{#each found as [label, , href] (label + href)}<a href={href} onclick={() => (findText = '')}>{label}</a>{:else}<span class="muted small">{tx.find_none}</span>{/each}
 				</div>
 			{/if}
 		</form>
-		<form class="card stack tvdb" style:margin-top="0.75rem" onsubmit={saveTvdb}>
-			<p class="muted small">
-				<strong>{tx.anime_optional}</strong> {tx.releases_numbered_by_absolute_episode_show}
-				<a href="https://thetvdb.com/api-information" target="_blank" rel="noreferrer">{tx.thetvdb_com_api_information}</a>
-				{tx.a_personal_key_also_needs_your}
-			</p>
-			<div class="row key-row">
-				<label class="field grow">
-					<span>{tx.tvdb_api_key}</span>
-					<input type="password" bind:value={tvdbKey} autocomplete="off" />
-				</label>
-				<label class="field pin">
-					<span>{tx.pin} <span class="muted">{tx.if_needed}</span></span>
-					<input type="password" bind:value={tvdbPin} autocomplete="off" />
-				</label>
-				<button class="primary" disabled={(tvdbKey.trim() === keysNow().tvdb && tvdbPin.trim() === keysNow().pin) || busy === 'tvdb'}>{tx.save}</button>
+		{#each GROUPS as [g, tabs] (g)}
+			<span class="group">{GROUP_LABEL[g]}</span>
+			{#each tabs as k (k)}{@const label = TAB_LABEL[k]}
+				<a href="/settings/{k}" class:active={tab === k} aria-current={tab === k ? 'page' : undefined}
+					>{label}{#if attention.has(k)}<span class="dot" title={tx.something_here_needs_attention}></span>{/if}</a
+				>
+			{/each}
+		{/each}
+	</nav>
+	<div class="panes">
+	<div hidden={tab !== 'library'}>
+	<section id="library">
+		<h2>{tx.library}</h2>
+		<p class="muted small">
+			{tx.where_finished_downloads_go_and_how} <a href="/library/migrate">{tx.move_your_library_over}</a>.
+		</p>
+		{#if namingOptions}
+			<div class="libs">
+				{#each ['movie', 'series'] as const as kind (kind)}
+					<LibraryCard {kind} dest={destinations.find((d) => d.media_kind === kind && d.is_default) ?? destinations.find((d) => d.media_kind === kind)} options={namingOptions} onChanged={load} />
+				{/each}
+				<MusicFolderCard
+					dest={destinations.find((d) => d.media_kind === 'music' && d.is_default) ?? destinations.find((d) => d.media_kind === 'music')}
+					onChanged={load}
+				/>
+				{#each pluginKinds as k (k.id)}<PluginKindLibraryCard kind={k} onChanged={load} />{/each}
+				<SubtitlesCard />
+				<KeepCard />
+				<LibraryCheckCard />
 			</div>
-		</form>
+		{/if}
 	</section>
+	</div>
 
+	<div hidden={tab !== 'rules'}>
+	<section id="rules">
+		<h2>{tx.download_rules}</h2>
+		<p class="muted small">{tx.what_gets_downloaded_in_one_place}</p>
+		{#if tab === 'rules'}<DownloadRules />{/if}
+	</section>
+	</div>
+
+	<div hidden={tab !== 'indexers'}>
 	<section id="indexers">
 		<h2>{tx.indexers}</h2>
 		<!-- none yet: just the form below (Health says what's missing) -->
@@ -799,7 +788,9 @@
 			</div>
 		</form>
 	</section>
+	</div>
 
+	<div hidden={tab !== 'downloads'}>
 	<section id="download-clients">
 		<h2>{tx.download_clients}</h2>
 		<div class="card table-wrap">
@@ -1120,49 +1111,68 @@
 	</section>
 	</div>
 
-	<div hidden={tab !== 'library'}>
-	<section id="library">
-		<h2>{tx.library}</h2>
-		<p class="muted small">
-			{tx.where_finished_downloads_go_and_how} <a href="/library/migrate">{tx.move_your_library_over}</a>.
-		</p>
-		{#if namingOptions}
-			<div class="libs">
-				{#each ['movie', 'series'] as const as kind (kind)}
-					<LibraryCard {kind} dest={destinations.find((d) => d.media_kind === kind && d.is_default) ?? destinations.find((d) => d.media_kind === kind)} options={namingOptions} onChanged={load} />
-				{/each}
-				<MusicFolderCard
-					dest={destinations.find((d) => d.media_kind === 'music' && d.is_default) ?? destinations.find((d) => d.media_kind === 'music')}
-					onChanged={load}
-				/>
-				{#each pluginKinds as k (k.id)}<PluginKindLibraryCard kind={k} onChanged={load} />{/each}
-				<SubtitlesCard />
-				<KeepCard />
-				<LibraryCheckCard />
-			</div>
+	<div hidden={tab !== 'metadata'}>
+	<section id="tmdb">
+		<h2>{tx.tab_metadata}</h2>
+		<!-- the optional keys, TMDB's and TVDB's alike; without one, what's used instead -->
+		{#if config && !config.config.tmdb.api_key}
+			<!-- without a key it already works: say where it all comes from (with one, the TMDB card says so) -->
+			<p class="small intro">
+				<span class="ok-text">✓</span> <strong>{tx.using_tvmaze_and_wikidata_no_key}</strong>
+				{tx.shows_come_from} <a href="https://www.tvmaze.com" target="_blank" rel="noreferrer">{tx.tvmaze}</a>{tx.movies_from}
+				<a href={localUrl('https://www.wikidata.org')} target="_blank" rel="noreferrer">{tx.wikidata}</a> {tx.and_wikipedia_music_from_deezer_and}
+			</p>
 		{/if}
+		<form class="card stack" onsubmit={saveTmdb}>
+			<p class="muted small">
+				<strong>{tx.posters_for_every_movie_optional}</strong> {tx.a_free_key_from_tmdb_the} <a href={localUrl('https://www.themoviedb.org/settings/api')} target="_blank" rel="noreferrer">{tx.themoviedb_org_settings_api}</a>
+				{tx.the_api_key_or_the_longer}
+			</p>
+			{#if config?.overridden.includes('tmdb.api_key')}
+				<p class="notice warn">{tx.the_key_is_set_by_the}</p>
+			{:else}
+				<div class="row key-row">
+					<label class="field grow">
+						<span>{tx.tmdb_api_key}</span>
+						<input type="password" bind:value={tmdbKey} autocomplete="off" />
+					</label>
+					<button class="primary" disabled={tmdbKey.trim() === keysNow().tmdb || busy === 'tmdb'}>{tx.save}</button>
+				</div>
+			{/if}
+		</form>
+		<form class="card stack tvdb" style:margin-top="0.75rem" onsubmit={saveTvdb}>
+			<p class="muted small">
+				<strong>{tx.anime_optional}</strong> {tx.releases_numbered_by_absolute_episode_show}
+				<a href="https://thetvdb.com/api-information" target="_blank" rel="noreferrer">{tx.thetvdb_com_api_information}</a>
+				{tx.a_personal_key_also_needs_your}
+			</p>
+			<div class="row key-row">
+				<label class="field grow">
+					<span>{tx.tvdb_api_key}</span>
+					<input type="password" bind:value={tvdbKey} autocomplete="off" />
+				</label>
+				<label class="field pin">
+					<span>{tx.pin} <span class="muted">{tx.if_needed}</span></span>
+					<input type="password" bind:value={tvdbPin} autocomplete="off" />
+				</label>
+				<button class="primary" disabled={(tvdbKey.trim() === keysNow().tvdb && tvdbPin.trim() === keysNow().pin) || busy === 'tvdb'}>{tx.save}</button>
+			</div>
+		</form>
 	</section>
 	</div>
 
-	<div hidden={tab !== 'rules'}>
-	<section id="rules">
-		<h2>{tx.download_rules}</h2>
-		<p class="muted small">{tx.what_gets_downloaded_in_one_place}</p>
-		{#if tab === 'rules'}<DownloadRules />{/if}
-	</section>
-	</div>
-
-	<div hidden={tab !== 'connections'}>
+	<div hidden={tab !== 'media-servers'}>
 	<section id="media-servers">
 		<h2>{tx.media_servers}</h2>
 		<MediaServersCard {destinations} />
 	</section>
-
 	<section id="watchlist">
 		<h2>{tx.watchlists}</h2>
 		<PlexWatchlistCard />
 	</section>
+	</div>
 
+	<div hidden={tab !== 'notifications'}>
 	<section id="notifications">
 		<h2>{tx.notifications}</h2>
 		<NotificationsCard />
@@ -1176,9 +1186,16 @@
 	</section>
 	</div>
 
+	<div hidden={tab !== 'apps'}>
+	<section id="api-keys">
+		<h2>{tx.api_keys}</h2>
+		{#if tab === 'apps'}<KeysCard />{/if}
+	</section>
+	</div>
+
 	<div hidden={tab !== 'network'}>
 	<section id="network">
-		<h2>{tx.network}</h2>
+		<h2>{tx.tab_network}</h2>
 		<NetworkCard />
 	</section>
 	</div>
@@ -1190,17 +1207,85 @@
 	</section>
 	</div>
 
-	<div hidden={tab !== 'data'}>
-	<section id="backups">
-		<h2>{tx.backups}</h2>
-		{#key resets}<BackupsCard />{/key}
+	<div hidden={tab !== 'system'}>
+	{#if session.host}
+		<section id="computer">
+			<h2>{tx.this_computer}</h2>
+			<div class="card">
+				<table class="about">
+					<tbody>
+						<tr>
+							<td class="w muted">{tx.running_on}</td>
+							<td>
+								<strong>{session.host.name}</strong>
+								{session.host.wsl_distro
+									? tx.linux_wsl_windows(session.host.wsl_distro)
+									: tx.dot_os(session.host.os)}
+								<div class="muted small">
+									{tx.every_folder_in_these_settings_is}
+								</div>
+							</td>
+						</tr>
+						<tr><td class="w muted">{tx.fetchbox_data}</td><td><Path path={session.host.data_dir} /></td></tr>
+						<tr>
+							<td class="w muted">{tx.version}</td>
+							<td>
+								{update?.current ?? ''}
+								{#if update?.update_available}
+									<a class="badge warn" href={update.url} target="_blank" rel="noreferrer">{tx.update_available(update.latest)}</a>
+									{#if update.can_install}
+										<button class="small primary" onclick={installUpdate} disabled={!!installing}>
+											{installing ? tx.installing_restarts(installing) : tx.install_version(update.latest)}
+										</button>
+									{/if}
+								{:else if update?.checked}
+									<span class="muted small">{tx.up_to_date}</span>
+								{:else if update?.error}
+									<span class="muted small">· {update.error}</span>
+								{/if}
+								{#if (config?.config.updates?.check ?? true) && !installing}
+									<button class="small" onclick={checkNow} disabled={busy === 'check-updates'}>
+										{busy === 'check-updates' ? tx.checking_ellipsis : tx.check_now}
+									</button>
+								{/if}
+								{#if installNote}<div class="small">{installNote}</div>{/if}
+								<label class="muted small inline-check"
+									><input type="checkbox" checked={config?.config.updates?.check ?? true}
+										onchange={(e) => setUpdates(e.currentTarget.checked)} /> {tx.check_for_updates_asks_github}</label
+								>
+							</td>
+						</tr>
+						<tr>
+							<td class="w muted">{tx.problems}</td>
+							<td>
+								<a class="button small" href="/api/v1/system/diagnostics" download>{tx.download_diagnostics}</a>
+								<div class="muted small">{tx.a_zip_for_bug_reports_versions}</div>
+							</td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
+		</section>
+	{/if}
+	<section id="health">
+		<h2>{tx.health}</h2>
+		{#if health}
+			<div class="card">
+				<table class="health">
+					<tbody>
+						{#each health.checks as c (c.name)}
+							<tr>
+								<td class="w"><span class="badge {tone(c.status)}">{c.status}</span></td>
+								<td class="w"><strong>{CHECKS[c.name] ?? c.name.replace(/_/g, ' ').replace(/^./, (m) => m.toUpperCase())}</strong></td>
+								<td class="small">{srv(c.message)}</td>
+								<td class="w">{#if c.status !== 'ok' && c.fix_url}<a href={c.fix_url}>{tx.fix}</a>{/if}</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		{/if}
 	</section>
-
-	<section id="move-settings">
-		<h2>{tx.move_settings}</h2>
-		<ConfigTransferCard />
-	</section>
-
 	<section id="logs">
 		<h2>{tx.logs}</h2>
 		<div class="card stack">
@@ -1213,20 +1298,53 @@
 			</div>
 		</div>
 	</section>
+	</div>
 
+	<div hidden={tab !== 'backup'}>
+	<section id="backups">
+		<h2>{tx.backups}</h2>
+		{#key resets}<BackupsCard />{/key}
+	</section>
+	<section id="move-settings">
+		<h2>{tx.move_settings}</h2>
+		<ConfigTransferCard />
+	</section>
 	<section id="delete-all-data">
 		<h2 class="danger-title">{tx.delete_all_data}</h2>
 		<ResetDataCard ondone={() => (resets++, load())} />
 	</section>
 	</div>
+
 	</div>
 	</div>
 </main>
 
 <style>
+	.setup-cta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem 1.5rem;
+		margin: 0 0 1.5rem;
+		padding: 0.9rem 1.1rem;
+		border: 1px solid var(--border);
+		border-left: 3px solid var(--accent);
+		border-radius: var(--radius);
+		background: var(--surface);
+	}
+	.setup-text {
+		display: grid;
+		gap: 0.2rem;
+		min-width: 0;
+		flex: 1 1 18rem;
+	}
+	.setup-cta .button {
+		flex: none;
+	}
 	.layout {
 		display: grid;
-		grid-template-columns: 11rem minmax(0, 1fr);
+		grid-template-columns: 12.5rem minmax(0, 1fr);
 		gap: 1.5rem;
 		align-items: start;
 	}
@@ -1256,6 +1374,48 @@
 		background: var(--surface-2);
 		font-weight: 600;
 	}
+	/* the headings between them: Getting media, Sharing and alerts, Fetchbox */
+	.group {
+		margin: 1rem 0 0.25rem 0.75rem;
+		font-size: 0.74rem;
+		font-weight: 700;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--text); /* (not the accent: that reads as a link) */
+	}
+	/* its pages, set in a little under it */
+	.tabs a:not(.found a) {
+		margin-left: 0.6rem;
+	}
+	.find {
+		position: relative;
+		margin-bottom: 0.1rem;
+	}
+	.find input {
+		width: 100%;
+		box-sizing: border-box;
+	}
+	/* what matches, under the box (over what's below it) */
+	.found {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: calc(100% + 0.25rem);
+		z-index: 20;
+		display: grid;
+		padding: 0.3rem;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		box-shadow: 0 10px 24px rgb(0 0 0 / 0.25);
+	}
+	.found a {
+		white-space: normal;
+		color: var(--text);
+	}
+	.found .muted {
+		padding: 0.4rem 0.6rem;
+	}
 	.panes > div > section:first-child > :global(h2) {
 		margin-top: 0.45rem;
 	}
@@ -1278,6 +1438,17 @@
 			flex-wrap: wrap;
 			gap: 0.35rem;
 			position: static;
+		}
+		.find {
+			flex: 1 0 100%;
+			margin-bottom: 0.2rem;
+		}
+		.group {
+			flex: 1 0 100%;
+			margin: 0.55rem 0 0;
+		}
+		.tabs a:not(.found a) {
+			margin-left: 0;
 		}
 		.tabs a {
 			padding: 0.35rem 0.7rem;

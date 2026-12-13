@@ -5,6 +5,7 @@
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import { defaultProfileId } from '#lib/kinds.ts';
 	import SizeSlider, { type Sizes } from '#lib/SizeSlider.svelte';
+	import ReleaseScoring, { NO_SCORING, type Scoring } from '#lib/ReleaseScoring.svelte';
 
 	// Settings > Download rules: what gets downloaded, per media type and for everything.
 	// Each type's own quality profiles (sizes in its own terms: per movie, per episode, per
@@ -27,6 +28,7 @@
 		qualities?: string[];
 		cutoff?: string | null;
 		sizes?: Record<string, Sizes>; // a plugin type's, MB per item
+		scoring?: Scoring; // movies and TV: release scoring (TRaSH Guides)
 	};
 	type Rules = { never: string[]; prefer_protocol: string; movie: KindRules; series: KindRules; music: KindRules; kinds: Record<string, KindRules> };
 	type Search = { min_seeders: number; live_seeders: boolean; season_pack_share: number; automatic: boolean; missing_every_hours: number; upgrade_every_hours: number };
@@ -73,6 +75,7 @@
 			]);
 			kindsAll = k;
 			rules = structuredClone(c.config.rules) as Rules;
+			for (const k of ['movie', 'series'] as const) rules[k].scoring ??= NO_SCORING(); // (an older server's)
 			search = structuredClone(c.config.search) as Search;
 			profiles = p;
 			qualities = q;
@@ -418,6 +421,11 @@
 		</div>
 		<button class="primary narrow" onclick={saveRules} disabled={!!busy}>{tx.save}</button>
 	</div>
+
+	<!-- release scoring (TRaSH Guides): movies and TV -->
+	{#if (kind === 'movie' || kind === 'series') && kr.scoring}
+		<ReleaseScoring {kind} bind:scoring={kr.scoring} onsave={saveRules} busy={!!busy} />
+	{/if}
 
 	<!-- 2. release names -->
 	<div class="card stack">

@@ -165,7 +165,7 @@ class InviteOut(BaseModel):
 
 class InviteOptions(BaseModel):
     email: bool = Field(description="Email is set up (Notifications): invites can be emailed")
-    public_url: str | None = Field(description="Settings > Network's public address")
+    public_url: str | None = Field(description="Settings > Remote access's public address")
     server: str = Field(description="The media server's app (Plex), or empty: none on")
     from_name: str = Field(description="Who invites come from (the admin's name)")
 
@@ -321,7 +321,7 @@ async def add_user(body: UserIn, request: Request, p: CurrentPrincipal) -> UserC
     Requesters need a media server (to watch what they ask for)."""
     has_server = (await request.app.state.integrations.media_server())[0]
     if body.role == "requester" and not has_server:
-        why = "Connect a media server first (Settings > Connections): it's where they'll watch"
+        why = "Connect a media server first (Settings > Media servers): it's where they'll watch"
         raise ProblemError(409, "Conflict", why, slug="no-media-server")
     user, token = await _auth(request).create_user(
         body.name, role=body.role, actor=p.actor(), email=body.email,
@@ -399,7 +399,7 @@ async def email_invite(
     mailer = await request.app.state.notifications.mailer()
     if mailer is None:
         raise ProblemError(409, "Conflict", "Email isn't set up: add an Email notification "
-                           "under Settings > Connections first", slug="no-email")  # fmt: skip
+                           "under Settings > Notifications first", slug="no-email")  # fmt: skip
     auth = _auth(request)
     await auth.user(user_id)
     me = await auth.user(p.id) if p.type == "user" else None

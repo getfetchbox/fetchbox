@@ -31,6 +31,7 @@ from fetchbox.core.ids import new_id
 from fetchbox.modules.library.models import MediaFile, MediaFileItem
 from fetchbox.modules.media.models import Title, TitleVersion, WantedItem
 from fetchbox.modules.media.service import MediaService
+from fetchbox.modules.profiles.scoring import scored
 from fetchbox.modules.profiles.service import ProfilesService, to_spec
 from fetchbox.modules.releases.decision import (
     Candidate,
@@ -303,13 +304,12 @@ class ReleasesService:
         rules_cfg = self.config.current.rules
         rules = compile_rules(rules_cfg, title.kind)
         extra, extra_scores = rules.formats() if title.kind != "music" else ([], {})
-        if extra_scores:
-            profile = profile.model_copy(
-                update={"format_scores": {**profile.format_scores, **extra_scores}}
-            )
+        # (and release scoring, TRaSH Guides', when it's on for the type)
+        profile, formats = scored(profile, await self.profiles.format_specs(), rules_cfg,
+                                  title.kind, extra, extra_scores)  # fmt: skip
         ctx = DecisionContext(
             profile=profile,
-            formats=[*await self.profiles.format_specs(), *extra],
+            formats=formats,
             blocklist=blocked,
             grabbed=grabbed,
             min_seeders=cfg.min_seeders,
@@ -397,6 +397,7 @@ class ReleasesService:
             quality=f.quality["name"],
             format_score=f.custom_format_score,
             revision=int(f.quality.get("revision") or 1),
+            name=f.original_name,
         )
 
     async def run(

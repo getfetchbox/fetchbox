@@ -4513,6 +4513,7 @@
          "modifier": "#/components/schemas/ValueCondition",
          "release_group": "#/components/schemas/PatternCondition",
          "release_title": "#/components/schemas/PatternCondition",
+         "release_type": "#/components/schemas/ValueCondition",
          "resolution": "#/components/schemas/ValueCondition",
          "size": "#/components/schemas/SizeCondition",
          "source": "#/components/schemas/ValueCondition",
@@ -4574,6 +4575,7 @@
          "modifier": "#/components/schemas/ValueCondition",
          "release_group": "#/components/schemas/PatternCondition",
          "release_title": "#/components/schemas/PatternCondition",
+         "release_type": "#/components/schemas/ValueCondition",
          "resolution": "#/components/schemas/ValueCondition",
          "size": "#/components/schemas/SizeCondition",
          "source": "#/components/schemas/ValueCondition",
@@ -4656,6 +4658,7 @@
            "modifier": "#/components/schemas/ValueCondition",
            "release_group": "#/components/schemas/PatternCondition",
            "release_title": "#/components/schemas/PatternCondition",
+           "release_type": "#/components/schemas/ValueCondition",
            "resolution": "#/components/schemas/ValueCondition",
            "size": "#/components/schemas/SizeCondition",
            "source": "#/components/schemas/ValueCondition",
@@ -5158,6 +5161,53 @@
      "paused"
     ],
     "title": "GuardOut",
+    "type": "object"
+   },
+   "GuidesOut": {
+    "properties": {
+     "formats": {
+      "items": {
+       "$ref": "#/components/schemas/ScoringFormatOut"
+      },
+      "title": "Formats",
+      "type": "array"
+     },
+     "groups": {
+      "items": {
+       "$ref": "#/components/schemas/ScoringGroupOut"
+      },
+      "title": "Groups",
+      "type": "array"
+     },
+     "presets": {
+      "items": {
+       "$ref": "#/components/schemas/ScoringPresetOut"
+      },
+      "title": "Presets",
+      "type": "array"
+     },
+     "source": {
+      "enum": [
+       "bundled",
+       "updated"
+      ],
+      "title": "Source",
+      "type": "string"
+     },
+     "updated": {
+      "description": "When TRaSH Guides' files were read",
+      "title": "Updated",
+      "type": "string"
+     }
+    },
+    "required": [
+     "updated",
+     "source",
+     "presets",
+     "groups",
+     "formats"
+    ],
+    "title": "GuidesOut",
     "type": "object"
    },
    "HTTPValidationError": {
@@ -6006,7 +6056,7 @@
         "type": "null"
        }
       ],
-      "description": "Settings > Network's public address",
+      "description": "Settings > Remote access's public address",
       "title": "Public Url"
      },
      "server": {
@@ -6884,6 +6934,10 @@
       },
       "title": "Qualities",
       "type": "array"
+     },
+     "scoring": {
+      "$ref": "#/components/schemas/Scoring",
+      "description": "Movies and TV: release scoring (TRaSH Guides)"
      },
      "search_on_add": {
       "default": true,
@@ -9475,6 +9529,48 @@
     "title": "PasswordIn",
     "type": "object"
    },
+   "PasteIn": {
+    "properties": {
+     "format": {
+      "additionalProperties": true,
+      "title": "Format",
+      "type": "object"
+     }
+    },
+    "required": [
+     "format"
+    ],
+    "title": "PasteIn",
+    "type": "object"
+   },
+   "PasteOut": {
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "problem": {
+      "title": "Problem",
+      "type": "string"
+     },
+     "score": {
+      "title": "Score",
+      "type": "integer"
+     },
+     "supported": {
+      "title": "Supported",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "name",
+     "supported",
+     "problem",
+     "score"
+    ],
+    "title": "PasteOut",
+    "type": "object"
+   },
    "PathMapIn": {
     "properties": {
      "from": {
@@ -9520,7 +9616,7 @@
     "type": "object"
    },
    "PatternCondition": {
-    "description": "Case-insensitive regular expression search.",
+    "description": "Case-insensitive regular expression search (as .NET's, Radarr's and Sonarr's: the\n``regex`` module, which also takes their look-behinds of any length).",
     "properties": {
      "name": {
       "anyOf": [
@@ -9541,7 +9637,7 @@
       "type": "boolean"
      },
      "pattern": {
-      "maxLength": 500,
+      "maxLength": 4000,
       "minLength": 1,
       "title": "Pattern",
       "type": "string"
@@ -12615,6 +12711,58 @@
     "title": "ResetOut",
     "type": "object"
    },
+   "ResolvedOut": {
+    "properties": {
+     "formats": {
+      "items": {
+       "$ref": "#/components/schemas/ScoredFormat"
+      },
+      "title": "Formats",
+      "type": "array"
+     },
+     "min_score": {
+      "title": "Min Score",
+      "type": "integer"
+     },
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     },
+     "preset": {
+      "title": "Preset",
+      "type": "string"
+     },
+     "unread": {
+      "description": "Pasted formats Fetchbox can't read, and why",
+      "items": {
+       "type": "string"
+      },
+      "title": "Unread",
+      "type": "array"
+     },
+     "until_score": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Until Score"
+     }
+    },
+    "required": [
+     "on",
+     "preset",
+     "formats",
+     "min_score",
+     "until_score",
+     "unread"
+    ],
+    "title": "ResolvedOut",
+    "type": "object"
+   },
    "RestoreIn": {
     "properties": {
      "password": {
@@ -12698,6 +12846,13 @@
        "patterns": [],
        "prefer": [],
        "qualities": [],
+       "scoring": {
+        "custom": [],
+        "groups": {},
+        "preset": "",
+        "scores": {},
+        "upgrade_until": false
+       },
        "search_on_add": true,
        "series_mode": "all",
        "sizes": {}
@@ -12722,6 +12877,13 @@
        "patterns": [],
        "prefer": [],
        "qualities": [],
+       "scoring": {
+        "custom": [],
+        "groups": {},
+        "preset": "",
+        "scores": {},
+        "upgrade_until": false
+       },
        "search_on_add": false,
        "series_mode": "all",
        "sizes": {}
@@ -12766,6 +12928,13 @@
        "patterns": [],
        "prefer": [],
        "qualities": [],
+       "scoring": {
+        "custom": [],
+        "groups": {},
+        "preset": "",
+        "scores": {},
+        "upgrade_until": false
+       },
        "search_on_add": true,
        "series_mode": "all",
        "sizes": {}
@@ -13021,6 +13190,255 @@
      "description"
     ],
     "title": "ScopeInfo",
+    "type": "object"
+   },
+   "ScoredFormat": {
+    "properties": {
+     "key": {
+      "description": "\"trash:<trash_id>\" or \"custom:<n>\"",
+      "title": "Key",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "origin": {
+      "enum": [
+       "preset",
+       "yours",
+       "pasted"
+      ],
+      "title": "Origin",
+      "type": "string"
+     },
+     "score": {
+      "title": "Score",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "key",
+     "name",
+     "score",
+     "origin"
+    ],
+    "title": "ScoredFormat",
+    "type": "object"
+   },
+   "Scoring": {
+    "description": "Release scoring with TRaSH Guides' formats (movies and TV): a preset (one of TRaSH's\nquality profiles), its groups switched on or off, and scores of your own. Off (no\npreset, nothing of your own): releases are chosen as before.",
+    "properties": {
+     "custom": {
+      "default": [],
+      "description": "Formats pasted as JSON (Radarr's, Sonarr's or TRaSH's), each with its default score",
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "maxItems": 200,
+      "title": "Custom",
+      "type": "array"
+     },
+     "groups": {
+      "additionalProperties": {
+       "type": "boolean"
+      },
+      "default": {},
+      "description": "A TRaSH group (trash_id) switched on or off (else its default)",
+      "title": "Groups",
+      "type": "object"
+     },
+     "min_score": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Releases scoring less are never taken (empty: the preset's)",
+      "title": "Min Score"
+     },
+     "preset": {
+      "default": "",
+      "description": "A TRaSH quality profile's trash_id; empty: off",
+      "title": "Preset",
+      "type": "string"
+     },
+     "scores": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "default": {},
+      "description": "Your own scores: \"trash:<trash_id>\" or \"custom:<n>\" -> score (0: none)",
+      "title": "Scores",
+      "type": "object"
+     },
+     "until_score": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Empty: the preset's",
+      "title": "Until Score"
+     },
+     "upgrade_until": {
+      "default": false,
+      "description": "Keep upgrading a file for a better score (until until_score); off: the score only chooses between releases",
+      "title": "Upgrade Until",
+      "type": "boolean"
+     }
+    },
+    "title": "Scoring",
+    "type": "object"
+   },
+   "ScoringFormatOut": {
+    "properties": {
+     "id": {
+      "description": "\"trash:<trash_id>\"",
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "score": {
+      "description": "TRaSH's recommended (default) score",
+      "title": "Score",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "score"
+    ],
+    "title": "ScoringFormatOut",
+    "type": "object"
+   },
+   "ScoringGroupFormatOut": {
+    "properties": {
+     "default": {
+      "title": "Default",
+      "type": "boolean"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "required": {
+      "title": "Required",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "required",
+     "default"
+    ],
+    "title": "ScoringGroupFormatOut",
+    "type": "object"
+   },
+   "ScoringGroupOut": {
+    "properties": {
+     "default": {
+      "title": "Default",
+      "type": "boolean"
+     },
+     "description": {
+      "title": "Description",
+      "type": "string"
+     },
+     "formats": {
+      "items": {
+       "$ref": "#/components/schemas/ScoringGroupFormatOut"
+      },
+      "title": "Formats",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "presets": {
+      "description": "The presets it's for (on by default when `default`)",
+      "items": {
+       "type": "string"
+      },
+      "title": "Presets",
+      "type": "array"
+     },
+     "section": {
+      "description": "\"Audio\", \"Unwanted\", \"Release Groups\", ...",
+      "title": "Section",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "section",
+     "description",
+     "default",
+     "presets",
+     "formats"
+    ],
+    "title": "ScoringGroupOut",
+    "type": "object"
+   },
+   "ScoringPresetOut": {
+    "properties": {
+     "description": {
+      "title": "Description",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "min_score": {
+      "title": "Min Score",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "standard": {
+      "description": "One of TRaSH's main profiles (else a language's, anime's or an advanced one)",
+      "title": "Standard",
+      "type": "boolean"
+     },
+     "until_score": {
+      "title": "Until Score",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "description",
+     "min_score",
+     "until_score",
+     "standard"
+    ],
+    "title": "ScoringPresetOut",
     "type": "object"
    },
    "SeasonDetail": {
@@ -13706,6 +14124,12 @@
      "tmdb": {
       "description": "A TMDB key is set (movies and shows need it)",
       "title": "Tmdb",
+      "type": "boolean"
+     },
+     "tvdb": {
+      "default": false,
+      "description": "A TheTVDB key is set (anime by absolute episode)",
+      "title": "Tvdb",
       "type": "boolean"
      }
     },
@@ -16502,6 +16926,83 @@
     "title": "TrendingOut",
     "type": "object"
    },
+   "TryIn": {
+    "properties": {
+     "profile_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A quality list (else the type's default)",
+      "title": "Profile Id"
+     },
+     "scoring": {
+      "$ref": "#/components/schemas/Scoring"
+     },
+     "titles": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Titles",
+      "type": "array"
+     }
+    },
+    "required": [
+     "scoring",
+     "titles"
+    ],
+    "title": "TryIn",
+    "type": "object"
+   },
+   "TryOut": {
+    "properties": {
+     "allowed": {
+      "description": "Its quality is on the list",
+      "title": "Allowed",
+      "type": "boolean"
+     },
+     "matched": {
+      "items": {
+       "$ref": "#/components/schemas/ScoredFormat"
+      },
+      "title": "Matched",
+      "type": "array"
+     },
+     "quality": {
+      "title": "Quality",
+      "type": "string"
+     },
+     "score": {
+      "title": "Score",
+      "type": "integer"
+     },
+     "taken": {
+      "description": "Allowed, and scores at least the minimum",
+      "title": "Taken",
+      "type": "boolean"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "quality",
+     "allowed",
+     "score",
+     "matched",
+     "taken"
+    ],
+    "title": "TryOut",
+    "type": "object"
+   },
    "UnlockIn": {
     "properties": {
      "delete_file": {
@@ -17256,7 +17757,8 @@
        "subtitle_language",
        "streaming_service",
        "flag",
-       "indexer_flag"
+       "indexer_flag",
+       "release_type"
       ],
       "title": "Type",
       "type": "string"
@@ -31719,6 +32221,360 @@
     "summary": "Evaluate Releases",
     "tags": [
      "profiles"
+    ]
+   }
+  },
+  "/api/v1/release-scoring/update": {
+   "post": {
+    "description": "Read TRaSH Guides' newest files from GitHub (and keep them).",
+    "operationId": "update_api_v1_release_scoring_update_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GuidesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "502": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Bad Gateway"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Update",
+    "tags": [
+     "release scoring"
+    ]
+   }
+  },
+  "/api/v1/release-scoring/{kind}": {
+   "get": {
+    "description": "The presets (TRaSH's quality profiles), their groups and every format.",
+    "operationId": "guides_api_v1_release_scoring__kind__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "enum": [
+        "movie",
+        "series"
+       ],
+       "title": "Kind",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GuidesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Guides",
+    "tags": [
+     "release scoring"
+    ]
+   }
+  },
+  "/api/v1/release-scoring/{kind}/paste": {
+   "post": {
+    "description": "A format pasted as JSON (Radarr's, Sonarr's or TRaSH's): can Fetchbox read it?",
+    "operationId": "paste_api_v1_release_scoring__kind__paste_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "enum": [
+        "movie",
+        "series"
+       ],
+       "title": "Kind",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PasteIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PasteOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Paste",
+    "tags": [
+     "release scoring"
+    ]
+   }
+  },
+  "/api/v1/release-scoring/{kind}/resolve": {
+   "post": {
+    "description": "What these settings score (they needn't be saved): each format and its score.",
+    "operationId": "resolve_scoring_api_v1_release_scoring__kind__resolve_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "enum": [
+        "movie",
+        "series"
+       ],
+       "title": "Kind",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Scoring"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ResolvedOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Resolve Scoring",
+    "tags": [
+     "release scoring"
+    ]
+   }
+  },
+  "/api/v1/release-scoring/{kind}/try": {
+   "post": {
+    "description": "Release names scored as a title of this type would score them, with these settings\n(and the type's Prefer words): what matched, and whether one would be taken.",
+    "operationId": "try_names_api_v1_release_scoring__kind__try_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "enum": [
+        "movie",
+        "series"
+       ],
+       "title": "Kind",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TryIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/TryOut"
+         },
+         "title": "Response Try Names Api V1 Release Scoring  Kind  Try Post",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Try Names",
+    "tags": [
+     "release scoring"
     ]
    }
   },

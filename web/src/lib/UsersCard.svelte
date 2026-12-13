@@ -348,7 +348,7 @@
 	</p>
 	{#if noServer}
 		<p class="notice warn small">
-			{tx.requests_need_a_media_server_where} <a href="/settings/connections#media-servers">{tx.connect_plex_jellyfin_or_emby}</a> {tx.first}
+			{tx.requests_need_a_media_server_where} <a href="/settings/media-servers">{tx.connect_plex_jellyfin_or_emby}</a> {tx.first}
 		</p>
 	{:else}
 		<div class="adders">
@@ -408,7 +408,7 @@
 				<button class="small" onclick={() => (invite = null)}>{tx.done}</button>
 			</div>
 			{#if sent}<p class="small ok-text">{tx.emailed_to(sent)}</p>{/if}
-			{#if !opts?.email}<p class="small muted">{tx.to_email_invites_set_up_email} <a href="/settings/connections#notifications">{tx.notifications}</a>.</p>{/if}
+			{#if !opts?.email}<p class="small muted">{tx.to_email_invites_set_up_email} <a href="/settings/notifications">{tx.notifications}</a>.</p>{/if}
 		</div>
 	{/if}
 	{#if error}<p class="notice error">{error}</p>{/if}
@@ -547,7 +547,7 @@
 										onchange={(e) => change(u, { email: e.currentTarget.value })}
 									/>
 								</div>
-								{#if !opts?.email}<p class="hint small">{tx.to_email_set_up_email_under} <a href="/settings/connections#notifications">{tx.notifications}</a>.</p>{/if}
+								{#if !opts?.email}<p class="hint small">{tx.to_email_set_up_email_under} <a href="/settings/notifications">{tx.notifications}</a>.</p>{/if}
 								<label class="field">{tx.push_to_their_phone_ntfy}
 									<input
 										placeholder={tx.https_ntfy_sh_a_topic_only}

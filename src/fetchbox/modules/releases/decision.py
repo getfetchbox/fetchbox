@@ -22,13 +22,13 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, PrivateAttr, computed_field
 
-from fetchbox.modules.profiles.formats import FormatSpec, ReleaseInfo
+from fetchbox.modules.profiles.formats import FormatSpec, ReleaseInfo, score_release
 from fetchbox.modules.profiles.profile import ProfileSpec, evaluate, language_ok
 from fetchbox.modules.profiles.qualities import SizeLimit, scaled
 from fetchbox.modules.releases.parser import ParsedRelease, normalize_title, parse_release
@@ -108,6 +108,9 @@ class Existing:
     quality: str
     format_score: int = 0
     revision: int = 1
+    # its release's name: scored again as the formats are now (they may have changed since
+    # it was downloaded: release scoring turned on), not left at what it scored then
+    name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -441,7 +444,8 @@ def decide(candidate: Candidate, target: Target, ctx: DecisionContext) -> Decisi
         return _decide_music(candidate, target, ctx)
     parsed = parse_release(candidate.title)
     profile = ctx.profile
-    info = ReleaseInfo(parsed, candidate.size, frozenset(candidate.indexer_flags))
+    info = ReleaseInfo(parsed, candidate.size, frozenset(candidate.indexer_flags),
+                       original_language=target.original_language)  # fmt: skip
     ev = evaluate(profile, info, ctx.formats)
     out: list[Rejection] = []
 
@@ -543,6 +547,11 @@ def decide(candidate: Candidate, target: Target, ctx: DecisionContext) -> Decisi
         for ex in existing:
             if ex is None:
                 continue
+            if ex.name:
+                was = parse_release(ex.name)
+                info = ReleaseInfo(parsed=was, original_language=target.original_language)
+                now = score_release(info, ctx.formats, profile.format_scores).total
+                ex = replace(ex, format_score=now)
             r = _upgrade_rejection(
                 profile, ex, ev.tier_index, parsed.revision.version, ev.format_score.total
             )
