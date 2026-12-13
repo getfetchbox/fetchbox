@@ -47,11 +47,13 @@ volume counts for its issues.
 
 Manga ComicVine doesn't have come from [AniList](https://anilist.co) (no key), found by
 their English, Japanese or romanised names, with their volumes as issues ("v01" is #1).
+Before a search, the Add page browses the week's new issues and AniList's trending, popular
+and top rated manga, with its genres and moods (version 0.8.0, with Fetchbox 0.19.0).
 
 - **Needs:** a free [ComicVine](https://comicvine.gamespot.com/api/) API key (for series and
   issues), and indexers that carry comics (the Comics category, 7030).
 - **Address:**
-  `https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_comics-0.7.0-py3-none-any.whl`
+  `https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_comics-0.8.0-py3-none-any.whl`
 - **Source:** [`plugins/fetchbox-comics`](../plugins/fetchbox-comics)
 
 ## Books
@@ -60,11 +62,12 @@ Ebooks as a media kind of their own: added from the Add page's **Books** button 
 title or author on [Open Library](https://openlibrary.org)), searched for in your indexers'
 Books categories, downloaded and filed as `Author/Title (Year).epub`. EPUB, AZW3, MOBI and
 PDF, best first; choose per book which you accept. Not audiobooks: MP3 and M4B releases are
-skipped.
+skipped. Before a search, the Add page browses Open Library's trending books and new
+releases, with its subjects as genres and moods (version 0.5.0, with Fetchbox 0.19.0).
 
 - **Needs:** no key; indexers that carry ebooks (the Books categories, 7020 EBook and 7000).
 - **Address:**
-  `https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_books-0.4.1-py3-none-any.whl`
+  `https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_books-0.5.0-py3-none-any.whl`
 - **Source:** [`plugins/fetchbox-books`](../plugins/fetchbox-books)
 
 ## Copying the file instead
@@ -81,7 +84,7 @@ one that can't be installed moves to `drop/failed`, and Health says why.
 back after an image update (one already installed isn't fetched again):
 
 ```sh
--e FETCHBOX_PLUGINS=https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_comics-0.7.0-py3-none-any.whl
+-e FETCHBOX_PLUGINS=https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_comics-0.8.0-py3-none-any.whl
 ```
 
 Several are separated by commas. Being listed approves them: they run once installed, and

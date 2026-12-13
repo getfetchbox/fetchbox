@@ -12,6 +12,8 @@ title part); name_tokens() fills in the file's place. Only the plugin API is use
 
 from __future__ import annotations
 
+import asyncio
+from dataclasses import replace
 from datetime import date
 from typing import Any, ClassVar
 
@@ -35,7 +37,29 @@ try:  # plugin API 1.5 (Fetchbox 0.14.0): a title's other pictures; none before 
 except ImportError:  # pragma: no cover
     Picture = None  # type: ignore[assignment,misc]
 NEW_API = Picture is not None
+try:  # plugin API 1.9 (Fetchbox 0.19.0): Explore's rows, genres and moods
+    from fetchbox_plugin import Shelf, Shelves, Tile
+except ImportError:  # pragma: no cover
+    Shelf = Shelves = Tile = None  # type: ignore[assignment,misc]
 SUBJECTS = 3  # a book's subjects shown under its name
+
+# Explore's genres and moods: Open Library searches (its subjects), the most read lately first
+GENRES: list[tuple[str, str]] = [
+    ("Fantasy", 'subject:"fantasy fiction"'), ("Science fiction", 'subject:"science fiction"'),
+    ("Mystery", 'subject:"detective and mystery stories"'), ("Thrillers", "subject:thrillers"),
+    ("Romance", 'subject:"love stories"'), ("Horror", 'subject:"horror tales"'),
+    ("Historical fiction", 'subject:"historical fiction"'),
+    ("Young adult", 'subject:"young adult fiction"'),
+    ("Classics", 'subject:"classic literature"'), ("Biography", "subject:biography"),
+    ("History", "subject:history"), ("Self-help", 'subject:"self-help techniques"'),
+]  # fmt: skip
+MOODS: list[tuple[str, str]] = [
+    ("cozy", 'subject:"cozy mystery"'), ("funny", "subject:humor"),
+    ("romantic", 'subject:"romance fiction"'), ("thrilling", 'subject:"suspense fiction"'),
+    ("spooky", 'subject:"ghost stories"'), ("mind_bending", 'subject:"psychological fiction"'),
+    ("epic", 'subject:"epic fantasy"'), ("true_stories", 'subject:"true crime"'),
+]  # fmt: skip
+TILE_READS = 4  # searches at a time, for the tiles' pictures
 
 # Fetchbox: the indexer categories searched (Newznab/Torznab: Books > EBook, and Books)
 EBOOKS = (7020, 7000)
@@ -87,6 +111,60 @@ class Books(MediaKind):
             _hit(d) for d in await self._ol(ctx).trending("daily" if window == "day" else "weekly")
         ]
 
+    async def explore(self, ctx: Any) -> Any:
+        """(API 1.9) Explore: Open Library's trending books (today, this week, this month,
+        this year), new lately; its subjects as genres and moods, each tile with the
+        cover of its most read book."""
+        ol = self._ol(ctx)
+        year = date.today().year
+
+        async def safe(coro: Any) -> list[dict[str, Any]]:
+            try:
+                return list(await coro)
+            except Exception:  # (one list not read: the others still are)
+                return []
+
+        day, week, month, ever, new = await asyncio.gather(
+            safe(ol.trending("daily")), safe(ol.trending("weekly")), safe(ol.trending("monthly")),
+            safe(ol.trending("yearly")),
+            safe(ol.subject(f"first_publish_year:[{year - 1} TO {year}]")),
+        )  # fmt: skip
+        gate = asyncio.Semaphore(TILE_READS)
+
+        async def cover(query: str) -> str | None:
+            async with gate:
+                got = await safe(ol.subject(query, limit=6))
+            return next((_hit(d).poster_url for d in got if d.get("cover_i")), None)
+
+        pics = await asyncio.gather(*(cover(q) for _, q in [*GENRES, *MOODS]))
+        genre_pics, mood_pics = pics[: len(GENRES)], pics[len(GENRES) :]
+        hits = [[_hit(d) for d in x] for x in (day, week, month, new, ever)]
+        return Shelves(
+            # (the banner's covers: Open Library's large ones)
+            hero=[replace(h, poster_url=str(h.poster_url).replace("-M.jpg", "-L.jpg"))
+                  for h in hits[1] if h.poster_url][:5],
+            rows=[Shelf("Trending today", hits[0]), Shelf("Trending this week", hits[1]),
+                  Shelf("Popular this month", hits[2]), Shelf("New releases", hits[3]),
+                  Shelf("Popular this year", hits[4])],
+            genres=[Tile(ref=f"genre:{n}", name=name, picture=p)
+                    for n, ((name, _), p) in enumerate(zip(GENRES, genre_pics, strict=True)) if p],
+            moods=[Tile(ref=f"mood:{m}", mood=m, picture=p)
+                   for (m, _), p in zip(MOODS, mood_pics, strict=True) if p],
+            credit="From Open Library",
+        )  # fmt: skip
+
+    async def browse(self, ctx: Any, ref: str, page: int = 1) -> list[Hit]:
+        """(API 1.9) A genre's or mood's books, the most read lately first."""
+        what, _, key = ref.partition(":")
+        query = None
+        if what == "genre" and key.isdigit() and int(key) < len(GENRES):
+            query = GENRES[int(key)][1]
+        elif what == "mood":
+            query = dict(MOODS).get(key)
+        if query is None:
+            return []
+        return [_hit(d) for d in await self._ol(ctx).subject(query, page=page)]
+
     async def title(self, ctx: Any, ref: str) -> TitleDetails:
         w = await self._ol(ctx).work(ref)
         desc = w.get("description")
@@ -136,6 +214,24 @@ class BooksPlugin(Plugin):
             "Unknown author": "著者不明",
             "Open Library doesn't have that book": "Open Library にその本はありません",
             "Open Library works": "Open Library に接続できます",
+            "Trending today": "今日のトレンド",
+            "Trending this week": "今週のトレンド",
+            "Popular this month": "今月の人気",
+            "New releases": "新刊",
+            "Popular this year": "今年の人気",
+            "From Open Library": "Open Library より",
+            "Fantasy": "ファンタジー",
+            "Science fiction": "SF",
+            "Mystery": "ミステリー",
+            "Thrillers": "スリラー",
+            "Romance": "ロマンス",
+            "Horror": "ホラー",
+            "Historical fiction": "歴史小説",
+            "Young adult": "ヤングアダルト",
+            "Classics": "古典",
+            "Biography": "伝記",
+            "History": "歴史",
+            "Self-help": "自己啓発",
         },
         "ru": {
             "Books": "Книги",
@@ -147,6 +243,24 @@ class BooksPlugin(Plugin):
             "Unknown author": "Автор неизвестен",
             "Open Library doesn't have that book": "В Open Library нет этой книги",  # noqa: RUF001
             "Open Library works": "Open Library работает",
+            "Trending today": "Популярно сегодня",
+            "Trending this week": "Популярно на этой неделе",
+            "Popular this month": "Популярно в этом месяце",
+            "New releases": "Новинки",
+            "Popular this year": "Популярно в этом году",
+            "From Open Library": "Из Open Library",
+            "Fantasy": "Фэнтези",
+            "Science fiction": "Научная фантастика",
+            "Mystery": "Детективы",
+            "Thrillers": "Триллеры",
+            "Romance": "Любовные романы",
+            "Horror": "Ужасы",
+            "Historical fiction": "Исторические романы",
+            "Young adult": "Для подростков",
+            "Classics": "Классика",
+            "Biography": "Биографии",
+            "History": "История",
+            "Self-help": "Саморазвитие",
         },
     }
     fetchbox_api = 1

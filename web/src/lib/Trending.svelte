@@ -42,6 +42,7 @@
 		album?: S['TrendingAlbum'] | null; // music: the album (or single) itself is what's added
 		hit?: S['TrendingHit'] | null;
 		episode?: string | null; // the busiest episode ("S03E10"): Add can download just it
+		cover?: string | null; // (Explore's albums without an mbid: their cover)
 	};
 	type Card = {
 		key: string;
@@ -123,10 +124,14 @@
 		hasPopular && (list === 'popular' || !readsDownloads) ? 'popular' : readsDownloads ? 'downloads' : null
 	);
 	const animeOnly = $derived(showing === 'downloads' && hasAnime && list === 'anime');
-	// movies and shows with a TMDB key: Popular as rows to browse (ExploreRows); false once
-	// it says there's no key (Popular's list, as before)
+	// Popular as rows to browse (ExploreRows), for every type that has them; false once it
+	// says there are none (Popular's list, as before)
 	let explorable = $state(true);
-	const exploring = $derived(showing === 'popular' && explorable && (kind === 'movie' || kind === 'series'));
+	$effect(() => {
+		void kind;
+		explorable = true; // (asked again for each type)
+	});
+	const exploring = $derived(showing === 'popular' && explorable);
 
 	function savedList(): 'popular' | 'downloads' | 'anime' {
 		try {
@@ -340,7 +345,7 @@
 		</p>{/if}
 
 		{#if exploring}
-			<ExploreRows kind={kind as 'movie' | 'series'} {requesting} {statusOf} {inServer} {serverApp} onpick={(p) => onpick(p)} onunavailable={() => (explorable = false)} />
+			<ExploreRows {kind} {requesting} {statusOf} {inServer} {serverApp} onpick={(p) => onpick(p)} onunavailable={() => (explorable = false)} />
 		{:else if error}
 			<p class="notice error small">{error}</p>
 		{:else if cards === null}

@@ -526,10 +526,12 @@
 		findError = '';
 	}
 	// a Trending card or an indexer result with a title: Add's usual dialog
-	function pickTitle(i: { summary?: S['TitleSummary'] | null; artist?: S['TrendingArtist'] | null; album?: S['TrendingAlbum'] | null; episode?: string | null }) {
+	function pickTitle(i: { summary?: S['TitleSummary'] | null; artist?: S['TrendingArtist'] | null; album?: S['TrendingAlbum'] | null; episode?: string | null; cover?: string | null }) {
 		// an album (or single): that, not all of the artist's music
 		if (i.artist && i.album?.mbid)
 			askRelease({ what: 'album', name: i.album.name, artist: i.artist.name, cover: `https://coverartarchive.org/release-group/${i.album.mbid}/front-250`, find: { mbid: i.album.mbid } });
+		// (Explore's charts: an album by its name and artist, found on MusicBrainz as a search's)
+		else if (i.artist && i.album) askRelease({ what: 'album', name: i.album.name, artist: i.artist.name, cover: i.cover ?? null, find: { title: i.album.name, artist: i.artist.name } });
 		else if (i.artist) ask({ kind: 'music', a: i.artist });
 		else if (i.summary) ask({ kind: i.summary.kind === 'series' ? 'series' : 'movie', r: i.summary, episode: i.summary.kind === 'series' ? i.episode : null }); // (a show found searching movies: a show)
 	}

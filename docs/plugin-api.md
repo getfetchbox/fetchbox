@@ -234,6 +234,8 @@ settings: Any = None  # the validated settings, set by Fetchbox before any metho
 - **`async title(ctx: Context, ref: str) -> TitleDetails`**: 2. A title's groups and items, with numbers, names and release dates.
 - **`async summary(ctx: Context, ref: str) -> TitleDetails | None`**: (API 1.6, optional) The title without its items, quickly (a single request): its page opens with this, and its items fill in right after (title()). Default None: title() is used, and its page opens once it has answered.
 - **`async popular(ctx: Context, window: "Literal[day, week]") -> list[Hit]`**: (API 1.5, optional) What's popular now, today or this week, as search results: the Add page's list beside Most downloaded, named ``popular_name``. Default: none.
+- **`async explore(ctx: Context) -> Shelves | None`**: (API 1.9, optional) Explore's rows, genres and moods for this kind, before a search on the Add page (Fetchbox keeps them a few hours). Default None: the ``popular()`` list, as before.
+- **`async browse(ctx: Context, ref: str, page: int = 1) -> list[Hit]`**: (API 1.9, optional) A genre's or mood's titles (a Tile's ``ref``), the best known first, a page at a time (the page asks for the next as it's scrolled; none: the end).
 - **`queries(title: TitleDetails, items: list[Item]) -> list[Query]`**: 3. What to ask indexers for these wanted items. Default: "<title> <number>" each.
 - **`parse(release_name: str) -> Parsed | None`**: 4. What a release name says; None when it isn't this kind's.
 - **`async pictures(ctx: Context, ref: str) -> list[Picture] | None`**: (API 1.8, optional) A title's pictures beyond its poster (other covers, its items' covers), quickly (a request or so): the Add dialog's slides, before it's added. Default None: its summary()'s or title()'s pictures and items' covers.
@@ -256,6 +258,7 @@ poster_url: str | None = None
 byline: str = ""
 facts: list[str] = field(default_factory=list)
 aliases: list[str] = field(default_factory=list)
+backdrop_url: str | None = None
 ```
 
 ### `TitleDetails`
@@ -291,6 +294,66 @@ edition, an issue's cover. ``label`` says which ("#61", "2004 edition").
 url: str
 label: str = ""
 ```
+
+### `Shelves`
+
+`class Shelves`
+
+(API 1.9) Explore for a kind: a banner of a few titles (those with a
+``backdrop_url`` show it, else their poster), rows, genre and mood tiles, and where
+it's from ("From Open Library"; translated as ``Shelf.name`` is).
+
+```python
+rows: list[Shelf]
+hero: list[Hit] = field(default_factory=list)
+genres: list[Tile] = field(default_factory=list)
+moods: list[Tile] = field(default_factory=list)
+credit: str = ""
+```
+
+### `Shelf`
+
+`class Shelf`
+
+(API 1.9) One of Explore's rows: titles under a name ("Trending this week"; your
+``translations`` translate it).
+
+```python
+name: str
+hits: list[Hit]
+```
+
+### `Tile`
+
+`class Tile`
+
+(API 1.9) A genre or a mood to browse: its titles are ``browse(ref)``'s. A mood is
+one of MOODS (Fetchbox names it); a genre is named by ``name``.
+
+```python
+ref: str
+name: str = ""
+picture: str | None = None
+mood: str = ""
+```
+
+### `MOODS`
+
+`MOODS`:
+
+- `chill`
+- `cozy`
+- `epic`
+- `feel_good`
+- `focus`
+- `funny`
+- `heavy`
+- `mind_bending`
+- `party`
+- `romantic`
+- `spooky`
+- `thrilling`
+- `true_stories`
 
 ### `Group`
 

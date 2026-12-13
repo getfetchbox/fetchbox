@@ -45,6 +45,15 @@ class OpenLibrary:
         d = await self._get(f"/trending/{period}.json", limit=40)
         return [x for x in d.get("works") or [] if str(x.get("key", "")).startswith("/works/")]
 
+    async def subject(self, query: str, limit: int = 40, page: int = 1) -> list[dict[str, Any]]:
+        """Works found by a search ("subject:fantasy"), the most read lately first."""
+        fields = ("key,title,author_name,first_publish_year,cover_i,edition_count,"
+                  "number_of_pages_median,first_sentence")  # fmt: skip
+        more = {"page": page} if page > 1 else {}
+        d = await self._get("/search.json", q=query, sort="trending", limit=limit, fields=fields,
+                            **more)  # fmt: skip
+        return [x for x in d.get("docs") or [] if x.get("key", "").startswith("/works/")]
+
     async def work(self, ref: str) -> dict[str, Any]:
         """A work and its first author's name."""
         w = await self._get(f"/works/{ref}.json")

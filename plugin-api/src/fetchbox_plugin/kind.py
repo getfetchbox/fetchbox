@@ -67,6 +67,9 @@ class Hit:
     # manga's "黒猫と魔女の教室", "Kuroneko to Majo no Kyoushitsu"): release names written
     # with any of them are its. An older Fetchbox ignores them
     aliases: list[str] = field(default_factory=list)
+    # (API 1.9) a wide picture of it (a banner), for Explore's banner; an older Fetchbox
+    # ignores it
+    backdrop_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -100,6 +103,46 @@ class Picture:
 
     url: str
     label: str = ""
+
+
+# (API 1.9) The moods Fetchbox names (in every language it has): a Tile's ``mood``
+MOODS = frozenset({
+    "cozy", "funny", "romantic", "thrilling", "spooky", "mind_bending", "epic",
+    "true_stories", "chill", "party", "feel_good", "heavy", "focus",
+})  # fmt: skip
+
+
+@dataclass(frozen=True)
+class Shelf:
+    """(API 1.9) One of Explore's rows: titles under a name ("Trending this week"; your
+    ``translations`` translate it)."""
+
+    name: str
+    hits: list[Hit]
+
+
+@dataclass(frozen=True)
+class Tile:
+    """(API 1.9) A genre or a mood to browse: its titles are ``browse(ref)``'s. A mood is
+    one of MOODS (Fetchbox names it); a genre is named by ``name``."""
+
+    ref: str
+    name: str = ""
+    picture: str | None = None
+    mood: str = ""
+
+
+@dataclass(frozen=True)
+class Shelves:
+    """(API 1.9) Explore for a kind: a banner of a few titles (those with a
+    ``backdrop_url`` show it, else their poster), rows, genre and mood tiles, and where
+    it's from ("From Open Library"; translated as ``Shelf.name`` is)."""
+
+    rows: list[Shelf]
+    hero: list[Hit] = field(default_factory=list)
+    genres: list[Tile] = field(default_factory=list)
+    moods: list[Tile] = field(default_factory=list)
+    credit: str = ""
 
 
 @dataclass(frozen=True)
@@ -251,6 +294,18 @@ class MediaKind:
     async def popular(self, ctx: Context, window: Literal["day", "week"]) -> list[Hit]:
         """(API 1.5, optional) What's popular now, today or this week, as search results:
         the Add page's list beside Most downloaded, named ``popular_name``. Default: none."""
+        return []
+
+    async def explore(self, ctx: Context) -> Shelves | None:
+        """(API 1.9, optional) Explore's rows, genres and moods for this kind, before a
+        search on the Add page (Fetchbox keeps them a few hours). Default None: the
+        ``popular()`` list, as before."""
+        return None
+
+    async def browse(self, ctx: Context, ref: str, page: int = 1) -> list[Hit]:
+        """(API 1.9, optional) A genre's or mood's titles (a Tile's ``ref``), the best known
+        first, a page at a time (the page asks for the next as it's scrolled; none: the
+        end)."""
         return []
 
     def queries(self, title: TitleDetails, items: list[Item]) -> list[Query]:

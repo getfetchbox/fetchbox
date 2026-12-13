@@ -20,6 +20,7 @@ from fetchbox_plugin.context import Context
 from fetchbox_plugin.errors import NotFound, Refused
 from fetchbox_plugin.events import PUBLIC_EVENTS, PublicEvent
 from fetchbox_plugin.kind import (
+    MOODS,
     File,
     Group,
     Hit,
@@ -31,6 +32,9 @@ from fetchbox_plugin.kind import (
     Picture,
     Qualities,
     Query,
+    Shelf,
+    Shelves,
+    Tile,
     TitleDetails,
 )
 from fetchbox_plugin.manifest import PERMISSION_WORDS, Permission, Plugin
@@ -41,6 +45,7 @@ API_VERSION = 1
 
 __all__ = [
     "API_VERSION",
+    "MOODS",
     "PERMISSION_WORDS",
     "PUBLIC_EVENTS",
     "Addon",
@@ -70,7 +75,10 @@ __all__ = [
     "Refused",
     "Secret",
     "Settings",
+    "Shelf",
+    "Shelves",
     "SidecarInfo",
+    "Tile",
     "TitleDetails",
     "TitleInfo",
     "Url",

@@ -45,6 +45,22 @@ class Record:
 
 
 @dataclass(frozen=True)
+class ChartAlbum:
+    title: str  # as Deezer names it ("Twenty One (Deluxe Edition)")
+    artist: str
+    kind: str  # album, ep, single, compile
+    cover: str | None  # 500 px
+    big: str | None  # 1000 px
+
+
+@dataclass(frozen=True)
+class Genre:
+    id: int
+    name: str
+    picture: str | None
+
+
+@dataclass(frozen=True)
 class Artist:
     name: str
     picture: str | None
@@ -89,9 +105,12 @@ class Deezer:
     async def _search(self, what: str, query: str, limit: int) -> list[dict[str, Any]]:
         return await self._list(f"/search/{what}", {"q": query, "limit": limit})
 
-    async def _list(self, path: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+    async def _list(
+        self, path: str, params: dict[str, Any], language: str | None = None
+    ) -> list[dict[str, Any]]:
         try:
-            r = await self._http.get(path, params=params)
+            headers = {"Accept-Language": language} if language else None
+            r = await self._http.get(path, params=params, headers=headers)
         except httpx.HTTPError as exc:
             raise DeezerError(f"Deezer unreachable: {type(exc).__name__}") from None
         if r.status_code >= 400:
@@ -153,6 +172,53 @@ class Deezer:
         out_artists = [Artist(name=str(x.get("name") or ""), picture=_picture(x, "picture_medium"),
                               fans=x.get("nb_fan")) for x in r if x.get("name")]  # fmt: skip
         return out_songs, out_records, out_artists
+
+    async def chart_albums(
+        self, genre: int = 0, limit: int = 40, start: int = 0
+    ) -> list[ChartAlbum]:
+        """The albums most played on Deezer now (in the country the request comes from), in
+        a genre (0: all), from the ``start``th."""
+        params = {"limit": limit, **({"index": start} if start else {})}
+        rows = await self._list(f"/chart/{int(genre)}/albums", params)
+        out = []
+        for x in rows:
+            artist = str((x.get("artist") or {}).get("name") or "")
+            title = str(x.get("title") or "")
+            if artist and title:
+                out.append(ChartAlbum(title=title, artist=artist,
+                                      kind=str(x.get("record_type") or "album"),
+                                      cover=_picture(x, "cover_big"),
+                                      big=_picture(x, "cover_xl")))  # fmt: skip
+        return out
+
+    async def genre_artists(self, genre: int) -> list[tuple[int, str]]:
+        """A genre's popular artists (id, name), the most popular first."""
+        rows = await self._list(f"/genre/{int(genre)}/artists", {})
+        return [(int(x["id"]), str(x["name"])) for x in rows
+                if isinstance(x.get("id"), int) and x.get("name")]  # fmt: skip
+
+    async def artist_albums(self, artist: int, limit: int = 20) -> list[ChartAlbum]:
+        """The albums of an artist's most played songs, the most played first (each once)."""
+        rows = await self._list(f"/artist/{int(artist)}/top", {"limit": limit})
+        out: dict[str, ChartAlbum] = {}
+        for x in rows:
+            al = x.get("album") or {}
+            artist_name = str((x.get("artist") or {}).get("name") or "")
+            title = str(al.get("title") or "")
+            if artist_name and title:
+                out.setdefault(_key(artist_name, plain(title)), ChartAlbum(
+                    title=title, artist=artist_name, kind="album",
+                    cover=_picture(al, "cover_big"), big=_picture(al, "cover_xl")))  # fmt: skip
+        return list(out.values())
+
+    async def genres(self, language: str = "en") -> list[Genre]:
+        """Deezer's genres, with their pictures (not "All"), named in ``language`` where
+        Deezer has it (else in English)."""
+        rows = await self._list("/genre", {}, language)
+        return [Genre(id=int(x["id"]), name=str(x.get("name") or ""),
+                      picture=_picture(x, "picture_xl") or _picture(x, "picture_big"))
+                for x in rows
+                if isinstance(x.get("id"), int) and x["id"] and x.get("name")]  # fmt: skip
 
     async def artist_pictures(self, names: list[str]) -> dict[str, str]:
         """A photo for each artist name (the best match Deezer has of that exact name)."""

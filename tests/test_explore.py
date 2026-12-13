@@ -205,3 +205,58 @@ async def test_nothing_read_is_tried_again_later(monkeypatch: pytest.MonkeyPatch
     e._kept.clear()
     await e.get("movie")
     assert len(p.calls) > n
+
+
+def test_moods_by_genre() -> None:
+    assert ex.in_mood("funny", ["Comedy", "Drama"]) and not ex.in_mood(
+        "funny", ["Comedy", "Horror"]
+    )
+    assert ex.in_mood("mind_bending", ["Science-Fiction"])  # (TVmaze's way of writing it)
+    assert ex.in_mood("cozy", ["Children"]) and not ex.in_mood("cozy", ["Family", "Crime"])
+    inc, exc = ex.mood_genres("movie", "thrilling")
+    assert inc == {28, 53} and 35 in exc and 16 in exc
+    assert ex.mood_genres("series", "spooky") == (set(), {35, 10751, 10762, 16})  # (no Horror)
+    assert set(ex.MOODS) <= __import__("fetchbox_plugin").MOODS  # (the names the page knows)
+
+
+async def test_moods_with_tmdb() -> None:
+    class Asked(FakeTmdb):
+        def __init__(self) -> None:
+            super().__init__()
+            self.params: list[dict[str, Any]] = []
+
+        async def browse(self, kind: Any, path: str, **params: Any) -> Any:
+            self.params.append(params)
+            return await super().browse(kind, path, **params)
+
+    p = Asked()
+    e = explore(p, [title("t1", 101)])
+    out = await e.get("movie")
+    # (the rows' titles are Action and Drama: only "edge of your seat" fits)
+    assert [(m.mood, m.name) for m in out.moods] == [("thrilling", "thrilling")]
+    assert out.moods[0].backdrop_url and out.moods[0].backdrop_url not in {
+        g.backdrop_url for g in out.genres
+    }  # (a picture no genre tile shows)
+    p.params.clear()
+    got = await e.genre("movie", None, "thrilling")
+    assert p.params[0]["with_genres"] == "28|53"  # (any of them)
+    assert "35" in p.params[0]["without_genres"].split(",")
+    assert [x.get("page") for x in p.params] == [None]
+    assert got and len({i.tmdb_id for i in got}) == len(got)
+    await e.genre("movie", None, "thrilling", page=3)  # (the page scrolled: the next)
+    assert p.params[-1]["page"] == 3
+
+
+async def test_moods_without_a_key() -> None:
+    e = explore(FakeOpen(), [title("s1", 5090, kind="series")])
+    out = await e.get("series")
+    assert [m.mood for m in out.moods] == ["funny"]  # (the comedies on TV and YouTube)
+    funny = await e.genre("series", None, "funny")
+    assert {i.name for i in funny} >= {"S40", "S90"}
+    assert next(i for i in funny if i.name == "S90").title_id == "s1"
+    films = explore(FakeOpen())
+    got = await films.get("movie")
+    assert [m.mood for m in got.moods] == ["thrilling"] and got.moods[0].backdrop_url
+    assert len(await films.genre("movie", None, "thrilling")) >= ex.MIN_ROW
+    assert await films.genre("movie", None, "thrilling", page=9) == []  # (past its end)
+    assert await films.genre("movie", None, "spooky") == []

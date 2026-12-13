@@ -1,13 +1,16 @@
 <script lang="ts">
-	// Movies or shows to browse, like a streaming app (Add's and Explore's Popular, with a
-	// TMDB key): a banner of this week's top titles, rows that scroll sideways (trending,
-	// more like what you added last, popular on each streaming service, in cinemas, coming
-	// soon, top rated) and genre tiles. With a mouse, resting on a poster opens a preview
-	// that plays its trailer (muted); a tap or click opens Add's (Explore's) dialog, or the
-	// title's page when it's in the library. Without a TMDB key: onunavailable, and
-	// Trending's list stays.
+	// Titles to browse, like a streaming app (Add's and Explore's Popular), for every media
+	// type: a banner of a few top titles, rows that scroll sideways, genre and mood tiles.
+	// Movies and shows (/trending/explore): trending, more like what you added last, popular
+	// on each streaming service, in cinemas, coming soon, top rated; with a mouse, resting on
+	// a poster opens a preview that plays its trailer (muted). Music, books, comics
+	// (/trending/shelves): the most listened albums and the charts, the books and manga
+	// people read most; a preview says what it is. A tap or click opens Add's (Explore's)
+	// dialog, or the title's page when it's in the library. None to show: onunavailable,
+	// and Trending's list stays.
 	import { ApiError, get, type S } from './api.ts';
-	import { tx } from '#lib/i18n/index.svelte.ts';
+	import { i18n, tx } from '#lib/i18n/index.svelte.ts';
+	import { srv } from '#lib/i18n/serverText.ts';
 	import { loadFound, local } from '#lib/i18n/found.svelte.ts';
 	import Cover from './Cover.svelte';
 	import StatusIcon, { type StatusTone } from './StatusIcon.svelte';
@@ -15,7 +18,13 @@
 	import type { Pick } from './Trending.svelte';
 	import { untrack } from 'svelte';
 
-	type Item = S['ExploreItem'];
+	type Video = S['ExploreItem'];
+	type Shelf = S['ShelfItem'];
+	// one card, whatever the type: a movie or show (video), else music's or a plugin's
+	type Item = { key: string; video: Video | null; shelf: Shelf | null };
+	type Row = { key: string; name: string; logo: string | null; items: Item[] };
+	type Tile = { key: string; name: string; picture: string | null; mood: string; genre: number | null; ref: string };
+	type Data = { video: boolean; square: boolean; credit: string; hero: Item[]; rows: Row[]; genres: Tile[]; moods: Tile[]; genreNames: Map<number, string> };
 	let {
 		kind,
 		requesting = false,
@@ -25,7 +34,7 @@
 		onpick,
 		onunavailable
 	}: {
-		kind: 'movie' | 'series';
+		kind: string;
 		requesting?: boolean;
 		statusOf?: (titleId: string) => { label: string; tone: string } | null;
 		inServer?: (tmdbId: number) => boolean;
@@ -33,59 +42,18 @@
 		onpick: (p: Pick) => void;
 		onunavailable: () => void;
 	} = $props();
+	const isVideo = $derived(kind === 'movie' || kind === 'series');
 
-	let data = $state<S['ExploreOut'] | null>(null);
-	let error = $state('');
-	let genre = $state<{ id: number; name: string } | null>(null);
-	let genreItems = $state<Item[] | null>(null);
-	$effect(() => {
-		const k = kind;
-		untrack(() => {
-			data = null;
-			error = '';
-			genre = null;
-			at = 0;
-		});
-		get<S['ExploreOut']>('/trending/explore', { kind: k })
-			.then((d) => {
-				if (k !== kind) return;
-				if (!d.available) return onunavailable();
-				data = d;
-				void loadFound([...d.hero, ...d.rows.flatMap((r) => r.items)]);
-			})
-			.catch((e) => k === kind && (error = e instanceof ApiError ? e.message : String(e)));
-	});
-	async function openGenre(g: { id: number; name: string }) {
-		genre = g;
-		genreItems = null;
-		try {
-			genreItems = await get<Item[]>('/trending/explore/genre', { kind, genre: g.id });
-			void loadFound(genreItems);
-		} catch (e) {
-			error = e instanceof ApiError ? e.message : String(e);
-		}
-	}
-
-	// a title's status: the Library's chip (top right, its icon and colour; its words on
-	// hover and for screen readers)
-	const TONES: string[] = ['acquired', 'inplex', 'missing', 'downloading', 'upcoming', 'unmonitored'];
-	const name = (i: Item) => local(i)?.name || i.name;
-	const poster = (i: Item) => local(i)?.poster_url || i.poster_url;
-	const status = (i: Item) => (i.title_id ? statusOf(i.title_id) : null) ?? (inServer(i.tmdb_id) ? { label: tx.in_app(serverApp), tone: 'inplex' } : null);
-	// a title in the library: its page (for a requester: Explore's dialog, which says so)
-	function pick(i: Item) {
-		closePreview();
-		if (i.title_id && !requesting) location.assign(`/title/${i.title_id}`);
-		else onpick({ summary: i });
-	}
-	function rowName(r: S['ExploreRow']): string {
+	const fromVideo = (i: Video): Item => ({ key: `${i.tmdb_id}`, video: i, shelf: null });
+	const fromShelf = (i: Shelf): Item => ({ key: i.key, video: null, shelf: i });
+	function videoRowName(r: S['ExploreRow'], source: string): string {
 		switch (r.key) {
 			case 'trending':
 				return tx.explore_trending;
 			case 'because':
 				return tx.explore_because(r.because);
 			case 'service':
-				return data?.source === 'open' ? tx.explore_new_on(r.service) : tx.explore_on(r.service);
+				return source === 'open' ? tx.explore_new_on(r.service) : tx.explore_on(r.service);
 			case 'popular_week':
 				return tx.explore_popular_week;
 			case 'new_releases':
@@ -103,6 +71,181 @@
 		}
 		return r.key;
 	}
+	function shelfRowName(r: S['ShelfRow']): string {
+		switch (r.key) {
+			case 'most_listened':
+				return tx.explore_most_listened;
+			case 'top_albums':
+				return tx.explore_top_albums;
+			case 'year_listened':
+				return tx.explore_year_listened;
+		}
+		return srv(r.name);
+	}
+	const MOOD_NAMES = (): Record<string, string> => ({
+		cozy: tx.mood_cozy,
+		funny: tx.mood_funny,
+		romantic: tx.mood_romantic,
+		thrilling: tx.mood_thrilling,
+		spooky: tx.mood_spooky,
+		mind_bending: tx.mood_mind_bending,
+		epic: tx.mood_epic,
+		true_stories: tx.mood_true_stories,
+		chill: tx.mood_chill,
+		party: tx.mood_party,
+		feel_good: tx.mood_feel_good,
+		heavy: tx.mood_heavy,
+		focus: tx.mood_focus
+	});
+	const moodName = (m: string, name = '') => MOOD_NAMES()[m] ?? srv(name || m);
+
+	let raw = $state<{ video: S['ExploreOut'] } | { shelves: S['ShelvesOut'] } | null>(null);
+	const data = $derived.by((): Data | null => {
+		if (!raw) return null;
+		if ('video' in raw) {
+			const d = raw.video;
+			const vtile = (g: S['ExploreGenre']): Tile => ({ key: `${g.id}`, name: g.mood ? moodName(g.mood) : g.name, picture: g.backdrop_url ?? null, mood: g.mood ?? '', genre: g.mood ? null : g.id, ref: '' });
+			return {
+				video: true,
+				square: false,
+				credit: d.source === 'open' ? (kind === 'movie' ? tx.explore_credit_films : tx.explore_credit_tvmaze) : `${tx.explore_credit_tmdb}${d.rows.some((r) => r.key === 'service') ? ` ${tx.explore_justwatch}` : ''}`,
+				hero: d.hero.map(fromVideo),
+				rows: d.rows.map((r) => ({ key: r.key, name: videoRowName(r, d.source), logo: r.service_logo ?? null, items: r.items.map(fromVideo) })),
+				genres: d.genres.map(vtile),
+				moods: (d.moods ?? []).map(vtile),
+				genreNames: new Map(d.genres.map((g) => [g.id, g.name]))
+			};
+		}
+		const d = raw.shelves;
+		const stile = (t: S['ShelfTile']): Tile => ({ key: t.ref, name: t.mood ? moodName(t.mood, t.name) : srv(t.name), picture: t.picture ?? null, mood: t.mood ?? '', genre: null, ref: t.ref });
+		return {
+			video: false,
+			square: d.square,
+			credit: d.credit === 'listenbrainz_deezer' ? tx.explore_credit_music : srv(d.credit),
+			hero: d.hero.map(fromShelf),
+			rows: d.rows.map((r) => ({ key: r.key, name: shelfRowName(r), logo: null, items: r.items.map(fromShelf) })),
+			genres: d.genres.map(stile),
+			moods: d.moods.map(stile),
+			genreNames: new Map()
+		};
+	});
+	let error = $state('');
+	let genre = $state<Tile | null>(null);
+	let genreItems = $state<Item[] | null>(null);
+	$effect(() => {
+		const k = kind;
+		untrack(() => {
+			raw = null;
+			error = '';
+			genre = null;
+			at = 0;
+		});
+		const video = k === 'movie' || k === 'series';
+		(video
+			? get<S['ExploreOut']>('/trending/explore', { kind: k }).then((d) => {
+					if (k !== kind) return;
+					if (!d.available) return onunavailable();
+					raw = { video: d };
+					void loadFound([...d.hero, ...d.rows.flatMap((r) => r.items)]);
+				})
+			: get<S['ShelvesOut']>('/trending/shelves', { kind: k, language: untrack(() => i18n.lang) }).then((d) => {
+					if (k !== kind) return;
+					if (!d.available) return onunavailable();
+					raw = { shelves: d };
+				})
+		).catch((e) => {
+			if (k !== kind) return;
+			// an older server (no shelves for this type): Trending's list, as before
+			if (!video && e instanceof ApiError && e.status === 404) return onunavailable();
+			error = e instanceof ApiError ? e.message : String(e);
+		});
+	});
+	// a genre's or mood's page: its titles, more as it's scrolled (to its end, or 25 pages)
+	const MAX_PAGES = 25;
+	let tileSeq = 0;
+	let tilePage = 0;
+	let tileBusy = false;
+	let tileEnd = $state(false);
+	let nearEnd = false; // the end of what's shown is (nearly) on the screen
+	let root = $state<HTMLElement | null>(null);
+	function openTile(t: Tile) {
+		closePreview();
+		genre = t;
+		genreItems = null;
+		tilePage = 0;
+		tileBusy = false;
+		tileEnd = false;
+		// (to the top of the rows, where its page opens: the header's height above it)
+		const top = (root?.getBoundingClientRect().top ?? 0) + window.scrollY - 90;
+		if (top < window.scrollY) window.scrollTo({ top: Math.max(0, top) });
+		void more(++tileSeq, t);
+	}
+	async function more(seq = tileSeq, t: Tile | null = genre) {
+		if (!t || tileBusy || tileEnd || seq !== tileSeq) return;
+		tileBusy = true;
+		const page = tilePage + 1;
+		try {
+			let got: Item[];
+			if (isVideo) {
+				const v = await get<Video[]>('/trending/explore/genre', { kind, page, ...(t.mood ? { mood: t.mood } : { genre: t.genre ?? 0 }) });
+				void loadFound(v);
+				got = v.map(fromVideo);
+			} else {
+				got = (await get<Shelf[]>('/trending/shelves/tile', { kind, ref: t.ref, page })).map(fromShelf);
+			}
+			if (seq !== tileSeq) return;
+			const have = new Set((genreItems ?? []).map((i) => i.key));
+			const fresh = got.filter((i) => !have.has(i.key));
+			genreItems = [...(genreItems ?? []), ...fresh];
+			tilePage = page;
+			if (!fresh.length || page >= MAX_PAGES) tileEnd = true;
+		} catch (e) {
+			if (seq !== tileSeq) return;
+			if (genreItems === null) error = e instanceof ApiError ? e.message : String(e);
+			tileEnd = true; // (the rest: not this time)
+		} finally {
+			if (seq === tileSeq) tileBusy = false;
+		}
+		// still at the end (a tall screen, a short page): the next one too
+		if (seq === tileSeq && nearEnd && !tileEnd) requestAnimationFrame(() => void more(seq));
+	}
+	function sentinel(el: HTMLElement) {
+		const seen = new IntersectionObserver(
+			([e]) => {
+				nearEnd = e.isIntersecting;
+				if (nearEnd) void more();
+			},
+			{ rootMargin: '0px 0px 800px 0px' }
+		);
+		seen.observe(el);
+		return { destroy: () => seen.disconnect() };
+	}
+
+	// a title's status: the Library's chip (top right, its icon and colour; its words on
+	// hover and for screen readers)
+	const TONES: string[] = ['acquired', 'inplex', 'missing', 'downloading', 'upcoming', 'unmonitored'];
+	// (an album: its artist may be here, not it; its dialog says)
+	const titleId = (i: Item) => i.video?.title_id ?? (i.shelf?.album ? null : i.shelf?.title_id) ?? null;
+	const name = (i: Item) => (i.video ? local(i.video)?.name || i.video.name : (i.shelf?.name ?? ''));
+	const poster = (i: Item) => (i.video ? local(i.video)?.poster_url || i.video.poster_url : (i.shelf?.poster_url ?? null));
+	const about = (i: Item) => (i.video ? local(i.video)?.overview || i.video.overview : i.shelf?.overview) || '';
+	const wide = (i: Item) => (i.video ? i.video.backdrop_url : data?.square ? null : i.shelf?.backdrop_url) ?? null;
+	// the banner's poster (no wide picture): music's big cover, else the poster
+	const big = (i: Item) => (i.shelf?.backdrop_url && data?.square ? i.shelf.backdrop_url : poster(i));
+	function status(i: Item) {
+		const id = titleId(i);
+		const s = id ? (statusOf(id) ?? { label: tx.chip_in_library, tone: 'acquired' }) : null;
+		return s ?? (i.video && inServer(i.video.tmdb_id) ? { label: tx.in_app(serverApp), tone: 'inplex' } : null);
+	}
+	const toPick = (i: Item): Pick =>
+		i.video ? { summary: i.video } : { artist: i.shelf?.artist ?? null, album: i.shelf?.album ?? null, hit: i.shelf?.hit ?? null, cover: i.shelf?.poster_url ?? null };
+	// a title in the library: its page (for a requester: Explore's dialog, which says so)
+	function pick(i: Item) {
+		closePreview();
+		const id = titleId(i);
+		if (id && !requesting) location.assign(`/title/${id}`);
+		else onpick(toPick(i));
+	}
 
 	// ---- the banner: this week's top few, one at a time (by itself every 8 s, not while
 	// the pointer is on it, nor for anyone who'd rather nothing moved)
@@ -115,14 +258,21 @@
 		return () => clearInterval(t);
 	});
 	const hero = $derived(data?.hero[at] ?? null);
-	// "2026 · ★ 7.4 · Action, Adventure"
-	const genreNames = $derived(new Map((data?.genres ?? []).map((g) => [g.id, g.name])));
+	// "2026 · ★ 7.4 · Action, Adventure"; music: the artist; a book: its author and year
 	const heroFacts = (i: Item) =>
-		[meta(i), (i.genre_ids ?? []).map((g) => genreNames.get(g)).filter(Boolean).slice(0, 3).join(', ')].filter(Boolean).join(' · ');
+		i.video
+			? [meta(i), (i.video.genre_ids ?? []).map((g) => data?.genreNames.get(g)).filter(Boolean).slice(0, 3).join(', ')].filter(Boolean).join(' · ')
+			: meta(i);
+	const meta = (i: Item) =>
+		i.video
+			? [i.video.year, i.video.rating ? `★ ${i.video.rating.toFixed(1)}` : null].filter(Boolean).join(' · ')
+			: [i.shelf?.byline, i.shelf?.year].filter(Boolean).join(' · ');
 
 	// ---- trailers: a title's, read once (its details); the viewer plays them with sound
 	const trailers = new Map<string, Promise<S['Video'][]>>();
-	function trailersOf(i: Item): Promise<S['Video'][]> {
+	function trailersOf(item: Item): Promise<S['Video'][]> {
+		const i = item.video;
+		if (!i) return Promise.resolve([]); // (music, books, comics: none)
 		const key = `${i.kind}:${i.tmdb_id}`;
 		let p = trailers.get(key);
 		if (!p) {
@@ -151,24 +301,57 @@
 		clearTimeout(restTimer);
 		const el = e.currentTarget as HTMLElement;
 		restTimer = setTimeout(async () => {
-			const r = el.getBoundingClientRect();
-			// inside its row, clear of the row's ‹ › (CLEAR at each end)
 			const track = el.closest('.track') as HTMLElement | null;
 			previewing?.removeAttribute('data-previewing');
 			previewing = track;
 			track?.setAttribute('data-previewing', ''); // (its ‹ › stay shown under the card)
-			const row = track?.getBoundingClientRect() ?? { left: 16, right: window.innerWidth - 16 };
-			const lo = Math.max(16, row.left + CLEAR);
-			const hi = Math.min(window.innerWidth - 16, row.right - CLEAR);
-			const width = Math.min(340, hi - lo);
-			const left = Math.min(Math.max(lo, r.left + r.width / 2 - width / 2), hi - width);
-			const top = Math.max(8, Math.min(r.top - 24, window.innerHeight - 380));
+			anchor = el;
+			const at = place(el);
+			if (!at) return;
+			const { left, width } = at;
+			// (kept on the screen when it opens; from then on it moves with its poster)
+			const top = Math.max(8, Math.min(at.top, window.innerHeight - 380));
+			lift = at.top - top;
 			preview = { item: i, left, top, width, video: null, playing: false };
 			const t = await trailersOf(i);
 			const id = youtubeId(t[0]?.url);
 			if (preview?.item === i && id) preview = { ...preview, video: id };
 		}, 650);
 	}
+	// where the card goes: over its poster, inside its row clear of the row's ‹ › (CLEAR at
+	// each end); null when the poster is (mostly) off the screen
+	let anchor: HTMLElement | null = null;
+	let lift = 0; // how much higher than its place it opened (to stay on the screen)
+	function place(el: HTMLElement): { left: number; top: number; width: number } | null {
+		const r = el.getBoundingClientRect();
+		if (r.bottom < r.height / 3 || r.top > window.innerHeight - r.height / 3) return null;
+		const track = el.closest('.track') as HTMLElement | null;
+		const row = track?.getBoundingClientRect() ?? { left: 16, right: window.innerWidth - 16 };
+		if (r.right < row.left || r.left > row.right) return null; // (its row scrolled it away)
+		const lo = Math.max(16, row.left + CLEAR);
+		const hi = Math.min(window.innerWidth - 16, row.right - CLEAR);
+		const width = Math.min(340, hi - lo);
+		const left = Math.min(Math.max(lo, r.left + r.width / 2 - width / 2), hi - width);
+		// (over its poster as it scrolls: not held inside the screen, so it moves with it)
+		return { left, top: r.top - 24, width };
+	}
+	// the page (or a row) scrolled: the card follows its poster; gone with it
+	function follow() {
+		if (!preview || !anchor) return;
+		const at = place(anchor);
+		if (!at) return closePreview();
+		const top = at.top - lift;
+		if (at.left !== preview.left || top !== preview.top) preview = { ...preview, left: at.left, top, width: at.width };
+	}
+	$effect(() => {
+		const opts = { capture: true, passive: true };
+		document.addEventListener('scroll', follow, opts);
+		window.addEventListener('resize', follow);
+		return () => {
+			document.removeEventListener('scroll', follow, opts);
+			window.removeEventListener('resize', follow);
+		};
+	});
 	// off the poster, or off its preview: closed at once (onto the preview that opened over
 	// it: kept)
 	function leave(e: PointerEvent) {
@@ -181,6 +364,7 @@
 	function closePreview() {
 		clearTimeout(restTimer);
 		preview = null;
+		anchor = null;
 		previewing?.removeAttribute('data-previewing');
 		previewing = null;
 	}
@@ -321,10 +505,9 @@
 		seen.observe(row);
 		return { destroy: () => (row.removeEventListener('scroll', mark), seen.disconnect()) };
 	}
-	const meta = (i: Item) => [i.year, i.rating ? `★ ${i.rating.toFixed(1)}` : null].filter(Boolean).join(' · ');
 </script>
 
-<svelte:window onscroll={closePreview} onmessage={heard} />
+<svelte:window onmessage={heard} />
 
 {#snippet arrows()}
 	<!-- as the slideshow's: round, see-through, a thin chevron -->
@@ -348,92 +531,105 @@
 	</button>
 {/snippet}
 
+{#snippet tiles(list: Tile[], label: string, moods: boolean)}
+	<section class="row-wrap" aria-label={label}>
+		<h3 class="row-name">{label}</h3>
+		<div class="track tiles-track" use:ends>
+			<div class="scroller tiles" use:dragScroll>
+				{#each list as g (g.key)}
+					<button type="button" class="tile" class:mood={moods} data-mood={g.mood || null} onclick={() => openTile(g)}>
+						{#if g.picture}<img src={g.picture} alt="" loading="lazy" />{/if}
+						<span>{g.name}</span>
+					</button>
+				{/each}
+			</div>
+			{@render arrows()}
+		</div>
+	</section>
+{/snippet}
+
 {#if error}
 	<p class="notice error small">{error}</p>
 {:else if !data}
 	<div class="hero ghost" aria-hidden="true"></div>
 	<div class="ghost-row" aria-hidden="true">{#each Array(7) as _, n (n)}<span></span>{/each}</div>
-{:else if genre}
-	<div class="genre-head">
-		<button type="button" class="link" onclick={() => (genre = null)}>‹ {tx.explore_back}</button>
-		<h3>{genre.name}</h3>
-	</div>
-	{#if genreItems === null}
-		<div class="ghost-row" aria-hidden="true">{#each Array(7) as _, n (n)}<span></span>{/each}</div>
-	{:else}
-		<div class="grid">{#each genreItems as i (i.tmdb_id)}{@render card(i)}{/each}</div>
-	{/if}
 {:else}
+	<div class="explore" class:square={data.square} bind:this={root}>
+	{#if genre}
+		<div class="genre-head">
+			<button type="button" class="link" onclick={() => (genre = null)}>‹ {tx.explore_back}</button>
+			<h3>{genre.name}</h3>
+		</div>
+		{#if genreItems === null}
+			<div class="ghost-row" aria-hidden="true">{#each Array(7) as _, n (n)}<span></span>{/each}</div>
+		{:else if !genreItems.length}
+			<p class="muted small">{tx.nothing_to_show_now}</p>
+		{:else}
+			<div class="grid">{#each genreItems as i (i.key)}{@render card(i)}{/each}</div>
+			{#if !tileEnd}
+				<div class="ghost-row more" aria-hidden="true" use:sentinel>{#each Array(7) as _, n (n)}<span></span>{/each}</div>
+			{/if}
+		{/if}
+	{:else}
 	{#if hero}
-		<section class="hero" class:tall={!hero.backdrop_url} aria-label={rowName(data.rows[0])} use:swipe={(dir) => data && (at = (at + dir + data.hero.length) % data.hero.length)} onpointerenter={() => (resting = true)} onpointerleave={() => (resting = false)}>
-			{#key hero.tmdb_id}
-				{#if hero.backdrop_url}<img class="backdrop" src={hero.backdrop_url} alt="" />
+		{@const w = wide(hero)}
+		<section class="hero" class:tall={!w} class:square-hero={!w && data.square} aria-label={data.rows[0]?.name} use:swipe={(dir) => data && (at = (at + dir + data.hero.length) % data.hero.length)} onpointerenter={() => (resting = true)} onpointerleave={() => (resting = false)}>
+			{#key hero.key}
+				{#if w}<img class="backdrop" src={w} alt="" />
 				{:else}
-					<!-- no wide picture (films without a TMDB key): its poster, over a blurred copy -->
-					<img class="backdrop blurred" src={poster(hero)} alt="" />
-					<img class="hero-poster" src={poster(hero)} alt="" />
+					<!-- no wide picture (films without a TMDB key, albums, books): its poster (or
+					     cover), over a blurred copy -->
+					<img class="backdrop blurred" src={big(hero)} alt="" />
+					<img class="hero-poster" src={big(hero)} alt="" />
 				{/if}
 			{/key}
 			<div class="shade"></div>
 			<div class="copy">
 				<h3>{name(hero)}</h3>
-				<p class="facts">{heroFacts(hero)}</p>
-				{#if (local(hero)?.overview || hero.overview)}<p class="about">{local(hero)?.overview || hero.overview}</p>{/if}
+				{#if heroFacts(hero)}<p class="facts">{heroFacts(hero)}</p>{/if}
+				{#if about(hero)}<p class="about">{about(hero)}</p>{/if}
 				<div class="buttons">
-					{#if hero.title_id && !requesting}
-						<a class="button primary" href="/title/{hero.title_id}">{tx.explore_open}</a>
+					{#if titleId(hero) && !requesting}
+						<a class="button primary" href="/title/{titleId(hero)}">{tx.explore_open}</a>
 					{:else}
 						<button type="button" class="primary" onclick={() => pick(hero)}>{requesting ? tx.request : tx.nav_add}</button>
 					{/if}
-					<button type="button" onclick={() => playTrailer(hero)}>▶ {tx.trailer}</button>
+					{#if hero.video}<button type="button" onclick={() => playTrailer(hero)}>▶ {tx.trailer}</button>{/if}
 				</div>
 			</div>
 			{#if data.hero.length > 1}
 				<div class="dots">
-					{#each data.hero as h, n (h.tmdb_id)}<button type="button" class:on={n === at} aria-label={name(h)} onclick={() => (at = n)}></button>{/each}
+					{#each data.hero as h, n (h.key)}<button type="button" class:on={n === at} aria-label={name(h)} onclick={() => (at = n)}></button>{/each}
 				</div>
 			{/if}
 		</section>
 	{/if}
 
-	{#each data.rows as r, n (`${r.key}:${r.service}:${n}`)}
-		<section class="row-wrap" aria-label={rowName(r)}>
+	{#each data.rows as r, n (`${r.key}:${r.name}:${n}`)}
+		<section class="row-wrap" aria-label={r.name}>
 			<h3 class="row-name">
-				{#if r.service_logo}<img class="logo" src={r.service_logo} alt="" />{/if}{rowName(r)}
+				{#if r.logo}<img class="logo" src={r.logo} alt="" />{/if}{r.name}
 			</h3>
 			<div class="track" use:ends>
-				<div class="scroller" use:dragScroll>{#each r.items as i (i.tmdb_id)}{@render card(i)}{/each}</div>
+				<div class="scroller" use:dragScroll>{#each r.items as i (i.key)}{@render card(i)}{/each}</div>
 				{@render arrows()}
 			</div>
 		</section>
-		{#if n === 0 && data.genres.length}
-			<section class="row-wrap" aria-label={tx.explore_genres}>
-				<h3 class="row-name">{tx.explore_genres}</h3>
-				<div class="track tiles-track" use:ends>
-					<div class="scroller tiles" use:dragScroll>
-						{#each data.genres as g (g.id)}
-							<button type="button" class="tile" onclick={() => openGenre(g)}>
-								{#if g.backdrop_url}<img src={g.backdrop_url} alt="" loading="lazy" />{/if}
-								<span>{g.name}</span>
-							</button>
-						{/each}
-					</div>
-					{@render arrows()}
-				</div>
-			</section>
-		{/if}
+		<!-- genres after the first row; moods after the second (or the genres, with one row) -->
+		{#if n === 0 && data.genres.length}{@render tiles(data.genres, tx.explore_genres, false)}{/if}
+		{#if n === Math.min(1, data.rows.length - 1) && data.moods.length}{@render tiles(data.moods, tx.explore_moods, true)}{/if}
 	{/each}
-	<p class="credit muted small">
-		{#if data.source === 'open'}{kind === 'movie' ? tx.explore_credit_films : tx.explore_credit_tvmaze}
-		{:else}{tx.explore_credit_tmdb}{#if data.rows.some((r) => r.key === 'service')} {tx.explore_justwatch}{/if}{/if}
-	</p>
+	{#if data.credit}<p class="credit muted small">{data.credit}</p>{/if}
+	{/if}
+	</div>
 {/if}
 
 {#if preview}
 	{@const i = preview.item}
-	<div class="preview" style:left="{preview.left}px" style:top="{preview.top}px" style:width="{preview.width}px" role="dialog" aria-label={name(i)} tabindex="-1" onpointerleave={leave}>
+	{@const w = wide(i)}
+	<div class="preview" class:square={data?.square} style:left="{preview.left}px" style:top="{preview.top}px" style:width="{preview.width}px" role="dialog" aria-label={name(i)} tabindex="-1" onpointerleave={leave}>
 		<div class="screen">
-			{#if i.backdrop_url}<img src={i.backdrop_url} alt="" />
+			{#if w}<img src={w} alt="" />
 			{:else if poster(i)}<img class="blurred" src={poster(i)} alt="" /><img class="mini" src={poster(i)} alt="" />{/if}
 			{#if preview.video}
 				<iframe class:shown={preview.playing} src={embed(preview.video)} title={tx.trailer} allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" onload={listen}></iframe>
@@ -441,12 +637,12 @@
 		</div>
 		<div class="p-body">
 			<strong>{name(i)}</strong>
-			<span class="muted small">{meta(i)}</span>
-			{#if local(i)?.overview || i.overview}<p class="small p-about">{local(i)?.overview || i.overview}</p>{/if}
+			{#if meta(i)}<span class="muted small">{meta(i)}</span>{/if}
+			{#if about(i)}<p class="small p-about">{about(i)}</p>{/if}
 			<div class="buttons">
-				{#if i.title_id && !requesting}<a class="button primary small" href="/title/{i.title_id}">{tx.explore_open}</a>
+				{#if titleId(i) && !requesting}<a class="button primary small" href="/title/{titleId(i)}">{tx.explore_open}</a>
 				{:else}<button type="button" class="primary small" onclick={() => pick(i)}>{requesting ? tx.request : tx.nav_add}</button>{/if}
-				<button type="button" class="small" onclick={() => playTrailer(i)}>▶ {tx.trailer}</button>
+				{#if i.video}<button type="button" class="small" onclick={() => playTrailer(i)}>▶ {tx.trailer}</button>{/if}
 			</div>
 		</div>
 	</div>
@@ -789,6 +985,82 @@
 	.tile:focus-visible {
 		outline: 2px solid var(--accent);
 	}
+	/* mood tiles: the picture under the mood's own colour, its name as said */
+	.tile.mood {
+		--tint: #5b6cd6;
+	}
+	.tile[data-mood='cozy'] {
+		--tint: #d98a2b;
+	}
+	.tile[data-mood='funny'] {
+		--tint: #d4b21c;
+	}
+	.tile[data-mood='romantic'],
+	.tile[data-mood='feel_good'] {
+		--tint: #d8527f;
+	}
+	.tile[data-mood='thrilling'],
+	.tile[data-mood='heavy'] {
+		--tint: #c23b2f;
+	}
+	.tile[data-mood='spooky'] {
+		--tint: #7a3fc2;
+	}
+	.tile[data-mood='mind_bending'] {
+		--tint: #1f9e95;
+	}
+	.tile[data-mood='epic'] {
+		--tint: #2f6fd1;
+	}
+	.tile[data-mood='true_stories'] {
+		--tint: #5f8a4a;
+	}
+	.tile[data-mood='chill'] {
+		--tint: #2b9fc7;
+	}
+	.tile[data-mood='party'] {
+		--tint: #c23bb3;
+	}
+	.tile[data-mood='focus'] {
+		--tint: #4b4fb8;
+	}
+	.tile.mood img {
+		filter: brightness(0.75) saturate(0.85);
+	}
+	.tile.mood::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		background: linear-gradient(
+			135deg,
+			color-mix(in srgb, var(--tint) 88%, transparent) 0%,
+			color-mix(in srgb, var(--tint) 45%, transparent) 55%,
+			rgb(0 0 0 / 0.3) 100%
+		);
+	}
+	.tile.mood span {
+		z-index: 1;
+		top: 0.7rem;
+		bottom: auto;
+		text-transform: none;
+		letter-spacing: 0;
+		font-size: 1.15rem;
+		line-height: 1.2;
+	}
+	/* music: square covers */
+	.square .pic {
+		aspect-ratio: 1 / 1;
+	}
+	.square .scroller:not(.tiles) {
+		grid-auto-columns: clamp(8rem, 26vw, 10.5rem);
+	}
+	.square .grid {
+		grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+	}
+	.hero.square-hero .hero-poster,
+	.preview.square .mini {
+		aspect-ratio: 1 / 1;
+	}
 	@media (hover: hover) and (pointer: fine) {
 		.tile:hover img {
 			transform: scale(1.05);
@@ -798,6 +1070,12 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(7.25rem, 1fr));
 		gap: 1rem 0.75rem;
+	}
+	.ghost-row.more {
+		margin-top: 1rem;
+	}
+	.square .ghost-row span {
+		aspect-ratio: 1 / 1;
 	}
 	.genre-head {
 		display: flex;

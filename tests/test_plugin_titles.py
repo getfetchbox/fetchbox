@@ -426,3 +426,59 @@ async def test_a_search_results_pictures_before_its_added(zines: Any, c: httpx.A
         Zines.title = old  # type: ignore[method-assign]
         with contextlib.suppress(AttributeError):
             del Zines.pictures  # type: ignore[attr-defined]
+
+
+async def test_a_kinds_own_explore(zines: Any, c: httpx.AsyncClient) -> None:
+    """Plugin API 1.9: explore() gives Explore's rows, genres and moods; browse() a tile's."""
+    from fetchbox_plugin import Shelf, Shelves, Tile
+
+    calls: list[str] = []
+
+    def hit(n: int) -> Hit:
+        return Hit(f"z{n}", f"Zine {n}", 2020, "", f"https://pic/{n}.jpg",
+                   backdrop_url=f"https://wide/{n}.jpg" if n == 1 else None)  # fmt: skip
+
+    async def explore(self: Any, ctx: Any) -> Shelves:
+        calls.append("explore")
+        return Shelves(
+            rows=[Shelf("New this week", [hit(n) for n in range(1, 6)]),
+                  Shelf("Too short", [hit(9)])],
+            hero=[hit(1)], genres=[Tile("genre:art", "Art", "https://pic/art.jpg")],
+            moods=[Tile("mood:cozy", mood="cozy", picture="https://pic/c.jpg"),
+                   Tile("x", "No mood")],
+            credit="From Zine Vine",
+        )  # fmt: skip
+
+    async def browse(self: Any, ctx: Any, ref: str, page: int = 1) -> list[Hit]:
+        calls.append(f"{ref}#{page}")
+        return [hit(2), Hit("nopic", "No picture")]
+
+    # a kind without explore(): none (its Popular list stays)
+    got = (await c.get("/trending/shelves", params={"kind": "zines"})).json()
+    assert got["available"] is False
+    Zines.explore = explore  # type: ignore[method-assign]
+    Zines.browse = browse  # type: ignore[method-assign]
+    try:
+        r = await c.post("/plugins/kinds/zines/titles", json={"ref": "z2", "monitor": "none"})
+        tid = r.json()["id"]
+        got = (await c.get("/trending/shelves", params={"kind": "zines"})).json()
+        assert got["available"] and got["credit"] == "From Zine Vine" and not got["square"]
+        [row] = got["rows"]  # (a row of fewer than 4: left out)
+        assert row["name"] == "New this week" and len(row["items"]) == 5
+        assert row["items"][1]["title_id"] == tid and row["items"][1]["hit"]["ref"] == "z2"
+        assert got["hero"][0]["backdrop_url"] == "https://wide/1.jpg"
+        assert [g["name"] for g in got["genres"]] == ["Art"]
+        assert [m["mood"] for m in got["moods"]] == ["cozy"]  # (one without a mood: not one)
+        await c.get("/trending/shelves", params={"kind": "zines"})
+        assert calls == ["explore"]  # (kept)
+        tile = (
+            await c.get("/trending/shelves/tile", params={"kind": "zines", "ref": "mood:cozy"})
+        ).json()
+        assert [i["name"] for i in tile] == ["Zine 2"] and tile[0]["title_id"] == tid
+        assert calls[-1] == "mood:cozy#1"
+        params = {"kind": "zines", "ref": "mood:cozy", "page": 2}
+        await c.get("/trending/shelves/tile", params=params)
+        assert calls[-1] == "mood:cozy#2"
+    finally:
+        del Zines.explore
+        del Zines.browse

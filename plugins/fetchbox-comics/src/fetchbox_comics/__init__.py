@@ -68,6 +68,25 @@ except ImportError:  # pragma: no cover
 NEW_API = "overview" in getattr(Item, "__dataclass_fields__", {})
 # Plugin API 1.7 (Fetchbox 0.14.5) gives a series its other names (a manga's Japanese one)
 ALIASES = "aliases" in getattr(Hit, "__dataclass_fields__", {})
+# Plugin API 1.9 (Fetchbox 0.19.0): Explore's rows, genres and moods, and a wide picture
+try:
+    from fetchbox_plugin import Shelf, Shelves, Tile
+except ImportError:  # pragma: no cover
+    Shelf = Shelves = Tile = None  # type: ignore[assignment,misc]
+BACKDROPS = "backdrop_url" in getattr(Hit, "__dataclass_fields__", {})
+# Explore's genres (AniList's), and moods: genres in it and genres kept out
+GENRES = ["Action", "Adventure", "Comedy", "Drama", "Fantasy", "Horror", "Mystery",
+          "Psychological", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural",
+          "Thriller"]  # fmt: skip
+MOODS: dict[str, tuple[list[str], list[str]]] = {
+    "cozy": (["Slice of Life"], ["Horror", "Psychological", "Thriller"]),
+    "funny": (["Comedy"], ["Horror", "Psychological"]),
+    "romantic": (["Romance"], ["Horror"]),
+    "thrilling": (["Thriller"], ["Comedy"]),
+    "spooky": (["Horror", "Supernatural"], ["Comedy", "Romance"]),
+    "mind_bending": (["Psychological", "Mystery"], ["Comedy"]),
+    "epic": (["Adventure", "Fantasy"], ["Comedy", "Slice of Life", "Romance"]),
+}
 SERIES_WORDS = 3000  # a series' description kept (its page shows the first lines, More the rest)
 ISSUE_WORDS = 2000  # an issue's
 CREATORS = 3  # the people named under a series' name: those on most of its issues
@@ -97,6 +116,27 @@ def _as_manga(h: Hit) -> Hit:
         return h
     facts = list(h.facts or [])
     return replace(h, facts=[*facts[:1], "Manga", *facts[1:]])
+
+
+def _cover(m: dict[str, Any]) -> str | None:
+    c = m.get("coverImage") or {}
+    return c.get("extraLarge") or c.get("large")
+
+
+def _manga_hit(m: dict[str, Any]) -> Hit:
+    """An AniList manga as a search result (its banner, for Explore's, where there's one)."""
+    more: dict[str, Any] = {}
+    if NEW_API:
+        more = {"byline": anilist.creators(m), "facts": anilist.facts(m)}
+    if ALIASES:
+        more["aliases"] = anilist.aliases(m)
+    if BACKDROPS and m.get("bannerImage"):
+        more["backdrop_url"] = m["bannerImage"]
+    return Hit(
+        ref=f"{anilist.PREFIX}-{m['id']}", name=anilist.name(m), year=anilist.year(m),
+        overview=anilist.about(m, 400), poster_url=(m.get("coverImage") or {}).get("large"),
+        **more,
+    )  # fmt: skip
 
 
 def _facts(v: dict[str, Any]) -> list[str]:
@@ -206,19 +246,62 @@ class Comics(MediaKind):
         return out
 
     async def _manga_search(self, ctx: Any, text: str) -> list[Hit]:
-        out = []
-        for m in await AniList(ctx).search(text):
-            more: dict[str, Any] = {}
-            if NEW_API:
-                more = {"byline": anilist.creators(m), "facts": anilist.facts(m)}
-            if ALIASES:
-                more["aliases"] = anilist.aliases(m)
-            out.append(Hit(
-                ref=f"{anilist.PREFIX}-{m['id']}", name=anilist.name(m), year=anilist.year(m),
-                overview=anilist.about(m, 400), poster_url=(m.get("coverImage") or {}).get("large"),
-                **more,
-            ))  # fmt: skip
-        return out
+        return [_manga_hit(m) for m in await AniList(ctx).search(text)]
+
+    async def explore(self, ctx: Any) -> Any:
+        """(API 1.9) Explore: the week's new issues (ComicVine), AniList's trending,
+        popular and top rated manga and its popular manhwa; AniList's genres and moods, each
+        tile with a picture of one of its manga."""
+        al = AniList(ctx)
+
+        async def safe(coro: Any) -> list[Any]:
+            try:
+                return list(await coro)
+            except Exception:  # (one list not read: the others still are)
+                return []
+
+        new = await safe(self.popular(ctx, "week"))
+        trending = await safe(al.browse("TRENDING_DESC"))
+        popular = await safe(al.browse("POPULARITY_DESC"))
+        top = await safe(al.browse("SCORE_DESC"))
+        manhwa = await safe(al.browse("POPULARITY_DESC", country="KR"))
+        pool = list({m["id"]: m for m in [*trending, *popular, *top, *manhwa]}.values())
+        taken: set[str] = set()
+
+        def picture(inc: list[str], exc: list[str]) -> str | None:
+            fits = [m for m in pool if set(inc) & set(m.get("genres") or [])
+                    and not set(exc) & set(m.get("genres") or [])]  # fmt: skip
+            pics = [p for m in fits for p in (m.get("bannerImage"), _cover(m)) if p]
+            pic = next((p for p in pics if p not in taken), None)
+            if pic:
+                taken.add(pic)
+            return pic
+
+        genres = [Tile(ref=f"genre:{g}", name=g, picture=p)
+                  for g in GENRES if (p := picture([g], []))]  # fmt: skip
+        moods = [Tile(ref=f"mood:{k}", mood=k, picture=p)
+                 for k, (inc, exc) in MOODS.items() if (p := picture(inc, exc))]  # fmt: skip
+        hits = [[_manga_hit(m) for m in x] for x in (trending, popular, top, manhwa)]
+        return Shelves(
+            hero=[h for m, h in zip(trending, hits[0], strict=True) if m.get("bannerImage")][:5],
+            rows=[Shelf("New this week", new), Shelf("Trending manga", hits[0]),
+                  Shelf("Popular manga", hits[1]), Shelf("Top rated manga", hits[2]),
+                  Shelf("Popular manhwa", hits[3])],
+            genres=genres, moods=moods, credit="From ComicVine and AniList",
+        )  # fmt: skip
+
+    async def browse(self, ctx: Any, ref: str, page: int = 1) -> list[Hit]:
+        """(API 1.9) A genre's or mood's manga, the most popular first."""
+        what, _, key = ref.partition(":")
+        exc: list[str] = []
+        if what == "genre" and key in GENRES:
+            inc = [key]
+        elif what == "mood" and key in MOODS:
+            inc, exc = MOODS[key]
+        else:
+            return []
+        got = await AniList(ctx).browse("POPULARITY_DESC", inc, exc or None, n=40, page=page)
+        return [_manga_hit(m) for m in got]
 
     async def _cv_search(self, ctx: Any, text: str) -> list[Hit]:
         out = []
@@ -413,6 +496,26 @@ class ComicsPlugin(Plugin):
                 "ComicVine の利用制限に達しました。1 時間後にもう一度お試しください"
             ),
             "The ComicVine key works": "ComicVine のキーは有効です",
+            "New this week": "今週の新刊",
+            "Trending manga": "トレンドのマンガ",
+            "Popular manga": "人気のマンガ",
+            "Top rated manga": "高評価のマンガ",
+            "Popular manhwa": "人気のマンファ",
+            "From ComicVine and AniList": "ComicVine と AniList より",
+            "Action": "アクション",
+            "Adventure": "アドベンチャー",
+            "Comedy": "コメディ",
+            "Drama": "ドラマ",
+            "Fantasy": "ファンタジー",
+            "Horror": "ホラー",
+            "Mystery": "ミステリー",
+            "Psychological": "サイコ",
+            "Romance": "恋愛",
+            "Sci-Fi": "SF",
+            "Slice of Life": "日常",
+            "Sports": "スポーツ",
+            "Supernatural": "超常",
+            "Thriller": "スリラー",
         },
         "ru": {
             "Comics": "Комиксы",
@@ -431,6 +534,26 @@ class ComicsPlugin(Plugin):
                 "Лимит запросов ComicVine: попробуйте через час"
             ),
             "The ComicVine key works": "Ключ ComicVine работает",
+            "New this week": "Новое на этой неделе",
+            "Trending manga": "Манга в тренде",
+            "Popular manga": "Популярная манга",
+            "Top rated manga": "Манга с высшим рейтингом",  # noqa: RUF001
+            "Popular manhwa": "Популярная манхва",
+            "From ComicVine and AniList": "Из ComicVine и AniList",
+            "Action": "Боевик",
+            "Adventure": "Приключения",
+            "Comedy": "Комедия",
+            "Drama": "Драма",
+            "Fantasy": "Фэнтези",
+            "Horror": "Ужасы",
+            "Mystery": "Детектив",
+            "Psychological": "Психологическое",
+            "Romance": "Романтика",
+            "Sci-Fi": "Научная фантастика",
+            "Slice of Life": "Повседневность",
+            "Sports": "Спорт",
+            "Supernatural": "Сверхъестественное",
+            "Thriller": "Триллер",
         },
     }
     # Fetchbox: the plugin API it's written for; a Fetchbox without API 1 refuses it
