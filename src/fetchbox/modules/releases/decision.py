@@ -308,7 +308,7 @@ def _upgrade_rejection(
     profile: ProfileSpec, ex: Existing, tier: int, revision: int, score: int
 ) -> Rejection | None:
     if not profile.upgrade_allowed:
-        return Rejection(code="upgrades_disabled", message=f"{profile.name} doesn't swap copies")
+        return Rejection(code="upgrades_disabled", message=f"upgrades are off for {profile.name}")
     if _cutoff_met(profile, ex.quality, ex.format_score):
         # (a list stops at its top kind; one set through the API may stop lower)
         top = profile.cutoff_index == len(profile.ladder) - 1
