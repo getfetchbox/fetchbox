@@ -393,7 +393,7 @@ def create_app(
             enabled=not settings.no_plugins, health=state.health,
         )  # fmt: skip
         await app.state.plugins.start()
-        from fetchbox.modules.system import autoupdate
+        from fetchbox.plugin import autoupdate
 
         autoupdate.register(jobs, state.scheduler, app, db)  # (Fetchbox's and plugins')
         from fetchbox.plugin.titles import REFRESH_ALL, PluginTitles

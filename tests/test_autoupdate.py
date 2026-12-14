@@ -10,8 +10,8 @@ from typing import Any
 import httpx
 import pytest
 
-from fetchbox.modules.system import autoupdate
 from fetchbox.modules.system.config import UpdatesConfig
+from fetchbox.plugin import autoupdate
 
 
 class Checker:
