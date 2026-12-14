@@ -12231,6 +12231,12 @@ export interface components {
         /** UpdateOut */
         UpdateOut: {
             /**
+             * Can Auto Install
+             * @description This copy can install updates by itself (the desktop app, started by its tray, installed where an update can replace it)
+             * @default false
+             */
+            can_auto_install: boolean;
+            /**
              * Can Install
              * @description It can be installed from here: the desktop app, started by its tray, with an installer for this computer in the release
              * @default false

@@ -156,6 +156,8 @@ export const messages: Messages = {
 	change_for_this_title: '）· このタイトルだけ変更',
 	changed: (join: unknown) => `変更：${sv(join)}`,
 	check_for_updates_asks_github: '更新を確認する（GitHub に問い合わせ）',
+	install_updates_automatically: '更新を自動でインストール（インポート中でないとき）',
+	update_automatically: '自動で更新',
 	check_it_on_musicbrainz: 'MusicBrainz で確認 ↗',
 	check_it_on_tmdb: 'TMDB で確認 ↗',
 	check_library: 'ライブラリを確認',

@@ -20,6 +20,28 @@
 	let plugins = $state<P[] | null>(null);
 	let error = $state('');
 	let busy = $state('');
+	// each plugin updated by itself from Fetchbox's latest release (Settings: updates.plugins)
+	let autoUpdate = $state<Record<string, boolean>>({});
+	let checking = $state(true); // (updates are only found while checking for them is on)
+	let autoKnown = $state(false); // (the boxes show once the saved choice is known)
+	$effect(() => {
+		get<S['ConfigOut']>('/system/config')
+			.then((c) => {
+				const u = (c.config as { updates?: { check?: boolean; plugins?: Record<string, boolean> } }).updates;
+				autoUpdate = { ...(u?.plugins ?? {}) };
+				checking = u?.check ?? true;
+				autoKnown = true;
+			})
+			.catch(() => {});
+	});
+	async function setAuto(p: P, on: boolean) {
+		try {
+			await patch('/system/config', { updates: { plugins: { [p.id]: on } } });
+			autoUpdate = { ...autoUpdate, [p.id]: on };
+		} catch (e) {
+			error = e instanceof ApiError ? e.message : String(e);
+		}
+	}
 	let open = $state<Record<string, boolean>>({});
 
 	async function load() {
@@ -172,6 +194,10 @@
 					</div>
 				</div>
 				{#if p.description}<p class="small">{srv(p.description)}</p>{/if}
+				{#if autoKnown}<label class="check small auto"
+					><input type="checkbox" checked={autoUpdate[p.id] ?? false} disabled={!checking} onchange={(e) => setAuto(p, e.currentTarget.checked)} />
+					{tx.update_automatically}</label
+				>{/if}
 				<p class="muted small">
 					{uses(p)}{#if p.contributes.length}{tx.adds(' · ', p.contributes.map((c) => c.name).join(', '))}{/if}
 					{#if p.homepage} · <a href={p.homepage} target="_blank" rel="noreferrer">{tx.homepage}</a>{/if}

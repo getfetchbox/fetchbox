@@ -142,6 +142,8 @@ export const en = {
 	change_for_this_title: ') · Change for this title',
 	changed: (join: unknown) => `changed: ${sv(join)}`,
 	check_for_updates_asks_github: 'Check for updates (asks GitHub)',
+	install_updates_automatically: 'Install updates automatically (when nothing is being imported)',
+	update_automatically: 'Update automatically',
 	check_it_on_musicbrainz: 'Check it on MusicBrainz ↗',
 	check_it_on_tmdb: 'Check it on TMDB ↗',
 	check_library: 'Check library',

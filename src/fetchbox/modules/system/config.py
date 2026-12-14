@@ -107,6 +107,14 @@ class UpdatesConfig(BaseModel):
         default=True,
         description="Check GitHub for a newer Fetchbox release (every 6 hours at most)",
     )
+    auto_install: bool = Field(
+        default=False,
+        description="Install a newer Fetchbox by itself (the desktop app: when nothing is "
+        "being imported)",
+    )
+    plugins: dict[str, bool] = Field(
+        default={}, description="A plugin (its id) updated by itself from the latest release"
+    )
 
 
 class PatternRule(BaseModel):
