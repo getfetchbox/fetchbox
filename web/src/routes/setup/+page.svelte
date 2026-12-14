@@ -229,7 +229,7 @@
 					<label class="field"
 						><span>{tx.setup_quality_list}</span>
 						<select bind:value={quality[k]} disabled={!profiles.length}>
-							{#each listsOf(k) as p (p.id)}<option value={p.id}>{p.name}{p.name === '1080p' ? ` (${tx.recommended_lower})` : ''}</option>{/each}
+							{#each listsOf(k) as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
 						</select></label
 					>
 				</fieldset>

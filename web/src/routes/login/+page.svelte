@@ -90,6 +90,8 @@
 				/* storage blocked: admin next time */
 			}
 			session.me = await get<S['Me']>('/auth/me');
+			// the admin just made (the first sign-up): straight on to setting Fetchbox up
+			if (setup) return void (await goto('/setup'));
 			const next = page.url.searchParams.get('next');
 			await goto(next && next.startsWith('/') && !next.startsWith('//') ? next : '/');
 		} catch (err) {
