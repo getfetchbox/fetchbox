@@ -429,6 +429,21 @@ class UpdateOut(BaseModel):
     installing: str | None = Field(
         default=None, description="Asked to install this version: the tray is on it"
     )
+    can_auto_install: bool = Field(
+        default=False,
+        description="This copy can install updates by itself (the desktop app, started by "
+        "its tray, installed where an update can replace it)",
+    )
+
+
+def _self_updating() -> bool:
+    """The desktop app, started by its tray, installed where an update can replace it."""
+    import os
+
+    from fetchbox import updater
+    from fetchbox.modules.auth.deps import TRAY_ENV
+
+    return bool(os.environ.get(TRAY_ENV)) and updater.installed_app() is not None
 
 
 def _installable(info: Any) -> bool:
@@ -458,6 +473,7 @@ async def check_updates(request: Request, fresh: bool = False) -> UpdateOut:
         **asdict(info),
         can_install=_installable(info),
         installing=getattr(request.app.state, "install_requested", None),
+        can_auto_install=_self_updating(),
     )
 
 

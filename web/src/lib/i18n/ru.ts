@@ -154,6 +154,8 @@ export const messages: Messages = {
 	change_for_this_title: ') · Изменить для этого названия',
 	changed: (join: unknown) => `изменено: ${sv(join)}`,
 	check_for_updates_asks_github: 'Проверять обновления (через GitHub)',
+	install_updates_automatically: 'Устанавливать обновления автоматически (когда ничего не импортируется)',
+	update_automatically: 'Обновлять автоматически',
 	check_it_on_musicbrainz: 'Проверить в MusicBrainz ↗',
 	check_it_on_tmdb: 'Проверить в TMDB ↗',
 	check_library: 'Проверить библиотеку',

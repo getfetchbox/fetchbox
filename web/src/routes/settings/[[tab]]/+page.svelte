@@ -155,7 +155,7 @@
 
 	type Cfg = {
 		tmdb: { api_key: string | null; language: string };
-		updates?: { check: boolean };
+		updates?: { check: boolean; auto_install?: boolean; plugins?: Record<string, boolean> };
 		tvdb?: { api_key: string | null; pin: string | null };
 		search: Record<string, unknown>;
 	};
@@ -518,6 +518,12 @@
 			update = await get<S['UpdateOut']>('/system/updates', { fresh: true });
 		});
 
+	// install a newer Fetchbox by itself (the desktop app; when nothing's being imported)
+	const setAutoInstall = (on: boolean) =>
+		act('updates', async () => {
+			await patch('/system/config', { updates: { auto_install: on } });
+			if (config?.config.updates) config.config.updates.auto_install = on;
+		});
 	const setUpdates = (on: boolean) =>
 		act('updates', async () => {
 			await patch('/system/config', { updates: { check: on } });
@@ -1253,6 +1259,12 @@
 									><input type="checkbox" checked={config?.config.updates?.check ?? true}
 										onchange={(e) => setUpdates(e.currentTarget.checked)} /> {tx.check_for_updates_asks_github}</label
 								>
+								{#if update?.can_auto_install}
+									<label class="muted small inline-check"
+										><input type="checkbox" checked={config?.config.updates?.auto_install ?? false} disabled={!(config?.config.updates?.check ?? true)}
+											onchange={(e) => setAutoInstall(e.currentTarget.checked)} /> {tx.install_updates_automatically}</label
+									>
+								{/if}
 							</td>
 						</tr>
 						<tr>

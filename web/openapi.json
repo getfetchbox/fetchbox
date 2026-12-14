@@ -17042,6 +17042,12 @@
    },
    "UpdateOut": {
     "properties": {
+     "can_auto_install": {
+      "default": false,
+      "description": "This copy can install updates by itself (the desktop app, started by its tray, installed where an update can replace it)",
+      "title": "Can Auto Install",
+      "type": "boolean"
+     },
      "can_install": {
       "default": false,
       "description": "It can be installed from here: the desktop app, started by its tray, with an installer for this computer in the release",
