@@ -651,7 +651,7 @@
 
 	<div hidden={tab !== 'rules'}>
 	<section id="rules">
-		<h2>{tx.download_rules}</h2>
+		<h2>{tx.tab_rules}</h2>
 		<p class="muted small">{tx.what_gets_downloaded_in_one_place}</p>
 		{#if tab === 'rules'}<DownloadRules />{/if}
 	</section>
@@ -1181,14 +1181,14 @@
 
 	<div hidden={tab !== 'users'}>
 	<section id="users">
-		<h2>{tx.users}</h2>
+		<h2>{tx.tab_users}</h2>
 		{#if tab === 'users'}<UsersCard />{/if}
 	</section>
 	</div>
 
 	<div hidden={tab !== 'apps'}>
 	<section id="api-keys">
-		<h2>{tx.api_keys}</h2>
+		<h2>{tx.tab_apps}</h2>
 		{#if tab === 'apps'}<KeysCard />{/if}
 	</section>
 	</div>

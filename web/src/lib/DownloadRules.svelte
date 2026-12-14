@@ -339,9 +339,9 @@
 
 {#if rules && search && kr}
 	{@const kind = tab as Kind}
-	<!-- 1. quality -->
+	<!-- 1. default: the list a new title of this type gets -->
 	<div class="card stack">
-		<h3>{tx.quality}</h3>
+		<h3>{tx.default_heading}</h3>
 		<label class="field"
 			><span>{tx.default_quality_for_new(kind === 'movie' ? 'movies' : kind === 'series' ? 'shows' : 'artists')}</span>
 			<select value={effectiveDefault(kind)} onchange={(e) => (kr.default_profile_id = e.currentTarget.value)}>
@@ -350,8 +350,12 @@
 		>
 		{#if others(kind)}<p class="muted small">{tx.another_quality_chosen_on_its_page(others(kind), kind === 'movie' ? 'movie' : kind === 'series' ? 'show' : 'artist', others(kind) === 1 ? ' uses' : 's use')}</p>{/if}
 		<button class="primary narrow" onclick={saveRules} disabled={!!busy}>{tx.save}</button>
+	</div>
 
-		{#if drafts.length}
+	<!-- 2. quality: each resolution's list, best first, and the sizes -->
+	{#if drafts.length}
+		<div class="card stack">
+			<h3>{tx.quality}</h3>
 			<div class="editor stack">
 				<p class="muted small">{tx.quality_section_hint(per)}</p>
 				{#each drafts as d (d.id)}
@@ -401,8 +405,8 @@
 					<button class="link" onclick={newProfile} disabled={!!busy}>{tx.make_a_custom_one}</button>
 				</div>
 			</div>
-		{/if}
-	</div>
+		</div>
+	{/if}
 
 	<!-- choosing between copies -->
 	<div class="card stack">
@@ -586,8 +590,8 @@
 		justify-self: start;
 	}
 	.editor {
-		border-top: 1px solid var(--border);
-		padding-top: 0.75rem;
+		/* (its own card now: no line above it) */
+		padding-top: 0;
 	}
 	/* the quality rows: allowed, name, good enough at, the slider; on phones the slider
 	   takes the whole width under the rest */
