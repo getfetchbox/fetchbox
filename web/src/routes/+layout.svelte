@@ -13,6 +13,7 @@
 	import { isAdmin } from '#lib/signIn.ts';
 	import { showFullTextOnHover } from '#lib/fullText.ts';
 	import { letGoAfterDialogs } from '#lib/dialogFocus.ts';
+	import { clearableFields } from '#lib/clearable.ts';
 	import { i18n } from '#lib/i18n/index.svelte.ts';
 	import { loadPluginWords } from '#lib/i18n/pluginWords.ts';
 	import { loadTitleNames } from '#lib/i18n/titles.svelte.ts';
@@ -22,6 +23,7 @@
 	$effect(() => showFullTextOnHover());
 	// a dialog closed with Escape leaves no highlight on the row that opened it
 	$effect(() => letGoAfterDialogs());
+	$effect(() => clearableFields()); // (every text field: an × to empty it)
 
 	let { children } = $props();
 
