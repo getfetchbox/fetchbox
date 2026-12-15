@@ -14,9 +14,9 @@ version's file names), with pytest for the test kit:
 
 ```sh
 python -m venv .venv && . .venv/bin/activate
-R=https://github.com/getfetchbox/fetchbox/releases/download/v0.20.5
+R=https://github.com/getfetchbox/fetchbox/releases/download/v0.20.6
 pip install "$R/fetchbox_plugin_api-1.9.0-py3-none-any.whl" \
-            "$R/fetchbox-0.20.5-py3-none-any.whl" "pytest>=8" "pytest-asyncio>=0.24"
+            "$R/fetchbox-0.20.6-py3-none-any.whl" "pytest>=8" "pytest-asyncio>=0.24"
 
 fetchbox plugin new hello             # fetchbox-hello/: an add-on that already works
 cd fetchbox-hello
