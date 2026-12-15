@@ -922,6 +922,8 @@
 	<ChooseTitle pick={choosing} onclose={() => (choosing = null)} onchosen={() => findIndexers(searched)} />
 	<dialog class="add-dialog" bind:this={dialog} onclose={closed} oncancel={cancelKey} aria-labelledby="add-title">
 		{#if pending}
+			<!-- close, always in reach: it stays at the top while the dialog scrolls -->
+			<div class="dialog-x-row"><button type="button" class="dialog-x" tabindex="-1" onclick={close} aria-label={tx.close} title={tx.close}>✕</button></div>
 			{@const isMusic = pending.kind === 'music'}
 			{@const rel = pending.kind === 'music' ? pending.release : undefined}
 			{@const name = rel ? rel.name : pending.kind === 'music' ? pending.a.name : `${local(pending.r)?.name || pending.r.name}${pending.r.year ? ` (${pending.r.year})` : ''}`}

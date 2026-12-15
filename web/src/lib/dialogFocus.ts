@@ -21,3 +21,16 @@ export function letGoAfterDialogs(): () => void {
 	document.addEventListener('close', onClose, true);
 	return () => document.removeEventListener('close', onClose, true);
 }
+
+/** A dialog's close × (.dialog-x) never keeps focus: a dialog opening focuses its first
+ *  focusable element, which would be the × (with a focus ring, on phones too); it's for
+ *  pointers and fingers (Escape and Cancel close a dialog from the keyboard). A click on it
+ *  still closes the dialog. */
+export function closeButtonsTakeNoFocus(): () => void {
+	const on = (e: FocusEvent) => {
+		const t = e.target;
+		if (t instanceof HTMLElement && t.classList.contains('dialog-x')) t.blur();
+	};
+	document.addEventListener('focusin', on, true);
+	return () => document.removeEventListener('focusin', on, true);
+}

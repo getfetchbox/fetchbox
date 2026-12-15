@@ -495,6 +495,7 @@
 
 <dialog bind:this={dialog} onclose={() => (pending = null)} aria-label={tx.request}>
 	{#if pending}
+		<div class="dialog-x-row"><button type="button" class="dialog-x" tabindex="-1" onclick={close} aria-label={tx.close} title={tx.close}>✕</button></div>
 		<form class="stack" onsubmit={send}>
 			<div class="head">
 				<Cover src={local(pending)?.poster_url || pending.poster} name={local(pending)?.name || pending.name} width="84px" radius="6px" ratio={pending.kind === 'music' ? '1' : '2 / 3'} />
