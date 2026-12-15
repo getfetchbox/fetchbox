@@ -209,6 +209,19 @@
 		// still at the end (a tall screen, a short page): the next one too
 		if (seq === tileSeq && nearEnd && !tileEnd) requestAnimationFrame(() => void more(seq));
 	}
+	// a genre's or mood's page (it loads more as it's scrolled): a "back to top" button once
+	// it's scrolled down about a screen, gone again near the top
+	let scrolledDown = $state(false);
+	const onScroll = () => (scrolledDown = window.scrollY > window.innerHeight * 0.8);
+	$effect(() => {
+		void genre;
+		onScroll();
+	});
+	function toTop() {
+		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		window.scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
+	}
+
 	function sentinel(el: HTMLElement) {
 		const seen = new IntersectionObserver(
 			([e]) => {
@@ -507,7 +520,7 @@
 	}
 </script>
 
-<svelte:window onmessage={heard} />
+<svelte:window onmessage={heard} onscroll={onScroll} onresize={onScroll} />
 
 {#snippet arrows()}
 	<!-- as the slideshow's: round, see-through, a thin chevron -->
@@ -570,6 +583,11 @@
 				<div class="ghost-row more" aria-hidden="true" use:sentinel>{#each Array(7) as _, n (n)}<span></span>{/each}</div>
 			{/if}
 		{/if}
+		<!-- back to the top of this page (the row arrows' look, pointing up): shown once it's
+		     scrolled down, faded out (not clickable, not tabbable) near the top -->
+		<button type="button" class="to-top" class:shown={scrolledDown} onclick={toTop} aria-label={tx.back_to_top} title={tx.back_to_top} tabindex={scrolledDown ? 0 : -1} aria-hidden={!scrolledDown}>
+			<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>
+		</button>
 	{:else}
 	{#if hero}
 		{@const w = wide(hero)}
@@ -1076,6 +1094,56 @@
 	}
 	.square .ghost-row span {
 		aspect-ratio: 1 / 1;
+	}
+	/* back to top: the row arrows' button (round, see-through, a thin chevron), fixed at the
+	   bottom right, clear of a phone's home bar; fades in and out; above a notice at the
+	   bottom when there's one */
+	.to-top {
+		position: fixed;
+		right: max(1rem, env(safe-area-inset-right, 0px));
+		bottom: max(1.25rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem));
+		z-index: 30;
+		width: 44px;
+		height: 44px;
+		min-height: 0;
+		padding: 0;
+		border: none;
+		border-radius: 50%;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		background: rgb(0 0 0 / 0.4);
+		color: #fff;
+		cursor: pointer;
+		opacity: 0;
+		visibility: hidden;
+		transform: translateY(0.5rem);
+		transition:
+			opacity 0.2s ease,
+			transform 0.2s ease,
+			visibility 0.2s,
+			background 0.15s,
+			bottom 0.2s ease;
+	}
+	.to-top.shown {
+		opacity: 1;
+		visibility: visible;
+		transform: none;
+	}
+	.to-top:hover:not(:disabled) {
+		background: rgb(0 0 0 / 0.6);
+	}
+	.to-top:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	:global(body:has(.toast)) .to-top {
+		bottom: max(5rem, calc(env(safe-area-inset-bottom, 0px) + 4.5rem));
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.to-top {
+			transition: none;
+		}
 	}
 	.genre-head {
 		display: flex;

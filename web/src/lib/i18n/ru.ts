@@ -1420,6 +1420,7 @@ export const messages: Messages = {
 	explore_top_rated: 'С высоким рейтингом',
 	explore_genres: 'Жанры',
 	explore_back: 'Назад',
+	back_to_top: 'Наверх',
 	explore_open: 'Открыть',
 	explore_more_info: 'Подробнее',
 	explore_justwatch: 'Где что смотреть: JustWatch, через TMDB.',

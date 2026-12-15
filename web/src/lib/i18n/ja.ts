@@ -1422,6 +1422,7 @@ export const messages: Messages = {
 	explore_top_rated: '高評価',
 	explore_genres: 'ジャンル',
 	explore_back: '戻る',
+	back_to_top: '先頭へ戻る',
 	explore_open: '開く',
 	explore_more_info: '詳細',
 	explore_justwatch: '配信先の情報：JustWatch（TMDB 経由）。',
