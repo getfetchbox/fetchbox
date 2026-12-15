@@ -286,6 +286,7 @@
 
 <dialog class="add-dialog" bind:this={dialog} onclose={closed} oncancel={(e) => { e.preventDefault(); dialog?.close(); }} aria-labelledby="plugin-add-title">
 	{#if pending}
+		<div class="dialog-x-row"><button type="button" class="dialog-x" tabindex="-1" onclick={() => dialog?.close()} aria-label={tx.close} title={tx.close}>✕</button></div>
 		<form class="stack" onsubmit={add}>
 			<!-- its cover beside what it is, its description under its name (as every kind's) -->
 			<div class="head">
