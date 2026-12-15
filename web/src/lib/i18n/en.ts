@@ -1408,6 +1408,7 @@ export const en = {
 	explore_top_rated: 'Top rated',
 	explore_genres: 'Genres',
 	explore_back: 'Back',
+	back_to_top: 'Back to top',
 	explore_open: 'Open',
 	explore_more_info: 'More info',
 	explore_justwatch: 'Where each one streams: JustWatch, through TMDB.',
