@@ -6,7 +6,7 @@
 	import { localUrl } from '#lib/i18n/links.ts';
 	import { srv, localKind } from '#lib/i18n/serverText.ts';
 	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
-	import { ask, askText } from '#lib/dialogs.svelte.ts';
+	import { ask, askChoice, askText } from '#lib/dialogs.svelte.ts';
 	import { titleName, titlePoster } from '#lib/i18n/titles.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -1095,34 +1095,36 @@
 			message = parts.join(' ');
 			if (r.adopted && pluginTitle) pluginItems = await get<S['PluginItemOut'][]>(`/plugins/titles/${id}/items`);
 		});
+	// out of Fetchbox, asked first: with files, whether they stay (the first choice: the safe
+	// one) or are deleted too (each to its library folder's recycle folder, at once where that
+	// has none; saying how many, how big)
 	const remove = async () => {
-		// "files on disk are kept" only when it has some (nothing to keep for one that's missing)
-		const base = files.length ? tx.remove_title_confirm(title!.name) : tx.remove_title_confirm_no_files(title!.name);
-		// its downloads still under way stop (the server does that): say so
-		const all = [...(title?.wanted ?? []), ...seasons.flatMap((x) => x.episodes.map((e) => e.wanted)), ...versionItems];
-		const going = comingFor(all.filter((w) => w.state !== 'importing')).length;
-		const confirm = going ? `${base}\n\n${tx.remove_title_stops_downloads(going)}` : base;
-		if (!(await ask(confirm, tx.remove, true))) return;
-		act('delete', async () => {
-			await del(`/titles/${id}`, undefined, title!.etag);
-			await goto('/');
-		});
-	};
-
-	// its files deleted too (each to its library folder's recycle folder; at once where that
-	// has none), and out of Fetchbox: asked first, saying how many, how big, where they go
-	const removeWithFiles = async () => {
 		const t = title!;
-		const n = files.length;
-		const size = bytes(files.reduce((sum, f) => sum + (f.size ?? 0), 0));
-		const recycled = files.every((f) => destinations.find((d) => d.id === f.destination_id)?.recycle ?? true);
-		const base = recycled ? tx.delete_with_files_confirm(t.name, n, size) : tx.delete_with_files_confirm_for_good(t.name, n, size);
 		const all = [...(t.wanted ?? []), ...seasons.flatMap((x) => x.episodes.map((e) => e.wanted)), ...versionItems];
 		const going = comingFor(all.filter((w) => w.state !== 'importing')).length;
-		const confirm = going ? `${base}\n\n${tx.remove_title_stops_downloads(going)}` : base;
-		if (!(await ask(confirm, tx.delete_with_files_ok, true))) return;
+		const stops = going ? `\n\n${tx.remove_title_stops_downloads(going)}` : '';
+		let deleteFiles = false;
+		if (!files.length) {
+			if (!(await ask(tx.remove_title_confirm_no_files(t.name) + stops, tx.remove, true))) return;
+		} else {
+			const n = files.length;
+			const size = bytes(files.reduce((sum, f) => sum + (f.size ?? 0), 0));
+			const recycled = files.every((f) => destinations.find((d) => d.id === f.destination_id)?.recycle ?? true);
+			const got = await askChoice(tx.remove_title_question(t.name) + stops, [
+				{ value: 'keep', label: tx.keep_its_files, detail: tx.keep_its_files_detail(n), ok: tx.remove },
+				{
+					value: 'delete',
+					label: tx.delete_its_files_too,
+					detail: recycled ? tx.delete_its_files_detail(n, size) : tx.delete_its_files_detail_for_good(n, size),
+					ok: tx.delete_with_files_ok,
+					danger: true
+				}
+			]);
+			if (got === null) return;
+			deleteFiles = got === 'delete';
+		}
 		act('delete', async () => {
-			await del(`/titles/${id}`, { delete_files: true }, t.etag);
+			await del(`/titles/${id}`, deleteFiles ? { delete_files: true } : undefined, t.etag);
 			await goto('/');
 		});
 	};
@@ -1445,7 +1447,6 @@
 								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_poster}</button>
 								<hr />
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove_from_fetchbox}</button>
-								{#if files.length}<button role="menuitem" class="danger" onclick={pick(removeWithFiles)} disabled={!!busy}>{tx.delete_with_files}</button>{/if}
 							</div>
 							{/if}
 						</details></span>
@@ -1512,7 +1513,6 @@
 								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_picture}</button>
 								<hr />
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove_from_fetchbox}</button>
-								{#if files.length}<button role="menuitem" class="danger" onclick={pick(removeWithFiles)} disabled={!!busy}>{tx.delete_with_files}</button>{/if}
 							</div>
 							{/if}
 						</details></span>
@@ -1567,7 +1567,6 @@
 								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_poster}</button>
 								<hr />
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove_from_fetchbox}</button>
-								{#if files.length}<button role="menuitem" class="danger" onclick={pick(removeWithFiles)} disabled={!!busy}>{tx.delete_with_files}</button>{/if}
 							</div>
 							{/if}
 						</details></span>
@@ -1616,7 +1615,6 @@
 								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_picture}</button>
 								<hr />
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove_from_fetchbox}</button>
-								{#if files.length}<button role="menuitem" class="danger" onclick={pick(removeWithFiles)} disabled={!!busy}>{tx.delete_with_files}</button>{/if}
 							</div>
 							{/if}
 						</details></span>
