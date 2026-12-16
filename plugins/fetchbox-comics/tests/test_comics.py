@@ -330,9 +330,19 @@ async def test_a_mangas_series_related(fetchbox_app: Any) -> None:
                 {"relationType": "PREQUEL", "node": {**m(1, "Part 1", 2018), "type": "MANGA"}},
                 {"relationType": "ADAPTATION", "node": {**m(5, "Anime", 2021), "type": "ANIME"}},
             ]
+            recs = [{"mediaRecommendation": {**m(7, "Alike", 2015), "type": "MANGA"}},
+                    {"mediaRecommendation": {**m(3, "Part 3", 2024), "type": "MANGA"}}]  # fmt: skip
             return httpx.Response(
                 200,
-                json={"data": {"Media": {**m(2, "Part 2", 2021), "relations": {"edges": edges}}}},
+                json={
+                    "data": {
+                        "Media": {
+                            **m(2, "Part 2", 2021),
+                            "relations": {"edges": edges},
+                            "recommendations": {"nodes": recs},
+                        }
+                    }
+                },
             )
         return anilist_too(req)
 
@@ -345,8 +355,47 @@ async def test_a_mangas_series_related(fetchbox_app: Any) -> None:
     if not hasattr(kind, "related"):
         return
     got = await kind.related(ctx, "anilist-2")
-    assert [h.name for h in got] == ["Part 1", "Part 2", "Part 3", "Side"]
+    assert [h.name for h in got] == [
+        "Part 1",
+        "Part 2",
+        "Part 3",
+        "Side",
+        "Alike",
+    ]  # (then recommended)
     assert [h.ref for h in got][1] == "anilist-2"
     if hasattr(got[0], "rating"):  # (plugin API 1.11)
         assert got[0].rating == 8.4
-    assert await kind.related(ctx, "4050-49901") == []
+    assert await kind.related(ctx, "4050-49901") == []  # (Saga: AniList hasn't it)
+
+
+async def test_a_comicvine_manga_uses_its_anilist_twin(fetchbox_app: Any) -> None:
+    """A ComicVine series AniList has by the very same name: AniList's related, not itself."""
+    import json
+
+    cm = {**KURONEKO, "id": 105778, "title": {"romaji": "Chainsaw Man", "english": "Chainsaw Man"}}
+    buddy = {**KURONEKO, "id": 9, "title": {"romaji": "Buddy Stories", "english": "Buddy Stories"},
+             "startDate": {"year": 2021}}  # fmt: skip
+
+    def answer(req: httpx.Request) -> httpx.Response:
+        if req.url.host == "graphql.anilist.co":
+            body = json.loads(req.content)
+            if "relations" in body["query"]:
+                edges = [{"relationType": "SPIN_OFF", "node": {**buddy, "type": "MANGA"}}]
+                media = {**cm, "relations": {"edges": edges}, "recommendations": {"nodes": []}}
+                return httpx.Response(200, json={"data": {"Media": media}})
+            found = [cm] if "chainsaw" in body["variables"]["s"].lower() else []
+            return httpx.Response(200, json={"data": {"Page": {"media": found}}})
+        if req.url.path.removeprefix("/api") == "/volume/4050-117318/":
+            vol = {"id": 117318, "name": "Chainsaw Man"}
+            return httpx.Response(200, json={"status_code": 1, "error": "OK", "results": vol})
+        return comicvine(req)
+
+    app = await fetchbox_app(
+        plugins=[ComicsPlugin], settings={"comics": {"comicvine_key": "cv-key"}}
+    )
+    app.fake_http("comics", answer)
+    kind = app.host.loaded["comics"].kinds["comics"]
+    if not hasattr(kind, "related"):
+        return
+    got = await kind.related(app.ctx("comics"), "4050-117318")
+    assert [h.name for h in got] == ["Buddy Stories"]  # (not Chainsaw Man itself)

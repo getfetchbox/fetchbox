@@ -519,9 +519,6 @@
 				</div>
 			</div>
 			{#if detail}<ReleaseDates {detail} />{/if}
-			{#if !pending.release && !pending.inLibrary && pending.kind !== 'music'}
-				<Related kind={pending.kind} tmdbId={pending.tmdb_id ?? null} pluginRef={isPlugin(pending.kind) ? (pending.ref ?? null) : null} onpick={pickRelated} stateOf={relatedState} />
-			{/if}
 			{#if pending.release}
 				{@const rel = pending.release}
 				{#if rel.problem}
@@ -577,6 +574,9 @@
 			<label>{tx.note} <input bind:value={note} maxlength="1000" placeholder={tx.optional_2} />
 			</label>
 			{#if dialogError}<p class="notice error">{dialogError}</p>{/if}
+			{#if !pending.release && !pending.inLibrary && pending.kind !== 'music'}
+				<Related kind={pending.kind} noun={KINDS.find((x) => x[0] === pending?.kind)?.[1] ?? ''} tmdbId={pending.tmdb_id ?? null} pluginRef={isPlugin(pending.kind) ? (pending.ref ?? null) : null} onpick={pickRelated} stateOf={relatedState} />
+			{/if}
 			<div class="row end">
 				<button type="button" onclick={close}>{tx.cancel}</button>
 				<button class="primary" disabled={sending || (!!pending.release && (!pending.release.pick || !!pending.release.problem))}>{sending ? tx.requesting_ellipsis : tx.request}</button>

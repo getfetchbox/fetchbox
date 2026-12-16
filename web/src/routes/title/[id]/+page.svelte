@@ -349,46 +349,29 @@
 	const series = $derived(title?.kind === 'series');
 	const music = $derived(title?.kind === 'music');
 	// A plugin media kind's title (a comic series): its items, as the plugin listed them
-	// its series (the bottom of the page): one in the library opens its page, another Add;
-	// "Add the other N": with this title's quality, searched for now (a coming one waits)
-	let restAdding = $state(false);
-	let restQueued = $state<string[]>([]);
+	// its series (after its cast): one in the library opens its page, another Add's dialog
 	function pickRelated(p: RelatedPick) {
 		const t = title;
 		if (!t) return;
-		const id = p.video?.title_id ?? p.hit?.title_id;
+		const id = p.video?.title_id ?? p.hit?.title_id ?? p.artist?.title_id;
 		if (id) return void goto(`/title/${id}`);
 		// (another: Add's dialog for it)
 		if (p.video) void goto(`/add?add=${p.video.kind === 'series' ? 'series' : 'movie'}:${p.video.tmdb_id}`);
 		else if (p.hit) void goto(`/add?plugin=${encodeURIComponent(t.kind)}&q=${encodeURIComponent(p.hit.name)}`);
-	}
-	async function addRest(picks: RelatedPick[]) {
-		const t = title;
-		if (!t) return;
-		restAdding = true;
-		try {
-			for (const { video: v, hit: h } of picks) {
-				if (v) {
-					await post('/titles', { kind: 'movie', tmdb_id: v.tmdb_id, profile_id: t.profile_id, search: true, minimum_availability: t.minimum_availability }, { background: 'true', name: `${v.name}${v.year ? ` (${v.year})` : ''}` });
-					restQueued = [...restQueued, `movie:${v.tmdb_id}`];
-				} else if (h) {
-					await post(`/plugins/kinds/${encodeURIComponent(t.kind)}/titles`, { ref: h.ref, monitor: 'all' }, { background: 'true', name: h.name });
-					restQueued = [...restQueued, h.ref];
-				}
-			}
-		} catch (err) {
-			error = err instanceof ApiError ? err.message : String(err);
-		} finally {
-			restAdding = false;
-		}
+		else if (p.artist) void goto(`/add?kind=music&q=${encodeURIComponent(p.artist.name)}`);
 	}
 	const pluginTitle = $derived(!!title && !['movie', 'series', 'music'].includes(title.kind));
 	let pluginItems = $state<S['PluginItemOut'][]>([]);
 	let itemWord = $state('item'); // the kind's word for them: "issue"
+	let kindWord = $state(''); // the kind's name ("Books": "Related books")
 	$effect(() => {
 		if (pluginTitle && title)
 			get<S['MediaKindOut'][]>('/plugins/kinds')
-				.then((ks) => (itemWord = ks.map(localKind).find((k) => k.id === title?.kind)?.levels.at(-1) ?? 'item'))
+				.then((ks) => {
+					const k = ks.map(localKind).find((k) => k.id === title?.kind);
+					itemWord = k?.levels.at(-1) ?? 'item';
+					kindWord = k?.name ?? '';
+				})
 				.catch(() => {});
 	});
 	$effect(() => {
@@ -1717,6 +1700,13 @@
 			<h2>{tx.cast}</h2>
 			<CastList cast={extra.cast} />
 		{/if}
+		<!-- related: a movie's after its cast; a show's, an artist's, a plugin kind's after its
+		     own list (seasons, albums, issues), below -->
+		{#if title.kind === 'movie'}
+			<div class="related-wrap">
+				<Related kind="movie" tmdbId={title.tmdb_id} onpick={pickRelated} />
+			</div>
+		{/if}
 
 		{#if music}
 			{#each albumKinds as g (g.kind)}
@@ -2029,6 +2019,12 @@
 			{/each}
 		{/if}
 
+		{#if title.kind !== 'movie'}
+			<div class="related-wrap">
+				<Related kind={title.kind} tmdbId={title.kind === 'movie' || title.kind === 'series' ? title.tmdb_id : null} titleId={pluginTitle ? title.id : null} artist={title.kind === 'music' ? title.name : null} noun={kindWord} onpick={pickRelated} />
+			</div>
+		{/if}
+
 		<ReleasesDialog ask={choosing} busy={!!busy} onGrab={grab} onclose={() => (choosing = null)} />
 		<FileInfoDialog
 			info={fileInfo}
@@ -2045,18 +2041,6 @@
 
 		<PluginBits onchanged={load} titleId={title.id} kind={title.kind} itemId={title.kind === 'movie' ? (title.wanted[0]?.id ?? null) : null} hasFile={files.length > 0} />
 
-
-		<div class="related-wrap">
-			<Related
-				kind={title.kind}
-				tmdbId={title.kind === 'movie' || title.kind === 'series' ? title.tmdb_id : null}
-				titleId={pluginTitle ? title.id : null}
-				onpick={pickRelated}
-				onaddrest={title.kind === 'series' ? null : addRest}
-				adding={restAdding}
-				queued={restQueued}
-			/>
-		</div>
 
 		<Section id="history" title={tx.history} summary={historyLine()}>
 		{#if history.length === 0}
@@ -2117,11 +2101,10 @@
 </div>
 
 <style>
-	/* its series: set apart from the sections above (as theirs are) */
-	.related-wrap:has(:global(.related)) {
-		margin-top: 1.5rem;
-		padding-top: 1rem;
-		border-top: 1px solid var(--border);
+	/* its series: headed as the cast is */
+	.related-wrap :global(.related h3) {
+		font-size: 1.25rem;
+		margin-top: 1rem;
 	}
 	/* "Search missing" and the ⋯ menu: kept side by side (a narrow row wraps them together) */
 	.search-and-menu {

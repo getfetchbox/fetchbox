@@ -1,14 +1,20 @@
 <script lang="ts" module>
-	export type RelatedPick = { video?: import('./api.ts').S['RelatedItem'] | null; hit?: import('./api.ts').S['RelatedHitOut'] | null };
+	export type RelatedPick = {
+		video?: import('./api.ts').S['RelatedItem'] | null;
+		hit?: import('./api.ts').S['RelatedHitOut'] | null;
+		artist?: import('./api.ts').S['RelatedArtist'] | null;
+	};
 </script>
 
 <script lang="ts">
-	// A title's series, as a row of posters (the bottom of its page, Add's dialog after its
-	// cast): a movie's collection in order (Part One, Part Two, ...), a show's sequels and
-	// spin-offs, a manga's prequels, sequels and spin-offs. Each with the Library's status
-	// chip, its date (a movie's home release) and rating; the title itself marked "This one".
-	// "Add the other N" (when given onaddrest): the ones not in the library, at once. None to
-	// show: nothing at all.
+	// "Related movies" (TV shows, music, books, comics), a row of posters after a title's cast
+	// (its page, Add's dialogs): first its series (a movie's collection in order, a show's
+	// sequels and spin-offs, a manga's prequels, sequels and spin-offs; a book's author's
+	// others), then titles like it; an artist's: artists like it. Each with the Library's
+	// status chip, its date (a movie's home release) and rating; the title itself left out
+	// (it's the page's or the dialog's own).
+	// None to show: nothing at all.
+	import { untrack } from 'svelte';
 	import { get, type S, type Title } from './api.ts';
 	import { statusOf as titleStatus } from './PosterCard.svelte';
 	import { tx } from '#lib/i18n/index.svelte.ts';
@@ -22,46 +28,52 @@
 		tmdbId = null,
 		pluginRef = null,
 		titleId = null,
+		artist = null,
+		noun = '',
 		statusOf = null,
 		stateOf = null,
 		onpick,
-		onaddrest = null,
-		adding = false,
-		queued = []
 	}: {
 		kind: string; // movie, series, or a plugin's kind
 		tmdbId?: number | null;
 		pluginRef?: string | null; // a plugin kind's search result
 		titleId?: string | null; // a plugin kind's library title
+		artist?: string | null; // music: an artist's name (artists like it)
+		noun?: string; // a plugin kind's name ("Books"): "Related books"
 		statusOf?: ((titleId: string) => { label: string; tone: string } | null) | null; // (none: each one read)
 		stateOf?: ((key: string) => { label: string; tone: string } | null) | null; // by "movie:603" or a ref (Explore's: requested...)
 		onpick: (p: RelatedPick) => void;
-		onaddrest?: ((p: RelatedPick[]) => void) | null;
-		adding?: boolean;
-		queued?: string[]; // ones just added (by "Add the other N"): being added
 	} = $props();
 
 	type Row = { key: string; pick: RelatedPick; name: string; poster: string | null; meta: string; titleId: string | null; this: boolean };
-	let heading = $state('');
 	let rows = $state<Row[]>([]);
 	const video = $derived(kind === 'movie' || kind === 'series');
+	const music = $derived(kind === 'music');
 	const GAP = ' ';
 
 	let videoItems = $state<S['RelatedItem'][]>([]);
 	let hits = $state<S['RelatedHitOut'][]>([]);
+	let artists = $state<S['RelatedArtist'][]>([]);
+	// read once for what it's asked about: the page re-reading its title (every few seconds)
+	// asks the same, and the row stays as it is (it isn't emptied and read again)
+	const asking = $derived(`${kind}|${tmdbId ?? ''}|${pluginRef ?? ''}|${titleId ?? ''}|${artist ?? ''}`);
 	$effect(() => {
-		const k = kind;
-		const id = tmdbId;
-		const ref = pluginRef;
-		const tid = titleId;
-		heading = '';
+		void asking;
+		const { k, id, ref, tid, who } = untrack(() => ({ k: kind, id: tmdbId, ref: pluginRef, tid: titleId, who: artist }));
 		videoItems = [];
 		hits = [];
-		if (video && id) {
+		artists = [];
+		if (k === 'music') {
+			if (who)
+				get<S['RelatedArtist'][]>('/discovery/related-artists', { name: who })
+					.then((r) => {
+						if (who === artist) artists = r;
+					})
+					.catch(() => {});
+		} else if (video && id) {
 			get<S['RelatedOut']>('/discovery/related', { kind: k, tmdb_id: id })
 				.then((r) => {
 					if (k !== kind || id !== tmdbId) return;
-					heading = r.name;
 					videoItems = r.items;
 					void loadFound(r.items);
 					const movies = r.items.filter((i) => i.kind === 'movie').map((i) => i.tmdb_id);
@@ -84,8 +96,10 @@
 	});
 	const rating = (r: number | null | undefined) => (r ? `★ ${r.toFixed(1)}` : null);
 	$effect(() => {
-		rows = video
-			? videoItems.map((i) => ({
+		rows = music
+			? artists.map((a) => ({ key: `music:${a.name}`, pick: { artist: a }, name: a.name, poster: a.picture_url ?? null, meta: '', titleId: a.title_id ?? null, this: false }))
+			: video
+			? videoItems.filter((i) => !i.this).map((i) => ({
 					key: `${i.kind}:${i.tmdb_id}`,
 					pick: { video: i },
 					name: local(i)?.name || i.name,
@@ -94,7 +108,7 @@
 					titleId: i.title_id ?? null,
 					this: i.this
 				}))
-			: hits.map((h) => ({
+			: hits.filter((h) => !h.this).map((h) => ({
 					key: h.ref,
 					pick: { hit: h },
 					name: h.name,
@@ -104,8 +118,6 @@
 					this: h.this
 				}));
 	});
-	// the others not in the library (to add at once)
-	const rest = $derived(rows.filter((r) => !r.this && !r.titleId && !queued.includes(r.key)));
 	const TONES = ['acquired', 'inplex', 'missing', 'downloading', 'upcoming', 'unmonitored'];
 	// a library one's status: the page's (statusOf), else read here (its title: missing,
 	// downloading...); one not in the library: the page's own (stateOf: Explore's requested)
@@ -123,10 +135,11 @@
 	});
 	const status = (r: Row) =>
 		(r.titleId ? (statusOf?.(r.titleId) ?? read[r.titleId] ?? { label: tx.chip_in_library, tone: 'acquired' }) : null) ??
-		(queued.includes(r.key) ? { label: tx.adding_ellipsis, tone: 'upcoming' } : null) ??
 		stateOf?.(r.key) ??
 		null;
-	const title = $derived(heading || (kind === 'series' ? tx.related_shows : tx.related_series));
+	const title = $derived(
+		kind === 'movie' ? tx.related_movies : kind === 'series' ? tx.related_shows : kind === 'music' ? tx.related_music : tx.related_of(noun || kind)
+	);
 
 	let scroller = $state<HTMLElement | null>(null);
 	let atStart = $state(true);
@@ -143,23 +156,17 @@
 	const slide = (dir: -1 | 1) => scroller?.scrollBy({ left: dir * scroller.clientWidth * 0.85, behavior: 'smooth' });
 </script>
 
-{#if rows.some((r) => !r.this)}
+{#if rows.length}
 	<section class="related" aria-label={title}>
-		<div class="head">
-			<h3>{title}</h3>
-			{#if onaddrest && rest.length}
-				<button type="button" class="small" onclick={() => onaddrest?.(rest.map((r) => r.pick))} disabled={adding}>{adding ? tx.adding_ellipsis : tx.add_the_other_n(rest.length)}</button>
-			{/if}
-		</div>
-		<div class="track">
+		<h3>{title}</h3>
+		<div class="track" class:square={music}>
 			<div class="scroller" bind:this={scroller} onscroll={ends}>
 				{#each rows as r (r.key)}
 					{@const s = status(r)}
-					<button type="button" class="poster" class:this={r.this} onclick={() => !r.this && onpick(r.pick)} disabled={r.this} aria-label={r.name}>
+					<button type="button" class="poster" onclick={() => onpick(r.pick)} aria-label={r.name}>
 						<span class="pic">
-							<Cover src={r.poster} name={r.name} fill />
+							<Cover src={r.poster} name={r.name} fill ratio={music ? '1' : '2 / 3'} />
 							{#if s && TONES.includes(s.tone)}<span class="chip {s.tone}" title={s.label} aria-label={s.label}><StatusIcon tone={s.tone as StatusTone} /></span>{/if}
-							{#if r.this}<span class="here">{tx.this_one}</span>{/if}
 						</span>
 						<span class="name">{r.name}</span>
 						<span class="meta muted">{r.meta}</span>
@@ -177,13 +184,6 @@
 		display: grid;
 		gap: 0.6rem;
 		min-width: 0;
-	}
-	.head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.4rem 1rem;
 	}
 	h3 {
 		margin: 0;
@@ -216,15 +216,15 @@
 		scroll-snap-align: start;
 		min-width: 0;
 	}
-	.poster.this {
-		cursor: default;
-	}
 	.poster:hover:not(:disabled) {
 		background: none;
 	}
 	.poster:focus-visible .pic {
 		outline: 2px solid var(--accent);
 		outline-offset: 2px;
+	}
+	.square .pic {
+		aspect-ratio: 1;
 	}
 	.pic {
 		position: relative;
@@ -234,24 +234,9 @@
 		transition: transform 0.18s ease;
 	}
 	@media (hover: hover) and (pointer: fine) {
-		.poster:not(.this):hover .pic {
+		.poster:hover .pic {
 			transform: scale(1.05);
 		}
-	}
-	.poster.this .pic {
-		outline: 2px solid var(--accent);
-		outline-offset: -2px;
-	}
-	.here {
-		position: absolute;
-		left: 0.35rem;
-		bottom: 0.35rem;
-		padding: 0.1rem 0.45rem;
-		border-radius: 999px;
-		font-size: 0.7rem;
-		font-weight: 700;
-		background: var(--accent);
-		color: var(--accent-text);
 	}
 	.chip {
 		position: absolute;

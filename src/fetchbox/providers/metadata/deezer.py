@@ -211,6 +211,18 @@ class Deezer:
                     cover=_picture(al, "cover_big"), big=_picture(al, "cover_xl")))  # fmt: skip
         return list(out.values())
 
+    async def related_artists(self, name: str, limit: int = 20) -> list[tuple[str, str | None]]:
+        """Artists like ``name`` (Deezer's: found by its name, its "related"), each (name,
+        picture), the most alike first; none when Deezer doesn't know it."""
+        want = plain(name).casefold()
+        rows = await self._search("artist", name, 5)
+        found = [x for x in rows if isinstance(x.get("id"), int)
+                 and plain(str(x.get("name") or "")).casefold() == want]  # fmt: skip
+        if not found:
+            return []
+        rows = await self._list(f"/artist/{int(found[0]['id'])}/related", {"limit": limit})
+        return [(str(x["name"]), _picture(x, "picture_big")) for x in rows if x.get("name")]
+
     async def genres(self, language: str = "en") -> list[Genre]:
         """Deezer's genres, with their pictures (not "All"), named in ``language`` where
         Deezer has it (else in English)."""

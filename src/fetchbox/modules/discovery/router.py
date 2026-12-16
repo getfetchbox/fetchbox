@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from fetchbox.core.errors import ProblemError
 from fetchbox.core.errors import problem_responses as pr
 from fetchbox.modules.auth.deps import require
-from fetchbox.modules.discovery.related import Related, RelatedOut
+from fetchbox.modules.discovery.related import Related, RelatedArtist, RelatedOut
 from fetchbox.modules.discovery.service import DiscoveryService
 from fetchbox.providers.metadata import MediaKind, MovieDetail, SeriesDetail, TitleSummary
 
@@ -124,3 +124,11 @@ async def related(
     is marked. None: no items."""
     r: Related = request.app.state.related
     return await r.get(kind, tmdb_id)
+
+
+@router.get("/related-artists", response_model=list[RelatedArtist], dependencies=_read)
+async def related_artists(request: Request, name: str = Query(min_length=1)) -> list[RelatedArtist]:
+    """Artists like this one (Deezer's), the most alike first; those in the library marked.
+    Deezer doesn't know it: none."""
+    r: Related = request.app.state.related
+    return await r.artists(name)

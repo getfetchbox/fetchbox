@@ -717,6 +717,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/discovery/related-artists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Related Artists
+         * @description Artists like this one (Deezer's), the most alike first; those in the library marked.
+         *     Deezer doesn't know it: none.
+         */
+        get: operations["related_artists_api_v1_discovery_related_artists_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/discovery/search": {
         parameters: {
             query?: never;
@@ -9999,6 +10020,18 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** RelatedArtist */
+        RelatedArtist: {
+            /** Name */
+            name: string;
+            /** Picture Url */
+            picture_url?: string | null;
+            /**
+             * Title Id
+             * @description In the library already: its title
+             */
+            title_id?: string | null;
+        };
         /** RelatedHitOut */
         RelatedHitOut: {
             /**
@@ -10066,6 +10099,12 @@ export interface components {
             rating?: number | null;
             /** Released */
             released?: string | null;
+            /**
+             * Series
+             * @description In its series (else: like it)
+             * @default false
+             */
+            series: boolean;
             /**
              * This
              * @description The title asked about (its place in the series)
@@ -15172,6 +15211,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RelatedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    related_artists_api_v1_discovery_related_artists_get: {
+        parameters: {
+            query: {
+                name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelatedArtist"][];
                 };
             };
             /** @description Validation Error */
