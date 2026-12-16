@@ -182,6 +182,20 @@ class ImportProblem(Exception):
         self.retry = retry
 
 
+def _named_subtitles(video: Path) -> list[str]:
+    """The suffixes of subtitle files beside a video named after it ("Movie.en.srt" beside
+    "Movie.mkv": "en.srt"), as sidecar suffixes are kept."""
+    from fetchbox.modules.library.release_subtitles import SUBTITLE_EXTS
+
+    stem = video.stem + "."
+    try:
+        names = [p.name for p in video.parent.iterdir() if p.is_file()]
+    except OSError:
+        return []
+    return [n[len(stem):] for n in names
+            if n.startswith(stem) and Path(n).suffix.lower() in SUBTITLE_EXTS]  # fmt: skip
+
+
 def _season_on_disk(show: Path, season: int) -> str | None:
     """The folder a show already on disk keeps ``season`` in ("" for loose episodes),
     or None (nothing there yet: the naming decides)."""
@@ -1937,11 +1951,13 @@ class LibraryService:
         return failed
 
     async def delete_file(
-        self, file_id: str, *, delete_from_disk: bool, actor: Actor
+        self, file_id: str, *, delete_from_disk: bool, actor: Actor, named_subtitles: bool = False
     ) -> tuple[str, str] | None:
         """Forget the file (and recycle it when asked). Its items stay locked: deleting a
         file is not a request to download again (that is redownload / unlock). Returns
-        (where it was, where it's recycled to) when it went to a recycle folder."""
+        (where it was, where it's recycled to) when it went to a recycle folder.
+        ``named_subtitles``: subtitle files named after it go too, recorded or not (its
+        title removed with its files: "Movie.en.srt" beside "Movie.mkv")."""
         f, items = await self.file(file_id)
         recycled = None
         if delete_from_disk and f.destination_id:
@@ -1955,6 +1971,9 @@ class LibraryService:
             except StorageError as exc:
                 raise ConflictError(f"could not delete the file: {exc.message}") from None
             suffixes = (await self._sidecar_suffixes([file_id])).get(file_id, [])
+            if named_subtitles:
+                named = await asyncio.to_thread(_named_subtitles, Path(dest.path) / f.relative_path)
+                suffixes = [*suffixes, *(x for x in named if x not in suffixes)]
             await self._drop_sidecar_files(dest, f.relative_path, suffixes)
             # the folders it leaves empty go too (the movie's, a season's, then the show's),
             # never past the library folder; one with anything else in it stays

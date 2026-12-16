@@ -4077,7 +4077,8 @@ export interface paths {
         post?: never;
         /**
          * Delete Title
-         * @description Remove the title and its wanted items. Files on disk are not touched.
+         * @description Remove the title and its wanted items. Files on disk are kept, unless
+         *     ``delete_files``. A file that can't be deleted: 409, and the title stays.
          */
         delete: operations["delete_title_api_v1_titles__title_id__delete"];
         options?: never;
@@ -23315,7 +23316,10 @@ export interface operations {
     };
     delete_title_api_v1_titles__title_id__delete: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Its files too: each to its library folder's recycle folder (deleted for good after the days set there; at once where it has none), media servers told. A file another title's items share stays. Not given: files on disk are kept */
+                delete_files?: boolean;
+            };
             header?: {
                 /** @description ETag from a previous read; 412 if stale */
                 "if-match"?: string | null;
@@ -23336,6 +23340,16 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

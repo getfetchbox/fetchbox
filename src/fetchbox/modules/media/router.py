@@ -706,12 +706,32 @@ async def update_season(
     return await _one(svc, await svc.get_title(title_id))
 
 
-@router.delete("/titles/{title_id}", status_code=204, dependencies=_write, responses=pr(404, 412))
+@router.delete(
+    "/titles/{title_id}", status_code=204, dependencies=_write, responses=pr(404, 409, 412)
+)
 async def delete_title(
-    title_id: str, request: Request, p: CurrentPrincipal, if_match: IfMatch = None
+    title_id: str,
+    request: Request,
+    p: CurrentPrincipal,
+    if_match: IfMatch = None,
+    delete_files: bool = Query(
+        False,
+        description="Its files too: each to its library folder's recycle folder (deleted for "
+        "good after the days set there; at once where it has none), media servers told. A "
+        "file another title's items share stays. Not given: files on disk are kept",
+    ),
 ) -> Response:
-    """Remove the title and its wanted items. Files on disk are not touched."""
-    await _svc(request).delete_title(title_id, if_match=if_match, actor=p.actor())
+    """Remove the title and its wanted items. Files on disk are kept, unless
+    ``delete_files``. A file that can't be deleted: 409, and the title stays."""
+    svc = _svc(request)
+    if delete_files:
+        await svc.check_title(title_id, if_match)
+        library = request.app.state.library
+        for f, items in await library.files(title_id):
+            if await svc.only_its_items(title_id, items):
+                await library.delete_file(f.id, delete_from_disk=True, actor=p.actor(),
+                                          named_subtitles=True)  # fmt: skip
+    await svc.delete_title(title_id, if_match=if_match, actor=p.actor())
     return Response(status_code=204)
 
 

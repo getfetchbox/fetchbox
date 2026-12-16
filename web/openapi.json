@@ -36479,7 +36479,7 @@
   },
   "/api/v1/titles/{title_id}": {
    "delete": {
-    "description": "Remove the title and its wanted items. Files on disk are not touched.",
+    "description": "Remove the title and its wanted items. Files on disk are kept, unless\n``delete_files``. A file that can't be deleted: 409, and the title stays.",
     "operationId": "delete_title_api_v1_titles__title_id__delete",
     "parameters": [
      {
@@ -36489,6 +36489,18 @@
       "schema": {
        "title": "Title Id",
        "type": "string"
+      }
+     },
+     {
+      "description": "Its files too: each to its library folder's recycle folder (deleted for good after the days set there; at once where it has none), media servers told. A file another title's items share stays. Not given: files on disk are kept",
+      "in": "query",
+      "name": "delete_files",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "Its files too: each to its library folder's recycle folder (deleted for good after the days set there; at once where it has none), media servers told. A file another title's items share stays. Not given: files on disk are kept",
+       "title": "Delete Files",
+       "type": "boolean"
       }
      },
      {
@@ -36524,6 +36536,17 @@
        "application/problem+json": {}
       },
       "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
      },
      "412": {
       "content": {
