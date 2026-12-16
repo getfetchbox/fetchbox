@@ -1421,6 +1421,8 @@ export const messages: Messages = {
 	explore_genres: 'Жанры',
 	explore_back: 'Назад',
 	back_to_top: 'Наверх',
+	added_name: (name: unknown) => `${sv(name)} добавлен.`,
+	adding_name: (name: unknown) => `${sv(name)} добавляется…`,
 	related_movies: 'Похожие фильмы',
 	related_shows: 'Похожие сериалы',
 	related_music: 'Похожая музыка',

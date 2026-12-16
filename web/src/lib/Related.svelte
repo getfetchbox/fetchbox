@@ -30,6 +30,7 @@
 		titleId = null,
 		artist = null,
 		noun = '',
+		again = 0,
 		statusOf = null,
 		stateOf = null,
 		onpick,
@@ -40,6 +41,7 @@
 		titleId?: string | null; // a plugin kind's library title
 		artist?: string | null; // music: an artist's name (artists like it)
 		noun?: string; // a plugin kind's name ("Books"): "Related books"
+		again?: number; // changed: read again (one just added: its chip)
 		statusOf?: ((titleId: string) => { label: string; tone: string } | null) | null; // (none: each one read)
 		stateOf?: ((key: string) => { label: string; tone: string } | null) | null; // by "movie:603" or a ref (Explore's: requested...)
 		onpick: (p: RelatedPick) => void;
@@ -56,7 +58,7 @@
 	let artists = $state<S['RelatedArtist'][]>([]);
 	// read once for what it's asked about: the page re-reading its title (every few seconds)
 	// asks the same, and the row stays as it is (it isn't emptied and read again)
-	const asking = $derived(`${kind}|${tmdbId ?? ''}|${pluginRef ?? ''}|${titleId ?? ''}|${artist ?? ''}`);
+	const asking = $derived(`${kind}|${tmdbId ?? ''}|${pluginRef ?? ''}|${titleId ?? ''}|${artist ?? ''}|${again}`);
 	$effect(() => {
 		void asking;
 		const { k, id, ref, tid, who } = untrack(() => ({ k: kind, id: tmdbId, ref: pluginRef, tid: titleId, who: artist }));

@@ -1409,6 +1409,8 @@ export const en = {
 	explore_genres: 'Genres',
 	explore_back: 'Back',
 	back_to_top: 'Back to top',
+	added_name: (name: unknown) => `Added ${sv(name)}.`,
+	adding_name: (name: unknown) => `Adding ${sv(name)}…`,
 	related_movies: 'Related movies',
 	related_shows: 'Related TV shows',
 	related_music: 'Related music',

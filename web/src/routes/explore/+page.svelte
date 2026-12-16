@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Related, { type RelatedPick } from '#lib/Related.svelte';
+	import { modalHistory } from '#lib/modalHistory.svelte.ts';
 	import { loadFound, local } from '#lib/i18n/found.svelte.ts';
 	import { localUrl } from '#lib/i18n/links.ts';
 	import { i18n, tx } from '#lib/i18n/index.svelte.ts';
@@ -269,9 +270,15 @@
 		versionsPicked = [];
 		pending = p;
 	}
+	// Back closes the request dialog (not the page)
+	const mh = modalHistory('request');
 	$effect(() => {
-		if (pending && dialog && !dialog.open) dialog.showModal();
+		if (pending && dialog && !dialog.open) {
+			mh.opened();
+			dialog.showModal();
+		}
 	});
+	$effect(() => mh.onBack(close));
 	function close() {
 		dialog?.close();
 		pending = null;
@@ -506,7 +513,7 @@
 
 {#if toast}<div class="toast" role="status">{toast}</div>{/if}
 
-<dialog bind:this={dialog} onclose={() => (pending = null)} aria-label={tx.request}>
+<dialog bind:this={dialog} onclose={() => ((pending = null), mh.closed())} aria-label={tx.request}>
 	{#if pending}
 		<div class="dialog-x-row"><button type="button" class="dialog-x" tabindex="-1" onclick={close} aria-label={tx.close} title={tx.close}>✕</button></div>
 		<form class="stack" onsubmit={send}>

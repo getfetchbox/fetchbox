@@ -1,6 +1,14 @@
 // See https://svelte.dev/docs/kit/types#app.d.ts
 declare global {
-	namespace App {}
+	namespace App {
+		// Shallow history entries (Back undoes them, the address stays): a window open, an
+		// Explore genre or mood page open, where the Add page was (its tab, its search)
+		interface PageState {
+			modal?: string; // the open window's (lib/modalHistory)
+			tile?: { kind: string; key: string }; // ExploreRows' genre or mood page
+			add?: { kind: string; plugin: string | null; q: string }; // the Add page
+		}
+	}
 }
 
 export {};

@@ -1,5 +1,20 @@
+<script lang="ts" module>
+	// the last search's answer (movies, shows, music), so coming back to Add (Back from a
+	// title's page) shows it again at once, where it was, without asking again
+	type Found = { kind: string; q: string; results: unknown; artists: unknown; songs: unknown; records: unknown; first: unknown; problem: unknown };
+	let lastFound: Found | null = null;
+	// the Add dialog on another page (a title's page, its related row): just the dialog
+	export type AddEmbed = {
+		open: { kind: 'movie' | 'series'; tmdbId: number } | { kind: 'music'; artist: string };
+		onclose: () => void;
+		onadded: (titleId: string | null, name: string) => void; // (null: still being added)
+	};
+</script>
+
 <script lang="ts">
 	import StatusMark from '#lib/StatusMark.svelte';
+	import { modalHistory } from '#lib/modalHistory.svelte.ts';
+	import { untrack } from 'svelte';
 	import { sceneOrder } from '#lib/sceneOrder.ts';
 	import { movieWhen, wantMovieDates } from '#lib/movieDates.svelte.ts';
 	import { loadFound, local } from '#lib/i18n/found.svelte.ts';
@@ -22,6 +37,10 @@
 	import { statusOf } from '#lib/PosterCard.svelte';
 	import Related, { type RelatedPick } from '#lib/Related.svelte';
 	import { loadTitles } from '#lib/libraryIndex.ts';
+
+	let { embedded = null }: { embedded?: AddEmbed | null } = $props();
+	// Back closes the dialog (not the page); going to a title's page from it replaces it
+	const mh = modalHistory('add');
 	import Trending from '#lib/Trending.svelte';
 	import ResultCard from '#lib/ResultCard.svelte';
 	import OtherDownload, { type OtherPick } from '#lib/OtherDownload.svelte';
@@ -70,6 +89,7 @@
 	// ?plugin=comics&q=Name, that kind's search for it (its dialog, if it's the one found)
 	const startSearch = page.url.searchParams.get('q') ?? '';
 	$effect(() => {
+		if (embedded) return;
 		const want = page.url.searchParams.get('add');
 		const p = page.url.searchParams.get('plugin');
 		if (p) plugin = p;
@@ -246,8 +266,11 @@
 	async function finish(done: Added, name: string, then?: (id: string) => Promise<unknown>) {
 		if ('titleId' in done) {
 			await then?.(done.titleId);
-			await goto(`/title/${done.titleId}`);
+			// on another page (a title's): stay there, told; here: its page
+			if (embedded) embedded.onadded(done.titleId, name);
+			else await mh.leave(`/title/${done.titleId}`);
 		} else if ('failed' in done) error = new ApiError(0, done.failed || tx.couldnt_add(name));
+		else if (embedded) embedded.onadded(null, name);
 	}
 	const KIND_WORD: Record<string, string> = $derived({ album: tx.kw_album, ep: tx.kw_ep, single: tx.kw_single, live: tx.kw_live, compilation: tx.kw_compilation, other: tx.kw_release });
 	const minutes = (s: number | null | undefined) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '');
@@ -263,7 +286,29 @@
 		return f && f !== defaultFolder(k)?.path ? { folder: f } : {};
 	};
 	$effect(() => {
-		if (pending && dialog && !dialog.open) dialog.showModal();
+		if (pending && dialog && !dialog.open) {
+			mh.opened();
+			dialog.showModal();
+		}
+	});
+	// Back pressed while it's open: closed
+	$effect(() => mh.onBack(close));
+	// embedded (a title's page): the dialog for what it was opened with, at once
+	$effect(() => {
+		const e = embedded;
+		if (!e) return;
+		untrack(() => {
+			const o = e.open;
+			if (o.kind === 'music') {
+				kind = 'music';
+				void askArtist(o.artist);
+				return;
+			}
+			kind = o.kind;
+			get<S['TitleSummary']>(`/discovery/${o.kind === 'movie' ? 'movies' : 'series'}/${o.tmdbId}`)
+				.then((r) => ask({ kind: o.kind, r: { ...r, kind: o.kind } }))
+				.catch(() => e.onclose());
+		});
 	});
 	// A few scenes from the movie or show (TMDB backdrops), and its cast (as on its page),
 	// to tell it apart from others with the same name. Shown when TMDB has them; the dialog
@@ -440,6 +485,8 @@
 	// shows as highlighted (after a key, the browser shows focus): let it go
 	function closed() {
 		pending = null;
+		mh.closed(); // (its Back entry off)
+		embedded?.onclose();
 		setTimeout(() => {
 			const el = document.activeElement;
 			if (el instanceof HTMLElement && el.classList.contains('pick')) el.blur();
@@ -487,6 +534,45 @@
 	let searched = $state(''); // the query the results on screen are for
 	let liveTimer: ReturnType<typeof setTimeout> | undefined;
 
+	// where Add is (its tab, its search), kept in its history entry: Back from a title's page
+	// opened from here comes back to it, its results shown again at once (the last search's)
+	function remember() {
+		if (embedded) return;
+		// (a genre page of another type than the one shown now: closed)
+		const tile = page.state.tile?.kind === (plugin ?? kind) ? page.state.tile : undefined;
+		replaceState('', { ...page.state, tile, add: { kind, plugin, q: searched } });
+	}
+	$effect(() => {
+		if (embedded) return;
+		const st = untrack(() => page.state.add);
+		if (!st) return;
+		untrack(() => {
+			plugin = st.plugin;
+			if (st.kind === 'movie' || st.kind === 'series' || st.kind === 'music') kind = st.kind;
+			if (st.plugin) {
+				pluginStart = st.q;
+				return;
+			}
+			if (!st.q) return;
+			q = st.q;
+			const f = lastFound;
+			if (f && f.kind === st.kind && f.q === st.q) {
+				results = f.results as typeof results;
+				artists = f.artists as typeof artists;
+				songs = f.songs as typeof songs;
+				records = f.records as typeof records;
+				musicFirst = f.first as typeof musicFirst;
+				musicProblem = f.problem as typeof musicProblem;
+				searched = st.q;
+			} else void run(st.q, kind);
+		});
+	});
+	// a plugin type's search to show again (coming back), and what it searched for
+	let pluginStart = $state('');
+	function pluginSearched(text: string) {
+		searched = text;
+		remember();
+	}
 	// a search started for someone (a related artist): its tab, its words, run
 	function searchFor(k: typeof kind, text: string) {
 		plugin = null;
@@ -515,7 +601,11 @@
 				if (mine === seq) results = r;
 				if (mine === seq) void loadFound(r);
 			}
-			if (mine === seq) searched = query;
+			if (mine === seq) {
+				searched = query;
+				lastFound = { kind: k, q: query, results, artists, songs, records, first: musicFirst, problem: musicProblem };
+				remember();
+			}
 		} catch (err) {
 			if (mine !== seq) return;
 			error = err instanceof ApiError ? err : new ApiError(0, String(err));
@@ -585,6 +675,9 @@
 		busy = false;
 		error = null;
 		forgetFound();
+		// (emptied: coming back shows the rows, not the last search; a plugin type's box is
+		// its own, and says so itself)
+		if (!untrack(() => plugin)) untrack(remember);
 	});
 
 	$effect(() => {
@@ -662,18 +755,39 @@
 				: { minimum_availability: availability })
 		};
 	}
+	// a title's page from the dialog: the dialog closed if it's the page it's open on (a
+	// title's related row: the title itself), else that page in place of the dialog
+	function goTitle(id: string) {
+		if (page.url.pathname === `/title/${id}`) return close();
+		void mh.leave(`/title/${id}`);
+	}
 	function pickRelated(p: RelatedPick) {
 		if (p.artist) {
-			// an artist like it: in the library, its page; else Add's music search for it
-			if (p.artist.title_id) return void goto(`/title/${p.artist.title_id}`);
-			close();
-			searchFor('music', p.artist.name);
+			// an artist like it: in the library, its page; else its dialog
+			if (p.artist.title_id) return goTitle(p.artist.title_id);
+			void askArtist(p.artist.name);
 			return;
 		}
 		const v = p.video;
 		if (!v) return;
-		if (v.title_id) void goto(`/title/${v.title_id}`);
+		if (v.title_id) goTitle(v.title_id);
 		else ask({ kind: v.kind === 'series' ? 'series' : 'movie', r: v });
+	}
+	// an artist by name (a related one): MusicBrainz's of that very name, its dialog (its
+	// page when it's here); not found: Add's music search for it
+	async function askArtist(name: string) {
+		// (MusicBrainz busy for a moment: once more, shortly)
+		const find = () => get<S['ArtistHit'][]>('/music/search', { q: name });
+		const hits = await find().catch(() => new Promise<S['ArtistHit'][]>((ok) => setTimeout(() => find().then(ok, () => ok([])), 2000)));
+		const a = hits.find((h) => h.name.toLowerCase() === name.toLowerCase());
+		if (a?.in_library) return goTitle(a.in_library);
+		if (a) return ask({ kind: 'music', a });
+		if (embedded) {
+			embedded.onclose();
+			return void goto(`/add?kind=music&q=${encodeURIComponent(name)}`);
+		}
+		close();
+		searchFor('music', name);
 	}
 
 	async function add(r: S['TitleSummary']) {
@@ -703,6 +817,288 @@
 	}
 </script>
 
+<!-- the Add dialog (with its versions, trailer and pictures): in Add's page, or alone on
+     another page (embedded: a title's related row) -->
+{#snippet addDialog()}
+<dialog class="add-dialog" bind:this={dialog} onclose={closed} oncancel={cancelKey} aria-labelledby="add-title">
+	{#if pending}
+		<!-- close, always in reach: it stays at the top while the dialog scrolls -->
+		<div class="dialog-x-row"><button type="button" class="dialog-x" tabindex="-1" onclick={close} aria-label={tx.close} title={tx.close}>✕</button></div>
+		{@const isMusic = pending.kind === 'music'}
+		{@const rel = pending.kind === 'music' ? pending.release : undefined}
+		{@const name = rel ? rel.name : pending.kind === 'music' ? pending.a.name : `${local(pending.r)?.name || pending.r.name}${pending.r.year ? ` (${pending.r.year})` : ''}`}
+		{@const sub = rel ? (rel.what === 'album' || rel.pick?.album_kind === 'single' ? inLang(musicAbout?.album) : null) : isMusic ? inLang(musicAbout?.artist) : null}
+		{@const overview = pending.kind !== 'music' ? local(pending.r)?.overview || pending.r.overview || '' : ''}
+		{@const artistAbout = rel ? inLang(musicAbout?.artist) : null}
+		<form method="dialog" class="stack" onsubmit={confirmAdd}>
+			<!-- what it is, and each description under the line it describes: the song's or
+			     album's (or the title's) under "Add …", the artist's under "… by them" -->
+			<div class="head">
+				{#if pending.kind !== 'music'}
+					<button type="button" class="head-cover enlarge" onclick={() => (viewing = coverSlide())} disabled={!slides.length} aria-label={tx.show_picture_larger}><Cover src={local(pending.r)?.poster_url || pending.r.poster_url} name={local(pending.r)?.name || pending.r.name} width="var(--add-cover, 88px)" radius="6px" eager /></button>
+				{:else if rel}
+					<button type="button" class="head-cover enlarge" onclick={() => (viewing = coverSlide())} disabled={!slides.length} aria-label={tx.show_picture_larger}><Cover src={rel.cover ?? rel.pick?.cover ?? null} name={rel.name} width="var(--add-cover, 88px)" ratio="1" radius="6px" eager /></button>
+				{:else if (pending.a as Partial<S['ArtistFound']>).picture || musicAbout?.photo}
+					<!-- the artist: Deezer's photo from the search, else Wikimedia Commons' -->
+					<button type="button" class="head-cover enlarge" onclick={() => (viewing = coverSlide())} disabled={!slides.length} aria-label={tx.show_picture_larger}><Cover src={(pending.a as Partial<S['ArtistFound']>).picture || musicAbout?.photo} name={pending.a.name} width="var(--add-cover, 88px)" ratio="1" radius="6px" eager /></button>
+				{/if}
+				<div class="head-text">
+					<h2 id="add-title">{tx.add(name)}</h2>
+					{#if sub}<Blurb text={sub.text} url={sub.url} small />{:else if overview}<Blurb text={overview} small />{/if}
+					{#if rel}
+						<p class="muted small">
+							{tx.by(rel.what === 'song' ? tx.what_song : (KIND_WORD[rel.pick?.album_kind ?? 'album'] ?? tx.kw_album).replace(/^./, (c) => c.toUpperCase()), rel.pick?.artist ?? rel.artist, rel.what === 'album' && rel.pick?.year ? tx.year_dot(rel.pick.year) : '')}
+						</p>
+					{/if}
+					<!-- when it's out (a movie's or a show's), under what it's about -->
+					{#if detail && !isMusic}<ReleaseDates {detail} />{/if}
+					{#if artistAbout}<Blurb text={artistAbout.text} url={artistAbout.url} lines={2} small />{/if}
+					<!-- to be sure it's the right one before anything downloads -->
+					{#if rel}
+						{#if rel.pick}
+							<a class="small verify" href="https://musicbrainz.org/release-group/{rel.pick.album_mbid}" target="_blank" rel="noreferrer">{tx.check_it_on_musicbrainz}</a>
+							{#if rel.pick.have === 'album' || rel.pick.have === 'song'}
+								<span class="have-badge small">{tx.in_your_library}</span>
+							{:else if rel.pick.have === 'wanted'}
+								<span class="have-badge small">{tx.on_its_way}</span>
+							{/if}
+						{/if}
+					{:else if pending.kind === 'music'}
+						<a class="small verify" href="https://musicbrainz.org/artist/{pending.a.mbid}" target="_blank" rel="noreferrer">{tx.check_it_on_musicbrainz}</a>
+					{:else}
+						<div class="links">
+							<!-- its trailer, played over the dialog (Ctrl, ⌘ or the middle button: a tab) -->
+							{#if detail?.trailer_url}
+								{@const t = detail.trailer_url}
+								<a class="button small" href={localUrl(t)} target="_blank" rel="noreferrer" onclick={(e) => {
+									if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0 || !youtubeId(t)) return;
+									e.preventDefault();
+									playing = detail?.trailers?.length ? detail.trailers : [{ url: t, name: null, type: 'Trailer', official: true }];
+								}}>{tx.trailer}</a>
+							{/if}
+							<a class="small" href={localUrl(`https://www.themoviedb.org/${pending.kind === 'movie' ? 'movie' : 'tv'}/${pending.r.tmdb_id}`)} target="_blank" rel="noreferrer">{tx.check_it_on_tmdb}</a>
+							<!-- what's there already: a badge (it's added without searching) -->
+							{#if inServer(pending.kind, pending.r.tmdb_id)}
+								<span class="have-badge small">{tx.in_2(server.app)}</span>
+							{:else if onDisk}
+								<span class="have-badge small" title={onDisk.name}>{tx.in_your_library_folder_file(onDisk.files, onDisk.files === 1 ? '' : 's')}</span>
+							{/if}
+						</div>
+					{/if}
+				</div>
+			</div>
+			<!-- a song or an album: what downloads (only that) -->
+			{#if rel}
+				{#if rel.problem}
+					<!-- (MusicBrainz busy, say: asked again when wanted) -->
+					{#if rel.missing}
+						<!-- not on MusicBrainz: what the indexers have for it instead -->
+						<p class="notice error small">{rel.problem} <button type="button" class="link small" onclick={() => { const q = `${rel.artist} ${rel.name}`; dialog?.close(); findIndexers(q); }}>{tx.search_the_indexers}</button></p>
+					{:else}
+						<!-- busy: Add still adds it (in the background), or ask again now -->
+						<p class="notice warn small">{rel.problem} {tx.add_anyway_later} <button type="button" class="link small" onclick={() => rel && askRelease({ what: rel.what, name: rel.name, artist: rel.artist, cover: rel.cover, find: rel.find })}>{tx.try_again}</button></p>
+					{/if}
+				{:else if !rel.pick}
+					<p class="muted small">{tx.finding_it_on_musicbrainz}</p>
+				{:else if rel.what === 'song'}
+					<p class="small about">
+						{tx.from_the(KIND_WORD[rel.pick.album_kind] ?? tx.kw_release)} <strong>{rel.pick.album}</strong>{tx.only_this_song_is_downloaded(rel.pick.year ? ` (${rel.pick.year})` : '', rel.pick.album_kind === 'single' ? '' : tx.not_rest_of_album)}
+					</p>
+					<!-- a song from an album: that album's description here, not under the song -->
+					{#if rel.pick.album_kind !== 'single' && inLang(musicAbout?.album)}
+						{@const al = inLang(musicAbout?.album)}
+						{#if al}<Blurb text={al.text} url={al.url} lines={2} small />{/if}
+					{/if}
+				{:else}
+					<p class="small about">{tx.only_this_is_downloaded_not_the(KIND_WORD[rel.pick.album_kind] ?? 'album', rel.pick.artist)}</p>
+				{/if}
+			{/if}
+			{#if shots.length}
+				<div class="shots">
+					{#each shots as url, i (url)}
+						<button type="button" class="shot" onclick={() => (viewing = Math.max(0, sceneSlide(i)))} aria-label={tx.show_scene_of_larger(i + 1, shots.length)}>
+							<img src={smallPicture(url)} alt="" loading="lazy" />
+						</button>
+					{/each}
+				</div>
+			{/if}
+			{#if cast.length}
+				<div class="cast-row">
+					<span class="small muted">{tx.cast}</span>
+					<CastList {cast} />
+				</div>
+			{/if}
+
+			<div class="settings stack">
+			<details class="change">
+			<summary>
+				{[profile, ...versionsPicked.filter((v) => v !== profile)].map(profileName).filter(Boolean).join(' + ')}
+				{#if pending.kind === 'series'}· {monitorMode === 'episode' && pending.episode ? tx.just_episode(pending.episode) : (MODES.find(([v]) => v === monitorMode)?.[1] ?? monitorMode)}{:else if pending.kind !== 'music'}· {AVAIL.find(([v]) => v === availability)?.[1] ?? availability}{/if}
+				{#if pending.kind === 'series' && monitorMode === 'episode'}
+					<span class="muted small">{tx.from_the_card}</span>
+				{:else}
+					<!-- (plain words here: a link inside a summary can't be reached by keyboard) -->
+					<span class="muted small">{tx.from_2} {tx.download_rules}{tx.change_for_this_title}</span>
+				{/if}
+			</summary>
+			{#if !(pending.kind === 'series' && monitorMode === 'episode')}
+				<p class="muted small rules-link"><a href="/settings/rules">{tx.download_rules}</a></p>
+			{/if}
+			<label class="field">
+				{tx.quality}
+				<select bind:value={profile} required>
+					{#each profiles as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+				</select>
+			</label>
+			{#if (pending.kind === 'movie' || pending.kind === 'series') && profiles.some((p) => p.kind === pending!.kind && p.id !== profile)}
+				{@const k = pending.kind}
+				<div class="also">
+					{#if versionsPicked.filter((v) => v !== profile).length}
+						<span class="muted small">{tx.also_keep}</span>
+						{#each versionsPicked.filter((v) => v !== profile) as v (v)}
+							<span class="ver-pick">{profileName(v)}<button type="button" class="ver-x" aria-label={tx.dont_add(profileName(v))} title={tx.dont_add(profileName(v))} onclick={() => (versionsPicked = versionsPicked.filter((x) => x !== v))}>✕</button></span>
+						{/each}
+					{/if}
+					<button type="button" class="link small" onclick={() => pickVersion(k, name)}>{tx.add_a_version}</button>
+				</div>
+			{/if}
+
+			{#if pending.kind === 'series'}
+				<label class="field">
+					{tx.download}
+					<select bind:value={monitorMode}>
+						<!-- from a Most downloaded card that names an episode: just it (offered there only) -->
+						{#if pending.episode}<option value="episode">{tx.just_episode(pending.episode)}</option>{/if}
+						{#each MODES as [v, l] (v)}<option value={v}>{l}</option>{/each}
+					</select>
+				</label>
+			{:else if pending.kind === 'music' && !rel}
+				<label class="field">
+					{tx.download}
+					<select bind:value={artistMode}>
+						{#each ARTIST_MODES as [v, l] (v)}<option value={v}>{l}</option>{/each}
+					</select>
+				</label>
+				<fieldset class="kinds">
+					<legend class="small">{tx.which_kinds}</legend>
+					{#each KINDS as [v, l] (v)}
+						<label class="inline check small"><input type="checkbox" value={v} bind:group={albumKinds} /> {l}</label>
+					{/each}
+				</fieldset>
+			{:else if pending.kind !== 'music'}
+				<label class="field">
+					{tx.start_searching}
+					<select bind:value={availability}>
+						{#each AVAIL as [v, l] (v)}<option value={v}>{l}</option>{/each}
+					</select>
+				</label>
+			{/if}
+			</details>
+
+			<label class="field">
+				{tx.library_folder}
+				<span class="folder-row">
+					<input bind:value={folder} list="folder-choices" spellcheck="false" autocomplete="off" />
+					<FolderTest path={folder.trim() || (defaultFolder(pending.kind)?.path ?? '')} />
+				</span>
+				<datalist id="folder-choices">
+					{#each foldersFor(pending.kind) as d (d.id)}<option value={d.path}>{d.name}</option>{/each}
+				</datalist>
+				<span class="muted small">
+					{#if !folder.trim() || folder.trim() === defaultFolder(pending.kind)?.path}
+						{tx.the_folder_from_settings_it_follows(defaultFolder(pending.kind)?.name ?? '')}
+					{:else if foldersFor(pending.kind).some((d) => d.path === folder.trim())}
+						{tx.one_of_your_library_folders}
+					{:else}
+						{tx.a_new_folder_it_s_created}
+					{/if}
+				</span>
+			</label>
+
+			{#if own && own.suggested !== null}
+				<fieldset class="own">
+					<legend>{kindOf(pending.kind).folder}</legend>
+					{#if own.own}
+						{@const it = own.own}
+						<div class="notice warn stack">
+							<span><strong>{it.name}</strong> {tx.looks_like_the_own_folder_not(kindOf(pending.kind).possessive, found(pending.kind, it))}</span>
+							<button type="button" onclick={() => (folder = it.library_folder)}>{tx.use_as_the_library_folder(it.library_folder)}</button>
+						</div>
+					{/if}
+					{#each own.choices as ch (ch.name)}
+						<label class="check">
+							<input type="radio" name="own" value="use:{ch.name}" bind:group={ownPick} />
+							<span>{tx.use_existing} <strong>{ch.name}</strong> <span class="muted small">{tx.found(found(pending.kind, ch))}</span></span>
+						</label>
+					{/each}
+					<label class="check">
+						<input type="radio" name="own" value="new" bind:group={ownPick} />
+						<span>{own.choices.length ? tx.new_folder_colon : ''}<strong>{own.suggested}</strong> <span class="muted small">{tx.created_when_the_first_file_arrives}</span></span>
+					</label>
+					<label class="check">
+						<input type="radio" name="own" value="other" bind:group={ownPick} />
+						<span class="grow-row">{tx.other}
+							<input class="grow" bind:value={ownOther} onfocus={() => (ownPick = 'other')} placeholder={tx.a_folder_name_in_there} spellcheck="false" aria-label={tx.other_folder_name} /></span>
+					</label>
+					<span class="muted small">{tx.new_files_go_into_this_folder}</span>
+				</fieldset>
+			{/if}
+
+			{#if rel || !(pending.kind !== 'movie' && (isMusic ? artistMode : monitorMode) === 'none')}
+				<label class="inline check">
+					<input type="checkbox" bind:checked={searchNow} /> {tx.search_for_it_straight_away}
+				</label>
+			{/if}
+			<KeepField kind={pending.kind} bind:value={keepFor} />
+			</div>
+			<p class="muted small hint">
+				{#if pending.kind === 'series' && monitorMode === 'episode'}
+					{tx.only_this_episode_is_downloaded}
+				{:else if pending.kind === 'series' && monitorMode === 'future'}
+					{tx.episodes_that_have_already_aired_aren}
+				{:else if rel}
+					{tx.you_can_change_this_later_on(rel.pick?.artist ?? rel.artist)}
+				{:else if pending.kind === 'music' && artistMode === 'future'}
+					{tx.albums_already_out_aren_t_downloaded}
+				{:else if pending.kind === 'movie'}
+					{tx.any_quality_also_accepts_releases_that}
+				{:else}
+					{tx.you_can_change_this_later_on_2}
+				{/if}
+			</p>
+
+			<!-- related: at the bottom, before Cancel and Add -->
+			{#if pending.kind !== 'music'}
+				<Related kind={pending.kind} tmdbId={pending.r.tmdb_id} statusOf={(id) => status(id)} onpick={pickRelated} />
+			{:else if !pending.release && pending.a.name}
+				<Related kind="music" artist={pending.a.name} statusOf={(id) => status(id)} onpick={pickRelated} />
+			{/if}
+			{#if error}<p class="notice error">{error.message}</p>{/if}
+			<div class="row foot">
+				{#if !rel}<span class="muted small confirm-note">{tx.nothing_is_added_or_downloaded_until(kindOf(pending.kind).label)}</span>{/if}
+				<button type="button" onclick={close}>{adding !== null || addingArtist !== null ? tx.close : tx.cancel}</button>
+				<button
+					class="primary"
+					disabled={adding !== null || addingArtist !== null || !profile || (isMusic && !rel && albumKinds.length === 0) || (!!rel && !!rel.missing)}
+				>
+					{#if adding !== null || addingArtist !== null}
+						{tx.adding_ellipsis}
+					{:else}
+						{tx.add_4}
+					{/if}
+				</button>
+			</div>
+		</form>
+	{/if}
+</dialog>
+<VersionDialog ask={versionAsk} onclose={() => (versionAsk = null)} />
+<TrailerViewer bind:trailers={playing} />
+<Slides {slides} bind:at={viewing} />
+{/snippet}
+
+{#if embedded}
+	{@render addDialog()}
+{:else}
 <main>
 	<h1>{pluginKind ? tx.add_to_kind(pluginKind.name) : kind === 'music' ? tx.add_music : tx.add_a_noun(noun)}</h1>
 	<div class="tabs" role="tablist">
@@ -720,15 +1116,16 @@
 					seq++; // a search still on its way is for the other kind
 					busy = false;
 					forgetFound();
+					remember();
 				}}>{label}</button
 			>
 		{/each}
 		{#each pluginKinds as pk (pk.id)}
-			<button role="tab" aria-selected={plugin === pk.id} class:active={plugin === pk.id} onclick={() => (plugin = pk.id)}>{pk.name}</button>
+			<button role="tab" aria-selected={plugin === pk.id} class:active={plugin === pk.id} onclick={() => ((plugin = pk.id), (searched = ''), remember())}>{pk.name}</button>
 		{/each}
 	</div>
 	{#if pluginKind}
-		<PluginKindAdd kind={pluginKind} start={startSearch} />
+		<PluginKindAdd kind={pluginKind} start={startSearch} again={pluginStart} onsearched={pluginSearched} />
 	{:else}
 	<form class="card stack" onsubmit={search}>
 		<div class="row">
@@ -971,282 +1368,10 @@
 	{/if}
 	<OtherDownload pick={otherPick} onclose={() => (otherPick = null)} />
 	<ChooseTitle pick={choosing} onclose={() => (choosing = null)} onchosen={() => findIndexers(searched)} />
-	<dialog class="add-dialog" bind:this={dialog} onclose={closed} oncancel={cancelKey} aria-labelledby="add-title">
-		{#if pending}
-			<!-- close, always in reach: it stays at the top while the dialog scrolls -->
-			<div class="dialog-x-row"><button type="button" class="dialog-x" tabindex="-1" onclick={close} aria-label={tx.close} title={tx.close}>✕</button></div>
-			{@const isMusic = pending.kind === 'music'}
-			{@const rel = pending.kind === 'music' ? pending.release : undefined}
-			{@const name = rel ? rel.name : pending.kind === 'music' ? pending.a.name : `${local(pending.r)?.name || pending.r.name}${pending.r.year ? ` (${pending.r.year})` : ''}`}
-			{@const sub = rel ? (rel.what === 'album' || rel.pick?.album_kind === 'single' ? inLang(musicAbout?.album) : null) : isMusic ? inLang(musicAbout?.artist) : null}
-			{@const overview = pending.kind !== 'music' ? local(pending.r)?.overview || pending.r.overview || '' : ''}
-			{@const artistAbout = rel ? inLang(musicAbout?.artist) : null}
-			<form method="dialog" class="stack" onsubmit={confirmAdd}>
-				<!-- what it is, and each description under the line it describes: the song's or
-				     album's (or the title's) under "Add …", the artist's under "… by them" -->
-				<div class="head">
-					{#if pending.kind !== 'music'}
-						<button type="button" class="head-cover enlarge" onclick={() => (viewing = coverSlide())} disabled={!slides.length} aria-label={tx.show_picture_larger}><Cover src={local(pending.r)?.poster_url || pending.r.poster_url} name={local(pending.r)?.name || pending.r.name} width="var(--add-cover, 88px)" radius="6px" eager /></button>
-					{:else if rel}
-						<button type="button" class="head-cover enlarge" onclick={() => (viewing = coverSlide())} disabled={!slides.length} aria-label={tx.show_picture_larger}><Cover src={rel.cover ?? rel.pick?.cover ?? null} name={rel.name} width="var(--add-cover, 88px)" ratio="1" radius="6px" eager /></button>
-					{:else if (pending.a as Partial<S['ArtistFound']>).picture || musicAbout?.photo}
-						<!-- the artist: Deezer's photo from the search, else Wikimedia Commons' -->
-						<button type="button" class="head-cover enlarge" onclick={() => (viewing = coverSlide())} disabled={!slides.length} aria-label={tx.show_picture_larger}><Cover src={(pending.a as Partial<S['ArtistFound']>).picture || musicAbout?.photo} name={pending.a.name} width="var(--add-cover, 88px)" ratio="1" radius="6px" eager /></button>
-					{/if}
-					<div class="head-text">
-						<h2 id="add-title">{tx.add(name)}</h2>
-						{#if sub}<Blurb text={sub.text} url={sub.url} small />{:else if overview}<Blurb text={overview} small />{/if}
-						{#if rel}
-							<p class="muted small">
-								{tx.by(rel.what === 'song' ? tx.what_song : (KIND_WORD[rel.pick?.album_kind ?? 'album'] ?? tx.kw_album).replace(/^./, (c) => c.toUpperCase()), rel.pick?.artist ?? rel.artist, rel.what === 'album' && rel.pick?.year ? tx.year_dot(rel.pick.year) : '')}
-							</p>
-						{/if}
-						<!-- when it's out (a movie's or a show's), under what it's about -->
-						{#if detail && !isMusic}<ReleaseDates {detail} />{/if}
-						{#if artistAbout}<Blurb text={artistAbout.text} url={artistAbout.url} lines={2} small />{/if}
-						<!-- to be sure it's the right one before anything downloads -->
-						{#if rel}
-							{#if rel.pick}
-								<a class="small verify" href="https://musicbrainz.org/release-group/{rel.pick.album_mbid}" target="_blank" rel="noreferrer">{tx.check_it_on_musicbrainz}</a>
-								{#if rel.pick.have === 'album' || rel.pick.have === 'song'}
-									<span class="have-badge small">{tx.in_your_library}</span>
-								{:else if rel.pick.have === 'wanted'}
-									<span class="have-badge small">{tx.on_its_way}</span>
-								{/if}
-							{/if}
-						{:else if pending.kind === 'music'}
-							<a class="small verify" href="https://musicbrainz.org/artist/{pending.a.mbid}" target="_blank" rel="noreferrer">{tx.check_it_on_musicbrainz}</a>
-						{:else}
-							<div class="links">
-								<!-- its trailer, played over the dialog (Ctrl, ⌘ or the middle button: a tab) -->
-								{#if detail?.trailer_url}
-									{@const t = detail.trailer_url}
-									<a class="button small" href={localUrl(t)} target="_blank" rel="noreferrer" onclick={(e) => {
-										if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0 || !youtubeId(t)) return;
-										e.preventDefault();
-										playing = detail?.trailers?.length ? detail.trailers : [{ url: t, name: null, type: 'Trailer', official: true }];
-									}}>{tx.trailer}</a>
-								{/if}
-								<a class="small" href={localUrl(`https://www.themoviedb.org/${pending.kind === 'movie' ? 'movie' : 'tv'}/${pending.r.tmdb_id}`)} target="_blank" rel="noreferrer">{tx.check_it_on_tmdb}</a>
-								<!-- what's there already: a badge (it's added without searching) -->
-								{#if inServer(pending.kind, pending.r.tmdb_id)}
-									<span class="have-badge small">{tx.in_2(server.app)}</span>
-								{:else if onDisk}
-									<span class="have-badge small" title={onDisk.name}>{tx.in_your_library_folder_file(onDisk.files, onDisk.files === 1 ? '' : 's')}</span>
-								{/if}
-							</div>
-						{/if}
-					</div>
-				</div>
-				<!-- a song or an album: what downloads (only that) -->
-				{#if rel}
-					{#if rel.problem}
-						<!-- (MusicBrainz busy, say: asked again when wanted) -->
-						{#if rel.missing}
-							<!-- not on MusicBrainz: what the indexers have for it instead -->
-							<p class="notice error small">{rel.problem} <button type="button" class="link small" onclick={() => { const q = `${rel.artist} ${rel.name}`; dialog?.close(); findIndexers(q); }}>{tx.search_the_indexers}</button></p>
-						{:else}
-							<!-- busy: Add still adds it (in the background), or ask again now -->
-							<p class="notice warn small">{rel.problem} {tx.add_anyway_later} <button type="button" class="link small" onclick={() => rel && askRelease({ what: rel.what, name: rel.name, artist: rel.artist, cover: rel.cover, find: rel.find })}>{tx.try_again}</button></p>
-						{/if}
-					{:else if !rel.pick}
-						<p class="muted small">{tx.finding_it_on_musicbrainz}</p>
-					{:else if rel.what === 'song'}
-						<p class="small about">
-							{tx.from_the(KIND_WORD[rel.pick.album_kind] ?? tx.kw_release)} <strong>{rel.pick.album}</strong>{tx.only_this_song_is_downloaded(rel.pick.year ? ` (${rel.pick.year})` : '', rel.pick.album_kind === 'single' ? '' : tx.not_rest_of_album)}
-						</p>
-						<!-- a song from an album: that album's description here, not under the song -->
-						{#if rel.pick.album_kind !== 'single' && inLang(musicAbout?.album)}
-							{@const al = inLang(musicAbout?.album)}
-							{#if al}<Blurb text={al.text} url={al.url} lines={2} small />{/if}
-						{/if}
-					{:else}
-						<p class="small about">{tx.only_this_is_downloaded_not_the(KIND_WORD[rel.pick.album_kind] ?? 'album', rel.pick.artist)}</p>
-					{/if}
-				{/if}
-				{#if shots.length}
-					<div class="shots">
-						{#each shots as url, i (url)}
-							<button type="button" class="shot" onclick={() => (viewing = Math.max(0, sceneSlide(i)))} aria-label={tx.show_scene_of_larger(i + 1, shots.length)}>
-								<img src={smallPicture(url)} alt="" loading="lazy" />
-							</button>
-						{/each}
-					</div>
-				{/if}
-				{#if cast.length}
-					<div class="cast-row">
-						<span class="small muted">{tx.cast}</span>
-						<CastList {cast} />
-					</div>
-				{/if}
-
-				<div class="settings stack">
-				<details class="change">
-				<summary>
-					{[profile, ...versionsPicked.filter((v) => v !== profile)].map(profileName).filter(Boolean).join(' + ')}
-					{#if pending.kind === 'series'}· {monitorMode === 'episode' && pending.episode ? tx.just_episode(pending.episode) : (MODES.find(([v]) => v === monitorMode)?.[1] ?? monitorMode)}{:else if pending.kind !== 'music'}· {AVAIL.find(([v]) => v === availability)?.[1] ?? availability}{/if}
-					{#if pending.kind === 'series' && monitorMode === 'episode'}
-						<span class="muted small">{tx.from_the_card}</span>
-					{:else}
-						<!-- (plain words here: a link inside a summary can't be reached by keyboard) -->
-						<span class="muted small">{tx.from_2} {tx.download_rules}{tx.change_for_this_title}</span>
-					{/if}
-				</summary>
-				{#if !(pending.kind === 'series' && monitorMode === 'episode')}
-					<p class="muted small rules-link"><a href="/settings/rules">{tx.download_rules}</a></p>
-				{/if}
-				<label class="field">
-					{tx.quality}
-					<select bind:value={profile} required>
-						{#each profiles as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
-					</select>
-				</label>
-				{#if (pending.kind === 'movie' || pending.kind === 'series') && profiles.some((p) => p.kind === pending!.kind && p.id !== profile)}
-					{@const k = pending.kind}
-					<div class="also">
-						{#if versionsPicked.filter((v) => v !== profile).length}
-							<span class="muted small">{tx.also_keep}</span>
-							{#each versionsPicked.filter((v) => v !== profile) as v (v)}
-								<span class="ver-pick">{profileName(v)}<button type="button" class="ver-x" aria-label={tx.dont_add(profileName(v))} title={tx.dont_add(profileName(v))} onclick={() => (versionsPicked = versionsPicked.filter((x) => x !== v))}>✕</button></span>
-							{/each}
-						{/if}
-						<button type="button" class="link small" onclick={() => pickVersion(k, name)}>{tx.add_a_version}</button>
-					</div>
-				{/if}
-
-				{#if pending.kind === 'series'}
-					<label class="field">
-						{tx.download}
-						<select bind:value={monitorMode}>
-							<!-- from a Most downloaded card that names an episode: just it (offered there only) -->
-							{#if pending.episode}<option value="episode">{tx.just_episode(pending.episode)}</option>{/if}
-							{#each MODES as [v, l] (v)}<option value={v}>{l}</option>{/each}
-						</select>
-					</label>
-				{:else if pending.kind === 'music' && !rel}
-					<label class="field">
-						{tx.download}
-						<select bind:value={artistMode}>
-							{#each ARTIST_MODES as [v, l] (v)}<option value={v}>{l}</option>{/each}
-						</select>
-					</label>
-					<fieldset class="kinds">
-						<legend class="small">{tx.which_kinds}</legend>
-						{#each KINDS as [v, l] (v)}
-							<label class="inline check small"><input type="checkbox" value={v} bind:group={albumKinds} /> {l}</label>
-						{/each}
-					</fieldset>
-				{:else if pending.kind !== 'music'}
-					<label class="field">
-						{tx.start_searching}
-						<select bind:value={availability}>
-							{#each AVAIL as [v, l] (v)}<option value={v}>{l}</option>{/each}
-						</select>
-					</label>
-				{/if}
-				</details>
-
-				<label class="field">
-					{tx.library_folder}
-					<span class="folder-row">
-						<input bind:value={folder} list="folder-choices" spellcheck="false" autocomplete="off" />
-						<FolderTest path={folder.trim() || (defaultFolder(pending.kind)?.path ?? '')} />
-					</span>
-					<datalist id="folder-choices">
-						{#each foldersFor(pending.kind) as d (d.id)}<option value={d.path}>{d.name}</option>{/each}
-					</datalist>
-					<span class="muted small">
-						{#if !folder.trim() || folder.trim() === defaultFolder(pending.kind)?.path}
-							{tx.the_folder_from_settings_it_follows(defaultFolder(pending.kind)?.name ?? '')}
-						{:else if foldersFor(pending.kind).some((d) => d.path === folder.trim())}
-							{tx.one_of_your_library_folders}
-						{:else}
-							{tx.a_new_folder_it_s_created}
-						{/if}
-					</span>
-				</label>
-
-				{#if own && own.suggested !== null}
-					<fieldset class="own">
-						<legend>{kindOf(pending.kind).folder}</legend>
-						{#if own.own}
-							{@const it = own.own}
-							<div class="notice warn stack">
-								<span><strong>{it.name}</strong> {tx.looks_like_the_own_folder_not(kindOf(pending.kind).possessive, found(pending.kind, it))}</span>
-								<button type="button" onclick={() => (folder = it.library_folder)}>{tx.use_as_the_library_folder(it.library_folder)}</button>
-							</div>
-						{/if}
-						{#each own.choices as ch (ch.name)}
-							<label class="check">
-								<input type="radio" name="own" value="use:{ch.name}" bind:group={ownPick} />
-								<span>{tx.use_existing} <strong>{ch.name}</strong> <span class="muted small">{tx.found(found(pending.kind, ch))}</span></span>
-							</label>
-						{/each}
-						<label class="check">
-							<input type="radio" name="own" value="new" bind:group={ownPick} />
-							<span>{own.choices.length ? tx.new_folder_colon : ''}<strong>{own.suggested}</strong> <span class="muted small">{tx.created_when_the_first_file_arrives}</span></span>
-						</label>
-						<label class="check">
-							<input type="radio" name="own" value="other" bind:group={ownPick} />
-							<span class="grow-row">{tx.other}
-								<input class="grow" bind:value={ownOther} onfocus={() => (ownPick = 'other')} placeholder={tx.a_folder_name_in_there} spellcheck="false" aria-label={tx.other_folder_name} /></span>
-						</label>
-						<span class="muted small">{tx.new_files_go_into_this_folder}</span>
-					</fieldset>
-				{/if}
-
-				{#if rel || !(pending.kind !== 'movie' && (isMusic ? artistMode : monitorMode) === 'none')}
-					<label class="inline check">
-						<input type="checkbox" bind:checked={searchNow} /> {tx.search_for_it_straight_away}
-					</label>
-				{/if}
-				<KeepField kind={pending.kind} bind:value={keepFor} />
-				</div>
-				<p class="muted small hint">
-					{#if pending.kind === 'series' && monitorMode === 'episode'}
-						{tx.only_this_episode_is_downloaded}
-					{:else if pending.kind === 'series' && monitorMode === 'future'}
-						{tx.episodes_that_have_already_aired_aren}
-					{:else if rel}
-						{tx.you_can_change_this_later_on(rel.pick?.artist ?? rel.artist)}
-					{:else if pending.kind === 'music' && artistMode === 'future'}
-						{tx.albums_already_out_aren_t_downloaded}
-					{:else if pending.kind === 'movie'}
-						{tx.any_quality_also_accepts_releases_that}
-					{:else}
-						{tx.you_can_change_this_later_on_2}
-					{/if}
-				</p>
-
-				<!-- related: at the bottom, before Cancel and Add -->
-				{#if pending.kind !== 'music'}
-					<Related kind={pending.kind} tmdbId={pending.r.tmdb_id} statusOf={(id) => status(id)} onpick={pickRelated} />
-				{:else if !pending.release && pending.a.name}
-					<Related kind="music" artist={pending.a.name} statusOf={(id) => status(id)} onpick={pickRelated} />
-				{/if}
-				{#if error}<p class="notice error">{error.message}</p>{/if}
-				<div class="row foot">
-					{#if !rel}<span class="muted small confirm-note">{tx.nothing_is_added_or_downloaded_until(kindOf(pending.kind).label)}</span>{/if}
-					<button type="button" onclick={close}>{adding !== null || addingArtist !== null ? tx.close : tx.cancel}</button>
-					<button
-						class="primary"
-						disabled={adding !== null || addingArtist !== null || !profile || (isMusic && !rel && albumKinds.length === 0) || (!!rel && !!rel.missing)}
-					>
-						{#if adding !== null || addingArtist !== null}
-							{tx.adding_ellipsis}
-						{:else}
-							{tx.add_4}
-						{/if}
-					</button>
-				</div>
-			</form>
-		{/if}
-	</dialog>
-	<VersionDialog ask={versionAsk} onclose={() => (versionAsk = null)} />
-	<TrailerViewer bind:trailers={playing} />
-	<Slides {slides} bind:at={viewing} />
+	{@render addDialog()}
 	{/if}
 </main>
+{/if}
 
 <style>
 	.also {

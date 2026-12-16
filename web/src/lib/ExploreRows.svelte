@@ -1,5 +1,17 @@
+<script lang="ts" module>
+	// a genre's or mood's page as far as it was scrolled (its titles, pages read), per type
+	// and tile: coming back to it (Back from a title's page) shows it again at once, at the
+	// same place, without reading it all again
+	const tileKept = new Map<string, { items: unknown[]; page: number; end: boolean }>();
+	// each type's rows, a while: coming back shows them at once (so the page is as tall as it
+	// was, and the browser can put you back where you were)
+	const rowsKept = new Map<string, { raw: unknown; at: number }>();
+	const ROWS_KEEP_MS = 10 * 60 * 1000;
+</script>
+
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { goto, pushState } from '$app/navigation';
+	import { page as nav } from '$app/state';
 	// Titles to browse, like a streaming app (Add's and Explore's Popular), for every media
 	// type: a banner of a few top titles, rows that scroll sideways, genre and mood tiles.
 	// Movies and shows (/trending/explore): trending, more like what you added last, popular
@@ -143,17 +155,26 @@
 			at = 0;
 		});
 		const video = k === 'movie' || k === 'series';
+		const kept = rowsKept.get(`${k}:${untrack(() => i18n.lang)}`);
+		if (kept && Date.now() - kept.at < ROWS_KEEP_MS) {
+			untrack(() => (raw = kept.raw as typeof raw));
+			if (video) void loadFound([...((kept.raw as { video: S['ExploreOut'] }).video.hero ?? [])]);
+			return;
+		}
+		const keep = (r: typeof raw) => rowsKept.set(`${k}:${untrack(() => i18n.lang)}`, { raw: r, at: Date.now() });
 		(video
 			? get<S['ExploreOut']>('/trending/explore', { kind: k }).then((d) => {
 					if (k !== kind) return;
 					if (!d.available) return onunavailable();
 					raw = { video: d };
+					keep(raw);
 					void loadFound([...d.hero, ...d.rows.flatMap((r) => r.items)]);
 				})
 			: get<S['ShelvesOut']>('/trending/shelves', { kind: k, language: untrack(() => i18n.lang) }).then((d) => {
 					if (k !== kind) return;
 					if (!d.available) return onunavailable();
 					raw = { shelves: d };
+					keep(raw);
 				})
 		).catch((e) => {
 			if (k !== kind) return;
@@ -170,8 +191,41 @@
 	let tileEnd = $state(false);
 	let nearEnd = false; // the end of what's shown is (nearly) on the screen
 	let root = $state<HTMLElement | null>(null);
+	// a genre's or mood's page is a history entry (the address stays): Back closes it, and
+	// Back from a title's page opened there comes back to it
 	function openTile(t: Tile) {
+		pushState('', { ...nav.state, tile: { kind, key: t.key } });
+		showTile(t);
+	}
+	function closeTile() {
+		if (nav.state.tile) history.back();
+		else genre = null;
+	}
+	$effect(() => {
+		const want = nav.state.tile;
+		const d = data;
+		untrack(() => {
+			if (!want || want.kind !== kind) {
+				if (genre) genre = null; // (Back)
+				return;
+			}
+			if (genre?.key === want.key || !d) return;
+			const t = [...d.genres, ...d.moods].find((x) => x.key === want.key);
+			if (t) showTile(t, true); // (back to it)
+		});
+	});
+	function showTile(t: Tile, again = false) {
 		closePreview();
+		const kept = again ? tileKept.get(`${kind}:${t.key}`) : undefined;
+		if (kept) {
+			genre = t;
+			genreItems = kept.items as Item[];
+			tilePage = kept.page;
+			tileBusy = false;
+			tileEnd = kept.end;
+			++tileSeq;
+			return;
+		}
 		genre = t;
 		genreItems = null;
 		tilePage = 0;
@@ -201,6 +255,7 @@
 			genreItems = [...(genreItems ?? []), ...fresh];
 			tilePage = page;
 			if (!fresh.length || page >= MAX_PAGES) tileEnd = true;
+			tileKept.set(`${kind}:${t.key}`, { items: genreItems, page: tilePage, end: tileEnd });
 		} catch (e) {
 			if (seq !== tileSeq) return;
 			if (genreItems === null) error = e instanceof ApiError ? e.message : String(e);
@@ -622,7 +677,7 @@
 	<div class="explore" class:square={data.square} bind:this={root}>
 	{#if genre}
 		<div class="genre-head">
-			<button type="button" class="link" onclick={() => (genre = null)}>‹ {tx.explore_back}</button>
+			<button type="button" class="link" onclick={closeTile}>‹ {tx.explore_back}</button>
 			<h3>{genre.name}</h3>
 		</div>
 		{#if genreItems === null}

@@ -7,10 +7,12 @@
 	import { page } from '$app/state';
 	import PosterCard, { stageOf } from '#lib/PosterCard.svelte';
 	import { ApiError, get, type Download, type S, type Title } from '#lib/api.ts';
+	import { libraryKept } from '#lib/libraryKept.ts';
 
-	let titles = $state<Title[] | null>(null);
-	let downloads = $state<Download[]>([]);
-	let coming = $state<S['CalendarEntry'][]>([]);
+	// (as it was last: shown at once coming back, so you're put back where you were)
+	let titles = $state<Title[] | null>(libraryKept.titles);
+	let downloads = $state<Download[]>(libraryKept.downloads);
+	let coming = $state<S['CalendarEntry'][]>(libraryKept.coming);
 	let error = $state('');
 	let filter = $state('');
 	let show = $state<'all' | 'missing' | 'acquired' | 'active' | 'upcoming' | 'unmonitored' | 'requested' | 'leaving'>('all');
@@ -60,6 +62,8 @@
 			]);
 			titles = p.items;
 			downloads = d.filter((x) => x.status === 'queued' || x.status === 'downloading');
+			libraryKept.titles = titles;
+			libraryKept.downloads = downloads;
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : String(e);
 		}
@@ -69,6 +73,7 @@
 		const start = new Date();
 		const end = new Date(Date.now() + 7 * 86_400_000);
 		coming = await get<S['CalendarEntry'][]>('/calendar', { start: day(start), end: day(end) }).catch(() => []);
+		libraryKept.coming = coming;
 	}
 	// What friends and family asked for (approved): whose, and how long it's kept. A title is
 	// kept until the last of its requests ends (or for good).

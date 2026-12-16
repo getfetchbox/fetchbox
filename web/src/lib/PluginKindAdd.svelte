@@ -1,5 +1,17 @@
+<script lang="ts" module>
+	// the last search's answer per type, so coming back to Add shows it again at once
+	const lastHits = new Map<string, { q: string; hits: import('./api.ts').S['HitOut'][] }>();
+	export type PluginAddEmbed = {
+		open: import('./api.ts').S['HitOut']; // its dialog, on another page (a title's)
+		onclose: () => void;
+		onadded: (titleId: string | null, name: string) => void; // (null: still being added)
+	};
+</script>
+
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { modalHistory } from './modalHistory.svelte.ts';
+	import { page } from '$app/state';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { ApiError, get, post, type S } from './api.ts';
@@ -19,7 +31,26 @@
 
 	// Adding a title of a plugin's media kind (a comic series): the kind's own search, the
 	// same clickable results and an Add dialog asking which of its items to want.
-	let { kind, start = '' }: { kind: S['MediaKindOut']; start?: string } = $props();
+	let {
+		kind,
+		start = '',
+		again = '',
+		onsearched,
+		embedded = null
+	}: {
+		kind: S['MediaKindOut'];
+		start?: string; // a search to run, opening the one it names (a title page's link)
+		again?: string; // a search to show again (coming back to Add): no dialog
+		onsearched?: (text: string) => void; // (Add keeps it in its history entry)
+		embedded?: PluginAddEmbed | null; // just the dialog, for this one
+	} = $props();
+	// Back closes the dialog (not the page); going to a title's page from it replaces it
+	const mh = modalHistory('plugin-add');
+	$effect(() => {
+		const e = embedded;
+		if (e) untrack(() => (pending = { ...e.open, byline: e.open.byline ?? '', facts: e.open.facts ?? [] }));
+	});
+
 
 	type Hit = S['HitOut'];
 	let q = $state('');
@@ -77,9 +108,28 @@
 		searched = '';
 		error = '';
 	});
+	// coming back to Add: its search shown again (after the reset above: effects run in order)
+	let shownAgain = false;
 	$effect(() => {
-		if (pending && dialog && !dialog.open) dialog.showModal();
+		if (!again || shownAgain) return;
+		shownAgain = true;
+		untrack(() => {
+			q = again;
+			const kept = lastHits.get(kind.id);
+			if (kept && kept.q === again) {
+				hits = kept.hits;
+				searched = again;
+			} else void search();
+		});
 	});
+	$effect(() => {
+		if (pending && dialog && !dialog.open) {
+			mh.opened();
+			dialog.showModal();
+		}
+	});
+	// Back pressed while it's open: closed
+	$effect(() => mh.onBack(() => dialog?.close()));
 	// the box emptied: back to Trending (a search still on its way is dropped)
 	$effect(() => {
 		if (q.trim()) return;
@@ -105,6 +155,8 @@
 			if (mine !== seq) return;
 			hits = got;
 			searched = text;
+			lastHits.set(kind.id, { q: text, hits: got });
+			onsearched?.(text);
 		} catch (err) {
 			if (mine === seq) error = err instanceof ApiError ? err.message : String(err);
 		} finally {
@@ -141,7 +193,9 @@
 	function pickRelated(p: RelatedPick) {
 		const h = p.hit;
 		if (!h) return;
-		if (h.title_id) void goto(`/title/${h.title_id}`);
+		// (the page it's open on: just closed)
+		if (h.title_id && page.url.pathname === `/title/${h.title_id}`) dialog?.close();
+		else if (h.title_id) void mh.leave(`/title/${h.title_id}`);
 		else pending = { ...h, byline: h.byline ?? '', facts: h.facts ?? [] };
 	}
 
@@ -158,8 +212,14 @@
 				return;
 			}
 			if ('titleId' in done) {
+				// on another page (a title's): stay there, told; here: its page (in place of
+				// the dialog's Back entry: so first, then closed)
+				if (embedded) embedded.onadded(done.titleId, name);
+				else await mh.leave(`/title/${done.titleId}`);
 				dialog?.close();
-				goto(`/title/${done.titleId}`);
+			} else if (embedded) {
+				embedded.onadded(null, name);
+				dialog?.close();
 			}
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : String(err);
@@ -197,6 +257,8 @@
 
 	function closed() {
 		pending = null;
+		mh.closed(); // (its Back entry off)
+		embedded?.onclose();
 		setTimeout(() => {
 			const el = document.activeElement;
 			if (el instanceof HTMLElement && el.classList.contains('pick')) el.blur();
@@ -204,6 +266,7 @@
 	}
 </script>
 
+{#if !embedded}
 <form class="card stack" onsubmit={search}>
 	<div class="row">
 		<input class="grow" bind:value={q} placeholder={tx.search_by_name(kind.name)} aria-label={tx.search} />
@@ -302,6 +365,7 @@
 {/if}
 <OtherDownload pick={otherPick} onclose={() => (otherPick = null)} />
 <ChooseTitle pick={choosing} onclose={() => (choosing = null)} onchosen={() => findIndexers(searched)} />
+{/if}
 
 <dialog class="add-dialog" bind:this={dialog} onclose={closed} oncancel={(e) => { e.preventDefault(); dialog?.close(); }} aria-labelledby="plugin-add-title">
 	{#if pending}

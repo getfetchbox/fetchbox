@@ -1423,6 +1423,8 @@ export const messages: Messages = {
 	explore_genres: 'ジャンル',
 	explore_back: '戻る',
 	back_to_top: '先頭へ戻る',
+	added_name: (name: unknown) => `${sv(name)}を追加しました。`,
+	adding_name: (name: unknown) => `${sv(name)}を追加しています…`,
 	related_movies: '関連する映画',
 	related_shows: '関連するテレビ番組',
 	related_music: '関連する音楽',

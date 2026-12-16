@@ -8,7 +8,10 @@
 	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { ask, askChoice, askText } from '#lib/dialogs.svelte.ts';
 	import { titleName, titlePoster } from '#lib/i18n/titles.svelte.ts';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
+	import AddPage, { type AddEmbed } from '../../add/+page.svelte';
+	import PluginKindAdd, { type PluginAddEmbed } from '#lib/PluginKindAdd.svelte';
+	import { forgetKeptTitle } from '#lib/libraryKept.ts';
 	import { page } from '$app/state';
 	import Badge from '#lib/Badge.svelte';
 	import Path from '#lib/Path.svelte';
@@ -71,7 +74,10 @@
 		if (action === 'remove' && !(await ask(tx.remove_request_confirm(r.name), tx.delete, true))) return;
 		try {
 			await post(`/requests/${r.id}/keep`, { action, days });
-			if (action === 'remove') await goto('/');
+			if (action === 'remove') {
+				forgetKeptTitle(id);
+				leaveRemoved();
+			}
 			else await loadAsks();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : String(e);
@@ -355,10 +361,34 @@
 		if (!t) return;
 		const id = p.video?.title_id ?? p.hit?.title_id ?? p.artist?.title_id;
 		if (id) return void goto(`/title/${id}`);
-		// (another: Add's dialog for it)
-		if (p.video) void goto(`/add?add=${p.video.kind === 'series' ? 'series' : 'movie'}:${p.video.tmdb_id}`);
+		// another: Add's dialog for it, here (closing it: still here; added: told, still here)
+		if (p.video) addEmbed = { open: { kind: p.video.kind === 'series' ? 'series' : 'movie', tmdbId: p.video.tmdb_id }, onclose: () => (addEmbed = null), onadded };
+		else if (p.artist) addEmbed = { open: { kind: 'music', artist: p.artist.name }, onclose: () => (addEmbed = null), onadded };
+		else if (p.hit && pluginKind) pluginEmbed = { open: p.hit, onclose: () => (pluginEmbed = null), onadded };
 		else if (p.hit) void goto(`/add?plugin=${encodeURIComponent(t.kind)}&q=${encodeURIComponent(p.hit.name)}`);
-		else if (p.artist) void goto(`/add?kind=music&q=${encodeURIComponent(p.artist.name)}`);
+	}
+	let addEmbed = $state<AddEmbed | null>(null);
+	let pluginEmbed = $state<PluginAddEmbed | null>(null);
+	let pluginKind = $state<S['MediaKindOut'] | null>(null);
+	let relatedAgain = $state(0); // (added one: the row's chips again)
+	let addedLink = $state<string | null>(null);
+	function onadded(titleId: string | null, name: string) {
+		clearTimeout(toastTimer);
+		toast = titleId ? tx.added_name(name) : tx.adding_name(name);
+		addedLink = titleId ? `/title/${titleId}` : null;
+		relatedAgain++;
+		toastTimer = setTimeout(() => ((toast = ''), (addedLink = null)), 10000);
+	}
+	// where this page was opened from (another of Fetchbox's pages): removing it goes back
+	// there (the Library where you were, the Calendar...); opened directly: the Library
+	let cameFrom = false;
+	afterNavigate((n) => {
+		if (n.from && n.from.url.pathname !== n.to?.url.pathname) cameFrom = true;
+		else if (!n.from) cameFrom = false;
+	});
+	function leaveRemoved() {
+		if (cameFrom) window.history.back();
+		else void goto('/');
 	}
 	const pluginTitle = $derived(!!title && !['movie', 'series', 'music'].includes(title.kind));
 	let pluginItems = $state<S['PluginItemOut'][]>([]);
@@ -371,6 +401,7 @@
 					const k = ks.map(localKind).find((k) => k.id === title?.kind);
 					itemWord = k?.levels.at(-1) ?? 'item';
 					kindWord = k?.name ?? '';
+					pluginKind = k ?? null;
 				})
 				.catch(() => {});
 	});
@@ -1125,7 +1156,8 @@
 		}
 		act('delete', async () => {
 			await del(`/titles/${id}`, deleteFiles ? { delete_files: true } : undefined, t.etag);
-			await goto('/');
+			forgetKeptTitle(id);
+			leaveRemoved();
 		});
 	};
 
@@ -1724,7 +1756,7 @@
 		     own list (seasons, albums, issues), below -->
 		{#if title.kind === 'movie'}
 			<div class="related-wrap">
-				<Related kind="movie" tmdbId={title.tmdb_id} onpick={pickRelated} />
+				<Related kind="movie" tmdbId={title.tmdb_id} again={relatedAgain} onpick={pickRelated} />
 			</div>
 		{/if}
 
@@ -2041,7 +2073,7 @@
 
 		{#if title.kind !== 'movie'}
 			<div class="related-wrap">
-				<Related kind={title.kind} tmdbId={title.kind === 'movie' || title.kind === 'series' ? title.tmdb_id : null} titleId={pluginTitle ? title.id : null} artist={title.kind === 'music' ? title.name : null} noun={kindWord} onpick={pickRelated} />
+				<Related kind={title.kind} tmdbId={title.kind === 'movie' || title.kind === 'series' ? title.tmdb_id : null} titleId={pluginTitle ? title.id : null} artist={title.kind === 'music' ? title.name : null} noun={kindWord} again={relatedAgain} onpick={pickRelated} />
 			</div>
 		{/if}
 
@@ -2117,8 +2149,11 @@
 	{#if message}
 		<p class="notice" role="status">{message}<button class="dismiss" onclick={() => (message = '')} aria-label={tx.dismiss}>×</button></p>
 	{/if}
-	{#if toast}<p class="notice" role="status">{toast}</p>{/if}
+	{#if toast}<p class="notice" role="status">{toast}{#if addedLink} <a href={addedLink} onclick={() => (toast = '')}>{tx.explore_open}</a>{/if}</p>{/if}
 </div>
+<!-- a related title's Add dialog, here (not inside the notices: they let clicks through) -->
+{#if addEmbed}<AddPage embedded={addEmbed} />{/if}
+{#if pluginEmbed && pluginKind}<PluginKindAdd kind={pluginKind} embedded={pluginEmbed} />{/if}
 
 <style>
 	/* its series: headed as the cast is */
