@@ -28,6 +28,9 @@ BROWSE = f"""query ($sort: [MediaSort], $genres: [String], $not: [String], $coun
   media(type: MANGA, isAdult: false, sort: $sort, genre_in: $genres, genre_not_in: $not,
   countryOfOrigin: $country) {{
   {FIELDS} genres bannerImage coverImage {{ extraLarge }} }} }} }}"""
+# a manga's relations (sequels, prequels, spin-offs...), each with what a search gives
+RELATIONS = f"""query ($id: Int) {{ Media(id: $id, type: MANGA) {{ {FIELDS}
+  relations {{ edges {{ relationType node {{ type {FIELDS} }} }} }} }} }}"""
 ONE = f"""query ($id: Int) {{ Media(id: $id, type: MANGA) {{ {FIELDS} }} }}"""
 FORMATS = {"MANGA": "Manga", "ONE_SHOT": "One-shot", "NOVEL": "Light novel"}
 
@@ -128,6 +131,15 @@ class AniList:
         # (a filter given as null matches nothing: left out instead)
         data = await self._ask(BROWSE, {k: v for k, v in given.items() if v is not None})
         return [m for m in ((data.get("Page") or {}).get("media") or []) if m.get("id")]
+
+    async def relations(self, ref: str) -> tuple[dict[str, Any], list[tuple[str, dict[str, Any]]]]:
+        """A manga and its related manga: [(relation, manga)] (SEQUEL, PREQUEL, SPIN_OFF...)."""
+        data = await self._ask(RELATIONS, {"id": int(ref.rsplit("-", 1)[-1])})
+        m = data.get("Media") or {}
+        edges = ((m.get("relations") or {}).get("edges")) or []
+        nodes = [(str(e.get("relationType") or ""), e.get("node") or {}) for e in edges]
+        out = [(kind, n) for kind, n in nodes if n.get("type") == "MANGA" and n.get("id")]
+        return m, out
 
     async def manga(self, ref: str) -> dict[str, Any]:
         data = await self._ask(ONE, {"id": int(ref.rsplit("-", 1)[-1])})

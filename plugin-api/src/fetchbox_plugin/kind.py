@@ -302,6 +302,12 @@ class MediaKind:
         ``popular()`` list, as before."""
         return None
 
+    async def related(self, ctx: Context, ref: str) -> list[Hit]:
+        """(API 1.10, optional) A title's series (its sequels and prequels, in order, and
+        spin-offs) as search results, the title itself among them: shown at the bottom of
+        its page and of Add's dialog. Default: none."""
+        return []
+
     async def browse(self, ctx: Context, ref: str, page: int = 1) -> list[Hit]:
         """(API 1.9, optional) A genre's or mood's titles (a Tile's ``ref``), the best known
         first, a page at a time (the page asks for the next as it's scrolled; none: the

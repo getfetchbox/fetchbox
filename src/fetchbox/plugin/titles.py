@@ -137,6 +137,20 @@ class PluginTitles:
             return None
         return found if isinstance(found, TitleDetails) else None
 
+    async def related(self, kind_id: str, ref: str) -> list[Hit]:
+        """A title's series (the kind's related(), API 1.10), the title among them; none when
+        it has none or fails."""
+        k, got = self.kind(kind_id)
+        own = getattr(k, "related", None)
+        if own is None:
+            return []
+        try:
+            async with asyncio.timeout(LOOKUP_SECONDS):
+                return list(await own(got.ctx, ref))
+        except Exception as exc:  # (its source down: none this time)
+            log.info("plugin.related_failed", kind=kind_id, ref=ref, error=repr(exc))
+            return []
+
     async def pictures(self, kind_id: str, ref: str) -> list[dict[str, str]]:
         """A title's pictures beyond its poster, before it's added (the Add dialog's
         slides): the kind's pictures() (API 1.8), else its summary()'s or title()'s
@@ -274,6 +288,13 @@ class PluginTitles:
             )
             row.overview = (it.overview or "").strip()[:ITEM_TEXT] or None
             row.poster_url = it.poster_url or None
+
+    async def ref_of(self, title_id: str) -> tuple[str, str] | None:
+        """A plugin title's kind and its ref (its source's id for it)."""
+        async with self.db.sessionmaker() as s:
+            t = await s.get(Title, title_id)
+        ref = (t.meta or {}).get("ref") if t is not None else None
+        return (t.kind, str(ref)) if t is not None and ref else None
 
     async def _existing(self, kind_id: str, ref: str) -> Title | None:
         async with self.db.sessionmaker() as s:

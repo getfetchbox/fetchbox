@@ -87,6 +87,9 @@ MOODS: dict[str, tuple[list[str], list[str]]] = {
     "mind_bending": (["Psychological", "Mystery"], ["Comedy"]),
     "epic": (["Adventure", "Fantasy"], ["Comedy", "Slice of Life", "Romance"]),
 }
+# AniList's relations that make a manga's series (in order), and those beside it
+LINE = {"PREQUEL", "SEQUEL", "PARENT"}
+SIDE = {"SPIN_OFF", "SIDE_STORY", "ALTERNATIVE"}
 SERIES_WORDS = 3000  # a series' description kept (its page shows the first lines, More the rest)
 ISSUE_WORDS = 2000  # an issue's
 CREATORS = 3  # the people named under a series' name: those on most of its issues
@@ -289,6 +292,29 @@ class Comics(MediaKind):
                   Shelf("Popular manhwa", hits[3])],
             genres=genres, moods=moods, credit="From ComicVine and AniList",
         )  # fmt: skip
+
+    async def related(self, ctx: Any, ref: str) -> list[Hit]:
+        """(API 1.10) A manga's series on AniList: its prequels, itself, its sequels (in
+        order of their start), then its spin-offs and side stories. ComicVine's series: none
+        (ComicVine doesn't link them)."""
+        if not anilist.is_ref(ref):
+            return []
+        m, rel = await AniList(ctx).relations(ref)
+        if not m.get("id"):
+            return []
+        line = [(anilist.year(n) or 9999, n) for kind, n in rel if kind in LINE]
+        line.append((anilist.year(m) or 9999, m))
+        line.sort(key=lambda x: x[0])
+        side = [n for kind, n in rel if kind in SIDE]
+        if len(line) + len(side) < 2:
+            return []
+        seen: set[int] = set()
+        out = []
+        for n in [*(n for _, n in line), *side]:
+            if n["id"] not in seen:
+                seen.add(n["id"])
+                out.append(_manga_hit(n))
+        return out
 
     async def browse(self, ctx: Any, ref: str, page: int = 1) -> list[Hit]:
         """(API 1.9) A genre's or mood's manga, the most popular first."""

@@ -336,6 +336,43 @@ async def search_kind(
     return out
 
 
+class RelatedHitOut(HitOut):
+    this: bool = Field(False, description="The title asked about (its place in the series)")
+
+
+@router.get(
+    "/kinds/{kind}/related", response_model=list[RelatedHitOut], dependencies=_read,
+    responses=pr(404),
+)  # fmt: skip
+async def kind_related(
+    kind: str, request: Request, ref: str = Query(..., min_length=1)
+) -> list[RelatedHitOut]:
+    """A title's series (its sequels and prequels in order, and spin-offs; the kind's
+    related(), plugin API 1.10), the title among them; what's in the library marked."""
+    t = _titles(request)
+    out = []
+    for h in await t.related(kind, ref):
+        mine = await t._existing(kind, h.ref)
+        out.append(RelatedHitOut(ref=h.ref, name=h.name, year=h.year, overview=h.overview,
+                                 poster_url=h.poster_url, title_id=mine.id if mine else None,
+                                 byline=getattr(h, "byline", "") or "",
+                                 facts=list(getattr(h, "facts", None) or []),
+                                 this=h.ref == ref))  # fmt: skip
+    return out
+
+
+@router.get(
+    "/titles/{title_id}/related", response_model=list[RelatedHitOut], dependencies=_read,
+    responses=pr(404),
+)  # fmt: skip
+async def title_related(title_id: str, request: Request) -> list[RelatedHitOut]:
+    """A library title's series (as /kinds/{kind}/related, for the title's own ref)."""
+    got = await _titles(request).ref_of(title_id)
+    if got is None:
+        raise ProblemError(404, "Not Found", "No such plugin title")
+    return await kind_related(got[0], request, ref=got[1])
+
+
 class SlideOut(BaseModel):
     url: str
     label: str = Field("", description='Which it is ("#61", "2004 edition")')

@@ -1,0 +1,110 @@
+"""Related titles (the bottom of a title's page and of Add's dialog): a movie's series (its
+TMDB collection: Part One, Part Two, ...; without a TMDB key, Wikidata's "part of the
+series"), a show's sequels, prequels and spin-offs (Wikidata's "follows", "followed by",
+"spin-off"). Each with what's in the library marked, and the title itself among its
+series. Read once a title asks, kept a while; none to show: no items."""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from typing import TYPE_CHECKING, Literal
+
+import structlog
+from pydantic import BaseModel, Field
+
+from fetchbox.providers.metadata import TitleSummary
+from fetchbox.providers.metadata.open import OpenProvider
+from fetchbox.providers.metadata.tmdb import TmdbProvider
+
+if TYPE_CHECKING:
+    from fetchbox.modules.discovery.service import DiscoveryService
+    from fetchbox.modules.media.service import MediaService
+
+log = structlog.get_logger(__name__)
+KEEP = 6 * 3600.0
+AT_ONCE = 4  # titles looked up at a time (their details: cached by discovery)
+Video = Literal["movie", "series"]
+
+
+class RelatedItem(TitleSummary):
+    title_id: str | None = Field(None, description="In the library already: its title")
+    this: bool = Field(False, description="The title asked about (its place in the series)")
+
+
+class RelatedOut(BaseModel):
+    name: str = Field("", description='A movie series\' name ("Dune Collection"); shows: none')
+    items: list[RelatedItem] = []
+
+
+def _summary(d: TitleSummary) -> TitleSummary:
+    return TitleSummary.model_validate(d.model_dump(include=set(TitleSummary.model_fields)))
+
+
+class Related:
+    def __init__(self, discovery: DiscoveryService, media: MediaService) -> None:
+        self.discovery = discovery
+        self.media = media
+        self.open_provider: OpenProvider | None = None  # (Wikidata's; tests: a fake)
+        self._kept: dict[tuple[str, int], tuple[float, str, list[TitleSummary]]] = {}
+
+    def _wikidata(self) -> OpenProvider:
+        p = self.discovery.provider()
+        if isinstance(p, OpenProvider):
+            return p
+        if self.open_provider is None:
+            self.open_provider = OpenProvider()
+        return self.open_provider
+
+    async def get(self, kind: Video, tmdb_id: int) -> RelatedOut:
+        key = (kind, int(tmdb_id))
+        hit = self._kept.get(key)
+        if hit is None or time.monotonic() - hit[0] > KEEP:
+            try:
+                name, items = await (self._movie(tmdb_id) if kind == "movie"
+                                     else self._series(tmdb_id))  # fmt: skip
+            except Exception as exc:  # (a source down: nothing this time, asked again later)
+                log.info("related.failed", kind=kind, tmdb_id=tmdb_id, error=repr(exc))
+                return RelatedOut()
+            hit = (time.monotonic(), name, items)
+            self._kept[key] = hit
+        _, name, items = hit
+        owned = {int(t.tmdb_id): t.id for t in await self.media.all_titles()
+                 if t.kind == kind and t.tmdb_id}  # fmt: skip
+        return RelatedOut(name=name, items=[
+            RelatedItem(**s.model_dump(), title_id=owned.get(s.tmdb_id), this=s.tmdb_id == tmdb_id)
+            for s in items
+        ])  # fmt: skip
+
+    async def _details(self, kind: Video, ids: list[int]) -> list[TitleSummary]:
+        gate = asyncio.Semaphore(AT_ONCE)
+
+        async def one(i: int) -> TitleSummary | None:
+            async with gate:
+                try:
+                    d = await (self.discovery.movie(i) if kind == "movie"
+                               else self.discovery.series(i))  # fmt: skip
+                except Exception:
+                    return None
+            return _summary(d)
+
+        return [s for s in await asyncio.gather(*(one(i) for i in ids)) if s is not None]
+
+    async def _movie(self, tmdb_id: int) -> tuple[str, list[TitleSummary]]:
+        p = self.discovery.provider()
+        if isinstance(p, TmdbProvider):
+            cid = await p.collection_of(tmdb_id)
+            if cid is None:
+                return "", []
+            name, parts = await p.collection(cid)
+            return (name, parts) if len(parts) > 1 else ("", [])
+        name, ids = await self._wikidata().movie_series(tmdb_id)
+        return (name, await self._details("movie", ids)) if ids else ("", [])
+
+    async def _series(self, tmdb_id: int) -> tuple[str, list[TitleSummary]]:
+        ids = await self._wikidata().show_relations(tmdb_id)
+        if not ids:
+            return "", []
+        found = await self._details("series", ids)
+        found.sort(key=lambda s: (s.year is None, s.year or 0, s.name))
+        return "", found

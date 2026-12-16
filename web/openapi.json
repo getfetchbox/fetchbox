@@ -11551,6 +11551,245 @@
     "title": "Rejection",
     "type": "object"
    },
+   "RelatedHitOut": {
+    "properties": {
+     "byline": {
+      "default": "",
+      "description": "Who made it (API 1.5): an author, a series' creators",
+      "title": "Byline",
+      "type": "string"
+     },
+     "facts": {
+      "default": [],
+      "description": "Short facts about it (API 1.5): \"Image\", \"72 issues\"",
+      "items": {
+       "type": "string"
+      },
+      "title": "Facts",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "overview": {
+      "title": "Overview",
+      "type": "string"
+     },
+     "poster_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Poster Url"
+     },
+     "ref": {
+      "title": "Ref",
+      "type": "string"
+     },
+     "this": {
+      "default": false,
+      "description": "The title asked about (its place in the series)",
+      "title": "This",
+      "type": "boolean"
+     },
+     "title_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Already in the library: its title",
+      "title": "Title Id"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     }
+    },
+    "required": [
+     "ref",
+     "name",
+     "year",
+     "overview",
+     "poster_url"
+    ],
+    "title": "RelatedHitOut",
+    "type": "object"
+   },
+   "RelatedItem": {
+    "properties": {
+     "animation": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Animation"
+     },
+     "kind": {
+      "enum": [
+       "movie",
+       "series"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "original_language": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Original Language"
+     },
+     "original_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Original Name"
+     },
+     "overview": {
+      "default": "",
+      "title": "Overview",
+      "type": "string"
+     },
+     "poster_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Poster Url"
+     },
+     "rating": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rating"
+     },
+     "released": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Released"
+     },
+     "this": {
+      "default": false,
+      "description": "The title asked about (its place in the series)",
+      "title": "This",
+      "type": "boolean"
+     },
+     "title_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "In the library already: its title",
+      "title": "Title Id"
+     },
+     "tmdb_id": {
+      "title": "Tmdb Id",
+      "type": "integer"
+     },
+     "votes": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Votes"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     }
+    },
+    "required": [
+     "kind",
+     "tmdb_id",
+     "name"
+    ],
+    "title": "RelatedItem",
+    "type": "object"
+   },
+   "RelatedOut": {
+    "properties": {
+     "items": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/RelatedItem"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "name": {
+      "default": "",
+      "description": "A movie series' name (\"Dune Collection\"); shows: none",
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "title": "RelatedOut",
+    "type": "object"
+   },
    "ReleaseCandidate": {
     "description": "One search result as an indexer reported it.",
     "properties": {
@@ -18832,7 +19071,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.20.7"
+  "version": "0.20.8"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -22252,6 +22491,75 @@
      }
     ],
     "summary": "Movie",
+    "tags": [
+     "discovery"
+    ]
+   }
+  },
+  "/api/v1/discovery/related": {
+   "get": {
+    "description": "A movie's series (its TMDB collection; without a key, Wikidata's), in order, the movie\namong them; a show's sequels, prequels and spin-offs (Wikidata). What's in the library\nis marked. None: no items.",
+    "operationId": "related_api_v1_discovery_related_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "tmdb_id",
+      "required": true,
+      "schema": {
+       "minimum": 1,
+       "title": "Tmdb Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "default": "movie",
+       "enum": [
+        "movie",
+        "series"
+       ],
+       "title": "Kind",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RelatedOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Related",
     "tags": [
      "discovery"
     ]
@@ -29786,6 +30094,85 @@
     ]
    }
   },
+  "/api/v1/plugins/kinds/{kind}/related": {
+   "get": {
+    "description": "A title's series (its sequels and prequels in order, and spin-offs; the kind's\nrelated(), plugin API 1.10), the title among them; what's in the library marked.",
+    "operationId": "kind_related_api_v1_plugins_kinds__kind__related_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "ref",
+      "required": true,
+      "schema": {
+       "minLength": 1,
+       "title": "Ref",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/RelatedHitOut"
+         },
+         "title": "Response Kind Related Api V1 Plugins Kinds  Kind  Related Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Kind Related",
+    "tags": [
+     "plugins"
+    ]
+   }
+  },
   "/api/v1/plugins/kinds/{kind}/rename": {
    "get": {
     "description": "The kind's files whose name differs from what its naming gives now: old and new.",
@@ -30646,6 +31033,75 @@
      }
     ],
     "summary": "Refresh Title",
+    "tags": [
+     "plugins"
+    ]
+   }
+  },
+  "/api/v1/plugins/titles/{title_id}/related": {
+   "get": {
+    "description": "A library title's series (as /kinds/{kind}/related, for the title's own ref).",
+    "operationId": "title_related_api_v1_plugins_titles__title_id__related_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "title_id",
+      "required": true,
+      "schema": {
+       "title": "Title Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/RelatedHitOut"
+         },
+         "title": "Response Title Related Api V1 Plugins Titles  Title Id  Related Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Title Related",
     "tags": [
      "plugins"
     ]

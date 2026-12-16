@@ -695,6 +695,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/discovery/related": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Related
+         * @description A movie's series (its TMDB collection; without a key, Wikidata's), in order, the movie
+         *     among them; a show's sequels, prequels and spin-offs (Wikidata). What's in the library
+         *     is marked. None: no items.
+         */
+        get: operations["related_api_v1_discovery_related_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/discovery/search": {
         parameters: {
             query?: never;
@@ -2482,6 +2504,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plugins/kinds/{kind}/related": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Kind Related
+         * @description A title's series (its sequels and prequels in order, and spin-offs; the kind's
+         *     related(), plugin API 1.10), the title among them; what's in the library marked.
+         */
+        get: operations["kind_related_api_v1_plugins_kinds__kind__related_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plugins/kinds/{kind}/rename": {
         parameters: {
             query?: never;
@@ -2632,6 +2675,26 @@ export interface paths {
         put?: never;
         /** Refresh Title */
         post: operations["refresh_title_api_v1_plugins_titles__title_id__refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/titles/{title_id}/related": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Title Related
+         * @description A library title's series (as /kinds/{kind}/related, for the title's own ref).
+         */
+        get: operations["title_related_api_v1_plugins_titles__title_id__related_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -9931,6 +9994,100 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** RelatedHitOut */
+        RelatedHitOut: {
+            /**
+             * Byline
+             * @description Who made it (API 1.5): an author, a series' creators
+             * @default
+             */
+            byline: string;
+            /**
+             * Facts
+             * @description Short facts about it (API 1.5): "Image", "72 issues"
+             * @default []
+             */
+            facts: string[];
+            /** Name */
+            name: string;
+            /** Overview */
+            overview: string;
+            /** Poster Url */
+            poster_url: string | null;
+            /** Ref */
+            ref: string;
+            /**
+             * This
+             * @description The title asked about (its place in the series)
+             * @default false
+             */
+            this: boolean;
+            /**
+             * Title Id
+             * @description Already in the library: its title
+             */
+            title_id?: string | null;
+            /** Year */
+            year: number | null;
+        };
+        /** RelatedItem */
+        RelatedItem: {
+            /** Animation */
+            animation?: boolean | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "movie" | "series";
+            /** Name */
+            name: string;
+            /** Original Language */
+            original_language?: string | null;
+            /** Original Name */
+            original_name?: string | null;
+            /**
+             * Overview
+             * @default
+             */
+            overview: string;
+            /** Poster Url */
+            poster_url?: string | null;
+            /** Rating */
+            rating?: number | null;
+            /** Released */
+            released?: string | null;
+            /**
+             * This
+             * @description The title asked about (its place in the series)
+             * @default false
+             */
+            this: boolean;
+            /**
+             * Title Id
+             * @description In the library already: its title
+             */
+            title_id?: string | null;
+            /** Tmdb Id */
+            tmdb_id: number;
+            /** Votes */
+            votes?: number | null;
+            /** Year */
+            year?: number | null;
+        };
+        /** RelatedOut */
+        RelatedOut: {
+            /**
+             * Items
+             * @default []
+             */
+            items: components["schemas"]["RelatedItem"][];
+            /**
+             * Name
+             * @description A movie series' name ("Dune Collection"); shows: none
+             * @default
+             */
+            name: string;
+        };
         /**
          * ReleaseCandidate
          * @description One search result as an indexer reported it.
@@ -14986,6 +15143,38 @@ export interface operations {
             };
         };
     };
+    related_api_v1_discovery_related_get: {
+        parameters: {
+            query: {
+                tmdb_id: number;
+                kind?: "movie" | "series";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelatedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     search_api_v1_discovery_search_get: {
         parameters: {
             query: {
@@ -19371,6 +19560,49 @@ export interface operations {
             };
         };
     };
+    kind_related_api_v1_plugins_kinds__kind__related_get: {
+        parameters: {
+            query: {
+                ref: string;
+            };
+            header?: never;
+            path: {
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelatedHitOut"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     kind_rename_plan_api_v1_plugins_kinds__kind__rename_get: {
         parameters: {
             query?: never;
@@ -19894,6 +20126,47 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    title_related_api_v1_plugins_titles__title_id__related_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                title_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelatedHitOut"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
