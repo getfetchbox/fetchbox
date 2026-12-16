@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
@@ -9,6 +10,7 @@ from pydantic import BaseModel, Field
 from fetchbox.core.errors import ProblemError
 from fetchbox.core.errors import problem_responses as pr
 from fetchbox.modules.auth.deps import require
+from fetchbox.modules.discovery.related import Related, RelatedOut
 from fetchbox.modules.discovery.service import DiscoveryService
 from fetchbox.providers.metadata import MediaKind, MovieDetail, SeriesDetail, TitleSummary
 
@@ -111,3 +113,14 @@ async def local(
     found = await _svc(request).local_summaries(language, wanted)
     return {k: LocalSummary(name=t.name, overview=t.overview, poster_url=t.poster_url)
             for k, t in found.items()}  # fmt: skip
+
+
+@router.get("/related", response_model=RelatedOut, dependencies=_read)
+async def related(
+    request: Request, tmdb_id: int = Query(ge=1), kind: Literal["movie", "series"] = "movie"
+) -> RelatedOut:
+    """A movie's series (its TMDB collection; without a key, Wikidata's), in order, the movie
+    among them; a show's sequels, prequels and spin-offs (Wikidata). What's in the library
+    is marked. None: no items."""
+    r: Related = request.app.state.related
+    return await r.get(kind, tmdb_id)

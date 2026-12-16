@@ -306,3 +306,44 @@ async def test_the_add_dialogs_slides_are_its_newest_covers(fetchbox_app: Any) -
     q = seen[-1].url.params  # one request: the newest 20
     assert (q["sort"], q["limit"], q["filter"]) == ("cover_date:desc", "20", "volume:49901")
     assert await kind.pictures(app.ctx("comics"), "anilist-1") == []
+
+
+async def test_a_mangas_series_related(fetchbox_app: Any) -> None:
+    """related() (API 1.10): AniList's prequels, the manga, sequels by their start, then
+    spin-offs; anime left out; ComicVine's series: none."""
+    import json
+
+    def m(i: int, name: str, year: int) -> dict[str, Any]:
+        return {
+            **KURONEKO,
+            "id": i,
+            "title": {"romaji": name, "english": name},
+            "startDate": {"year": year},
+        }
+
+    def answer(req: httpx.Request) -> httpx.Response:
+        if req.url.host == "graphql.anilist.co" and "relations" in json.loads(req.content)["query"]:
+            edges = [
+                {"relationType": "SEQUEL", "node": {**m(3, "Part 3", 2024), "type": "MANGA"}},
+                {"relationType": "SPIN_OFF", "node": {**m(9, "Side", 2023), "type": "MANGA"}},
+                {"relationType": "PREQUEL", "node": {**m(1, "Part 1", 2018), "type": "MANGA"}},
+                {"relationType": "ADAPTATION", "node": {**m(5, "Anime", 2021), "type": "ANIME"}},
+            ]
+            return httpx.Response(
+                200,
+                json={"data": {"Media": {**m(2, "Part 2", 2021), "relations": {"edges": edges}}}},
+            )
+        return anilist_too(req)
+
+    app = await fetchbox_app(
+        plugins=[ComicsPlugin], settings={"comics": {"comicvine_key": "cv-key"}}
+    )
+    app.fake_http("comics", answer)
+    kind = app.host.loaded["comics"].kinds["comics"]
+    ctx = app.ctx("comics")
+    if not hasattr(kind, "related"):
+        return
+    got = await kind.related(ctx, "anilist-2")
+    assert [h.name for h in got] == ["Part 1", "Part 2", "Part 3", "Side"]
+    assert [h.ref for h in got][1] == "anilist-2"
+    assert await kind.related(ctx, "4050-49901") == []

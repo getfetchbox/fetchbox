@@ -1,0 +1,319 @@
+<script lang="ts" module>
+	export type RelatedPick = { video?: import('./api.ts').S['RelatedItem'] | null; hit?: import('./api.ts').S['RelatedHitOut'] | null };
+</script>
+
+<script lang="ts">
+	// A title's series, as a row of posters (the bottom of its page, Add's dialog after its
+	// cast): a movie's collection in order (Part One, Part Two, ...), a show's sequels and
+	// spin-offs, a manga's prequels, sequels and spin-offs. Each with the Library's status
+	// chip, its date (a movie's home release) and rating; the title itself marked "This one".
+	// "Add the other N" (when given onaddrest): the ones not in the library, at once. None to
+	// show: nothing at all.
+	import { get, type S } from './api.ts';
+	import { tx } from '#lib/i18n/index.svelte.ts';
+	import { local, loadFound } from '#lib/i18n/found.svelte.ts';
+	import Cover from './Cover.svelte';
+	import StatusIcon, { type StatusTone } from './StatusIcon.svelte';
+	import { moviePosterWhen, wantMovieDates } from './movieDates.svelte.ts';
+
+	let {
+		kind,
+		tmdbId = null,
+		pluginRef = null,
+		titleId = null,
+		statusOf = () => null,
+		onpick,
+		onaddrest = null,
+		adding = false,
+		queued = []
+	}: {
+		kind: string; // movie, series, or a plugin's kind
+		tmdbId?: number | null;
+		pluginRef?: string | null; // a plugin kind's search result
+		titleId?: string | null; // a plugin kind's library title
+		statusOf?: (titleId: string) => { label: string; tone: string } | null;
+		onpick: (p: RelatedPick) => void;
+		onaddrest?: ((p: RelatedPick[]) => void) | null;
+		adding?: boolean;
+		queued?: string[]; // ones just added (by "Add the other N"): being added
+	} = $props();
+
+	type Row = { key: string; pick: RelatedPick; name: string; poster: string | null; meta: string; titleId: string | null; this: boolean };
+	let heading = $state('');
+	let rows = $state<Row[]>([]);
+	const video = $derived(kind === 'movie' || kind === 'series');
+	const GAP = ' ';
+
+	let videoItems = $state<S['RelatedItem'][]>([]);
+	let hits = $state<S['RelatedHitOut'][]>([]);
+	$effect(() => {
+		const k = kind;
+		const id = tmdbId;
+		const ref = pluginRef;
+		const tid = titleId;
+		heading = '';
+		videoItems = [];
+		hits = [];
+		if (video && id) {
+			get<S['RelatedOut']>('/discovery/related', { kind: k, tmdb_id: id })
+				.then((r) => {
+					if (k !== kind || id !== tmdbId) return;
+					heading = r.name;
+					videoItems = r.items;
+					void loadFound(r.items);
+					const movies = r.items.filter((i) => i.kind === 'movie').map((i) => i.tmdb_id);
+					if (movies.length) wantMovieDates(movies);
+				})
+				.catch(() => {});
+		} else if (!video && ref) {
+			get<S['RelatedHitOut'][]>(`/plugins/kinds/${encodeURIComponent(k)}/related`, { ref })
+				.then((r) => {
+					if (k === kind && ref === pluginRef) hits = r;
+				})
+				.catch(() => {});
+		} else if (!video && tid) {
+			get<S['RelatedHitOut'][]>(`/plugins/titles/${encodeURIComponent(tid)}/related`)
+				.then((r) => {
+					if (tid === titleId) hits = r;
+				})
+				.catch(() => {});
+		}
+	});
+	const rating = (r: number | null | undefined) => (r ? `★ ${r.toFixed(1)}` : null);
+	$effect(() => {
+		rows = video
+			? videoItems.map((i) => ({
+					key: `${i.kind}:${i.tmdb_id}`,
+					pick: { video: i },
+					name: local(i)?.name || i.name,
+					poster: local(i)?.poster_url || i.poster_url || null,
+					meta: [i.kind === 'movie' ? (moviePosterWhen(i.tmdb_id) ?? i.year) : i.year, rating(i.rating)].filter(Boolean).join(GAP),
+					titleId: i.title_id ?? null,
+					this: i.this
+				}))
+			: hits.map((h) => ({
+					key: h.ref,
+					pick: { hit: h },
+					name: h.name,
+					poster: h.poster_url ?? null,
+					meta: [h.byline, h.year].filter(Boolean).join(GAP),
+					titleId: h.title_id ?? null,
+					this: h.this
+				}));
+	});
+	// the others not in the library (to add at once)
+	const rest = $derived(rows.filter((r) => !r.this && !r.titleId && !queued.includes(r.key)));
+	const TONES = ['acquired', 'inplex', 'missing', 'downloading', 'upcoming', 'unmonitored'];
+	const status = (r: Row) =>
+		r.titleId ? (statusOf(r.titleId) ?? { label: tx.chip_in_library, tone: 'acquired' }) : queued.includes(r.key) ? { label: tx.adding_ellipsis, tone: 'upcoming' } : null;
+	const title = $derived(heading || (kind === 'series' ? tx.related_shows : tx.related_series));
+
+	let scroller = $state<HTMLElement | null>(null);
+	let atStart = $state(true);
+	let atEnd = $state(true);
+	function ends() {
+		if (!scroller) return;
+		atStart = scroller.scrollLeft <= 4;
+		atEnd = scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 4;
+	}
+	$effect(() => {
+		void rows;
+		requestAnimationFrame(ends);
+	});
+	const slide = (dir: -1 | 1) => scroller?.scrollBy({ left: dir * scroller.clientWidth * 0.85, behavior: 'smooth' });
+</script>
+
+{#if rows.some((r) => !r.this)}
+	<section class="related" aria-label={title}>
+		<div class="head">
+			<h3>{title}</h3>
+			{#if onaddrest && rest.length}
+				<button type="button" class="small" onclick={() => onaddrest?.(rest.map((r) => r.pick))} disabled={adding}>{adding ? tx.adding_ellipsis : tx.add_the_other_n(rest.length)}</button>
+			{/if}
+		</div>
+		<div class="track">
+			<div class="scroller" bind:this={scroller} onscroll={ends}>
+				{#each rows as r (r.key)}
+					{@const s = status(r)}
+					<button type="button" class="poster" class:this={r.this} onclick={() => !r.this && onpick(r.pick)} disabled={r.this} aria-label={r.name}>
+						<span class="pic">
+							<Cover src={r.poster} name={r.name} fill />
+							{#if s && TONES.includes(s.tone)}<span class="chip {s.tone}" title={s.label} aria-label={s.label}><StatusIcon tone={s.tone as StatusTone} /></span>{/if}
+							{#if r.this}<span class="here">{tx.this_one}</span>{/if}
+						</span>
+						<span class="name">{r.name}</span>
+						<span class="meta muted">{r.meta}</span>
+					</button>
+				{/each}
+			</div>
+			{#if !atStart}<button type="button" class="nav prev" aria-label={tx.explore_left} onclick={() => slide(-1)}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg></button>{/if}
+			{#if !atEnd}<button type="button" class="nav next" aria-label={tx.explore_right} onclick={() => slide(1)}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></button>{/if}
+		</div>
+	</section>
+{/if}
+
+<style>
+	.related {
+		display: grid;
+		gap: 0.6rem;
+		min-width: 0;
+	}
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.4rem 1rem;
+	}
+	h3 {
+		margin: 0;
+		font-size: 1rem;
+	}
+	.track {
+		position: relative;
+		min-width: 0;
+	}
+	.scroller {
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: clamp(6.5rem, 22vw, 8.5rem);
+		gap: 0.75rem;
+		overflow-x: auto;
+		scroll-snap-type: x proximity;
+		scrollbar-width: none;
+		padding: 0.4rem 0.4rem 0.2rem;
+		margin: -0.4rem -0.4rem 0;
+	}
+	.scroller::-webkit-scrollbar {
+		display: none;
+	}
+	.poster {
+		all: unset;
+		display: grid;
+		align-content: start;
+		gap: 0.25rem;
+		cursor: pointer;
+		scroll-snap-align: start;
+		min-width: 0;
+	}
+	.poster.this {
+		cursor: default;
+	}
+	.poster:hover:not(:disabled) {
+		background: none;
+	}
+	.poster:focus-visible .pic {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	.pic {
+		position: relative;
+		aspect-ratio: 2 / 3;
+		border-radius: 8px;
+		overflow: hidden;
+		transition: transform 0.18s ease;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.poster:not(.this):hover .pic {
+			transform: scale(1.05);
+		}
+	}
+	.poster.this .pic {
+		outline: 2px solid var(--accent);
+		outline-offset: -2px;
+	}
+	.here {
+		position: absolute;
+		left: 0.35rem;
+		bottom: 0.35rem;
+		padding: 0.1rem 0.45rem;
+		border-radius: 999px;
+		font-size: 0.7rem;
+		font-weight: 700;
+		background: var(--accent);
+		color: var(--accent-text);
+	}
+	.chip {
+		position: absolute;
+		top: 0.35rem;
+		right: 0.35rem;
+		width: 1.45rem;
+		height: 1.45rem;
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		background: color-mix(in srgb, var(--surface) 85%, transparent);
+		border: 1px solid var(--border);
+		color: var(--muted);
+	}
+	.chip.acquired,
+	.chip.inplex {
+		color: var(--ok);
+	}
+	.chip.missing {
+		color: var(--warn);
+	}
+	.chip.downloading {
+		color: var(--accent);
+	}
+	.chip > :global(svg.status-icon) {
+		width: 0.9rem;
+		height: 0.9rem;
+	}
+	.name {
+		margin-top: 0.3rem;
+		font-size: 0.82rem;
+		font-weight: 600;
+		line-height: 1.3;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.meta {
+		font-size: 0.74rem;
+		line-height: 1.3;
+		min-height: 1.3em;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	/* ‹ ›: the rows' round see-through buttons, with a mouse, only the way it can go */
+	.nav {
+		position: absolute;
+		top: calc(50% - 1.2rem);
+		transform: translateY(-50%);
+		width: 40px;
+		height: 40px;
+		min-height: 0;
+		padding: 0;
+		border: none;
+		border-radius: 50%;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		background: rgb(0 0 0 / 0.4);
+		color: #fff;
+		opacity: 0;
+		transition: opacity 0.15s;
+	}
+	.nav:hover:not(:disabled) {
+		background: rgb(0 0 0 / 0.6);
+	}
+	.prev {
+		left: 0.3rem;
+	}
+	.next {
+		right: 0.3rem;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.track:hover .nav,
+		.nav:focus-visible {
+			opacity: 1;
+		}
+	}
+	@media not ((hover: hover) and (pointer: fine)) {
+		.nav {
+			display: none;
+		}
+	}
+</style>

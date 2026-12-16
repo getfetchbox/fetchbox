@@ -590,6 +590,41 @@ class OpenProvider(MetadataProvider):
             credits=credits,
         )  # fmt: skip
 
+    async def movie_series(self, tmdb_id: int) -> tuple[str, list[int]]:
+        """The film series a movie is part of on Wikidata (its name), and the series' films'
+        TMDB ids in the order they came out; ("", []) when it's in none."""
+        q = f"""SELECT ?tmdb ?date ?seriesLabel WHERE {{
+          ?film wdt:P4947 "{int(tmdb_id)}" . ?film wdt:P179 ?series .
+          ?part wdt:P179 ?series . ?part wdt:P4947 ?tmdb .
+          OPTIONAL {{ ?part wdt:P577 ?date }}
+          SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en". }}
+        }}"""
+        rows = await self._sparql(q)
+        best: dict[int, str] = {}
+        for r in rows:
+            tid = str(r.get("tmdb") or "")
+            if tid.isdigit():
+                d = str(r.get("date") or "9999")
+                best[int(tid)] = min(best.get(int(tid), d), d)
+        name = next((str(r.get("seriesLabel") or "") for r in rows if r.get("seriesLabel")), "")
+        return (name, sorted(best, key=lambda t: best[t])) if len(best) > 1 else ("", [])
+
+    async def show_relations(self, tmdb_id: int) -> list[int]:
+        """A show's sequels, prequels and spin-offs on Wikidata (follows, followed by, a
+        spin-off of it or it of one): their TMDB ids."""
+        q = f"""SELECT DISTINCT ?tmdb WHERE {{
+          ?show wdt:P4983 "{int(tmdb_id)}" .
+          {{ ?show wdt:P155|wdt:P156|wdt:P2512 ?o }}
+          UNION {{ ?o wdt:P155|wdt:P156|wdt:P2512 ?show }}
+          ?o wdt:P4983 ?tmdb .
+        }}"""
+        out = []
+        for r in await self._sparql(q):
+            tid = str(r.get("tmdb") or "")
+            if tid.isdigit() and int(tid) != int(tmdb_id) and int(tid) not in out:
+                out.append(int(tid))
+        return out
+
     async def get_series(self, ext_id: str) -> SeriesDetail:
         tmdb_id = int(ext_id)
         qid = await self._item_by(P_TMDB_TV, str(tmdb_id))

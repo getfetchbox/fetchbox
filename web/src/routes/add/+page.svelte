@@ -6,7 +6,7 @@
 	import { localUrl } from '#lib/i18n/links.ts';
 	import { localKind } from '#lib/i18n/serverText.ts';
 	import { i18n, tx } from '#lib/i18n/index.svelte.ts';
-	import { goto } from '$app/navigation';
+	import { goto, replaceState } from '$app/navigation';
 	import { ApiError, get, post, type S, type Title } from '#lib/api.ts';
 	import FolderTest from '#lib/FolderTest.svelte';
 	import Cover from '#lib/Cover.svelte';
@@ -18,7 +18,9 @@
 	import Blurb from '#lib/Blurb.svelte';
 	import { addInBackground, follow, type Added } from '#lib/addInBackground.ts';
 	import PluginKindAdd from '#lib/PluginKindAdd.svelte';
+	import { page } from '$app/state';
 	import { statusOf } from '#lib/PosterCard.svelte';
+	import Related, { type RelatedPick } from '#lib/Related.svelte';
 	import { loadTitles } from '#lib/libraryIndex.ts';
 	import Trending from '#lib/Trending.svelte';
 	import ResultCard from '#lib/ResultCard.svelte';
@@ -64,6 +66,22 @@
 	// Media kinds running plugins add (a button each, beside Music; none without one)
 	let pluginKinds = $state<S['MediaKindOut'][]>([]);
 	let plugin = $state<string | null>(null);
+	// opened from a title page's related row: ?add=movie:603 opens Add's dialog for it;
+	// ?plugin=comics&q=Name, that kind's search for it (its dialog, if it's the one found)
+	const startSearch = page.url.searchParams.get('q') ?? '';
+	$effect(() => {
+		const want = page.url.searchParams.get('add');
+		const p = page.url.searchParams.get('plugin');
+		if (p) plugin = p;
+		const m = /^(movie|series):(\d+)$/.exec(want ?? '');
+		if (!m) return;
+		const k = m[1] as 'movie' | 'series';
+		kind = k;
+		get<S['TitleSummary']>(`/discovery/${k === 'movie' ? 'movies' : 'series'}/${m[2]}`)
+			.then((r) => ask({ kind: k, r: { ...r, kind: k } }))
+			.catch(() => {});
+		replaceState('/add', {}); // (once: back here is Add itself)
+	});
 	const pluginKind = $derived(pluginKinds.find((k) => k.id === plugin) ?? null);
 	$effect(() => {
 		get<S['MediaKindOut'][]>('/plugins/kinds')
@@ -393,6 +411,7 @@
 		own = null;
 		ownPick = 'new';
 		ownOther = '';
+		restQueued = [];
 		pending = p;
 		// fresh, in case Settings changed since the page opened
 		get<S['DestinationOut'][]>('/destinations').then((d) => {
@@ -610,28 +629,60 @@
 		}
 	}
 
+	// what adding a movie or show sends: the dialog's choices (Add, and "Add the other N")
+	function titleBody(r: S['TitleSummary'], kind: 'movie' | 'series', ep: RegExpExecArray | null = null, mine = true) {
+		return {
+			kind,
+			tmdb_id: r.tmdb_id,
+			profile_id: profile,
+			search: searchNow,
+			// in Plex already and not searched now: never searched for by itself either
+			hold: !searchNow && (inServer(kind, r.tmdb_id) || (mine && !!onDisk)),
+			...folderChoice(kind),
+			...(mine ? ownChoice() : {}), // (its own folder: the title's alone)
+			...keepBody(keepFor),
+			...(kind === 'series'
+				? ep
+					? { monitor_episode: { season: Number(ep[1]), episode: Number(ep[2]) } }
+					: { monitor_mode: monitorMode }
+				: { minimum_availability: availability })
+		};
+	}
+	// a series' others (its row's "Add the other N"): added in the background with the dialog's
+	// choices; the dialog stays, for this one
+	let restAdding = $state(false);
+	let restQueued = $state<string[]>([]);
+	async function addRest(picks: RelatedPick[]) {
+		restAdding = true;
+		error = null;
+		try {
+			for (const { video: v } of picks) {
+				if (!v) continue;
+				const kind = v.kind === 'series' ? 'series' : 'movie';
+				const name = `${local(v)?.name || v.name}${v.year ? ` (${v.year})` : ''}`;
+				await post<S['QueuedOut']>('/titles', titleBody(v, kind, null, false), { background: 'true', name });
+				restQueued = [...restQueued, `${kind}:${v.tmdb_id}`];
+			}
+		} catch (err) {
+			error = err instanceof ApiError ? err : new ApiError(0, String(err));
+		} finally {
+			restAdding = false;
+		}
+	}
+	function pickRelated(p: RelatedPick) {
+		const v = p.video;
+		if (!v) return;
+		if (v.title_id) void goto(`/title/${v.title_id}`);
+		else ask({ kind: v.kind === 'series' ? 'series' : 'movie', r: v });
+	}
+
 	async function add(r: S['TitleSummary']) {
 		const kind = r.kind === 'series' ? 'series' : 'movie'; // the title's own (a show found searching movies)
 		const ep = pending?.kind !== 'music' && monitorMode === 'episode' ? /^S(\d+)E(\d+)$/.exec(pending?.episode ?? '') : null;
 		adding = r.tmdb_id;
 		error = null;
 		try {
-			const body = {
-				kind,
-				tmdb_id: r.tmdb_id,
-				profile_id: profile,
-				search: searchNow,
-				// in Plex already and not searched now: never searched for by itself either
-				hold: !searchNow && (inServer(kind, r.tmdb_id) || !!onDisk),
-				...folderChoice(kind),
-				...ownChoice(),
-				...keepBody(keepFor),
-				...(kind === 'series'
-					? ep
-						? { monitor_episode: { season: Number(ep[1]), episode: Number(ep[2]) } }
-						: { monitor_mode: monitorMode }
-					: { minimum_availability: availability })
-			};
+			const body = titleBody(r, kind, ep);
 			const name = `${local(r)?.name || r.name}${r.year ? ` (${r.year})` : ''}`;
 			// in Plex already: count the file in its folder now (if it's in one of Fetchbox's
 			// library folders), rather than at the next library check
@@ -677,7 +728,7 @@
 		{/each}
 	</div>
 	{#if pluginKind}
-		<PluginKindAdd kind={pluginKind} />
+		<PluginKindAdd kind={pluginKind} start={startSearch} />
 	{:else}
 	<form class="card stack" onsubmit={search}>
 		<div class="row">
@@ -1027,6 +1078,9 @@
 						<span class="small muted">{tx.cast}</span>
 						<CastList {cast} />
 					</div>
+				{/if}
+				{#if pending.kind !== 'music'}
+					<Related kind={pending.kind} tmdbId={pending.r.tmdb_id} statusOf={(id) => status(id)} onpick={pickRelated} onaddrest={pending.kind === 'movie' ? addRest : null} adding={restAdding} queued={restQueued} />
 				{/if}
 
 				<div class="settings stack">

@@ -256,6 +256,9 @@ def create_app(
 
         app.state.popular = PopularLists(config, discovery, media)
         app.state.explore = Explore(discovery, media)
+        from fetchbox.modules.discovery.related import Related
+
+        app.state.related = Related(discovery, media)  # (a title's series, sequels, spin-offs)
         from fetchbox.modules.trending.shelves import Shelves
 
         app.state.shelves = Shelves(media)

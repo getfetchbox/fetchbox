@@ -413,6 +413,20 @@ class TmdbProvider(MetadataProvider):
             **await self._with_imdb(_extras(r, _movie_certification(r.get("release_dates")))),
         )
 
+    async def collection_of(self, movie_id: int) -> int | None:
+        """The collection (a film series: "Dune Collection") a movie is part of, if any."""
+        r = await self._get(f"/movie/{int(movie_id)}")
+        c = r.get("belongs_to_collection")
+        return int(c["id"]) if isinstance(c, dict) and c.get("id") else None
+
+    async def collection(self, collection_id: int) -> tuple[str, list[TitleSummary]]:
+        """A collection's name and its movies, in the order they came out (one not dated yet
+        last)."""
+        r = await self._get(f"/collection/{int(collection_id)}")
+        parts = [self._summary("movie", p) for p in r.get("parts") or [] if p.get("id")]
+        parts.sort(key=lambda s: (s.released is None, s.released or date.max, s.name))
+        return str(r.get("name") or ""), parts
+
     async def get_series(self, ext_id: str, *, episodes: bool = True) -> SeriesDetail:
         """The show; ``episodes`` False: without its seasons' episodes (one request, not one
         a season: its page opens with this, its episodes fill in after)."""

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Related, { type RelatedPick } from '#lib/Related.svelte';
 	import { loadFound, local } from '#lib/i18n/found.svelte.ts';
 	import { localUrl } from '#lib/i18n/links.ts';
 	import { i18n, tx } from '#lib/i18n/index.svelte.ts';
@@ -243,6 +244,13 @@
 			return;
 		}
 		open_(p);
+	}
+	// a poster in its series' row: that one's dialog instead
+	function pickRelated(r: RelatedPick) {
+		const k = pending?.kind;
+		if (!k) return;
+		if (r.video) ask({ kind: r.video.kind === 'series' ? 'series' : 'movie', tmdb_id: r.video.tmdb_id, name: r.video.name, year: r.video.year, poster: r.video.poster_url, overview: r.video.overview });
+		else if (r.hit) ask({ kind: k, ref: r.hit.ref, name: r.hit.name, year: r.hit.year, poster: r.hit.poster_url, overview: r.hit.overview });
 	}
 	function open_(p: Pending) {
 		profile = opts?.default_profiles[p.kind] ?? profilesFor(p.kind)[0]?.id ?? '';
@@ -506,6 +514,9 @@
 				</div>
 			</div>
 			{#if detail}<ReleaseDates {detail} />{/if}
+			{#if !pending.release && !pending.inLibrary && pending.kind !== 'music'}
+				<Related kind={pending.kind} tmdbId={pending.tmdb_id ?? null} pluginRef={isPlugin(pending.kind) ? (pending.ref ?? null) : null} onpick={pickRelated} />
+			{/if}
 			{#if pending.release}
 				{@const rel = pending.release}
 				{#if rel.problem}

@@ -482,3 +482,30 @@ async def test_a_kinds_own_explore(zines: Any, c: httpx.AsyncClient) -> None:
     finally:
         del Zines.explore
         del Zines.browse
+
+
+async def test_a_titles_series_related(zines: Any, c: httpx.AsyncClient) -> None:
+    """related() (API 1.10): a title's series, the title marked, the library's marked; by a
+    search result's ref or a library title; none without it or when it fails."""
+    assert (await c.get("/plugins/kinds/zines/related", params={"ref": "saga"})).json() == []
+
+    async def related(self: Any, ctx: Any, ref: str) -> list[Hit]:
+        if FAIL.get("related"):
+            raise RuntimeError("down")
+        return [Hit("saga", "Saga", 2012, "", None), Hit("saga2", "Saga II", 2020, "", None)]
+
+    Zines.related = related  # type: ignore[attr-defined]
+    try:
+        got = (await c.get("/plugins/kinds/zines/related", params={"ref": "saga"})).json()
+        assert [(h["ref"], h["this"], h["title_id"]) for h in got] == [
+            ("saga", True, None), ("saga2", False, None)]  # fmt: skip
+        tid = (await c.post("/plugins/kinds/zines/titles", json={"ref": "saga"})).json()["id"]
+        got = (await c.get(f"/plugins/titles/{tid}/related")).json()
+        assert [(h["ref"], h["this"], h["title_id"]) for h in got] == [
+            ("saga", True, tid), ("saga2", False, None)]  # fmt: skip
+        assert (await c.get("/plugins/titles/nope/related")).status_code == 404
+        FAIL["related"] = True
+        assert (await c.get("/plugins/kinds/zines/related", params={"ref": "saga"})).json() == []
+    finally:
+        FAIL.pop("related", None)
+        del Zines.related  # type: ignore[attr-defined]
