@@ -772,6 +772,11 @@
 		inset: 0;
 		cursor: pointer;
 	}
+	/* (a tap area, not a button to look at: no hover background, the app's buttons' grey) */
+	.hit:hover:not(:disabled),
+	.hit:active:not(:disabled) {
+		background: transparent;
+	}
 	.hit:focus-visible {
 		outline: 2px solid var(--accent);
 		outline-offset: -3px;
