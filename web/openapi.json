@@ -5404,6 +5404,18 @@
       ],
       "title": "Poster Url"
      },
+     "rating": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Out of 10 (API 1.11)",
+      "title": "Rating"
+     },
      "ref": {
       "title": "Ref",
       "type": "string"
@@ -11586,6 +11598,18 @@
        }
       ],
       "title": "Poster Url"
+     },
+     "rating": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Out of 10 (API 1.11)",
+      "title": "Rating"
      },
      "ref": {
       "title": "Ref",
@@ -19071,7 +19095,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.20.8"
+  "version": "0.20.9"
  },
  "openapi": "3.1.0",
  "paths": {

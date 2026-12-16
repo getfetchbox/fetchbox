@@ -18,7 +18,7 @@ HOST = "graphql.anilist.co"
 PREFIX = "anilist"  # a series' ref: "anilist-123456"
 
 FIELDS = """id title { romaji english native } synonyms startDate { year } volumes status
-format countryOfOrigin description(asHtml: false) coverImage { large }
+format countryOfOrigin description(asHtml: false) coverImage { large } averageScore
 staff(perPage: 4, sort: RELEVANCE) { edges { role node { name { full } } } }"""
 SEARCH = f"""query ($s: String) {{ Page(perPage: 10) {{
   media(search: $s, type: MANGA, sort: SEARCH_MATCH) {{ {FIELDS} }} }} }}"""

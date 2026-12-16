@@ -492,13 +492,17 @@ async def test_a_titles_series_related(zines: Any, c: httpx.AsyncClient) -> None
     async def related(self: Any, ctx: Any, ref: str) -> list[Hit]:
         if FAIL.get("related"):
             raise RuntimeError("down")
-        return [Hit("saga", "Saga", 2012, "", None), Hit("saga2", "Saga II", 2020, "", None)]
+        return [
+            Hit("saga", "Saga", 2012, "", None, rating=8.4),
+            Hit("saga2", "Saga II", 2020, "", None),
+        ]
 
     Zines.related = related  # type: ignore[attr-defined]
     try:
         got = (await c.get("/plugins/kinds/zines/related", params={"ref": "saga"})).json()
         assert [(h["ref"], h["this"], h["title_id"]) for h in got] == [
             ("saga", True, None), ("saga2", False, None)]  # fmt: skip
+        assert [h["rating"] for h in got] == [8.4, None]
         tid = (await c.post("/plugins/kinds/zines/titles", json={"ref": "saga"})).json()["id"]
         got = (await c.get(f"/plugins/titles/{tid}/related")).json()
         assert [(h["ref"], h["this"], h["title_id"]) for h in got] == [

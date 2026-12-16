@@ -319,6 +319,7 @@ async def test_a_mangas_series_related(fetchbox_app: Any) -> None:
             "id": i,
             "title": {"romaji": name, "english": name},
             "startDate": {"year": year},
+            "averageScore": 84,
         }
 
     def answer(req: httpx.Request) -> httpx.Response:
@@ -346,4 +347,6 @@ async def test_a_mangas_series_related(fetchbox_app: Any) -> None:
     got = await kind.related(ctx, "anilist-2")
     assert [h.name for h in got] == ["Part 1", "Part 2", "Part 3", "Side"]
     assert [h.ref for h in got][1] == "anilist-2"
+    if hasattr(got[0], "rating"):  # (plugin API 1.11)
+        assert got[0].rating == 8.4
     assert await kind.related(ctx, "4050-49901") == []

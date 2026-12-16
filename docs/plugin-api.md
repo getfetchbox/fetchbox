@@ -260,6 +260,7 @@ byline: str = ""
 facts: list[str] = field(default_factory=list)
 aliases: list[str] = field(default_factory=list)
 backdrop_url: str | None = None
+rating: float | None = None
 ```
 
 ### `TitleDetails`

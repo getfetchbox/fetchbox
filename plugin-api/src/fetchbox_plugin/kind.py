@@ -70,6 +70,9 @@ class Hit:
     # (API 1.9) a wide picture of it (a banner), for Explore's banner; an older Fetchbox
     # ignores it
     backdrop_url: str | None = None
+    # (API 1.11) how well it's rated, out of 10 (AniList's 84% is 8.4), shown with it as
+    # "★ 8.4"; an older Fetchbox ignores it
+    rating: float | None = None
 
 
 @dataclass(frozen=True)
