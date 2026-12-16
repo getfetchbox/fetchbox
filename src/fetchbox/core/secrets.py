@@ -109,6 +109,11 @@ def _where() -> str:
     )
 
 
+def keyring_place() -> str:
+    """Where the system keyring is, by name ("Windows Credential Manager")."""
+    return _where()
+
+
 def _account(data_dir: Path) -> str:
     """One key per data folder (two installs on one account don't share keys)."""
     return hashlib.sha256(str(data_dir.resolve()).encode()).hexdigest()[:24]
