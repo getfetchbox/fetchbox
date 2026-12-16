@@ -402,6 +402,11 @@ def create_app(
         from fetchbox.plugin.titles import REFRESH_ALL, PluginTitles
 
         app.state.plugin_host = plugin_host  # (its running plugins' words: /plugins/translations)
+        # a removed plugin's library folder: not checked or reported (Health) any more
+        storage.kinds_in_use = lambda: (
+            {"movie", "series", "music"}
+            | {k for got in plugin_host.loaded.values() for k in got.kinds}
+        )
         app.state.plugin_titles = PluginTitles(plugin_host, storage)
         adds.plugins = app.state.plugin_titles
         app.state.popular.plugins = app.state.plugin_titles

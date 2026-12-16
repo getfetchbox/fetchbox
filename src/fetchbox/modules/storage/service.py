@@ -250,6 +250,9 @@ class StorageService:
         self._told: dict[str, datetime] = {}  # folder -> when its being offline was last told
         self._back: dict[str, datetime] = {}  # folder -> back online since
         self._wrote: dict[str, datetime] = {}  # folder -> when a file was last written in it
+        # the media types there are now (movies, shows, music and the running plugins'):
+        # set by the app; None: every folder
+        self.kinds_in_use: Callable[[], set[str]] | None = None
 
     # ---- seed + startup ---------------------------------------------------------------------
 
@@ -832,8 +835,16 @@ class StorageService:
                     removed += 1
         return removed
 
+    def in_use(self, rows: Sequence[Destination]) -> list[Destination]:
+        """The folders of the types Fetchbox has now: a removed (or turned off) plugin's
+        folder isn't checked or reported (its titles may still name it; it's checked again
+        once the plugin is back)."""
+        kinds = self.kinds_in_use() if self.kinds_in_use is not None else None
+        return [d for d in rows if kinds is None or d.media_kind in kinds]
+
     async def check_all(self) -> list[Destination]:
-        """Every library folder checked, all at once (a slow one doesn't hold up the rest)."""
+        """Every library folder in use checked, all at once (a slow one doesn't hold up the
+        rest)."""
 
         async def one(d: Destination) -> Destination | None:
             try:
@@ -841,7 +852,7 @@ class StorageService:
             except NotFoundError:
                 return None  # (removed meanwhile)
 
-        got = await asyncio.gather(*(one(d) for d in await self.destinations()))
+        got = await asyncio.gather(*(one(d) for d in self.in_use(await self.destinations())))
         return [d for d in got if d is not None]
 
     async def health(self) -> HealthStatus:
@@ -857,7 +868,7 @@ class StorageService:
                 asyncio.shield(task), HEALTH_BUDGET
             )
         except TimeoutError:
-            rows = await self.destinations()
+            rows = self.in_use(await self.destinations())
         if not rows:
             return HealthStatus(status="error", message="No destinations: add a library folder")
         bad = [
