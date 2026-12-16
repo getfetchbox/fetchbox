@@ -138,28 +138,6 @@
 			.filter(Boolean)
 			.join(' · ');
 
-	// its series' others ("Add the other N"): in the background with the dialog's choices
-	let restAdding = $state(false);
-	let restQueued = $state<string[]>([]);
-	$effect(() => {
-		void pending?.ref;
-		restQueued = [];
-	});
-	async function addRest(picks: RelatedPick[]) {
-		restAdding = true;
-		error = '';
-		try {
-			for (const { hit: h } of picks) {
-				if (!h) continue;
-				await post(`/plugins/kinds/${kind.id}/titles`, { ref: h.ref, monitor, ...keepBody(keepFor), ...folderChoice() }, { background: 'true', name: h.name });
-				restQueued = [...restQueued, h.ref];
-			}
-		} catch (err) {
-			error = err instanceof ApiError ? err.message : String(err);
-		} finally {
-			restAdding = false;
-		}
-	}
 	function pickRelated(p: RelatedPick) {
 		const h = p.hit;
 		if (!h) return;
@@ -338,7 +316,7 @@
 					{#if pending.overview}<Blurb text={pending.overview} small />{/if}
 				</div>
 			</div>
-			<Related kind={kind.id} pluginRef={pending.ref} statusOf={(id) => status(id)} onpick={pickRelated} onaddrest={addRest} adding={restAdding} queued={restQueued} />
+			<Related kind={kind.id} pluginRef={pending.ref} statusOf={(id) => status(id)} onpick={pickRelated} />
 			<!-- the choices, set apart from what it is (as every kind's Add) -->
 			<div class="settings stack">
 			<label class="field">

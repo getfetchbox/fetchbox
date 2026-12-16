@@ -349,10 +349,7 @@
 	const series = $derived(title?.kind === 'series');
 	const music = $derived(title?.kind === 'music');
 	// A plugin media kind's title (a comic series): its items, as the plugin listed them
-	// its series (the bottom of the page): one in the library opens its page, another Add;
-	// "Add the other N": with this title's quality, searched for now (a coming one waits)
-	let restAdding = $state(false);
-	let restQueued = $state<string[]>([]);
+	// its series (after its cast): one in the library opens its page, another Add's dialog
 	function pickRelated(p: RelatedPick) {
 		const t = title;
 		if (!t) return;
@@ -361,26 +358,6 @@
 		// (another: Add's dialog for it)
 		if (p.video) void goto(`/add?add=${p.video.kind === 'series' ? 'series' : 'movie'}:${p.video.tmdb_id}`);
 		else if (p.hit) void goto(`/add?plugin=${encodeURIComponent(t.kind)}&q=${encodeURIComponent(p.hit.name)}`);
-	}
-	async function addRest(picks: RelatedPick[]) {
-		const t = title;
-		if (!t) return;
-		restAdding = true;
-		try {
-			for (const { video: v, hit: h } of picks) {
-				if (v) {
-					await post('/titles', { kind: 'movie', tmdb_id: v.tmdb_id, profile_id: t.profile_id, search: true, minimum_availability: t.minimum_availability }, { background: 'true', name: `${v.name}${v.year ? ` (${v.year})` : ''}` });
-					restQueued = [...restQueued, `movie:${v.tmdb_id}`];
-				} else if (h) {
-					await post(`/plugins/kinds/${encodeURIComponent(t.kind)}/titles`, { ref: h.ref, monitor: 'all' }, { background: 'true', name: h.name });
-					restQueued = [...restQueued, h.ref];
-				}
-			}
-		} catch (err) {
-			error = err instanceof ApiError ? err.message : String(err);
-		} finally {
-			restAdding = false;
-		}
 	}
 	const pluginTitle = $derived(!!title && !['movie', 'series', 'music'].includes(title.kind));
 	let pluginItems = $state<S['PluginItemOut'][]>([]);
@@ -1717,6 +1694,10 @@
 			<h2>{tx.cast}</h2>
 			<CastList cast={extra.cast} />
 		{/if}
+		<!-- its series, after its cast (a poster: its page, or Add's dialog) -->
+		<div class="related-wrap">
+			<Related kind={title.kind} tmdbId={title.kind === 'movie' || title.kind === 'series' ? title.tmdb_id : null} titleId={pluginTitle ? title.id : null} onpick={pickRelated} />
+		</div>
 
 		{#if music}
 			{#each albumKinds as g (g.kind)}
@@ -2046,18 +2027,6 @@
 		<PluginBits onchanged={load} titleId={title.id} kind={title.kind} itemId={title.kind === 'movie' ? (title.wanted[0]?.id ?? null) : null} hasFile={files.length > 0} />
 
 
-		<div class="related-wrap">
-			<Related
-				kind={title.kind}
-				tmdbId={title.kind === 'movie' || title.kind === 'series' ? title.tmdb_id : null}
-				titleId={pluginTitle ? title.id : null}
-				onpick={pickRelated}
-				onaddrest={title.kind === 'series' ? null : addRest}
-				adding={restAdding}
-				queued={restQueued}
-			/>
-		</div>
-
 		<Section id="history" title={tx.history} summary={historyLine()}>
 		{#if history.length === 0}
 			<p class="muted">{tx.nothing_yet}</p>
@@ -2117,11 +2086,10 @@
 </div>
 
 <style>
-	/* its series: set apart from the sections above (as theirs are) */
-	.related-wrap:has(:global(.related)) {
-		margin-top: 1.5rem;
-		padding-top: 1rem;
-		border-top: 1px solid var(--border);
+	/* its series: headed as the cast is */
+	.related-wrap :global(.related h3) {
+		font-size: 1.25rem;
+		margin-top: 1rem;
 	}
 	/* "Search missing" and the ⋯ menu: kept side by side (a narrow row wraps them together) */
 	.search-and-menu {

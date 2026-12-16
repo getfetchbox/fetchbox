@@ -7,8 +7,8 @@
 	// cast): a movie's collection in order (Part One, Part Two, ...), a show's sequels and
 	// spin-offs, a manga's prequels, sequels and spin-offs. Each with the Library's status
 	// chip, its date (a movie's home release) and rating; the title itself marked "This one".
-	// "Add the other N" (when given onaddrest): the ones not in the library, at once. None to
-	// show: nothing at all.
+	// None to show: nothing at all.
+	import { untrack } from 'svelte';
 	import { get, type S, type Title } from './api.ts';
 	import { statusOf as titleStatus } from './PosterCard.svelte';
 	import { tx } from '#lib/i18n/index.svelte.ts';
@@ -25,9 +25,6 @@
 		statusOf = null,
 		stateOf = null,
 		onpick,
-		onaddrest = null,
-		adding = false,
-		queued = []
 	}: {
 		kind: string; // movie, series, or a plugin's kind
 		tmdbId?: number | null;
@@ -36,9 +33,6 @@
 		statusOf?: ((titleId: string) => { label: string; tone: string } | null) | null; // (none: each one read)
 		stateOf?: ((key: string) => { label: string; tone: string } | null) | null; // by "movie:603" or a ref (Explore's: requested...)
 		onpick: (p: RelatedPick) => void;
-		onaddrest?: ((p: RelatedPick[]) => void) | null;
-		adding?: boolean;
-		queued?: string[]; // ones just added (by "Add the other N"): being added
 	} = $props();
 
 	type Row = { key: string; pick: RelatedPick; name: string; poster: string | null; meta: string; titleId: string | null; this: boolean };
@@ -49,11 +43,12 @@
 
 	let videoItems = $state<S['RelatedItem'][]>([]);
 	let hits = $state<S['RelatedHitOut'][]>([]);
+	// read once for what it's asked about: the page re-reading its title (every few seconds)
+	// asks the same, and the row stays as it is (it isn't emptied and read again)
+	const asking = $derived(`${kind}|${tmdbId ?? ''}|${pluginRef ?? ''}|${titleId ?? ''}`);
 	$effect(() => {
-		const k = kind;
-		const id = tmdbId;
-		const ref = pluginRef;
-		const tid = titleId;
+		void asking;
+		const { k, id, ref, tid } = untrack(() => ({ k: kind, id: tmdbId, ref: pluginRef, tid: titleId }));
 		heading = '';
 		videoItems = [];
 		hits = [];
@@ -104,8 +99,6 @@
 					this: h.this
 				}));
 	});
-	// the others not in the library (to add at once)
-	const rest = $derived(rows.filter((r) => !r.this && !r.titleId && !queued.includes(r.key)));
 	const TONES = ['acquired', 'inplex', 'missing', 'downloading', 'upcoming', 'unmonitored'];
 	// a library one's status: the page's (statusOf), else read here (its title: missing,
 	// downloading...); one not in the library: the page's own (stateOf: Explore's requested)
@@ -123,7 +116,6 @@
 	});
 	const status = (r: Row) =>
 		(r.titleId ? (statusOf?.(r.titleId) ?? read[r.titleId] ?? { label: tx.chip_in_library, tone: 'acquired' }) : null) ??
-		(queued.includes(r.key) ? { label: tx.adding_ellipsis, tone: 'upcoming' } : null) ??
 		stateOf?.(r.key) ??
 		null;
 	const title = $derived(heading || (kind === 'series' ? tx.related_shows : tx.related_series));
@@ -145,12 +137,7 @@
 
 {#if rows.some((r) => !r.this)}
 	<section class="related" aria-label={title}>
-		<div class="head">
-			<h3>{title}</h3>
-			{#if onaddrest && rest.length}
-				<button type="button" class="small" onclick={() => onaddrest?.(rest.map((r) => r.pick))} disabled={adding}>{adding ? tx.adding_ellipsis : tx.add_the_other_n(rest.length)}</button>
-			{/if}
-		</div>
+		<h3>{title}</h3>
 		<div class="track">
 			<div class="scroller" bind:this={scroller} onscroll={ends}>
 				{#each rows as r (r.key)}
@@ -177,13 +164,6 @@
 		display: grid;
 		gap: 0.6rem;
 		min-width: 0;
-	}
-	.head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.4rem 1rem;
 	}
 	h3 {
 		margin: 0;

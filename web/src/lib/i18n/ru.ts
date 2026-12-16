@@ -1424,7 +1424,6 @@ export const messages: Messages = {
 	related_series: 'Из той же серии',
 	related_shows: 'Связанные сериалы',
 	this_one: 'Этот',
-	add_the_other_n: (n: number) => (n === 1 ? 'Добавить оставшийся' : `Добавить остальные (${n})`),
 	explore_open: 'Открыть',
 	explore_more_info: 'Подробнее',
 	explore_justwatch: 'Где что смотреть: JustWatch, через TMDB.',

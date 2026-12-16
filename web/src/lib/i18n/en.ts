@@ -1412,7 +1412,6 @@ export const en = {
 	related_series: 'In the same series',
 	related_shows: 'Related shows',
 	this_one: 'This one',
-	add_the_other_n: (n: number) => (n === 1 ? 'Add the other one' : `Add the other ${n}`),
 	explore_open: 'Open',
 	explore_more_info: 'More info',
 	explore_justwatch: 'Where each one streams: JustWatch, through TMDB.',

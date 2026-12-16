@@ -411,7 +411,6 @@
 		own = null;
 		ownPick = 'new';
 		ownOther = '';
-		restQueued = [];
 		pending = p;
 		// fresh, in case Settings changed since the page opened
 		get<S['DestinationOut'][]>('/destinations').then((d) => {
@@ -647,27 +646,6 @@
 					: { monitor_mode: monitorMode }
 				: { minimum_availability: availability })
 		};
-	}
-	// a series' others (its row's "Add the other N"): added in the background with the dialog's
-	// choices; the dialog stays, for this one
-	let restAdding = $state(false);
-	let restQueued = $state<string[]>([]);
-	async function addRest(picks: RelatedPick[]) {
-		restAdding = true;
-		error = null;
-		try {
-			for (const { video: v } of picks) {
-				if (!v) continue;
-				const kind = v.kind === 'series' ? 'series' : 'movie';
-				const name = `${local(v)?.name || v.name}${v.year ? ` (${v.year})` : ''}`;
-				await post<S['QueuedOut']>('/titles', titleBody(v, kind, null, false), { background: 'true', name });
-				restQueued = [...restQueued, `${kind}:${v.tmdb_id}`];
-			}
-		} catch (err) {
-			error = err instanceof ApiError ? err : new ApiError(0, String(err));
-		} finally {
-			restAdding = false;
-		}
 	}
 	function pickRelated(p: RelatedPick) {
 		const v = p.video;
@@ -1080,7 +1058,7 @@
 					</div>
 				{/if}
 				{#if pending.kind !== 'music'}
-					<Related kind={pending.kind} tmdbId={pending.r.tmdb_id} statusOf={(id) => status(id)} onpick={pickRelated} onaddrest={pending.kind === 'movie' ? addRest : null} adding={restAdding} queued={restQueued} />
+					<Related kind={pending.kind} tmdbId={pending.r.tmdb_id} statusOf={(id) => status(id)} onpick={pickRelated} />
 				{/if}
 
 				<div class="settings stack">

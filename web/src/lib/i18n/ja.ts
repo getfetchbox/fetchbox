@@ -1426,7 +1426,6 @@ export const messages: Messages = {
 	related_series: '同じシリーズ',
 	related_shows: '関連する番組',
 	this_one: 'この作品',
-	add_the_other_n: (n: number) => `残りの${n}作品を追加`,
 	explore_open: '開く',
 	explore_more_info: '詳細',
 	explore_justwatch: '配信先の情報：JustWatch（TMDB 経由）。',
