@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	// Titles to browse, like a streaming app (Add's and Explore's Popular), for every media
 	// type: a banner of a few top titles, rows that scroll sideways, genre and mood tiles.
 	// Movies and shows (/trending/explore): trending, more like what you added last, popular
@@ -451,6 +452,13 @@
 	}
 	// The banner: a swipe (a finger, or a mouse dragged) to the next or previous title; up
 	// and down still scroll the page, and a drag isn't a click on its buttons
+	// the banner tapped: one in the library opens its page (for a requester: asks for it),
+	// another its dialog
+	function openHero(i: Item) {
+		const id = titleId(i);
+		if (id && !requesting) void goto(`/title/${id}`);
+		else pick(i);
+	}
 	function swipe(el: HTMLElement, go: (dir: 1 | -1) => void) {
 		let x0 = 0;
 		let y0 = 0;
@@ -646,18 +654,17 @@
 				{/if}
 			{/key}
 			<div class="shade"></div>
+			<!-- the whole banner opens it (its page, or Add's dialog); its trailer and dots above -->
+			<button type="button" class="hit" aria-label={titleId(hero) && !requesting ? tx.explore_open : name(hero)} onclick={() => openHero(hero)}></button>
 			<div class="copy">
 				<h3>{name(hero)}</h3>
 				{#if heroFacts(hero)}<p class="facts">{heroFacts(hero)}</p>{/if}
 				{#if about(hero)}<p class="about">{about(hero)}</p>{/if}
-				<div class="buttons">
-					{#if titleId(hero) && !requesting}
-						<a class="button primary" href="/title/{titleId(hero)}">{tx.explore_open}</a>
-					{:else}
-						<button type="button" class="primary" onclick={() => pick(hero)}>{tx.explore_more_info}</button>
-					{/if}
-					{#if hero.video}<button type="button" onclick={() => playTrailer(hero)}>▶ {tx.trailer}</button>{/if}
-				</div>
+				{#if hero.video}
+					<div class="buttons">
+						<button type="button" onclick={() => playTrailer(hero)}>▶ {tx.trailer}</button>
+					</div>
+				{/if}
 			</div>
 			{#if data.hero.length > 1}
 				<div class="dots">
@@ -757,7 +764,19 @@
 		background: linear-gradient(90deg, rgb(0 0 0 / 0.82) 0%, rgb(0 0 0 / 0.55) 40%, rgb(0 0 0 / 0) 75%),
 			linear-gradient(0deg, rgb(0 0 0 / 0.55), rgb(0 0 0 / 0) 45%);
 	}
+	.hit {
+		all: unset;
+		position: absolute;
+		inset: 0;
+		cursor: pointer;
+	}
+	.hit:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: -3px;
+		border-radius: inherit;
+	}
 	.copy {
+		pointer-events: none; /* (taps go to the banner; its trailer button takes its own) */
 		position: absolute;
 		left: clamp(1rem, 4vw, 2.5rem);
 		bottom: clamp(1rem, 4vw, 2.25rem);
@@ -786,6 +805,9 @@
 		line-clamp: 3;
 		-webkit-box-orient: vertical;
 		overflow: hidden;
+	}
+	.copy .buttons {
+		pointer-events: auto;
 	}
 	.buttons {
 		display: flex;
