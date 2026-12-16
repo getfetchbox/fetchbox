@@ -3,6 +3,7 @@ long gone, or "Resource busy"); checked again once its plugin is back."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -17,12 +18,22 @@ async def _storage(c: httpx.AsyncClient) -> dict[str, Any]:
     return next(x for x in health["checks"] if x["name"] == "storage")
 
 
-async def test_a_removed_types_folder_isnt_checked(c: httpx.AsyncClient, server: Running) -> None:
+def _broken(tmp_path: Path) -> str:
+    """A library folder's path that's broken on every system: a file, not a folder (a
+    missing folder would be made: on Windows "/nowhere" is C:\\nowhere, and can be)."""
+    p = tmp_path / "zines-not-a-folder"
+    p.write_text("x")
+    return str(p)
+
+
+async def test_a_removed_types_folder_isnt_checked(
+    c: httpx.AsyncClient, server: Running, tmp_path: Path
+) -> None:
     storage = server.app.state.storage
     movies = next(d for d in await storage.destinations() if d.media_kind == "movie")
     async with storage.db.sessionmaker() as s:
         s.add(Destination(
-            node_id=movies.node_id, name="Zines", path="/nowhere/zines-gone", media_kind="zines",
+            node_id=movies.node_id, name="Zines", path=_broken(tmp_path), media_kind="zines",
             link_mode=movies.link_mode, recycle=True, is_default=True, status="offline",
             status_message="Resource busy",
         ))  # fmt: skip
@@ -49,7 +60,7 @@ async def test_a_removed_types_folder_isnt_checked(c: httpx.AsyncClient, server:
 
 
 async def test_a_turned_off_plugins_folder_isnt_checked(
-    c: httpx.AsyncClient, server: Running
+    c: httpx.AsyncClient, server: Running, tmp_path: Path
 ) -> None:
     """The app's own wiring: a running plugin's folder is checked; turned off (unloaded, as
     Settings > Plugins does), it isn't; turned on again, it is."""
@@ -60,7 +71,7 @@ async def test_a_turned_off_plugins_folder_isnt_checked(
     movies = next(d for d in await storage.destinations() if d.media_kind == "movie")
     async with storage.db.sessionmaker() as s:
         s.add(Destination(
-            node_id=movies.node_id, name="Zines", path="/nowhere/zines-gone", media_kind="zines",
+            node_id=movies.node_id, name="Zines", path=_broken(tmp_path), media_kind="zines",
             link_mode=movies.link_mode, recycle=True, is_default=True, status="offline",
             status_message="Resource busy",
         ))  # fmt: skip
