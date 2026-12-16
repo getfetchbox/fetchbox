@@ -73,6 +73,13 @@
 		const want = page.url.searchParams.get('add');
 		const p = page.url.searchParams.get('plugin');
 		if (p) plugin = p;
+		// ?kind=music&q=Name (a title page's related artist): Add's music search for it
+		const k0 = page.url.searchParams.get('kind');
+		if (!p && k0 === 'music' && startSearch) {
+			searchFor('music', startSearch);
+			replaceState('/add', {});
+			return;
+		}
 		const m = /^(movie|series):(\d+)$/.exec(want ?? '');
 		if (!m) return;
 		const k = m[1] as 'movie' | 'series';
@@ -480,6 +487,14 @@
 	let searched = $state(''); // the query the results on screen are for
 	let liveTimer: ReturnType<typeof setTimeout> | undefined;
 
+	// a search started for someone (a related artist): its tab, its words, run
+	function searchFor(k: typeof kind, text: string) {
+		plugin = null;
+		kind = k;
+		q = text;
+		void run(text, k);
+		window.scrollTo({ top: 0 });
+	}
 	async function run(query: string, k: typeof kind) {
 		const mine = ++seq;
 		busy = true;
@@ -648,6 +663,13 @@
 		};
 	}
 	function pickRelated(p: RelatedPick) {
+		if (p.artist) {
+			// an artist like it: in the library, its page; else Add's music search for it
+			if (p.artist.title_id) return void goto(`/title/${p.artist.title_id}`);
+			close();
+			searchFor('music', p.artist.name);
+			return;
+		}
 		const v = p.video;
 		if (!v) return;
 		if (v.title_id) void goto(`/title/${v.title_id}`);
@@ -1057,9 +1079,6 @@
 						<CastList {cast} />
 					</div>
 				{/if}
-				{#if pending.kind !== 'music'}
-					<Related kind={pending.kind} tmdbId={pending.r.tmdb_id} statusOf={(id) => status(id)} onpick={pickRelated} />
-				{/if}
 
 				<div class="settings stack">
 				<details class="change">
@@ -1199,6 +1218,12 @@
 					{/if}
 				</p>
 
+				<!-- related: at the bottom, before Cancel and Add -->
+				{#if pending.kind !== 'music'}
+					<Related kind={pending.kind} tmdbId={pending.r.tmdb_id} statusOf={(id) => status(id)} onpick={pickRelated} />
+				{:else if !pending.release && pending.a.name}
+					<Related kind="music" artist={pending.a.name} statusOf={(id) => status(id)} onpick={pickRelated} />
+				{/if}
 				{#if error}<p class="notice error">{error.message}</p>{/if}
 				<div class="row foot">
 					{#if !rel}<span class="muted small confirm-note">{tx.nothing_is_added_or_downloaded_until(kindOf(pending.kind).label)}</span>{/if}

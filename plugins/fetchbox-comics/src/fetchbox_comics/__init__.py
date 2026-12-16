@@ -89,7 +89,8 @@ MOODS: dict[str, tuple[list[str], list[str]]] = {
     "mind_bending": (["Psychological", "Mystery"], ["Comedy"]),
     "epic": (["Adventure", "Fantasy"], ["Comedy", "Slice of Life", "Romance"]),
 }
-# AniList's relations that make a manga's series (in order), and those beside it
+# AniList's relations that make a manga's series (in order), and those beside it (then
+# readers' recommendations)
 LINE = {"PREQUEL", "SEQUEL", "PARENT"}
 SIDE = {"SPIN_OFF", "SIDE_STORY", "ALTERNATIVE"}
 SERIES_WORDS = 3000  # a series' description kept (its page shows the first lines, More the rest)
@@ -297,12 +298,40 @@ class Comics(MediaKind):
             genres=genres, moods=moods, credit="From ComicVine and AniList",
         )  # fmt: skip
 
+    async def _anilist_twin(self, ctx: Any, ref: str) -> str | None:
+        """A ComicVine series' AniList ref: a manga AniList knows by the very same name."""
+        if not self.settings.comicvine_key.value:
+            return None
+        try:
+            name = str((await self._cv(ctx).volume(ref)).get("name") or "").strip()
+            if not name:
+                return None
+            want = name.casefold()
+            for m in await AniList(ctx).search(name):
+                t = m.get("title") or {}
+                names = [
+                    t.get("english"),
+                    t.get("romaji"),
+                    t.get("native"),
+                    *(m.get("synonyms") or []),
+                ]
+                if any(str(n or "").strip().casefold() == want for n in names) and m.get("id"):
+                    return f"{anilist.PREFIX}-{m['id']}"
+        except Exception:  # (either down: no row)
+            return None
+        return None
+
     async def related(self, ctx: Any, ref: str) -> list[Hit]:
         """(API 1.10) A manga's series on AniList: its prequels, itself, its sequels (in
-        order of their start), then its spin-offs and side stories. ComicVine's series: none
-        (ComicVine doesn't link them)."""
+        order of their start), its spin-offs and side stories, then manga its readers
+        recommend. A ComicVine series (ComicVine doesn't link them): the same series on
+        AniList, found by its name (a manga's; a Western comic's: none), without itself."""
+        drop: int | None = None
         if not anilist.is_ref(ref):
-            return []
+            ref = await self._anilist_twin(ctx, ref) or ""
+            if not ref:
+                return []
+            drop = int(ref.rsplit("-", 1)[-1])
         m, rel = await AniList(ctx).relations(ref)
         if not m.get("id"):
             return []
@@ -310,9 +339,10 @@ class Comics(MediaKind):
         line.append((anilist.year(m) or 9999, m))
         line.sort(key=lambda x: x[0])
         side = [n for kind, n in rel if kind in SIDE]
+        side += [n for kind, n in rel if kind == "RECOMMENDED"]
         if len(line) + len(side) < 2:
             return []
-        seen: set[int] = set()
+        seen: set[int] = {drop} if drop is not None else set()
         out = []
         for n in [*(n for _, n in line), *side]:
             if n["id"] not in seen:

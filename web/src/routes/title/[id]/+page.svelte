@@ -353,19 +353,25 @@
 	function pickRelated(p: RelatedPick) {
 		const t = title;
 		if (!t) return;
-		const id = p.video?.title_id ?? p.hit?.title_id;
+		const id = p.video?.title_id ?? p.hit?.title_id ?? p.artist?.title_id;
 		if (id) return void goto(`/title/${id}`);
 		// (another: Add's dialog for it)
 		if (p.video) void goto(`/add?add=${p.video.kind === 'series' ? 'series' : 'movie'}:${p.video.tmdb_id}`);
 		else if (p.hit) void goto(`/add?plugin=${encodeURIComponent(t.kind)}&q=${encodeURIComponent(p.hit.name)}`);
+		else if (p.artist) void goto(`/add?kind=music&q=${encodeURIComponent(p.artist.name)}`);
 	}
 	const pluginTitle = $derived(!!title && !['movie', 'series', 'music'].includes(title.kind));
 	let pluginItems = $state<S['PluginItemOut'][]>([]);
 	let itemWord = $state('item'); // the kind's word for them: "issue"
+	let kindWord = $state(''); // the kind's name ("Books": "Related books")
 	$effect(() => {
 		if (pluginTitle && title)
 			get<S['MediaKindOut'][]>('/plugins/kinds')
-				.then((ks) => (itemWord = ks.map(localKind).find((k) => k.id === title?.kind)?.levels.at(-1) ?? 'item'))
+				.then((ks) => {
+					const k = ks.map(localKind).find((k) => k.id === title?.kind);
+					itemWord = k?.levels.at(-1) ?? 'item';
+					kindWord = k?.name ?? '';
+				})
 				.catch(() => {});
 	});
 	$effect(() => {
@@ -1694,10 +1700,13 @@
 			<h2>{tx.cast}</h2>
 			<CastList cast={extra.cast} />
 		{/if}
-		<!-- its series, after its cast (a poster: its page, or Add's dialog) -->
-		<div class="related-wrap">
-			<Related kind={title.kind} tmdbId={title.kind === 'movie' || title.kind === 'series' ? title.tmdb_id : null} titleId={pluginTitle ? title.id : null} onpick={pickRelated} />
-		</div>
+		<!-- related: a movie's after its cast; a show's, an artist's, a plugin kind's after its
+		     own list (seasons, albums, issues), below -->
+		{#if title.kind === 'movie'}
+			<div class="related-wrap">
+				<Related kind="movie" tmdbId={title.tmdb_id} onpick={pickRelated} />
+			</div>
+		{/if}
 
 		{#if music}
 			{#each albumKinds as g (g.kind)}
@@ -2008,6 +2017,12 @@
 					</div>
 				</div>
 			{/each}
+		{/if}
+
+		{#if title.kind !== 'movie'}
+			<div class="related-wrap">
+				<Related kind={title.kind} tmdbId={title.kind === 'movie' || title.kind === 'series' ? title.tmdb_id : null} titleId={pluginTitle ? title.id : null} artist={title.kind === 'music' ? title.name : null} noun={kindWord} onpick={pickRelated} />
+			</div>
 		{/if}
 
 		<ReleasesDialog ask={choosing} busy={!!busy} onGrab={grab} onclose={() => (choosing = null)} />

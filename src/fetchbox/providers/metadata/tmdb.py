@@ -419,6 +419,13 @@ class TmdbProvider(MetadataProvider):
         c = r.get("belongs_to_collection")
         return int(c["id"]) if isinstance(c, dict) and c.get("id") else None
 
+    async def recommendations(self, kind: MediaKind, tmdb_id: int) -> list[TitleSummary]:
+        """TMDB's "if you liked this": titles of the same kind, the most alike first."""
+        r = await self._get(
+            f"/{'tv' if kind == 'series' else 'movie'}/{int(tmdb_id)}/recommendations"
+        )
+        return [self._summary(kind, x) for x in r.get("results") or [] if x.get("id")]
+
     async def collection(self, collection_id: int) -> tuple[str, list[TitleSummary]]:
         """A collection's name and its movies, in the order they came out (one not dated yet
         last)."""

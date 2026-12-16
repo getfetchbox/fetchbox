@@ -111,6 +111,11 @@ class Books(MediaKind):
             _hit(d) for d in await self._ol(ctx).trending("daily" if window == "day" else "weekly")
         ]
 
+    async def related(self, ctx: Any, ref: str) -> list[Hit]:
+        """(API 1.10) Books like this one: its author's others (the most read first), then
+        books on its subjects (Open Library's)."""
+        return [_hit(d) for d in await self._ol(ctx).related(ref)]
+
     async def explore(self, ctx: Any) -> Any:
         """(API 1.9) Explore: Open Library's trending books (today, this week, this month,
         this year), new lately; its subjects as genres and moods, each tile with the

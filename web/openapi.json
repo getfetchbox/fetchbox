@@ -11563,6 +11563,42 @@
     "title": "Rejection",
     "type": "object"
    },
+   "RelatedArtist": {
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "picture_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Picture Url"
+     },
+     "title_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "In the library already: its title",
+      "title": "Title Id"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "RelatedArtist",
+    "type": "object"
+   },
    "RelatedHitOut": {
     "properties": {
      "byline": {
@@ -11740,6 +11776,12 @@
        }
       ],
       "title": "Released"
+     },
+     "series": {
+      "default": false,
+      "description": "In its series (else: like it)",
+      "title": "Series",
+      "type": "boolean"
      },
      "this": {
       "default": false,
@@ -22584,6 +22626,65 @@
      }
     ],
     "summary": "Related",
+    "tags": [
+     "discovery"
+    ]
+   }
+  },
+  "/api/v1/discovery/related-artists": {
+   "get": {
+    "description": "Artists like this one (Deezer's), the most alike first; those in the library marked.\nDeezer doesn't know it: none.",
+    "operationId": "related_artists_api_v1_discovery_related_artists_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "minLength": 1,
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/RelatedArtist"
+         },
+         "title": "Response Related Artists Api V1 Discovery Related Artists Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Related Artists",
     "tags": [
      "discovery"
     ]

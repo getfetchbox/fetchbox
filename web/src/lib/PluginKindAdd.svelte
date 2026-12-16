@@ -316,7 +316,6 @@
 					{#if pending.overview}<Blurb text={pending.overview} small />{/if}
 				</div>
 			</div>
-			<Related kind={kind.id} pluginRef={pending.ref} statusOf={(id) => status(id)} onpick={pickRelated} />
 			<!-- the choices, set apart from what it is (as every kind's Add) -->
 			<div class="settings stack">
 			<label class="field">
@@ -348,6 +347,7 @@
 			</label>
 			<KeepField kind={kind.id} bind:value={keepFor} />
 			</div>
+			<Related kind={kind.id} noun={kind.name} pluginRef={pending.ref} statusOf={(id) => status(id)} onpick={pickRelated} />
 			{#if error}<p class="notice error small">{error}</p>{/if}
 			<div class="row foot">
 				<span class="muted small confirm-note">{tx.nothing_is_added_or_downloaded_until(kind.name)}</span>

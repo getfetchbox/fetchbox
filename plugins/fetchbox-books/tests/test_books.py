@@ -101,3 +101,27 @@ def test_a_comics_volume_isnt_a_book() -> None:
     # an ebook's file type said: a book's, volume or not
     lightnovel = parse("Reki Kawahara - Sword Art Online Vol. 1.epub")
     assert lightnovel is not None and lightnovel.title == "Sword Art Online Vol. 1"
+
+
+async def test_related_books_author_first_then_subjects(fetchbox_app: Any) -> None:
+    """related() (API 1.10): the author's other books (the most read), then books on its
+    subjects; not itself, each once."""
+    messiah = {**DUNE, "key": "/works/OL2W", "title": "Dune Messiah"}
+    other = {**DUNE, "key": "/works/OL3W", "title": "Hyperion", "author_name": ["Dan Simmons"]}
+
+    def answer(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/search.json":
+            q = req.url.params["q"]
+            if q.startswith("author_key:OL79034A"):
+                return httpx.Response(200, json={"docs": [DUNE, messiah]})
+            if 'subject:"Science fiction"' in q:
+                return httpx.Response(200, json={"docs": [messiah, other]})
+        return openlibrary(req)
+
+    app = await fetchbox_app(plugins=[BooksPlugin])
+    app.fake_http("books", answer)
+    kind = app.host.loaded["books"].kinds["books"]
+    if not hasattr(kind, "related"):
+        return
+    got = await kind.related(app.ctx("books"), "OL893415W")
+    assert [h.name for h in got] == ["Dune Messiah", "Hyperion"]
