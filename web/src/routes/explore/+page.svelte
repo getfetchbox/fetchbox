@@ -245,6 +245,11 @@
 		}
 		open_(p);
 	}
+	// a series' row's chips: requested, in Plex (as the cards'); its kind's for a plugin's ref
+	function relatedState(key: string) {
+		const m = /^(movie|series):(\d+)$/.exec(key);
+		return m ? cardState(m[1], Number(m[2])) : pending ? cardState(pending.kind, key) : null;
+	}
 	// a poster in its series' row: that one's dialog instead
 	function pickRelated(r: RelatedPick) {
 		const k = pending?.kind;
@@ -515,7 +520,7 @@
 			</div>
 			{#if detail}<ReleaseDates {detail} />{/if}
 			{#if !pending.release && !pending.inLibrary && pending.kind !== 'music'}
-				<Related kind={pending.kind} tmdbId={pending.tmdb_id ?? null} pluginRef={isPlugin(pending.kind) ? (pending.ref ?? null) : null} onpick={pickRelated} />
+				<Related kind={pending.kind} tmdbId={pending.tmdb_id ?? null} pluginRef={isPlugin(pending.kind) ? (pending.ref ?? null) : null} onpick={pickRelated} stateOf={relatedState} />
 			{/if}
 			{#if pending.release}
 				{@const rel = pending.release}

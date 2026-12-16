@@ -9,7 +9,8 @@
 	// chip, its date (a movie's home release) and rating; the title itself marked "This one".
 	// "Add the other N" (when given onaddrest): the ones not in the library, at once. None to
 	// show: nothing at all.
-	import { get, type S } from './api.ts';
+	import { get, type S, type Title } from './api.ts';
+	import { statusOf as titleStatus } from './PosterCard.svelte';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { local, loadFound } from '#lib/i18n/found.svelte.ts';
 	import Cover from './Cover.svelte';
@@ -21,7 +22,8 @@
 		tmdbId = null,
 		pluginRef = null,
 		titleId = null,
-		statusOf = () => null,
+		statusOf = null,
+		stateOf = null,
 		onpick,
 		onaddrest = null,
 		adding = false,
@@ -31,7 +33,8 @@
 		tmdbId?: number | null;
 		pluginRef?: string | null; // a plugin kind's search result
 		titleId?: string | null; // a plugin kind's library title
-		statusOf?: (titleId: string) => { label: string; tone: string } | null;
+		statusOf?: ((titleId: string) => { label: string; tone: string } | null) | null; // (none: each one read)
+		stateOf?: ((key: string) => { label: string; tone: string } | null) | null; // by "movie:603" or a ref (Explore's: requested...)
 		onpick: (p: RelatedPick) => void;
 		onaddrest?: ((p: RelatedPick[]) => void) | null;
 		adding?: boolean;
@@ -96,7 +99,7 @@
 					pick: { hit: h },
 					name: h.name,
 					poster: h.poster_url ?? null,
-					meta: [h.byline, h.year].filter(Boolean).join(GAP),
+					meta: [h.byline, h.year, rating(h.rating)].filter(Boolean).join(GAP),
 					titleId: h.title_id ?? null,
 					this: h.this
 				}));
@@ -104,8 +107,25 @@
 	// the others not in the library (to add at once)
 	const rest = $derived(rows.filter((r) => !r.this && !r.titleId && !queued.includes(r.key)));
 	const TONES = ['acquired', 'inplex', 'missing', 'downloading', 'upcoming', 'unmonitored'];
+	// a library one's status: the page's (statusOf), else read here (its title: missing,
+	// downloading...); one not in the library: the page's own (stateOf: Explore's requested)
+	let read = $state<Record<string, { label: string; tone: string }>>({});
+	$effect(() => {
+		if (statusOf) return;
+		for (const r of rows) {
+			const id = r.titleId;
+			if (!id || id in read) continue;
+			read[id] = { label: tx.chip_in_library, tone: 'acquired' };
+			get<Title>(`/titles/${id}`)
+				.then((t) => (read[id] = titleStatus(t)))
+				.catch(() => {}); // (a requester can't: "in library")
+		}
+	});
 	const status = (r: Row) =>
-		r.titleId ? (statusOf(r.titleId) ?? { label: tx.chip_in_library, tone: 'acquired' }) : queued.includes(r.key) ? { label: tx.adding_ellipsis, tone: 'upcoming' } : null;
+		(r.titleId ? (statusOf?.(r.titleId) ?? read[r.titleId] ?? { label: tx.chip_in_library, tone: 'acquired' }) : null) ??
+		(queued.includes(r.key) ? { label: tx.adding_ellipsis, tone: 'upcoming' } : null) ??
+		stateOf?.(r.key) ??
+		null;
 	const title = $derived(heading || (kind === 'series' ? tx.related_shows : tx.related_series));
 
 	let scroller = $state<HTMLElement | null>(null);

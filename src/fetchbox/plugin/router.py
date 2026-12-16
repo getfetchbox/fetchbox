@@ -232,6 +232,7 @@ class HitOut(BaseModel):
     title_id: str | None = Field(None, description="Already in the library: its title")
     byline: str = Field("", description="Who made it (API 1.5): an author, a series' creators")
     facts: list[str] = Field([], description='Short facts about it (API 1.5): "Image", "72 issues"')
+    rating: float | None = Field(None, description="Out of 10 (API 1.11)")
 
 
 class PluginTitleIn(BaseModel):
@@ -332,7 +333,8 @@ async def search_kind(
         out.append(HitOut(ref=h.ref, name=h.name, year=h.year, overview=h.overview,
                           poster_url=h.poster_url, title_id=mine.id if mine else None,
                           byline=getattr(h, "byline", "") or "",
-                          facts=list(getattr(h, "facts", None) or [])))  # fmt: skip
+                          facts=list(getattr(h, "facts", None) or []),
+                          rating=getattr(h, "rating", None)))  # fmt: skip
     return out
 
 
@@ -357,7 +359,7 @@ async def kind_related(
                                  poster_url=h.poster_url, title_id=mine.id if mine else None,
                                  byline=getattr(h, "byline", "") or "",
                                  facts=list(getattr(h, "facts", None) or []),
-                                 this=h.ref == ref))  # fmt: skip
+                                 rating=getattr(h, "rating", None), this=h.ref == ref))  # fmt: skip
     return out
 
 

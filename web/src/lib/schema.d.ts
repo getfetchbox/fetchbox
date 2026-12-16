@@ -7347,6 +7347,11 @@ export interface components {
             overview: string;
             /** Poster Url */
             poster_url: string | null;
+            /**
+             * Rating
+             * @description Out of 10 (API 1.11)
+             */
+            rating?: number | null;
             /** Ref */
             ref: string;
             /**
@@ -10014,6 +10019,11 @@ export interface components {
             overview: string;
             /** Poster Url */
             poster_url: string | null;
+            /**
+             * Rating
+             * @description Out of 10 (API 1.11)
+             */
+            rating?: number | null;
             /** Ref */
             ref: string;
             /**

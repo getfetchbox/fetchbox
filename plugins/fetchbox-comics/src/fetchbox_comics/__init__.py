@@ -68,6 +68,8 @@ except ImportError:  # pragma: no cover
 NEW_API = "overview" in getattr(Item, "__dataclass_fields__", {})
 # Plugin API 1.7 (Fetchbox 0.14.5) gives a series its other names (a manga's Japanese one)
 ALIASES = "aliases" in getattr(Hit, "__dataclass_fields__", {})
+# Plugin API 1.11 (Fetchbox 0.20.9): a result's rating ("★ 8.4")
+RATINGS = "rating" in getattr(Hit, "__dataclass_fields__", {})
 # Plugin API 1.9 (Fetchbox 0.19.0): Explore's rows, genres and moods, and a wide picture
 try:
     from fetchbox_plugin import Shelf, Shelves, Tile
@@ -135,6 +137,8 @@ def _manga_hit(m: dict[str, Any]) -> Hit:
         more["aliases"] = anilist.aliases(m)
     if BACKDROPS and m.get("bannerImage"):
         more["backdrop_url"] = m["bannerImage"]
+    if RATINGS and isinstance(m.get("averageScore"), int | float):
+        more["rating"] = round(m["averageScore"] / 10, 1)
     return Hit(
         ref=f"{anilist.PREFIX}-{m['id']}", name=anilist.name(m), year=anilist.year(m),
         overview=anilist.about(m, 400), poster_url=(m.get("coverImage") or {}).get("large"),
