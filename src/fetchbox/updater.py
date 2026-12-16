@@ -105,8 +105,21 @@ def download(installer: Download, sums: Download, folder: Path, *, transport: An
     return target
 
 
+def fresh_env(base: dict[str, str] | None = None) -> dict[str, str]:
+    """This environment for a program that outlives the app (the installer, and the
+    Fetchbox it starts again): without the app's own PyInstaller settings. Inherited, they
+    point the new Fetchbox at this one's unpacked files, which go when this one quits:
+    "Failed to load Python DLL ... _MEI.../python312.dll" on Windows. PyInstaller 6.10+:
+    PYINSTALLER_RESET_ENVIRONMENT, and the old variables dropped for older ones too."""
+    env = {k: v for k, v in (os.environ if base is None else base).items()
+           if not k.startswith("_PYI_") and k not in ("_MEIPASS2", "_PYI_SPLASH_IPC")}  # fmt: skip
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return env
+
+
 def apply(installer: Path, app: Path, *, wait_pid: int, relaunch: bool = True) -> None:
-    """Start installing; the caller (the tray) quits right after."""
+    """Start installing; the caller (the tray) quits right after. The installer (and the
+    Fetchbox it starts again) runs in a fresh environment: see fresh_env."""
     if sys.platform == "win32":
         args = [str(installer), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
                 "/FORCECLOSEAPPLICATIONS"]  # fmt: skip
@@ -115,11 +128,11 @@ def apply(installer: Path, app: Path, *, wait_pid: int, relaunch: bool = True) -
         flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(
             subprocess, "CREATE_NEW_PROCESS_GROUP", 0
         )
-        subprocess.Popen(args, creationflags=flags, close_fds=True)
+        subprocess.Popen(args, creationflags=flags, close_fds=True, env=fresh_env())
         return
     subprocess.Popen(
         ["/bin/sh", str(macos_script(installer, app, wait_pid=wait_pid, relaunch=relaunch))],
-        start_new_session=True, close_fds=True,
+        start_new_session=True, close_fds=True, env=fresh_env(),
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )  # fmt: skip
 

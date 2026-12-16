@@ -172,3 +172,32 @@ def test_the_tray_installs_what_the_web_ui_asked_for(monkeypatch: pytest.MonkeyP
     u = Updates(Sup(), Path("."))  # type: ignore[arg-type]
     assert u.asked() and u.latest == "v9.0.0" and u.files is not None
     assert not u.asked()  # taken once
+
+
+def test_the_installer_starts_without_the_apps_pyinstaller_settings(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Inherited, they point the Fetchbox the installer starts again at this one's unpacked
+    files, gone once this one quits ("Failed to load Python DLL ... _MEI..."): dropped, and
+    PyInstaller told to start fresh. Everything else is passed on."""
+    env = {"PATH": "C:\\Windows", "USERPROFILE": "C:\\Users\\a", "_MEIPASS2": "C:\\T\\_MEI1",
+           "_PYI_APPLICATION_HOME_DIR": "C:\\T\\_MEI1", "_PYI_ARCHIVE_FILE": "x.exe",
+           "_PYI_PARENT_PROCESS_LEVEL": "1"}  # fmt: skip
+    got = updater.fresh_env(env)
+    assert got == {"PATH": "C:\\Windows", "USERPROFILE": "C:\\Users\\a",
+                   "PYINSTALLER_RESET_ENVIRONMENT": "1"}  # fmt: skip
+
+    seen: list[dict[str, object]] = []
+    monkeypatch.setattr(updater.subprocess, "Popen", lambda args, **kw: seen.append(kw))
+    monkeypatch.setenv("_PYI_APPLICATION_HOME_DIR", "C:\\T\\_MEI1")
+    for system in ("win32", "darwin"):
+        monkeypatch.setattr(updater.sys, "platform", system)
+        if system == "darwin":
+            monkeypatch.setattr(updater, "macos_script", lambda *a, **k: tmp_path / "s.sh")
+        updater.apply(tmp_path / "Setup.exe", tmp_path / "Fetchbox.exe", wait_pid=1)
+    for kw in seen:
+        env_passed = kw["env"]
+        assert isinstance(env_passed, dict)
+        assert env_passed["PYINSTALLER_RESET_ENVIRONMENT"] == "1"
+        assert not any(k.startswith("_PYI_") for k in env_passed)
+    assert len(seen) == 2
