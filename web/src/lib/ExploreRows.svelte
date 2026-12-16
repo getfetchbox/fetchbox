@@ -17,6 +17,7 @@
 	import TrailerViewer, { youtubeId } from './TrailerViewer.svelte';
 	import type { Pick } from './Trending.svelte';
 	import { untrack } from 'svelte';
+	import { moviePosterWhen, wantMovieDates } from './movieDates.svelte.ts';
 
 	type Video = S['ExploreItem'];
 	type Shelf = S['ShelfItem'];
@@ -274,12 +275,55 @@
 	// "2026 · ★ 7.4 · Action, Adventure"; music: the artist; a book: its author and year
 	const heroFacts = (i: Item) =>
 		i.video
-			? [meta(i), (i.video.genre_ids ?? []).map((g) => data?.genreNames.get(g)).filter(Boolean).slice(0, 3).join(', ')].filter(Boolean).join(' · ')
+			? [meta(i), (i.video.genre_ids ?? []).map((g) => data?.genreNames.get(g)).filter(Boolean).slice(0, 3).join(', ')].filter(Boolean).join(GAP)
 			: meta(i);
-	const meta = (i: Item) =>
-		i.video
-			? [i.video.year, i.video.rating ? `★ ${i.video.rating.toFixed(1)}` : null].filter(Boolean).join(' · ')
-			: [i.shelf?.byline, i.shelf?.year].filter(Boolean).join(' · ');
+	// a poster's line, its parts a gap apart (no dot): a movie's home release ("Digital Apr 7",
+	// else "Disc …", "In cinemas …") or else its year, then its rating; a show's year and
+	// rating; music's, books' and comics' who made it and the year. A movie shows its year
+	// until its dates are read (then its date: one change)
+	const GAP = '\u2002';
+	const meta = (i: Item): string => {
+		if (!i.video) return [i.shelf?.byline, i.shelf?.year].filter(Boolean).join(GAP);
+		const rating = i.video.rating ? `★ ${i.video.rating.toFixed(1)}` : null;
+		let when: string | number | null | undefined = i.video.year;
+		if (i.video.kind === 'movie') {
+			when = moviePosterWhen(i.video.tmdb_id) ?? i.video.year;
+		}
+		return [when, rating].filter(Boolean).join(GAP);
+	};
+	// a movie's dates are read once its poster is on screen (or about to be), a few at a time:
+	// all the rows' at once would be hundreds of TMDB look-ups (its rate limit; the rows'
+	// own reading held up); read ones are kept
+	let pending = new Set<number>();
+	let flushTimer: ReturnType<typeof setTimeout> | undefined;
+	const seen = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(
+		(entries) => {
+			for (const e of entries) {
+				if (!e.isIntersecting) continue;
+				const id = Number((e.target as HTMLElement).dataset.tmdb);
+				if (id) pending.add(id);
+				seen?.unobserve(e.target);
+			}
+			clearTimeout(flushTimer);
+			flushTimer = setTimeout(() => {
+				const ids = [...pending];
+				pending = new Set();
+				for (let n = 0; n < ids.length; n += 20) wantMovieDates(ids.slice(n, n + 20));
+			}, 200);
+		},
+		{ rootMargin: '150px' }
+	);
+	function dated(el: HTMLElement, i: Item) {
+		if (i.video?.kind !== 'movie') return;
+		el.dataset.tmdb = String(i.video.tmdb_id);
+		seen?.observe(el);
+		return { destroy: () => seen?.unobserve(el) };
+	}
+	$effect(() => {
+		const hero = (data?.hero ?? []).filter((i) => i.video?.kind === 'movie').map((i) => i.video!.tmdb_id);
+		if (hero.length) wantMovieDates(hero); // (the banner's few: straight away)
+		return () => clearTimeout(flushTimer);
+	});
 
 	// ---- trailers: a title's, read once (its details); the viewer plays them with sound
 	const trailers = new Map<string, Promise<S['Video'][]>>();
@@ -534,7 +578,7 @@
 
 {#snippet card(i: Item)}
 	{@const s = status(i)}
-	<button type="button" class="card" onclick={() => pick(i)} aria-label={name(i)}>
+	<button type="button" class="card" onclick={() => pick(i)} aria-label={name(i)} use:dated={i}>
 		<span class="pic" role="presentation" onpointerenter={(e) => rest(e, i)} onpointerleave={leave}>
 			<Cover src={poster(i)} name={name(i)} fill />
 			{#if s && TONES.includes(s.tone)}<span class="chip {s.tone}" title={s.label} aria-label={s.label}><StatusIcon tone={s.tone as StatusTone} /></span>{/if}
@@ -959,10 +1003,16 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
+	/* one line, cut with "…" (the rating, last, first; the whole line on hover or a hold);
+	   its height kept while a movie's dates are read */
 	.meta {
 		font-size: 0.75rem;
 		line-height: 1.3;
 		margin-top: -0.15rem;
+		min-height: 1.3em;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	/* genre tiles: a wide picture, its name in big letters */
 	.scroller.tiles {
