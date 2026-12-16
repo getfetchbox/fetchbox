@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import os
 import platform
 import socket
@@ -11,6 +12,7 @@ from sqlalchemy import text
 
 import fetchbox
 from fetchbox import migrations
+from fetchbox.core import secrets
 from fetchbox.core.health import HealthReport
 from fetchbox.core.providers import HealthStatus
 from fetchbox.core.state import AppState
@@ -86,10 +88,18 @@ def register_core_checks(state: AppState) -> None:
         return HealthStatus(status="ok", message=f"libtorrent {v}")
 
     async def secrets_key() -> HealthStatus:
+        # a file in the data folder, or the system keyring (the Windows desktop app; there
+        # the file is moved in): either is the key, present
         path = state.data_dir / "secrets.key"
-        if not path.exists():
-            return HealthStatus(status="error", message="secrets.key missing; secrets unreadable")
-        return HealthStatus(status="ok", message="present (keep it in your backups)")
+        if path.exists():
+            return HealthStatus(status="ok", message="present (keep it in your backups)")
+        if (
+            secrets.keyring_wanted()
+            and (await asyncio.to_thread(secrets.key_file_bytes, state.data_dir)) is not None
+        ):
+            where = secrets.keyring_place()
+            return HealthStatus(status="ok", message=f"kept in {where} (keep it in your backups)")
+        return HealthStatus(status="error", message="secrets.key missing; secrets unreadable")
 
     state.health.register("database", database, fix_url="/settings/system#health")
     state.health.register("secrets_key", secrets_key, fix_url="/settings/backup#backups")

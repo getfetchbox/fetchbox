@@ -99,3 +99,37 @@ def test_keyring_failures(tmp_path: Path, kr: FakeKeyring) -> None:
     assert created and (tmp_path / "fresh" / KEY_FILENAME).exists()
     token = box.encrypt("v", aad="w")
     assert load_or_create(tmp_path / "fresh")[0].decrypt(token, aad="w") == "v"
+
+
+def _secrets_check(data_dir: Path) -> object:
+    from types import SimpleNamespace
+
+    from fetchbox.core.health import HealthRegistry
+    from fetchbox.modules.system.service import register_core_checks
+
+    state = SimpleNamespace(data_dir=data_dir, health=HealthRegistry())
+    register_core_checks(state)  # type: ignore[arg-type]
+    return state.health._checks["secrets_key"][0]
+
+
+async def test_health_a_key_in_the_keyring_is_present(kr: FakeKeyring, tmp_path: Path) -> None:
+    """The key moved into the keyring (no file left): Health says it's there, not missing."""
+    load_or_create(tmp_path)
+    assert not (tmp_path / KEY_FILENAME).exists()
+    got = await _secrets_check(tmp_path)()  # type: ignore[operator]
+    assert got.status == "ok" and "kept in" in got.message
+    kr.store.clear()  # (really gone: an error still)
+    got = await _secrets_check(tmp_path)()  # type: ignore[operator]
+    assert got.status == "error" and "missing" in got.message
+
+
+async def test_health_a_key_file_is_present(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FETCHBOX_KEYRING", "0")
+    load_or_create(tmp_path)
+    got = await _secrets_check(tmp_path)()  # type: ignore[operator]
+    assert got.status == "ok" and got.message.startswith("present")
+    (tmp_path / KEY_FILENAME).unlink()
+    got = await _secrets_check(tmp_path)()  # type: ignore[operator]
+    assert got.status == "error"
