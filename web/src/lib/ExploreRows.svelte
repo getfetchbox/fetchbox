@@ -452,9 +452,9 @@
 	}
 	// The banner: a swipe (a finger, or a mouse dragged) to the next or previous title; up
 	// and down still scroll the page, and a drag isn't a click on its buttons
-	// the banner tapped: one in the library opens its page (for a requester: asks for it),
-	// another its dialog
-	function openHero(i: Item) {
+	// the banner or a poster's card tapped: one in the library opens its page (for a
+	// requester: asks for it), another its dialog
+	function openItem(i: Item) {
 		const id = titleId(i);
 		if (id && !requesting) void goto(`/title/${id}`);
 		else pick(i);
@@ -655,7 +655,7 @@
 			{/key}
 			<div class="shade"></div>
 			<!-- the whole banner opens it (its page, or Add's dialog); its trailer and dots above -->
-			<button type="button" class="hit" aria-label={titleId(hero) && !requesting ? tx.explore_open : name(hero)} onclick={() => openHero(hero)}></button>
+			<button type="button" class="hit" aria-label={titleId(hero) && !requesting ? tx.explore_open : name(hero)} onclick={() => openItem(hero)}></button>
 			<div class="copy">
 				<h3>{name(hero)}</h3>
 				{#if heroFacts(hero)}<p class="facts">{heroFacts(hero)}</p>{/if}
@@ -704,15 +704,17 @@
 				<iframe class:shown={preview.playing} src={embed(preview.video)} title={tx.trailer} allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" onload={listen}></iframe>
 			{/if}
 		</div>
+		<!-- the whole card opens it (as the banner); its trailer button above -->
+		<button type="button" class="hit" aria-label={titleId(i) && !requesting ? tx.explore_open : name(i)} onclick={() => openItem(i)}></button>
 		<div class="p-body">
 			<strong>{name(i)}</strong>
 			{#if meta(i)}<span class="muted small">{meta(i)}</span>{/if}
 			{#if about(i)}<p class="small p-about">{about(i)}</p>{/if}
-			<div class="buttons">
-				{#if titleId(i) && !requesting}<a class="button primary small" href="/title/{titleId(i)}">{tx.explore_open}</a>
-				{:else}<button type="button" class="primary small" onclick={() => pick(i)}>{tx.explore_more_info}</button>{/if}
-				{#if i.video}<button type="button" class="small" onclick={() => playTrailer(i)}>▶ {tx.trailer}</button>{/if}
-			</div>
+			{#if i.video}
+				<div class="buttons">
+					<button type="button" class="small" onclick={() => playTrailer(i)}>▶ {tx.trailer}</button>
+				</div>
+			{/if}
 		</div>
 	</div>
 {/if}
@@ -806,8 +808,13 @@
 		-webkit-box-orient: vertical;
 		overflow: hidden;
 	}
-	.copy .buttons {
+	.copy .buttons,
+	.p-body .buttons {
 		pointer-events: auto;
+	}
+	/* a card that opens: lifted a little under the pointer (as the posters) */
+	.preview:has(> .hit:hover) {
+		border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
 	}
 	.buttons {
 		display: flex;
@@ -1276,6 +1283,8 @@
 		display: block;
 	}
 	.p-body {
+		position: relative; /* (above the card's tap: its trailer button takes its own) */
+		pointer-events: none;
 		display: grid;
 		gap: 0.3rem;
 		padding: 0.7rem 0.85rem 0.85rem;
