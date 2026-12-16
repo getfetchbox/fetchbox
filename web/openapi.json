@@ -19071,7 +19071,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.20.7"
+  "version": "0.20.8"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -31033,6 +31033,75 @@
      }
     ],
     "summary": "Refresh Title",
+    "tags": [
+     "plugins"
+    ]
+   }
+  },
+  "/api/v1/plugins/titles/{title_id}/related": {
+   "get": {
+    "description": "A library title's series (as /kinds/{kind}/related, for the title's own ref).",
+    "operationId": "title_related_api_v1_plugins_titles__title_id__related_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "title_id",
+      "required": true,
+      "schema": {
+       "title": "Title Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/RelatedHitOut"
+         },
+         "title": "Response Title Related Api V1 Plugins Titles  Title Id  Related Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Title Related",
     "tags": [
      "plugins"
     ]
