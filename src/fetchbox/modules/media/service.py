@@ -1004,6 +1004,23 @@ class MediaService:
     # what's done before a title goes (the app sets it: its downloads stopped)
     before_remove: Callable[[str, Actor], Awaitable[Any]] | None = None
 
+    async def check_title(self, title_id: str, if_match: str | None) -> None:
+        """404 when it isn't there, 412 when ``if_match`` names another version of it."""
+        async with self.db.sessionmaker() as s:
+            check_if_match(await self._title(s, title_id), if_match)
+
+    async def only_its_items(self, title_id: str, item_ids: list[str]) -> bool:
+        """These wanted items are all this title's (a file covering another title's too: no)."""
+        if not item_ids:
+            return True
+        async with self.db.sessionmaker() as s:
+            other = await s.scalar(
+                select(WantedItem.id)
+                .where(WantedItem.id.in_(item_ids), WantedItem.title_id != title_id)
+                .limit(1)
+            )
+        return other is None
+
     async def delete_title(self, title_id: str, *, if_match: str | None, actor: Actor) -> None:
         """Remove the title, its wanted items and the records of its files (files on disk are
         untouched: a library check then lists them as not in Fetchbox). A file record shared

@@ -1881,6 +1881,10 @@ export const en = {
 	refresh_info: 'Refresh info',
 	change_poster: 'Change poster',
 	remove_from_fetchbox: 'Remove from Fetchbox…',
+	delete_with_files: 'Delete with its files…',
+	delete_with_files_ok: 'Delete with files',
+	delete_with_files_confirm: (name: unknown, n: number, size: string) => `Delete ${sv(name)} and its files?\n\n${n === 1 ? 'Its file' : `Its ${n} files`} (${size}) ${n === 1 ? 'goes' : 'go'} to the library folder's recycle folder, deleted for good after the days set in Settings > Library. Your media server drops ${n === 1 ? 'it' : 'them'}, and ${sv(name)} leaves Fetchbox.`,
+	delete_with_files_confirm_for_good: (name: unknown, n: number, size: string) => `Delete ${sv(name)} and its files?\n\n${n === 1 ? 'Its file' : `Its ${n} files`} (${size}) ${n === 1 ? 'is' : 'are'} deleted for good straight away: the library folder has no recycle folder. Your media server drops ${n === 1 ? 'it' : 'them'}, and ${sv(name)} leaves Fetchbox.`,
 	open_in_musicbrainz: 'Open in MusicBrainz',
 	show_file_sizes: 'Show file sizes',
 	// File info

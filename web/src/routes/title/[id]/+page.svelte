@@ -1109,6 +1109,24 @@
 		});
 	};
 
+	// its files deleted too (each to its library folder's recycle folder; at once where that
+	// has none), and out of Fetchbox: asked first, saying how many, how big, where they go
+	const removeWithFiles = async () => {
+		const t = title!;
+		const n = files.length;
+		const size = bytes(files.reduce((sum, f) => sum + (f.size ?? 0), 0));
+		const recycled = files.every((f) => destinations.find((d) => d.id === f.destination_id)?.recycle ?? true);
+		const base = recycled ? tx.delete_with_files_confirm(t.name, n, size) : tx.delete_with_files_confirm_for_good(t.name, n, size);
+		const all = [...(t.wanted ?? []), ...seasons.flatMap((x) => x.episodes.map((e) => e.wanted)), ...versionItems];
+		const going = comingFor(all.filter((w) => w.state !== 'importing')).length;
+		const confirm = going ? `${base}\n\n${tx.remove_title_stops_downloads(going)}` : base;
+		if (!(await ask(confirm, tx.delete_with_files_ok, true))) return;
+		act('delete', async () => {
+			await del(`/titles/${id}`, { delete_files: true }, t.etag);
+			await goto('/');
+		});
+	};
+
 	// "en.srt" -> "English" (a subtitle's language, from its two-letter code); null otherwise
 	function sidecarLanguage(suffix: string): string | null {
 		const code = suffix.split('.')[0];
@@ -1427,6 +1445,7 @@
 								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_poster}</button>
 								<hr />
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove_from_fetchbox}</button>
+								{#if files.length}<button role="menuitem" class="danger" onclick={pick(removeWithFiles)} disabled={!!busy}>{tx.delete_with_files}</button>{/if}
 							</div>
 							{/if}
 						</details></span>
@@ -1493,6 +1512,7 @@
 								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_picture}</button>
 								<hr />
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove_from_fetchbox}</button>
+								{#if files.length}<button role="menuitem" class="danger" onclick={pick(removeWithFiles)} disabled={!!busy}>{tx.delete_with_files}</button>{/if}
 							</div>
 							{/if}
 						</details></span>
@@ -1547,6 +1567,7 @@
 								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_poster}</button>
 								<hr />
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove_from_fetchbox}</button>
+								{#if files.length}<button role="menuitem" class="danger" onclick={pick(removeWithFiles)} disabled={!!busy}>{tx.delete_with_files}</button>{/if}
 							</div>
 							{/if}
 						</details></span>
@@ -1595,6 +1616,7 @@
 								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_picture}</button>
 								<hr />
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove_from_fetchbox}</button>
+								{#if files.length}<button role="menuitem" class="danger" onclick={pick(removeWithFiles)} disabled={!!busy}>{tx.delete_with_files}</button>{/if}
 							</div>
 							{/if}
 						</details></span>
