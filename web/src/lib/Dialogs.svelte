@@ -6,13 +6,16 @@
 	let value = $state('');
 	let field = $state<HTMLInputElement | null>(null);
 	let okButton = $state<HTMLButtonElement | null>(null);
+	let picked = $state(''); // (a choice's value)
 	const current = $derived(dialogs.queue[0] ?? null);
+	const choice = $derived(current?.choices?.find((c) => c.value === picked) ?? null);
 
 	$effect(() => {
 		const a = current;
 		if (!el) return;
 		if (a && !el.open) {
 			value = '';
+			picked = a.choices?.[0]?.value ?? '';
 			el.showModal();
 			// the answer you'd most likely give is focused, except for a destructive one
 			queueMicrotask(() => (a.input ? field : a.danger ? null : okButton)?.focus());
@@ -40,10 +43,20 @@
 			class="stack"
 			onsubmit={(e) => {
 				e.preventDefault();
-				done(current.input ? value : '');
+				done(current.input ? value : current.choices ? picked : '');
 			}}
 		>
 			<p id="ask-message" class="message">{current.message}</p>
+			{#if current.choices}
+				<fieldset class="choices" aria-labelledby="ask-message">
+					{#each current.choices as c (c.value)}
+						<label class="choice">
+							<input type="radio" name="ask-choice" value={c.value} bind:group={picked} />
+							<span><span class="label">{c.label}</span>{#if c.detail}<span class="detail small muted">{c.detail}</span>{/if}</span>
+						</label>
+					{/each}
+				</fieldset>
+			{/if}
 			{#if current.input}
 				<input
 					bind:this={field}
@@ -55,7 +68,7 @@
 			{/if}
 			<div class="actions">
 				<button type="button" onclick={() => done(null)}>{tx.cancel}</button>
-				<button bind:this={okButton} class={current.danger ? 'danger' : 'primary'}>{current.ok}</button>
+				<button bind:this={okButton} class={(choice ? choice.danger : current.danger) ? 'danger' : 'primary'}>{choice ? choice.ok : current.ok}</button>
 			</div>
 		</form>
 	{/if}
@@ -65,6 +78,31 @@
 	.message {
 		margin: 0;
 		white-space: pre-line;
+		overflow-wrap: anywhere;
+	}
+	.choices {
+		border: 0;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 0.6rem;
+	}
+	.choice {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.55rem;
+		cursor: pointer;
+	}
+	.choice input {
+		margin-top: 0.2rem;
+		flex: none;
+	}
+	.choice .label {
+		display: block;
+		font-weight: 600;
+	}
+	.choice .detail {
+		display: block;
 		overflow-wrap: anywhere;
 	}
 	.actions {
