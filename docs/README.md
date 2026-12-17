@@ -11,6 +11,8 @@ These pages go further.
   music, and how you approve them, for both sides.
 - [Sonarr and Radarr apps](compatibility.md): connecting Bazarr, nzb360, LunaSea, Home
   Assistant and other tools made for Sonarr and Radarr.
+- [Building apps for Fetchbox](api.md): its API, API keys, the endpoints to start with,
+  and web pages on other websites.
 
 ## Plugins
 
