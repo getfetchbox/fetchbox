@@ -93,9 +93,13 @@ async def test_rename_an_imported_movie(
     new = library / "Dune (2021)" / "Dune (2021).mkv"
     assert new.exists() and not (library / EXPECTED).exists()
     assert not (library / EXPECTED).parent.exists()  # the emptied folder went too
-    # the torrent seeds from the file where it is now: renamed through the engine
+    # the torrent seeds on from the download folder, untouched: the library's file (a
+    # hard link) is renamed on its own, still the same file
     engine = next(x for x in server.app.state.downloads.clients.values() if x.kind == "builtin")
-    assert str(new) in [f.path for f in await engine.files(made.info_hash)]
+    paths = [f.path for f in await engine.files(made.info_hash)]
+    assert all(not Path(p).is_absolute() for p in paths), paths
+    staged = settings.downloads_dir / "Torrents" / "Movies" / NAME / f"{NAME}.mkv"
+    assert staged.stat().st_ino == new.stat().st_ino
     [f] = (await c.get(f"/titles/{movie['id']}/files")).json()
     assert f["relative_path"] == step["new"]
     assert (await c.get("/library/rename/movie")).json() == []

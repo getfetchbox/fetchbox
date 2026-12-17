@@ -115,8 +115,8 @@ async def test_in_wsl_windows_drives_are_fine_as_wsl_sees_them(
     clients = (await c.get("/download-clients")).json()
     builtin = next(x for x in clients if x["kind"] == "builtin")
     r = await c.patch(f"/download-clients/{builtin['id']}",
-                      json={"policy": {"save_path": "/home/me/torrents"}})  # fmt: skip
-    assert r.status_code == 422 and "library folders" in r.text  # no separate folder at all
+                      json={"policy": {"save_path": r"C:\Users\me\Torrents"}})  # fmt: skip
+    assert r.status_code == 422 and "use /mnt/c/Users/me/Torrents" in r.text  # the download folder
     # one stored as C:\\... (from before): flagged, with the path to use
     from sqlalchemy import update
 

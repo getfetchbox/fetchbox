@@ -101,12 +101,21 @@ def _hardlink(src: Path, dst: Path) -> None:
     _finish(tmp, dst, src.stat().st_size)
 
 
-def _copy(src: Path, dst: Path, verify: bool) -> None:
+def _copy(
+    src: Path, dst: Path, verify: bool, progress: Callable[[float], None] | None = None
+) -> None:
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp = _partial(dst)
     try:
         with src.open("rb") as fi, tmp.open("wb") as fo:
-            shutil.copyfileobj(fi, fo, COPY_CHUNK)
+            if progress is None:
+                shutil.copyfileobj(fi, fo, COPY_CHUNK)
+            else:  # how far it is, told as it goes (a big file to another drive)
+                total, done = max(os.fstat(fi.fileno()).st_size, 1), 0
+                while chunk := fi.read(COPY_CHUNK):
+                    fo.write(chunk)
+                    done += len(chunk)
+                    progress(min(done / total, 1.0))
             fo.flush()
             os.fsync(fo.fileno())
         shutil.copystat(src, tmp)
@@ -334,8 +343,15 @@ class LocalStorage(StorageBackend):
     async def move(self, src: str, dst: str) -> None:
         await self._run(_move, Path(src), Path(dst))
 
-    async def copy(self, src: str, dst: str, verify: bool = True) -> None:
-        await self._run(_copy, Path(src), Path(dst), verify)
+    async def copy(
+        self,
+        src: str,
+        dst: str,
+        verify: bool = True,
+        *,
+        progress: Callable[[float], None] | None = None,
+    ) -> None:
+        await self._run(_copy, Path(src), Path(dst), verify, progress)
 
     async def hardlink(self, src: str, dst: str) -> None:
         await self._run(_hardlink, Path(src), Path(dst))

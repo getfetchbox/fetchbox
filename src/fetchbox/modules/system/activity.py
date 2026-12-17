@@ -85,6 +85,7 @@ MESSAGES: dict[str, str] = {
     "download.failed": "Download of {name} failed: {error}",
     "download.stalled": "Download of {name} stalled (no peers); back in the queue",
     "download.removed": "Removed download {name}",
+    "download.leftovers_cleaned": "Cleaned up {deleted} leftover download files ({size})",
     "download.paused": "Paused download {name}",
     "download.resumed": "Resumed download {name}",
     "download_client.updated": "Download client '{name}' updated",

@@ -922,6 +922,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/downloads/folder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Folder
+         * @description Where Fetchbox's own downloads go while downloading and seeding, and the room there.
+         *     Finished files are linked (same drive) or copied into the library.
+         */
+        get: operations["download_folder_api_v1_downloads_folder_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/leftovers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Leftovers
+         * @description Files and folders left by downloads that are over (in each library folder's
+         *     .incomplete, where older versions downloaded, and in the download folder): nothing a
+         *     download still has, running, seeding or waiting to be filed.
+         */
+        get: operations["leftovers_api_v1_downloads_leftovers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/leftovers/clean": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clean Leftovers
+         * @description Delete these leftovers (for good, not to a recycle folder).
+         */
+        post: operations["clean_leftovers_api_v1_downloads_leftovers_clean_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads/limits": {
         parameters: {
             query?: never;
@@ -6026,6 +6089,18 @@ export interface components {
             /** Year */
             year?: number | null;
         };
+        /** CleanedOut */
+        CleanedOut: {
+            /** Deleted */
+            deleted: number;
+            /** Failed */
+            failed: string[];
+            /**
+             * Freed
+             * @description Bytes
+             */
+            freed: number;
+        };
         /** ClientIn */
         ClientIn: {
             /**
@@ -6107,7 +6182,7 @@ export interface components {
             running: boolean;
             /**
              * Saves To
-             * @description Where downloads go, as Fetchbox sees it; null: the client's own folder
+             * @description Where downloads go, as Fetchbox sees it (the built-in and direct clients: Fetchbox's download folder); null: the client's own folder
              */
             saves_to: string | null;
             /** Settings */
@@ -6465,6 +6540,34 @@ export interface components {
              */
             skipped: string[];
         };
+        /** DownloadFolderOut */
+        DownloadFolderOut: {
+            /**
+             * Custom
+             * @description Chosen in Settings (false: Fetchbox's default)
+             */
+            custom: boolean;
+            /**
+             * Default
+             * @description Fetchbox's default download folder
+             */
+            default: string;
+            /**
+             * Free
+             * @description Bytes free on its drive; null: can't be told
+             */
+            free: number | null;
+            /**
+             * Path
+             * @description Where Fetchbox's own downloads go (built-in and direct)
+             */
+            path: string;
+            /**
+             * Separate Drives
+             * @description A library folder is on another drive: finished files are copied there, and a seeding torrent's files are a second copy until it stops
+             */
+            separate_drives: boolean;
+        };
         /** DownloadOut */
         DownloadOut: {
             /**
@@ -6474,6 +6577,11 @@ export interface components {
             client_id: string | null;
             /** Completed At */
             completed_at: string | null;
+            /**
+             * Copying
+             * @description Being copied into the library (another drive): how far, 0..1
+             */
+            copying?: number | null;
             /**
              * Created At
              * Format: date-time
@@ -6544,6 +6652,11 @@ export interface components {
              * @description The title it's for (in lists)
              */
             title_id?: string | null;
+            /**
+             * Waiting
+             * @description Why a queued download doesn't start yet (not enough room on its drive)
+             */
+            waiting?: string | null;
         };
         /** EditionIn */
         EditionIn: {
@@ -8078,6 +8191,24 @@ export interface components {
             /** Title Id */
             title_id: string;
         };
+        /** LeftoverOut */
+        LeftoverOut: {
+            /** Path */
+            path: string;
+            /**
+             * Size
+             * @description Bytes (a folder: everything in it)
+             */
+            size: number;
+        };
+        /** LeftoversClean */
+        LeftoversClean: {
+            /**
+             * Paths
+             * @description From GET /downloads/leftovers; only those still leftovers are deleted
+             */
+            paths: string[];
+        };
         /** Library */
         Library: {
             /** Id */
@@ -9566,7 +9697,7 @@ export interface components {
             path_mappings: components["schemas"]["fetchbox__modules__downloads__service__PathMapping"][];
             /**
              * Save Path
-             * @description External clients: the download folder as Fetchbox sees it (default: the client's own). Built-in downloads always go into the library folders
+             * @description The download folder as Fetchbox sees it. External clients: default the client's own. Built-in and direct: default <downloads root>/Torrents; never a library folder (finished files are linked or copied into the library from there)
              */
             save_path?: string | null;
             /**
@@ -15782,6 +15913,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_folder_api_v1_downloads_folder_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadFolderOut"] | null;
+                };
+            };
+        };
+    };
+    leftovers_api_v1_downloads_leftovers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeftoverOut"][];
+                };
+            };
+        };
+    };
+    clean_leftovers_api_v1_downloads_leftovers_clean_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeftoversClean"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanedOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
                 };
             };
         };

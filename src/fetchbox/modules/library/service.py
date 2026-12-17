@@ -41,7 +41,7 @@ from fetchbox.core.errors import ConflictError, FieldError, NotFoundError, Probl
 from fetchbox.core.events import Actor, EventBus, Subject
 from fetchbox.core.jobs import JobContext, JobRunner
 from fetchbox.modules.downloads.models import Download
-from fetchbox.modules.downloads.service import DownloadsService, in_library
+from fetchbox.modules.downloads.service import DownloadsService, in_library, staged
 from fetchbox.modules.library.models import (
     MediaFile,
     MediaFileItem,
@@ -1705,7 +1705,18 @@ class LibraryService:
                 raise ImportProblem(
                     f"could not move the file into place: {getattr(exc, 'message', exc)}"
                 ) from None
-        mode = dest.link_mode
+        mode = dest.link_mode  # (how files from other clients come in)
+        if d is not None and await self._own_download(d):
+            # Fetchbox's own download folder: a hard link on the same drive, else a copy.
+            # Never a symlink: the folder is emptied once a download is done
+            mode = "hardlink_or_copy"
+        copying = self.downloads.copying
+        key = d.id if d is not None else None
+
+        def told(fraction: float) -> None:
+            if key is not None:
+                copying[key] = fraction
+
         try:
             if mode in ("hardlink_or_copy", "hardlink_only", "move"):
                 # "move": link (or copy) now so seeding keeps working; the torrent's own
@@ -1720,18 +1731,25 @@ class LibraryService:
                             "is set to hardlink only",
                             retry=False,
                         ) from None
-                await local.copy(str(src), str(dst), verify=True)
+                await local.copy(str(src), str(dst), verify=True, progress=told)
                 return "copy"
             if mode == "symlink":
                 await local.symlink(str(src), str(dst))
                 return "symlink"
-            await local.copy(str(src), str(dst), verify=True)
+            await local.copy(str(src), str(dst), verify=True, progress=told)
             return "copy"
         except StorageError as exc:
             raise ImportProblem(
                 f"could not place the file: {exc.message}",
                 retry=exc.kind in ("no_space", "io", "verify", "permission"),
             ) from None
+        finally:
+            if key is not None:
+                copying.pop(key, None)
+
+    async def _own_download(self, d: Download) -> bool:
+        """Downloaded by Fetchbox's own client into its download folder (see staged)."""
+        return staged(d, await self.downloads.client_of(d.client_id))
 
     async def retry(self, download_id: str) -> None:
         async with self.db.sessionmaker() as s:

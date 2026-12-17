@@ -3,7 +3,7 @@
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '$app/navigation';
 	import MediaServersCard from '#lib/MediaServersCard.svelte';
-	import { ApiError, get, patch, post, type S } from '#lib/api.ts';
+	import { ApiError, bytes, get, patch, post, type S } from '#lib/api.ts';
 	import { defaultProfileId } from '#lib/kinds.ts';
 
 	// First-run setup: one step at a time, every step optional (Skip), the whole thing too
@@ -30,7 +30,9 @@
 	}
 	$effect(() => {
 		load();
+		get<{ path: string; free: number | null } | null>('/downloads/folder').then((f) => (dlFolder = f)).catch(() => {});
 	});
+	let dlFolder = $state<{ path: string; free: number | null } | null>(null); // where downloads stay
 
 	// whether a step has something set up (a ✓ beside it)
 	const done = (i: number): boolean => {
@@ -187,6 +189,7 @@
 					<input bind:value={paths[f.id]} spellcheck="false" aria-label={tx.folder_2(KIND[f.media_kind] ?? f.name)} />
 				</label>
 			{/each}
+			{#if dlFolder}<p class="small muted" style="overflow-wrap: anywhere">{tx.setup_download_folder(dlFolder.path, bytes(dlFolder.free))}</p>{/if}
 			<div class="row">
 				<button class="primary" onclick={saveFolders} disabled={busy}>{tx.save_and_continue}</button>
 				{@render next(false)}

@@ -15,8 +15,9 @@ services:
       - "6881:6881/udp"
     volumes:
       - fetchbox-config:/config
-      # The library: /data/Movies, /data/TV, /data/Music. Downloads go straight into
-      # them and are filed (and seeded) in place: one file each.
+      # The library (/data/Movies, /data/TV, /data/Music) and the download folder
+      # (/data/Torrents): downloads stay there while they download and seed, and only the
+      # finished files go into the library, as hard links (one volume: no extra space).
       - /srv/media:/data
 volumes:
   fetchbox-config:
