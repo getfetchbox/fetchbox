@@ -1,0 +1,132 @@
+# Where downloads go
+
+Fetchbox's own downloads (the built-in torrent engine and direct downloads) never happen
+inside your library. They happen in a **download folder** of their own, and your library
+only ever gets the finished files: nothing half-done, hidden or extra.
+
+## The short version
+
+1. **While it downloads**, a torrent is in the download folder:
+   `Downloads/Fetchbox/Torrents/Movies` (or `TV`, `Music`, and so on).
+2. **When it finishes**, Fetchbox puts only the files it keeps into your library, named
+   properly: the video (or an album's tracks) and the subtitles it keeps. Samples, `.nfo`
+   files, pictures and the like stay behind.
+3. **When it's done with the download**, the torrent stops and its folder in the download
+   folder is deleted, everything in it. Your library's file stays.
+
+Your library file never moves out of the download folder: Fetchbox *links or copies* the
+finished file into the library, then deletes the download's own copy.
+
+## Link or copy
+
+How the file gets into the library depends on whether the download folder and the
+library folder are on the same drive. Fetchbox works this out by itself.
+
+| | What the library gets | Extra space |
+|---|---|---|
+| **Same drive** | A *hard link*: the same file showing up in two folders, made instantly | None |
+| **Another drive** (a NAS, a second disk) | A *copy* | The file's size, until the download's own copy is deleted |
+
+A copy is made under a temporary name (`….fetchbox-partial`) and only gets its real name
+once it's complete and checked, so Plex, Jellyfin and Emby never see half a file. If
+Fetchbox stops in the middle, the unfinished copy is deleted when it starts again, and
+the import is tried again. While a big copy goes, the queue shows **Copying to library**
+with how far it is.
+
+Settings > Downloads says which case you're in: *your library folders are on the same
+drive* or *a library folder is on another drive*.
+
+## Seeding
+
+Seeding means sharing a torrent with others after you have it. It's set on the built-in
+engine (Settings > Downloads > Built-in > Edit > **Keep seeding after download**).
+
+- **Seeding off (the default):** the torrent stops as soon as its file is in the library,
+  and its folder in the download folder is deleted straight away. One copy, nothing left.
+- **Seeding on:** the torrent goes on sharing *from the download folder* until its goal:
+  **Stop at ratio** (say 1.0: you've uploaded as much as you downloaded) or **after
+  minutes**, whichever comes first. Then it's removed, with its files in the download
+  folder. Your library's file stays.
+
+With seeding on and a library on another drive, the file takes up room twice while it
+seeds (the library's copy, and the torrent's). Set a goal to keep that short: with no
+limit, the second copy stays for as long as it seeds, and Settings warns you of it.
+
+Stopping a finished download yourself (the queue's **Remove**) works the same way: the
+torrent stops, its files in the download folder go, and the library's file stays.
+
+## Deleting from your library
+
+Removing a title with its files (or a file going after it's watched, with **Keep until
+watched**) also stops a torrent still seeding it and deletes its copy in the download
+folder: there's nothing left to keep it for. A season pack goes on seeding while any of
+its episodes is still in your library.
+
+## Changing the download folder
+
+Settings > Downloads > **Download folder**. Leave it empty for the default,
+`Downloads/Fetchbox/Torrents` (in Docker, `/data/Torrents`).
+
+- It can't be a library folder, or a folder inside or around one.
+- A new folder is used by new downloads. Downloads already under way, or seeding, finish
+  where they are.
+- Direct downloads use the same folder.
+- For hard links (no extra space), keep it on the same drive as your library.
+
+## Room on the drive
+
+Before a download starts, Fetchbox checks that the download folder's drive has room for
+it, with 1 GB to spare after what the other running downloads there still need. If not,
+it waits in the queue saying so (*waiting for space: needs …, … free*) and starts by
+itself once there's room. It doesn't fail halfway through.
+
+Health warns when the download folder's drive is low on space, when the folder is missing
+or can't be written to, and, in Docker, when it isn't on a mapped volume.
+
+## NAS
+
+A library on a NAS works well with a download folder on the computer Fetchbox runs on:
+the download runs at full speed on the local drive, then goes to the NAS in one straight
+copy, which is easy work for a NAS. While seeding, the torrent shares from the local copy,
+so the NAS can sleep.
+
+If you'd rather have no second copy at all, put the download folder on the NAS too (the
+same share as the library): then the library gets hard links.
+
+## Docker
+
+The image keeps the library and the download folder under `/data`: `/data/Movies`,
+`/data/TV`, `/data/Music` and `/data/Torrents`. Map one folder of yours to `/data` (as in
+`docker/compose.yaml`) and both are on the same volume, so the library gets hard links.
+
+Keep the download folder on a mapped volume. Inside the container it would fill the
+container's disk, and downloads would be lost when the container is recreated; Health
+warns if that's the case.
+
+## Cleaning up after older versions
+
+Before 0.21.0, downloads went into a hidden `.incomplete` folder inside each library
+folder, and what a torrent brought besides the file (samples, `.nfo` files, pictures,
+unfinished pieces) could stay there.
+
+Health tells you when there are such leftovers, and Settings > Downloads > **Leftover
+download files** lists them with their sizes. **Clean up** deletes them, after you
+confirm. They're deleted for good, not recycled.
+
+Only real leftovers are listed. Never:
+
+- anything a download still uses (downloading, seeding, paused, or finished and not yet
+  in your library),
+- anything written in the last 10 minutes,
+- a folder another download client (qBittorrent and the like) uses,
+- your library's own files.
+
+While the built-in engine isn't running, nothing is listed: what it still uses can't be
+told then.
+
+## Other download clients
+
+qBittorrent, Transmission, Deluge, SABnzbd and NZBGet keep their own download folders,
+as before. When one of their downloads finishes, the library gets it as set in Settings >
+Library (**Downloads from other clients**: a hard link where it can, a copy, and so on),
+and the client deletes its own copy when its seeding goal removes the torrent.
