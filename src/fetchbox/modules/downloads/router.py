@@ -79,6 +79,14 @@ class DownloadOut(_Versioned):
     imported_as: str | None = Field(
         default=None, description="How: hardlink (one file, no extra space), copy, move..."
     )
+    waiting: str | None = Field(
+        default=None,
+        description="Why a queued download doesn't start yet (not enough room on its drive)",
+    )
+    copying: float | None = Field(
+        default=None,
+        description="Being copied into the library (another drive): how far, 0..1",
+    )
     in_library: bool = Field(
         default=True,
         description="False: downloaded as it is with no title (Other downloads): never "
@@ -124,6 +132,8 @@ def _out(
         imported_as=how,
         title_id=(titles or {}).get(d.grab_id),
         in_library=d.import_status != OTHER,
+        waiting=svc.waiting_room.get(d.id) if d.status == "queued" else None,
+        copying=svc.copying.get(d.id) if d.import_status == "importing" else None,
     )
     if response is not None:
         response.headers["ETag"] = out.etag
@@ -224,6 +234,62 @@ async def pause_all(request: Request, p: CurrentPrincipal) -> Count:
 @router.post("/downloads/resume-all", response_model=Count, dependencies=_write)
 async def resume_all(request: Request, p: CurrentPrincipal) -> Count:
     return Count(count=await _svc(request).resume_all(actor=p.actor()))
+
+
+class DownloadFolderOut(BaseModel):
+    path: str = Field(description="Where Fetchbox's own downloads go (built-in and direct)")
+    default: str = Field(description="Fetchbox's default download folder")
+    free: int | None = Field(description="Bytes free on its drive; null: can't be told")
+    custom: bool = Field(description="Chosen in Settings (false: Fetchbox's default)")
+    separate_drives: bool = Field(
+        description="A library folder is on another drive: finished files are copied there, "
+        "and a seeding torrent's files are a second copy until it stops"
+    )
+
+
+class LeftoverOut(BaseModel):
+    path: str
+    size: int = Field(description="Bytes (a folder: everything in it)")
+
+
+class LeftoversClean(BaseModel):
+    paths: list[str] = Field(
+        min_length=1, max_length=10000,
+        description="From GET /downloads/leftovers; only those still leftovers are deleted",
+    )  # fmt: skip
+
+
+class CleanedOut(BaseModel):
+    deleted: int
+    freed: int = Field(description="Bytes")
+    failed: list[str]
+
+
+@router.get("/downloads/folder", response_model=DownloadFolderOut | None, dependencies=_read)
+async def download_folder(request: Request) -> DownloadFolderOut | None:
+    """Where Fetchbox's own downloads go while downloading and seeding, and the room there.
+    Finished files are linked (same drive) or copied into the library."""
+    info = await _svc(request).folder_info()
+    return DownloadFolderOut(**info) if info else None
+
+
+@router.get("/downloads/leftovers", response_model=list[LeftoverOut], dependencies=_read)
+async def leftovers(request: Request) -> list[LeftoverOut]:
+    """Files and folders left by downloads that are over (in each library folder's
+    .incomplete, where older versions downloaded, and in the download folder): nothing a
+    download still has, running, seeding or waiting to be filed."""
+    return [LeftoverOut(**x) for x in await _svc(request).leftovers()]
+
+
+@router.post(
+    "/downloads/leftovers/clean", response_model=CleanedOut, dependencies=_write,
+    responses=pr(422),
+)  # fmt: skip
+async def clean_leftovers(
+    body: LeftoversClean, request: Request, p: CurrentPrincipal
+) -> CleanedOut:
+    """Delete these leftovers (for good, not to a recycle folder)."""
+    return CleanedOut(**await _svc(request).clean_leftovers(body.paths, actor=p.actor()))
 
 
 @router.get(
@@ -343,7 +409,8 @@ class ClientOut(_Versioned):
     tags: list[str]
     running: bool
     saves_to: str | None = Field(
-        description="Where downloads go, as Fetchbox sees it; null: the client's own folder"
+        description="Where downloads go, as Fetchbox sees it (the built-in and direct "
+        "clients: Fetchbox's download folder); null: the client's own folder"
     )
     guard: GuardOut | None = Field(
         default=None, description="The built-in engine's VPN guard (null for other clients)"

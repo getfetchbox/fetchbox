@@ -22,6 +22,7 @@ import contextlib
 import os
 import re
 import shutil
+import time
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import timedelta
 from pathlib import Path, PurePosixPath
@@ -110,6 +111,9 @@ def _remove_leftovers(files: list[Path], save_path: str | None) -> None:
             except OSError:
                 break
             p = p.parent
+    if root.name == INCOMPLETE:  # the library folder's .incomplete itself, once empty
+        with contextlib.suppress(OSError):
+            root.rmdir()
 
 
 def _remove_job_folder(folder: str, name: str, keep: set[str]) -> None:
@@ -143,6 +147,52 @@ def is_other(grab: Grab) -> bool:
     return bool((grab.release or {}).get("other"))
 
 
+SPACE_MARGIN = 1024**3  # a download starts only with this much to spare on its drive
+
+
+def _gb(n: int) -> str:
+    return f"{n / 1e9:.1f} GB"  # (as the web page shows sizes)
+
+
+def _drive_of(folder: Path) -> tuple[int, int] | None:
+    """(free bytes, device id) of the drive holding ``folder`` (its nearest existing
+    parent: it may not be made yet); None if that can't be told."""
+    p = folder.expanduser()
+    while not p.exists():
+        if p.parent == p:
+            return None
+        p = p.parent
+    try:
+        return shutil.disk_usage(p).free, p.stat().st_dev
+    except OSError:
+        return None
+
+
+def _drive_total(folder: Path) -> int | None:
+    p = folder.expanduser()
+    while not p.exists() and p.parent != p:
+        p = p.parent
+    try:
+        return shutil.disk_usage(p).total
+    except OSError:
+        return None
+
+
+def _floor(total: int) -> int:
+    """Less free than this on the download folder's drive: Health warns (the same floor
+    as a library folder's: 5%, at least 20 GB, at most half the drive)."""
+    from fetchbox.modules.storage.service import default_floor
+
+    return default_floor(total)
+
+
+def staged(d: Download, row: DownloadClient | None) -> bool:
+    """Downloaded by Fetchbox's own client (built-in, direct) into its download folder, not
+    a library folder: the library gets its own file, and the download's goes once it's done
+    (seeding, for a torrent)."""
+    return row is not None and row.kind in ("builtin", "direct") and not in_library(d)
+
+
 def in_library(d: Download) -> bool:
     """Downloaded into a library folder (its .incomplete): imported by moving, in place,
     so after import its files are the library's own."""
@@ -152,6 +202,82 @@ def in_library(d: Download) -> bool:
 
 BUILTIN_NAME = "Built-in"
 DIRECT_NAME = "Direct downloads"
+
+
+FRESH_SECONDS = 600  # leftovers younger than this are left alone (something may be starting)
+
+
+def _entry_size(p: Path) -> int:
+    try:
+        if p.is_symlink() or not p.is_dir():
+            return p.lstat().st_size
+        total = 0
+        for root, _dirs, files in os.walk(p):
+            for f in files:
+                with contextlib.suppress(OSError):
+                    total += (Path(root) / f).lstat().st_size
+        return total
+    except OSError:
+        return 0
+
+
+def _entries(folder: Path) -> list[Path]:
+    """What's in a folder (nothing if it isn't there or can't be read)."""
+    try:
+        return sorted(folder.iterdir())
+    except OSError:
+        return []
+
+
+def _fresh(p: Path) -> bool:
+    try:
+        return time.time() - p.lstat().st_mtime < FRESH_SECONDS
+    except OSError:
+        return True
+
+
+def _delete_entry(p: Path) -> None:
+    if p.is_dir() and not p.is_symlink():
+        shutil.rmtree(p)
+    else:
+        p.unlink(missing_ok=True)
+
+
+def overlaps(a: str | Path, b: str | Path) -> bool:
+    """Whether two folders are the same, or one is inside the other."""
+    x, y = _norm_path(str(Path(a).expanduser())), _norm_path(str(Path(b).expanduser()))
+
+    def inside(child: str, parent: str) -> bool:
+        return child.startswith(parent.rstrip(os.sep) + os.sep)
+
+    return x == y or inside(x, y) or inside(y, x)
+
+
+def in_container() -> bool:
+    return Path("/.dockerenv").exists()
+
+
+def _own_mount(folder: Path) -> bool | None:
+    """Whether ``folder`` is on a mount of its own (a volume mapped into the container),
+    not the container's own disk. None: can't tell (no /proc/self/mountinfo)."""
+    try:
+        lines = Path("/proc/self/mountinfo").read_text().splitlines()
+    except OSError:
+        return None
+    p = folder.expanduser()
+    while not p.exists() and p.parent != p:
+        p = p.parent
+    target = p.resolve().as_posix()
+    best = "/"
+    for line in lines:
+        parts = line.split()
+        if len(parts) < 5:
+            continue
+        point = parts[4].replace("\\040", " ")
+        under = target == point or target.startswith(point.rstrip("/") + "/")
+        if under and len(point) > len(best):
+            best = point
+    return best != "/"
 
 
 def _writable(folder: Path) -> str | None:
@@ -190,8 +316,9 @@ class Policy(BaseModel):
     stall_limit: int = Field(default=3, ge=1, le=20, description="Stalls before failing")
     save_path: str | None = Field(
         default=None,
-        description="External clients: the download folder as Fetchbox sees it (default: the "
-        "client's own). Built-in downloads always go into the library folders",
+        description="The download folder as Fetchbox sees it. External clients: default the "
+        "client's own. Built-in and direct: default <downloads root>/Torrents; never a "
+        "library folder (finished files are linked or copied into the library from there)",
     )
 
     @field_validator("save_path", mode="before")
@@ -312,6 +439,10 @@ class DownloadsService:
         # paths to skip, or why the torrent can't be used): songs wanted from an album
         self.choose_files: Callable[[str, list[str]], Awaitable[list[str] | str]] | None = None
         self._chosen: set[str] = set()  # downloads whose files were chosen (this run)
+        # download id -> why it waits (not enough room on its drive): shown in the queue
+        self.waiting_room: dict[str, str] = {}
+        # download id -> how far its import's copy into the library is (0..1), while copying
+        self.copying: dict[str, float] = {}
 
     # ---- lifecycle ----------------------------------------------------------------------------
 
@@ -448,13 +579,19 @@ class DownloadsService:
         await client.start()
         self.clients[row.id] = client
 
+    async def client_of(self, client_id: str | None) -> DownloadClient | None:
+        if not client_id:
+            return None
+        async with self.db.sessionmaker() as s:
+            return await s.get(DownloadClient, client_id)
+
     def policy(self, row: DownloadClient) -> Policy:
         return Policy.model_validate(row.policy or {})
 
     def saves_to(self, row: DownloadClient) -> str | None:
-        """Where an external client's downloads go (Fetchbox's view); None: the client
-        decides, or (built-in, direct) each library folder."""
-        if row.kind not in ("builtin", "direct") and self.policy(row).save_path:
+        """Where a client's downloads go (Fetchbox's view): the built-in and direct clients'
+        download folder, or the folder set for an external one; None: the client decides."""
+        if row.kind in ("builtin", "direct") or self.policy(row).save_path:
             return str(self.save_root(row))
         return None
 
@@ -512,7 +649,53 @@ class DownloadsService:
             if any(_norm_path(f.path) in wanted for f in files if Path(f.path).is_absolute()):
                 await self.remove(d.id, delete_data=False, blocklist=False, actor=Actor())
                 stopped += 1
+        return stopped + await self._drop_spent(wanted, rows)
+
+    async def _drop_spent(self, going: set[str], rows: list[Download]) -> int:
+        """Fetchbox's own downloads (in its download folder) still seeding, once every
+        library file of what they were for is going or gone: stopped, and their copy in the
+        download folder deleted. Else it would go on taking room (and seeding) for files
+        you deleted. A season pack seeds on while any of its episodes is still kept."""
+        rows = [d for d in rows if d.seeded_at is None]
+        if not rows:
+            return 0
+        clients = {r.id: r for r in await self.client_rows()}
+        mine = [d for d in rows if staged(d, clients.get(d.client_id or ""))]
+        brought = await self._library_paths(mine)
+        stopped = 0
+        for d in mine:
+            paths = {_norm_path(p) for p in brought.get(d.id, set())}
+            if not paths or not paths & going:
+                continue
+            kept = [p for p in paths - going if await asyncio.to_thread(os.path.lexists, p)]
+            if kept:
+                continue
+            await self.remove(d.id, delete_data=True, blocklist=False, actor=Actor())
+            stopped += 1
         return stopped
+
+    async def _library_paths(self, downloads: list[Download]) -> dict[str, set[str]]:
+        """download id -> the library files its items have now."""
+        if not downloads:
+            return {}
+        from fetchbox.modules.library.models import MediaFile, MediaFileItem
+        from fetchbox.modules.storage.models import Destination
+
+        by_grab = {d.grab_id: d.id for d in downloads}
+        async with self.db.sessionmaker() as s:
+            folders = {d.id: d.path for d in (await s.execute(select(Destination))).scalars()}
+            rows = await s.execute(
+                select(GrabItem.grab_id, MediaFile.destination_id, MediaFile.relative_path)
+                .join(MediaFileItem, MediaFileItem.wanted_item_id == GrabItem.wanted_item_id)
+                .join(MediaFile, MediaFile.id == MediaFileItem.media_file_id)
+                .where(GrabItem.grab_id.in_(list(by_grab)))
+            )
+            out: dict[str, set[str]] = {}
+            for grab_id, dest_id, rel in rows:
+                root = folders.get(dest_id or "")
+                if root:
+                    out.setdefault(by_grab[grab_id], set()).add(str(Path(root) / rel))
+            return out
 
     async def _leftovers(self, d: Download) -> list[Path]:
         """The torrent's files still in .incomplete (what the import didn't move)."""
@@ -524,7 +707,10 @@ class DownloadsService:
         except DownloadClientError:
             return []
         root = Path(d.save_path)
-        return [root / f.path for f in files if not Path(f.path).is_absolute()]
+        out = [root / f.path for f in files if not Path(f.path).is_absolute()]
+        if client.protocol == "torrent":  # the engine's file of skipped files' edges
+            out.append(root / f".{d.client_ref}.parts")
+        return out
 
     async def protocols(self) -> frozenset[str]:
         """What can be downloaded: torrents (always: the built-in engine), and Usenet when
@@ -578,7 +764,7 @@ class DownloadsService:
 
     def save_root(self, row: DownloadClient) -> Path:
         p = self.policy(row).save_path
-        return Path(p).expanduser() if p else self.downloads_root / "Torrents"
+        return Path(p).expanduser() if p else self.downloads_root / "Torrents"  # (default)
 
     # ---- grab -> download ---------------------------------------------------------------------
 
@@ -673,10 +859,12 @@ class DownloadsService:
             row, client = await self._pick_client(media_kind, src)
             policy = self.policy(row)
             built_in = row.kind in ("builtin", "direct")
-            # Built-in clients download straight into the title's library folder (a hidden
-            # .incomplete folder in it): on import the file is moved into place there and,
-            # for torrents, seeded from it. One file, in the library. An external client
-            # keeps its own folder unless the client's policy names one.
+            # Built-in clients download into their download folder (a folder per kind of
+            # media), never the library: on import only the wanted files go to the library
+            # (a hard link on the same drive, else a copy) and what the download brought
+            # stays behind, deleted with it once it's done seeding. An external client
+            # keeps its own folder unless the client's policy names one. The library folder
+            # must still be there (a NAS that's off: the grab waits for it).
             folder = await self.library_folder(title, media_kind) if built_in else None
             # Fetchbox's own default folder is simply created (the first health check may
             # not have run yet); one you chose may be an unmounted share: wait for it
@@ -693,8 +881,8 @@ class DownloadsService:
                 )
             category = kinds.get(media_kind).category
             save: Path | None = (
-                folder / INCOMPLETE if folder is not None
-                else self.save_root(row) / category if built_in or policy.save_path
+                self.save_root(row) / kinds.get(media_kind).plural if built_in
+                else self.save_root(row) / category if policy.save_path
                 else None
             )  # fmt: skip
             ref = await client.add(
@@ -705,7 +893,9 @@ class DownloadsService:
                     paused=True,
                 ),
             )
-            if save is None:  # where did the client put it? (as Fetchbox sees that path)
+            if save is None or built_in:  # where is it? (as Fetchbox sees that path) A
+                # torrent the engine already had (still seeding, from an older version's
+                # library folder) stays where it is
                 with contextlib.suppress(DownloadClientError):
                     for t in await client.status([ref]):
                         if t.save_path:
@@ -1096,6 +1286,8 @@ class DownloadsService:
         if not imported or not policy.seeding_done(t.ratio, t.seed_seconds):
             return
         action = policy.seed_action if policy.seed else "remove"  # not seeding: stop it for good
+        if staged(d, row) and d.import_status != OTHER:
+            action = "remove"  # the library has its own file: the download folder's goes
         if d.import_status == OTHER and action == "remove":
             action = "pause"  # its files are the only copy: stop seeding, keep them
         delete_data = action == "remove" and not await self._symlinked(d)
@@ -1199,6 +1391,41 @@ class DownloadsService:
             )
             await s.commit()
 
+    async def _no_room(
+        self, d: Download, t: ClientTorrent | None, running: list[Download]
+    ) -> str | None:
+        """Why a download into Fetchbox's download folder can't start yet: the drive it's on
+        hasn't room for what's left of it, after what the running downloads there still
+        need. None: it can start (or its size isn't known yet)."""
+        size = t.size if t is not None and t.size else await self._release_size(d)
+        if not size or not d.save_path:
+            return None
+        need = int(size * (1.0 - (t.progress if t is not None else d.progress or 0.0)))
+        if need <= 0:
+            return None
+        here = await asyncio.to_thread(_drive_of, Path(d.save_path))
+        if here is None:
+            return None
+        free, dev = here
+        for r in running:
+            other = self.live.get(r.id)
+            if r.save_path and other is not None and other.size:
+                there = await asyncio.to_thread(_drive_of, Path(r.save_path))
+                if there is not None and there[1] == dev:
+                    free -= int(other.size * (1.0 - other.progress))
+        if need + SPACE_MARGIN <= free:
+            return None
+        return (
+            f"waiting for space: needs {_gb(need)}, {_gb(max(free, 0))} free on the drive of "
+            f"{d.save_path}"
+        )
+
+    async def _release_size(self, d: Download) -> int | None:
+        async with self.db.sessionmaker() as s:
+            grab = await s.get(Grab, d.grab_id)
+        size = ((grab.release or {}).get("candidate") or {}).get("size") if grab else None
+        return int(size) if isinstance(size, int | float) and size > 0 else None
+
     async def _schedule(self, row: DownloadClient, client: DownloadClientProvider) -> None:
         async with self.db.sessionmaker() as s:
             q = select(Download).where(
@@ -1210,12 +1437,22 @@ class DownloadsService:
             (d for d in ds if d.status == "queued"), key=lambda d: (-d.queue_priority, d.created_at)
         )
         slots = self.policy(row).max_active - len(running)
-        for d in waiting[: max(slots, 0)]:
+        turn = waiting[: max(slots, 0)]
+        for d in ds:  # waiting for space is told only of those whose turn it is
+            if d not in turn:
+                self.waiting_room.pop(d.id, None)
+        for d in turn:
             # its files chosen before it starts, when they're known (a .torrent file):
             # nothing it won't keep is downloaded
             t = self.live.get(d.id)
             if t is not None and await self._choose_files(d, t, client):
                 continue
+            if staged(d, row) and (short := await self._no_room(d, t, running)):
+                if self.waiting_room.get(d.id) != short:
+                    log.warning("downloads.waiting_for_space", download=d.id, why=short)
+                self.waiting_room[d.id] = short
+                continue  # tried again on the next pass: space may be freed
+            self.waiting_room.pop(d.id, None)
             try:
                 await client.resume(d.client_ref)
             except DownloadClientError as exc:
@@ -1337,6 +1574,15 @@ class DownloadsService:
         if d.status == "completed" and d.import_status == "imported" and in_library(d):
             delete_data = False
             leftovers = await self._leftovers(d)
+        # Fetchbox's own client, imported: the library has its own file (a hard link or a
+        # copy), so what's left in the download folder goes with it
+        elif (
+            d.status == "completed"
+            and d.import_status == "imported"
+            and staged(d, await self.client_of(d.client_id))
+            and not await self._symlinked(d)
+        ):
+            delete_data = True
         client = self.clients.get(d.client_id or "")
         # Under the poll lock: a poll that already listed this download would otherwise
         # find the torrent gone from the client and fail it.
@@ -1362,6 +1608,7 @@ class DownloadsService:
                 row.import_status = "skipped"
             await s.commit()
         self.live.pop(d.id, None)
+        self.waiting_room.pop(d.id, None)
         await self._emit("download.removed", d, actor=actor, name=d.name, delete_data=delete_data)
 
     async def stop_for_title(self, title_id: str, *, actor: Actor) -> int:
@@ -1573,19 +1820,27 @@ class DownloadsService:
                 restart = True
             if "policy" in changes:
                 try:
-                    if row.kind in ("builtin", "direct") and changes["policy"].get("save_path"):
-                        raise ProblemError(
-                            422, "Validation Failed", slug="validation",
-                            errors=[FieldError(
-                                field="body.policy.save_path",
-                                message="built-in downloads go into the library folders, "
-                                "where they're filed: there's no separate folder to set",
-                            )],
-                        )  # fmt: skip
                     policy = _new_policy({**(row.policy or {}), **changes["policy"]})
                 except ValidationError as exc:
                     raise _invalid(exc, "body.policy") from None
                 if policy.save_path and row.kind in ("builtin", "direct"):
+                    # Never a library folder, nor inside or around one: what's left there
+                    # once downloads are done is deleted, and it's no place for files
+                    # still downloading
+                    from fetchbox.modules.storage.models import Destination
+
+                    libs = list((await s.execute(select(Destination))).scalars())
+                    for lib in libs:
+                        if overlaps(policy.save_path, lib.path):
+                            raise ProblemError(
+                                422, "Validation Failed", slug="validation",
+                                errors=[FieldError(
+                                    field="body.policy.save_path",
+                                    message=f"the download folder can't be the library "
+                                    f"folder {lib.path}, or inside or around it: pick a "
+                                    "folder of its own",
+                                )],
+                            )  # fmt: skip
                     # Fetchbox writes there itself: it must exist (or be creatable).
                     problem = await asyncio.to_thread(_writable, Path(policy.save_path))
                     if problem:
@@ -1596,6 +1851,13 @@ class DownloadsService:
                             errors=[FieldError(field="body.policy.save_path", message=problem)],
                         )
                 row.policy = policy.model_dump()
+                if row.kind == "builtin" and "save_path" in changes["policy"]:
+                    # direct downloads go to the same download folder
+                    direct = await s.scalar(
+                        select(DownloadClient).where(DownloadClient.kind == "direct")
+                    )
+                    if direct is not None:
+                        direct.policy = {**(direct.policy or {}), "save_path": policy.save_path}
             for f in ("enabled", "priority", "media_kinds", "tags"):
                 if f in changes:
                     setattr(row, f, changes[f])
@@ -1648,6 +1910,214 @@ class DownloadsService:
                     getattr(s, "download_limit", None), getattr(s, "upload_limit", None)
                 )
         return TransferLimits()
+
+    # ---- the download folder and leftovers ---------------------------------------------------
+
+    def own_folders(self, rows: list[DownloadClient]) -> list[Path]:
+        """The download folders of Fetchbox's own clients (built-in, direct), enabled."""
+        out: list[Path] = []
+        for r in rows:
+            if r.enabled and r.kind in ("builtin", "direct"):
+                f = self.save_root(r)
+                if f not in out:
+                    out.append(f)
+        return out
+
+    async def _leftover_paths(self) -> list[Path]:
+        """Files and folders left by downloads that are over: in each library folder's
+        .incomplete (where older versions downloaded) and in the download folder's folder
+        for each kind of media. Never anything a download still has (running, seeding,
+        paused, or finished and not filed yet), nor anything just written; a folder whose
+        client isn't running is skipped (what it has can't be told)."""
+        from fetchbox.modules.storage.models import Destination
+
+        rows = await self.client_rows()
+        own = [r for r in rows if r.kind in ("builtin", "direct")]
+        if not own or any(r.enabled and r.id not in self.clients for r in own):
+            return []
+        folders: list[Path] = []
+        async with self.db.sessionmaker() as s:
+            for dest in (await s.execute(select(Destination))).scalars():
+                folders.append(Path(dest.path) / INCOMPLETE)
+            keep_rows = list(
+                (
+                    await s.execute(
+                        select(Download).where(
+                            Download.status != "removed",
+                            Download.status != "failed",
+                            Download.save_path.is_not(None),
+                        )
+                    )
+                ).scalars()
+            )
+            # where other clients (qBittorrent...) download: never looked at, whatever
+            # their folders are called (their files are theirs to keep or delete)
+            others = [r.id for r in rows if r.kind not in ("builtin", "direct")]
+            theirs = [str(self.save_root(r)) for r in rows
+                      if r.id in others and self.policy(r).save_path]  # fmt: skip
+            if others:
+                theirs += [
+                    p for p in (await s.execute(
+                        select(Download.save_path).where(Download.client_id.in_(others)).distinct()
+                    )).scalars() if p
+                ]  # fmt: skip
+        plurals = {k.plural for k in kinds.all_kinds()}
+        libraries = [f.parent for f in folders]
+        for root in dict.fromkeys(self.save_root(r) for r in own):  # (direct: the same one)
+            # (a download folder never overlaps a library folder; were it ever to, it's
+            # never looked at: library files are no leftovers)
+            folders += [
+                root / p for p in sorted(plurals)
+                if not any(overlaps(root / p, lib) for lib in libraries)
+            ]  # fmt: skip
+        keep: dict[str, set[str]] = {}  # folder -> names in it still used
+
+        def hold(folder: str, name: str) -> None:
+            first = PurePosixPath(name.replace("\\", "/")).parts
+            if first:
+                keep.setdefault(_norm_path(folder), set()).add(os.path.normcase(first[0]))
+
+        for r in own:
+            c = self.clients.get(r.id)
+            if c is None:
+                continue
+            try:
+                for t in await c.status(None):
+                    hold(t.save_path, t.name)
+                    hold(t.save_path, f".{t.ref}.parts")
+                    with contextlib.suppress(DownloadClientError):
+                        for f in await c.files(t.ref):
+                            if not Path(f.path).is_absolute():
+                                hold(t.save_path, f.path)
+            except DownloadClientError:
+                return []  # the engine can't say what it has: touch nothing
+        for d in keep_rows:
+            done = (
+                d.status == "completed"
+                and d.import_status in ("imported", OTHER)
+                and d.seeded_at is not None
+            )
+            if not done and d.save_path:  # (its torrent may be gone: hold it by its name)
+                hold(d.save_path, d.name)
+        out: list[Path] = []
+        for folder in folders:
+            if any(overlaps(folder, t) for t in theirs):
+                continue
+            held = keep.get(_norm_path(str(folder)), set())
+            for e in await asyncio.to_thread(_entries, folder):
+                if os.path.normcase(e.name) in held or await asyncio.to_thread(_fresh, e):
+                    continue
+                out.append(e)
+        return out
+
+    async def leftovers(self) -> list[dict[str, Any]]:
+        """Leftover download files (see _leftover_paths), with their sizes."""
+        out = []
+        for p in await self._leftover_paths():
+            out.append({"path": str(p), "size": await asyncio.to_thread(_entry_size, p)})
+        return out
+
+    async def clean_leftovers(self, paths: list[str], *, actor: Actor) -> dict[str, Any]:
+        """Delete these leftovers: only those still leftovers now (what was listed may have
+        changed). Each emptied .incomplete folder goes too."""
+        now = {_norm_path(str(p)): p for p in await self._leftover_paths()}
+        deleted, freed, failed = 0, 0, []
+        for raw in paths:
+            p = now.get(_norm_path(raw))
+            if p is None:
+                continue
+            size = await asyncio.to_thread(_entry_size, p)
+            try:
+                await asyncio.to_thread(_delete_entry, p)
+            except OSError as exc:
+                failed.append(f"{p}: {exc.strerror or exc}")
+                continue
+            deleted += 1
+            freed += size
+            if p.parent.name == INCOMPLETE:
+                with contextlib.suppress(OSError):
+                    await asyncio.to_thread(p.parent.rmdir)  # only if now empty
+        log.info("downloads.leftovers_cleaned", deleted=deleted, freed=freed, failed=len(failed))
+        if deleted:
+            await self.bus.emit(
+                "download.leftovers_cleaned", actor=actor, deleted=deleted, freed=freed,
+                size=_gb(freed),
+            )  # fmt: skip
+        return {"deleted": deleted, "freed": freed, "failed": failed}
+
+    async def folder_info(self) -> dict[str, Any] | None:
+        """Where Fetchbox's own downloads go and the room there (the built-in client's)."""
+        rows = await self.client_rows()
+        row = next((r for r in rows if r.kind == "builtin"), None)
+        if row is None:
+            return None
+        folder = self.save_root(row)
+        here = await asyncio.to_thread(_drive_of, folder)
+        return {
+            "path": str(folder),
+            "default": str(self.downloads_root / "Torrents"),
+            "free": here[0] if here else None,
+            "custom": bool(self.policy(row).save_path),
+            "separate_drives": await self._separate_drives(folder),
+        }
+
+    async def _separate_drives(self, folder: Path) -> bool:
+        """Whether any library folder is on another drive than ``folder``: the library then
+        gets copies, and a seeding torrent's files are a second copy until it stops."""
+        from fetchbox.modules.storage.models import Destination
+
+        here = await asyncio.to_thread(_drive_of, folder)
+        if here is None:
+            return False
+        async with self.db.sessionmaker() as s:
+            paths = [d.path for d in (await s.execute(select(Destination))).scalars()]
+        for p in paths:
+            there = await asyncio.to_thread(_drive_of, Path(p))
+            if there is not None and there[1] != here[1]:
+                return True
+        return False
+
+    async def folder_health(self) -> HealthStatus:
+        """The download folder: there and writable, room on its drive, (in a container) on
+        a mapped volume; and leftover download files to clean up."""
+        rows = await self.client_rows()
+        errors: list[str] = []
+        warnings: list[str] = []
+        oks: list[str] = []
+        for r in [r for r in rows if r.enabled and r.kind in ("builtin", "direct")]:
+            folder = self.save_root(r)
+            if any(str(folder) in m for m in errors + warnings + oks):
+                continue
+            exists = await asyncio.to_thread(folder.expanduser().is_dir)
+            if not exists and self.policy(r).save_path:
+                errors.append(f"the download folder {folder} isn't there (offline or missing)")
+                continue
+            if why := await asyncio.to_thread(_writable, folder):
+                errors.append(f"download folder: {why}")
+                continue
+            here = await asyncio.to_thread(_drive_of, folder)
+            total = await asyncio.to_thread(_drive_total, folder)
+            if here is not None and total and here[0] < _floor(total):
+                warnings.append(f"only {_gb(here[0])} free for downloads in {folder}")
+            elif in_container() and await asyncio.to_thread(_own_mount, folder) is False:
+                warnings.append(
+                    f"the download folder {folder} is inside the container, not a mapped "
+                    "volume: downloads would be lost when it's recreated, and fill its disk. "
+                    "Map a folder to it (see the Docker guide)"
+                )
+            else:
+                oks.append(f"{folder}" + (f" ({_gb(here[0])} free)" if here else ""))
+        if errors:
+            return HealthStatus(status="error", message="; ".join(errors))
+        left = await self._leftover_paths()
+        if left:
+            warnings.append(
+                f"{len(left)} leftover download file(s) or folder(s): clean them up in "
+                "Settings > Downloads"
+            )
+        if warnings:
+            return HealthStatus(status="warning", message="; ".join(warnings))
+        return HealthStatus(status="ok", message="; ".join(oks) or "no download folder")
 
     async def health(self) -> HealthStatus:
         rows = [r for r in await self.client_rows() if r.enabled]

@@ -5,7 +5,7 @@
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import RowMenu from '#lib/RowMenu.svelte';
 	const CLIENT_KINDS: Record<string, string> = $derived({ builtin: tx.ck_builtin, direct: tx.ck_direct, qbittorrent: 'qBittorrent', transmission: 'Transmission', deluge: 'Deluge', sabnzbd: 'SABnzbd', nzbget: 'NZBGet' });
-	const CHECKS: Record<string, string> = $derived({ database: tx.chk_database, indexers: tx.chk_indexers, library_files: tx.chk_library_files, metadata: tx.chk_metadata, plugins: tx.chk_plugins, secrets_key: tx.chk_secrets_key, storage: tx.chk_storage, torrent_engine: tx.chk_torrent_engine, download_clients: tx.chk_download_clients, media_servers: tx.chk_media_servers, disk_space: tx.chk_disk_space });
+	const CHECKS: Record<string, string> = $derived({ database: tx.chk_database, indexers: tx.chk_indexers, library_files: tx.chk_library_files, metadata: tx.chk_metadata, plugins: tx.chk_plugins, secrets_key: tx.chk_secrets_key, storage: tx.chk_storage, torrent_engine: tx.chk_torrent_engine, download_clients: tx.chk_download_clients, media_servers: tx.chk_media_servers, disk_space: tx.chk_disk_space, download_folder: tx.chk_download_folder });
 	import { ApiError, del, get, patch, post, type S } from '#lib/api.ts';
 	import BackupsCard from '#lib/BackupsCard.svelte';
 	import ConfigTransferCard from '#lib/ConfigTransferCard.svelte';
@@ -25,6 +25,7 @@
 	import KeysCard from '#lib/KeysCard.svelte';
 	import ApiWebsitesCard from '#lib/ApiWebsitesCard.svelte';
 	import DownloadRules from '#lib/DownloadRules.svelte';
+	import DownloadFolderCard from '#lib/DownloadFolderCard.svelte';
 	import Path from '#lib/Path.svelte';
 	import { session } from '#lib/session.svelte.ts';
 	import { goto } from '$app/navigation';
@@ -388,7 +389,7 @@
 		const engineNow = eng ? engineSettings(eng) : null;
 		const engineChanged = !!engineNow && JSON.stringify(engineNow) !== engineWas;
 		const engineSeed = eng
-			? { seed_ratio: num(eng.ratio), seed_minutes: num(eng.minutes), seed_action: eng.action }
+			? { seed_ratio: num(eng.ratio), seed_minutes: num(eng.minutes), seed_action: 'remove' }
 			: {};
 		const body = builtIn
 			? {
@@ -414,6 +415,7 @@
 		);
 	}
 
+	let folderInfo = $state<{ separate_drives: boolean } | null>(null); // the download folder
 	async function load() {
 		try {
 			[config, indexers, definitions, clients, destinations, health] = await Promise.all([
@@ -425,6 +427,7 @@
 				get<S['HealthReport']>('/system/health')
 			]);
 			session.health = health; // keep the header's badge in step
+			get<{ separate_drives: boolean } | null>('/downloads/folder').then((f) => (folderInfo = f)).catch(() => {});
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : String(e);
 		}
@@ -817,7 +820,7 @@
 									{#if c.id === usenetInUse}<span class="badge info">{tx.used_for_usenet}</span>{/if}
 								</div>
 								<div class="muted small where">
-									{#if c.kind === 'builtin'}{tx.saves_into_each_library_folder}{:else if c.saves_to}{tx.saves_to} <Path path={c.saves_to} />{:else}{tx.saves_to_s_own_download_folder(c.name)}{/if}
+									{#if c.saves_to}{tx.saves_to} <Path path={c.saves_to} />{:else}{tx.saves_to_s_own_download_folder(c.name)}{/if}
 									· {isUsenet(c) ? tx.removed_once_filed : c.policy.seed ? tx.keeps_seeding : tx.stops_when_downloaded}
 								</div>
 								{#if c.guard}
@@ -959,14 +962,11 @@
 													<div class="row">
 														<label class="narrow">{tx.stop_at_ratio} <input type="number" min="0" step="0.1" bind:value={engine.ratio} placeholder={tx.none} /></label>
 														<label class="narrow">{tx.or_after_minutes} <input type="number" min="0" step="1" bind:value={engine.minutes} placeholder={tx.none} /></label>
-														<label>{tx.then_2}
-															<select bind:value={engine.action}>
-																<option value="remove">{tx.remove_the_torrent}</option>
-																<option value="pause">{tx.pause_it}</option>
-															</select>
-														</label>
 													</div>
-													<p class="muted small hint">{tx.whichever_comes_first_once_it_s}</p>
+													<p class="muted small hint">{tx.seed_goal_hint}</p>
+													{#if folderInfo?.separate_drives && num(engine.ratio) === null && num(engine.minutes) === null}
+														<p class="small warn-text hint">{tx.seed_no_limit_two_copies}</p>
+													{/if}
 												{/if}
 												<h4>{tx.connections}</h4>
 												<div class="row">
@@ -1014,7 +1014,7 @@
 									</div>
 									{/if}
 									{#if c.kind === 'builtin'}
-										<p class="muted small hint">{tx.downloads_go_into_the_library_folder} <strong>{tx.keep_seeding}</strong> {tx.on_torrents_go_on_sharing_from}</p>
+										<p class="muted small hint">{tx.builtin_hint_a} <strong>{tx.keep_seeding}</strong> {tx.builtin_hint_b}</p>
 									{:else}
 										<p class="muted small hint">{tx.the_download_folder_applies_to_new} <strong>{tx.keep_seeding}</strong> {tx.off_each_torrent_is_removed_from(c.name)}</p>
 									{/if}
@@ -1027,7 +1027,7 @@
 						<tr class="direct">
 							<td><div class="row"><span class="order"></span><strong>{srv(c.name)}</strong>
 								{#if c.enabled && c.running}<span class="badge">{tx.used_for_direct_files}</span>{/if}</div>
-								<div class="muted small where">{tx.saves_into_each_library_folder}</div></td>
+								<div class="muted small where">{#if c.saves_to}{tx.saves_to} <Path path={c.saves_to} />{/if}</div></td>
 							<td class="muted">{CLIENT_KINDS[c.kind] ?? c.kind}</td>
 							<td class="small">
 								<span class="badge {c.enabled ? (c.running ? 'ok' : 'warn') : ''}">{c.enabled ? (c.running ? tx.running : tx.not_running) : tx.disabled}</span>
@@ -1051,7 +1051,7 @@
 		<tr class="editrow">
 			<td colspan="4">
 				<p class="muted small hint">
-					{tx.direct_downloads_go_into_the_library}
+					{tx.direct_hint}
 				</p>
 			</td>
 		</tr>
@@ -1063,6 +1063,7 @@
 		<p class="muted small hint">
 			{tx.torrents_go_to_the_first_torrent}
 		</p>
+		{#if tab === 'downloads'}<DownloadFolderCard onchange={load} />{/if}
 		<form class="card stack add" onsubmit={addClient}>
 			<strong>{tx.add_a_download_client}</strong>
 			<p class="muted small">{tx.optional_the_built_in_engine_works}</p>

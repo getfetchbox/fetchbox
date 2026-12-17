@@ -31,6 +31,15 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
 
     monkeypatch.setattr(storage_service, "FLOOR_MIN", 64 * 1024 * 1024)
     monkeypatch.setattr(storage_service, "FLOOR_SHARE", 0.0)
+    # Likewise the tests' releases say they're 4 GB (their torrents are a few MB): a
+    # download waits for room for what its release says only until its torrent's own size
+    # is known, so here it's never held back by a size it doesn't have
+    from fetchbox.modules.downloads.service import DownloadsService
+
+    async def unknown(self: object, d: object) -> None:
+        return None
+
+    monkeypatch.setattr(DownloadsService, "_release_size", unknown)
     return load_settings(tmp_path / "data")
 
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import ClassVar
@@ -67,7 +67,15 @@ class StorageBackend(Provider):
     async def move(self, src: str, dst: str) -> None:
         raise NotImplementedError
 
-    async def copy(self, src: str, dst: str, verify: bool = True) -> None:
+    async def copy(
+        self,
+        src: str,
+        dst: str,
+        verify: bool = True,
+        *,
+        progress: Callable[[float], None] | None = None,
+    ) -> None:
+        """``progress``: called with how far the copy is (0..1) as it goes."""
         raise NotImplementedError
 
     async def hardlink(self, src: str, dst: str) -> None:

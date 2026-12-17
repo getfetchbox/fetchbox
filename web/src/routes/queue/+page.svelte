@@ -223,6 +223,7 @@
 						{/if}
 						{#if d.stalls}<span>{tx.stalled(d.stalls)}</span>{/if}
 					</div>
+					{#if d.waiting}<div class="small warn-text">{srv(d.waiting)}</div>{/if}
 					<div class="small muted">
 						{tx.saving_to} {#if d.save_path}<Path path={d.save_path} />{:else}{tx.the_client_s_own_folder}{/if}
 					</div>
@@ -248,6 +249,7 @@
 								{d.name}
 								{#if !d.in_library}<span class="badge">{tx.not_in_your_library}</span>{/if}
 								{#if d.save_path && d.imported_as !== 'in_place'}<div class="small muted">{tx.downloaded_to} <Path path={d.save_path} /></div>{/if}
+								{#if d.copying != null}<div class="small" role="status">{tx.copying_to_library(Math.floor(d.copying * 100))}</div>{/if}
 								{#if d.imported_to}
 									<div class="small muted">
 										{tx.imported_to} <Path path={d.imported_to} />
@@ -284,6 +286,9 @@
 </main>
 
 <style>
+	.warn-text {
+		color: var(--warn, #d9a441);
+	}
 	.name {
 		overflow-wrap: anywhere; /* long release names wrap, without splitting every word */
 	}

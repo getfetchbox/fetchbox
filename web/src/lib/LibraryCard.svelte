@@ -234,7 +234,7 @@
 
 	{#if dest}
 		<p class="muted small">
-			{tx.downloads_go_straight_into_this_folder}
+			{tx.library_gets_finished_files}
 		</p>
 		<div class="field">
 			<label class="label" for="linkmode-{kind}">{tx.downloads_from_other_clients_qbittorrent_transmi}</label>

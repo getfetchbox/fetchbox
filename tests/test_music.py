@@ -283,15 +283,19 @@ async def test_download_and_import_an_album(
     hist = (await c.get(f"/titles/{artist['id']}/history")).json()["items"]
     imported_ev = next(h for h in hist if h["type"] == "imported")
     assert imported_ev["data"]["tracks"] == 11
-    # filed in place: the tracks are the torrent's own files, so tags wait until it stops
-    assert imported_ev["data"]["link_mode"] == "in_place"
+    # downloaded into the download folder; the library's tracks are hard links to the
+    # torrent's (the same drive), so their tags wait until it stops
+    assert imported_ev["data"]["link_mode"] == "hardlink"
     assert imported_ev["data"]["tagged"] == 0
-    assert not list((Path(music_dest["path"]) / ".incomplete").rglob("*.flac"))
+    assert not (Path(music_dest["path"]) / ".incomplete").exists()
+    staged = server.app.state.downloads.downloads_root / "Torrents" / "Music" / name
     engine = next(x for x in server.app.state.downloads.clients.values() if x.kind == "builtin")
-    if seeding:  # it shares from the library: untouched until you stop seeding
+    if seeding:  # it shares from the download folder: untouched until you stop seeding
         assert not (first.tags or {}).get("title")
+        mine = staged / "01 - Mysterons.flac"
+        assert mine.stat().st_ino == (folder / "01 - Mysterons.flac").stat().st_ino
         engine_files = [f.path for f in await engine.files(made.info_hash)]
-        assert str(folder / "01 - Mysterons.flac") in engine_files
+        assert all(not Path(f).is_absolute() for f in engine_files)
         [dl] = (await c.get("/downloads")).json()
         r = await c.delete(f"/downloads/{dl['id']}", params={"delete_data": True})
         assert r.status_code == 204
@@ -313,7 +317,12 @@ async def test_download_and_import_an_album(
     assert first["title"] == ["Mysterons"] and first["artist"] == ["Portishead"]
     assert first["album"] == ["Dummy"] and first["tracknumber"] == ["1"]
     assert first["date"] == ["1994"] and first["musicbrainz_artistid"] == [ARTIST]
-    assert not (Path(music_dest["path"]) / ".incomplete" / name).exists()  # leftovers gone
+    assert not (Path(music_dest["path"]) / ".incomplete").exists()
+
+    async def emptied() -> bool:  # the download folder's copy (folder.jpg too) is gone
+        return not staged.exists()
+
+    await until(emptied, within=10)
     assert imported_ev["data"]["quality"] == "FLAC"
     queue = (await c.get("/downloads")).json()
     assert queue[0]["imported_to"].replace("\\", "/").endswith("Portishead/Dummy (1994)")

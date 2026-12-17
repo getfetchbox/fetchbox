@@ -116,9 +116,11 @@ docker run -d --name fetchbox -p 8787:8787 -p 6881:6881 -p 6881:6881/udp \
 ```
 
 `/config` holds the database and settings. `/data` is the library (`Movies/`, `TV/`,
-`Music/`). Downloads go straight into the folder they're for (a hidden `.incomplete`
-folder there), are filed in place when finished, and seed from where they're filed: one
-file each, no copies. Set `PUID`/`PGID` to the owner of your media folder. The
+`Music/`) and the download folder (`Torrents/`). Downloads stay in `Torrents/` while they
+download and seed; when one finishes, only its files go into the library, as hard links
+(the same drive: one file in two places, no extra space). Keep the download folder on a
+mapped volume (Health warns if it isn't): inside the container, downloads would be lost
+when it's recreated. Set `PUID`/`PGID` to the owner of your media folder. The
 password is only used on first start; change it in the web UI. A compose file is in
 `docker/compose.yaml`.
 
@@ -262,6 +264,13 @@ qualities chosen on each title's page instead.
 Until you set library folders in Settings → Library, files go to
 `~/Downloads/Fetchbox/Movies`, `.../TV` and `.../Music` (Linux: your XDG Downloads
 folder). Set `FETCHBOX_DOWNLOADS_ROOT` to change that starting point; in Docker it's `/data`.
+
+Downloads in progress stay in the download folder, `~/Downloads/Fetchbox/Torrents` (change
+it in Settings → Downloads), never in your library. When one finishes, only the files
+Fetchbox keeps go into the library: a hard link when it's on the same drive (no extra
+space), a copy when it's on another. What the download brought besides (samples, info
+files, pictures) stays behind and is deleted with it: as soon as it's filed, or, with
+seeding on, once its seeding goal is met.
 
 ### Troubleshooting: "database is locked" or stalls
 

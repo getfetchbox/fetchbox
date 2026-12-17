@@ -138,21 +138,25 @@ async def test_gate_add_movie_get_named_file(
     placed = library / EXPECTED
     assert placed.is_file(), sorted(str(p) for p in library.rglob("*"))
     assert digest(placed.read_bytes()) == digest(made.payload[f"{NAME}.mkv"])
-    # One file: downloaded into the library folder, moved into place, seeded from there.
-    # The rest of the torrent (sample, .nfo) waits out of sight in .incomplete.
-    visible = [p for p in library.rglob("*") if p.is_file() and ".incomplete" not in p.parts]
-    assert visible == [placed], visible
-    assert not (library / ".incomplete" / NAME / f"{NAME}.mkv").exists()
-    assert not (settings.downloads_dir / "Torrents").exists()  # no separate torrent folder
+    # Downloaded into the download folder, never the library: the library gets only the
+    # file it keeps, a hard link (the same drive: one file in two places), and nothing
+    # else (no sample, no .nfo, no hidden folder). The torrent seeds from the download
+    # folder.
+    files = [p for p in library.rglob("*") if p.is_file()]
+    assert files == [placed], files
+    assert not (library / ".incomplete").exists()
+    staged = settings.downloads_dir / "Torrents" / "Movies" / NAME
+    assert (staged / f"{NAME}.mkv").is_file()
+    assert (staged / f"{NAME}.mkv").stat().st_ino == placed.stat().st_ino  # a hard link
     engine_files = await _engine(server).files(made.info_hash)
-    assert str(placed) in [f.path for f in engine_files]  # the torrent seeds the library file
+    assert all(not Path(f.path).is_absolute() for f in engine_files)  # left where they were
 
     wanted = (await c.get(f"/titles/{movie['id']}")).json()["wanted"][0]
     assert wanted["state"] == "acquired" and wanted["lock"] == "acquired"
     assert wanted["cutoff_met"] is True  # WEB 1080p is the Standard HD cutoff
 
     [f] = (await c.get(f"/titles/{movie['id']}/files")).json()
-    assert f["relative_path"] == EXPECTED and f["size"] == 3 * MB and f["link_mode"] == "in_place"
+    assert f["relative_path"] == EXPECTED and f["size"] == 3 * MB and f["link_mode"] == "hardlink"
     assert f["quality"]["name"] == "WEBDL-1080p" and f["release_group"] == "FLUX"
     assert f["custom_format_score"] == 5 and f["wanted_item_ids"] == [wanted["id"]]
 
@@ -166,16 +170,21 @@ async def test_gate_add_movie_get_named_file(
     assert imp["status"] == "imported" and imp["imported_at"]
     # the queue says where it was imported to
     [dl] = (await c.get("/downloads")).json()
-    assert dl["imported_to"] == str(placed) and dl["imported_as"] == "in_place"
+    assert dl["imported_to"] == str(placed) and dl["imported_as"] == "hardlink"
     hist = [h["type"] for h in (await c.get(f"/titles/{movie['id']}/history")).json()["items"]]
     assert hist == ["imported", "grabbed"]
 
-    # Stop seeding: the torrent stops, the library file stays, the leftovers go
+    # Stop seeding (even asked to keep its files): the torrent stops, the library file
+    # stays, and everything it had in the download folder goes
     assert (
-        await c.delete(f"/downloads/{dl['id']}", params={"delete_data": True})
+        await c.delete(f"/downloads/{dl['id']}", params={"delete_data": False})
     ).status_code == 204
     assert placed.is_file() and digest(placed.read_bytes()) == digest(made.payload[f"{NAME}.mkv"])
-    assert not (library / ".incomplete" / NAME).exists()
+
+    async def emptied() -> bool:
+        return not staged.exists()
+
+    await until(emptied, within=10)
 
     # Deleting the file recycles it; the item stays locked (no automatic re-grab).
     assert (await c.delete(f"/files/{f['id']}")).status_code == 204
@@ -542,21 +551,24 @@ async def test_seeding_goal_stops_the_torrent_after_import(
     )
     assert r.status_code == 200, r.text
     ev = await asyncio.wait_for(sub.queue.get(), 20)
-    # the torrent seeded the library file itself: stopping it never deletes that
-    assert ev.data["action"] == action and ev.data["deleted_data"] is False
+    # the built-in engine's torrent is always removed at its goal ("pause" too: paused, its
+    # copy would stay in the download folder for good), with its files in the download
+    # folder: the library has its own
+    assert ev.data["action"] == "remove" and ev.data["deleted_data"] is True
 
     [d] = (await c.get("/downloads")).json()
     assert d["status"] == "completed" and d["seeded_at"]
-    leftovers = settings.downloads_dir / "Movies" / ".incomplete" / NAME
+    staged = settings.downloads_dir / "Torrents" / "Movies" / NAME
     library_file = settings.downloads_dir / "Movies" / EXPECTED
     assert library_file.is_file()  # the one file stays
-    engine = _engine(server)
-    if action == "remove":  # the torrent is gone, and what it left in .incomplete
-        assert not leftovers.exists() and await engine.status() == []
-    else:  # paused: it may seed again, so its files stay as they are
-        assert leftovers.exists()
-        [t] = await engine.status()
-        assert t.state == "paused"
+    assert digest(library_file.read_bytes()) == digest(made.payload[f"{NAME}.mkv"])
+    assert await _engine(server).status() == []
+
+    async def emptied() -> bool:
+        return not staged.exists()
+
+    await until(emptied, within=10)
+    assert not (settings.downloads_dir / "Movies" / ".incomplete").exists()
 
     async def logged() -> bool:
         acts = (await c.get("/activity", params={"limit": 50})).json()["items"]
@@ -578,12 +590,18 @@ async def test_no_seeding_by_default_the_torrent_stops_once_filed(
     sub = server.app.state.fb.bus.subscribe("download.seeded")
     await _acquire(c, fakes, server, made, seed)
     ev = await asyncio.wait_for(sub.queue.get(), 20)
-    assert ev.data["action"] == "remove" and ev.data["deleted_data"] is False
+    assert ev.data["action"] == "remove" and ev.data["deleted_data"] is True
     [d] = (await c.get("/downloads")).json()
     assert d["status"] == "completed" and d["seeded_at"]
     assert (settings.downloads_dir / "Movies" / EXPECTED).is_file()  # the file stays
     assert await _engine(server).status() == []  # nothing left sharing
-    assert not (settings.downloads_dir / "Movies" / ".incomplete" / NAME).exists()
+
+    async def emptied() -> bool:  # nothing left in the download folder, none in the library
+        return not (settings.downloads_dir / "Torrents" / "Movies" / NAME).exists()
+
+    await until(emptied, within=10)
+    files = [p for p in (settings.downloads_dir / "Movies").rglob("*") if p.is_file()]
+    assert files == [settings.downloads_dir / "Movies" / EXPECTED], files
 
 
 async def test_stop_seeding_keeps_files_that_were_not_imported(

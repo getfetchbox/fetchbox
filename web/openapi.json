@@ -1953,6 +1953,33 @@
     "title": "ChosenHit",
     "type": "object"
    },
+   "CleanedOut": {
+    "properties": {
+     "deleted": {
+      "title": "Deleted",
+      "type": "integer"
+     },
+     "failed": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Failed",
+      "type": "array"
+     },
+     "freed": {
+      "description": "Bytes",
+      "title": "Freed",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "deleted",
+     "freed",
+     "failed"
+    ],
+    "title": "CleanedOut",
+    "type": "object"
+   },
    "ClientIn": {
     "properties": {
      "enabled": {
@@ -2102,7 +2129,7 @@
         "type": "null"
        }
       ],
-      "description": "Where downloads go, as Fetchbox sees it; null: the client's own folder",
+      "description": "Where downloads go, as Fetchbox sees it (the built-in and direct clients: Fetchbox's download folder); null: the client's own folder",
       "title": "Saves To"
      },
      "settings": {
@@ -2980,6 +3007,51 @@
     "title": "DownloadAgainOut",
     "type": "object"
    },
+   "DownloadFolderOut": {
+    "properties": {
+     "custom": {
+      "description": "Chosen in Settings (false: Fetchbox's default)",
+      "title": "Custom",
+      "type": "boolean"
+     },
+     "default": {
+      "description": "Fetchbox's default download folder",
+      "title": "Default",
+      "type": "string"
+     },
+     "free": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Bytes free on its drive; null: can't be told",
+      "title": "Free"
+     },
+     "path": {
+      "description": "Where Fetchbox's own downloads go (built-in and direct)",
+      "title": "Path",
+      "type": "string"
+     },
+     "separate_drives": {
+      "description": "A library folder is on another drive: finished files are copied there, and a seeding torrent's files are a second copy until it stops",
+      "title": "Separate Drives",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "path",
+     "default",
+     "free",
+     "custom",
+     "separate_drives"
+    ],
+    "title": "DownloadFolderOut",
+    "type": "object"
+   },
    "DownloadOut": {
     "properties": {
      "client_id": {
@@ -3005,6 +3077,18 @@
        }
       ],
       "title": "Completed At"
+     },
+     "copying": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Being copied into the library (another drive): how far, 0..1",
+      "title": "Copying"
      },
      "created_at": {
       "format": "date-time",
@@ -3204,6 +3288,18 @@
       ],
       "description": "The title it's for (in lists)",
       "title": "Title Id"
+     },
+     "waiting": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Why a queued download doesn't start yet (not enough room on its drive)",
+      "title": "Waiting"
      }
     },
     "required": [
@@ -7018,6 +7114,44 @@
     "title": "LeavingOut",
     "type": "object"
    },
+   "LeftoverOut": {
+    "properties": {
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "size": {
+      "description": "Bytes (a folder: everything in it)",
+      "title": "Size",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "path",
+     "size"
+    ],
+    "title": "LeftoverOut",
+    "type": "object"
+   },
+   "LeftoversClean": {
+    "properties": {
+     "paths": {
+      "description": "From GET /downloads/leftovers; only those still leftovers are deleted",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 10000,
+      "minItems": 1,
+      "title": "Paths",
+      "type": "array"
+     }
+    },
+    "required": [
+     "paths"
+    ],
+    "title": "LeftoversClean",
+    "type": "object"
+   },
    "Library": {
     "properties": {
      "id": {
@@ -10544,7 +10678,7 @@
         "type": "null"
        }
       ],
-      "description": "External clients: the download folder as Fetchbox sees it (default: the client's own). Built-in downloads always go into the library folders",
+      "description": "The download folder as Fetchbox sees it. External clients: default the client's own. Built-in and direct: default <downloads root>/Torrents; never a library folder (finished files are linked or copied into the library from there)",
       "title": "Save Path"
      },
      "seed": {
@@ -23589,6 +23723,138 @@
      }
     ],
     "summary": "List Downloads",
+    "tags": [
+     "downloads"
+    ]
+   }
+  },
+  "/api/v1/downloads/folder": {
+   "get": {
+    "description": "Where Fetchbox's own downloads go while downloading and seeding, and the room there.\nFinished files are linked (same drive) or copied into the library.",
+    "operationId": "download_folder_api_v1_downloads_folder_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/DownloadFolderOut"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Response Download Folder Api V1 Downloads Folder Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Download Folder",
+    "tags": [
+     "downloads"
+    ]
+   }
+  },
+  "/api/v1/downloads/leftovers": {
+   "get": {
+    "description": "Files and folders left by downloads that are over (in each library folder's\n.incomplete, where older versions downloaded, and in the download folder): nothing a\ndownload still has, running, seeding or waiting to be filed.",
+    "operationId": "leftovers_api_v1_downloads_leftovers_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/LeftoverOut"
+         },
+         "title": "Response Leftovers Api V1 Downloads Leftovers Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Leftovers",
+    "tags": [
+     "downloads"
+    ]
+   }
+  },
+  "/api/v1/downloads/leftovers/clean": {
+   "post": {
+    "description": "Delete these leftovers (for good, not to a recycle folder).",
+    "operationId": "clean_leftovers_api_v1_downloads_leftovers_clean_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LeftoversClean"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CleanedOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Clean Leftovers",
     "tags": [
      "downloads"
     ]

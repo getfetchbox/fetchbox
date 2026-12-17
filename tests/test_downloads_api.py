@@ -113,19 +113,27 @@ async def test_grab_downloads_to_completion(
     assert d is not None and d["progress"] == 1.0 and d["completed_at"] and d["size"] == 2 * MB + 50
     if d["live"] is not None:
         assert d["live"]["state"] == "seeding"
-    # straight into the movie's library folder (a hidden .incomplete folder there)
-    root = settings.downloads_dir / "Movies" / ".incomplete"
+    # into the download folder (a folder per kind of media there), never the library
+    root = settings.downloads_dir / "Torrents" / "Movies"
     assert d["save_path"] == str(root)
-    # the import files it in place right away: read the filed copy
+    # the import puts the file in the library (a hard link: the same drive); with seeding
+    # off (the default) the torrent then stops and its files in the download folder go
 
     async def filed() -> list[Path]:
         movies = settings.downloads_dir / "Movies"
-        return [p for p in movies.rglob("*.mkv") if ".incomplete" not in p.parts]
+        return list(movies.rglob("*.mkv"))
 
     await until(filed, within=20)
     [placed] = await filed()
     got = placed.read_bytes()
     assert digest(got) == digest(made.payload[f"{NAME}.mkv"])
+    assert not (settings.downloads_dir / "Movies" / ".incomplete").exists()
+
+    async def emptied() -> bool:
+        return not any(p.is_file() for p in root.rglob("*")) if root.exists() else True
+
+    await until(emptied, within=20)
+    assert placed.read_bytes() == got  # (the library's file stays)
 
     types = []
     while not sub.queue.empty():
@@ -322,18 +330,36 @@ async def test_scopes(server: Running) -> None:
         assert (await c.put("/downloads/limits", json={})).status_code == 403
 
 
-async def test_built_in_downloads_go_into_the_library_folders(
-    c: httpx.AsyncClient, tmp_path: Path
+async def test_built_in_downloads_have_a_download_folder_never_a_library_folder(
+    c: httpx.AsyncClient, settings: Any, tmp_path: Path
 ) -> None:
-    """The built-in engine and direct downloads have no folder of their own: they
-    download into the library folder of what they're for. A folder can't be set."""
+    """The built-in engine and direct downloads download into Fetchbox's download folder
+    (<downloads root>/Torrents by default), never the library. It can be changed (the
+    built-in engine's, which direct downloads follow), but never to a library folder or
+    a folder inside or around one."""
+    clients = {x["kind"]: x for x in (await c.get("/download-clients")).json()}
+    default = str(settings.downloads_dir / "Torrents")
+    for kind in ("builtin", "direct"):
+        assert clients[kind]["saves_to"] == default
+    folder = (await c.get("/downloads/folder")).json()
+    assert folder["path"] == default and folder["default"] == default
+    assert folder["custom"] is False and folder["separate_drives"] is False
+    engine = clients["builtin"]["id"]
+    for bad in (settings.downloads_dir / "Movies", settings.downloads_dir / "Movies" / "x",
+                settings.downloads_dir):  # fmt: skip
+        r = await c.patch(f"/download-clients/{engine}", json={"policy": {"save_path": str(bad)}})
+        assert r.status_code == 422 and "library folder" in r.text, bad
+    mine = tmp_path / "Downloading"
+    r = await c.patch(f"/download-clients/{engine}", json={"policy": {"save_path": str(mine)}})
+    assert r.status_code == 200, r.text
     clients = {x["kind"]: x for x in (await c.get("/download-clients")).json()}
     for kind in ("builtin", "direct"):
-        assert clients[kind]["saves_to"] is None
-        r = await c.patch(f"/download-clients/{clients[kind]['id']}",
-                          json={"policy": {"save_path": str(tmp_path / "Torrents")}})  # fmt: skip
-        assert r.status_code == 422 and "library folders" in r.text
-        assert not (tmp_path / "Torrents").exists()
+        assert clients[kind]["saves_to"] == str(mine)
+    folder = (await c.get("/downloads/folder")).json()
+    assert folder["path"] == str(mine) and folder["custom"] is True
+    r = await c.patch(f"/download-clients/{engine}", json={"policy": {"save_path": ""}})
+    assert r.status_code == 200
+    assert (await c.get("/downloads/folder")).json()["path"] == default
 
 
 async def test_a_missing_default_library_folder_is_created_not_waited_for(
