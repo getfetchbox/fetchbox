@@ -7,6 +7,7 @@ the precedence in ``fetchbox.config``; the API reports which fields are overridd
 
 from __future__ import annotations
 
+import re
 from collections.abc import Awaitable, Callable
 from typing import Any, Literal
 
@@ -379,6 +380,32 @@ class NetworkConfig(BaseModel):
         description="Only send webhook and Discord notifications to public internet "
         "addresses (for installs reachable from the internet)",
     )
+    api_websites: Literal["none", "any", "listed"] = Field(
+        default="none",
+        description="Web pages on other websites that may call the API from a browser "
+        "(CORS): none, any (an API key is still needed), or those listed. Never with the "
+        "browser's sign-in cookie",
+    )
+    api_website_list: list[str] = Field(
+        default=[],
+        description='Websites allowed when api_websites is "listed": http(s)://name:port',
+    )
+
+    @field_validator("api_website_list")
+    @classmethod
+    def _websites(cls, v: list[str]) -> list[str]:
+        """Each as a browser names it (its Origin): scheme://host[:port], lower case, no
+        path or trailing slash; each once."""
+        out: list[str] = []
+        for raw in v:
+            s = raw.strip().rstrip("/")
+            if not s:
+                continue
+            if not re.fullmatch(r"https?://[A-Za-z0-9.\-\[\]:]+", s, re.IGNORECASE):
+                raise ValueError(f"{raw!r}: a website like http://example.com:5874")
+            if s.lower() not in out:
+                out.append(s.lower())
+        return out
 
     @field_validator("public_url")
     @classmethod

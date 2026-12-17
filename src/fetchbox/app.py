@@ -600,6 +600,9 @@ def create_app(
     install_error_handlers(app)
     app.add_middleware(SecurityHeaders)
     app.add_middleware(SessionCookieRenewal)
+    from fetchbox.api_cors import ApiCors
+
+    app.add_middleware(ApiCors)  # (outermost: a browser's "may I?" answered first)
     app.include_router(build_api_router())
     # Sonarr- and Radarr-compatible APIs (Bazarr, nzb360, LunaSea): before the web app's pages
     from fetchbox.modules.compat import router as compat_router

@@ -23,6 +23,7 @@
 	import PlexWatchlistCard from '#lib/PlexWatchlistCard.svelte';
 	import UsersCard from '#lib/UsersCard.svelte';
 	import KeysCard from '#lib/KeysCard.svelte';
+	import ApiWebsitesCard from '#lib/ApiWebsitesCard.svelte';
 	import DownloadRules from '#lib/DownloadRules.svelte';
 	import Path from '#lib/Path.svelte';
 	import { session } from '#lib/session.svelte.ts';
@@ -1195,7 +1196,7 @@
 	<div hidden={tab !== 'apps'}>
 	<section id="api-keys">
 		<h2>{tx.tab_apps}</h2>
-		{#if tab === 'apps'}<KeysCard />{/if}
+		{#if tab === 'apps'}<KeysCard /><ApiWebsitesCard />{/if}
 	</section>
 	</div>
 
