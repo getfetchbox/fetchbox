@@ -123,8 +123,15 @@ jobs:
           curl -sf -X POST http://127.0.0.1:8787/api/v1/auth/login \
             -H 'Content-Type: application/json' \
             -d '{"username":"admin","password":"ci-password-123"}' -o /dev/null
-          ls -la /tmp/media                                         # Movies/, TV/
-          # downloads go into the library folders themselves: no separate Torrents folder
-          test -d /tmp/media/Movies && test -d /tmp/media/TV && test ! -e /tmp/media/Torrents
+          ls -la /tmp/media                                         # Movies/, TV/, Torrents/
+          # the download folder: beside the library on the mapped volume (hard links), the
+          # user's, and Health finds it on a mapped volume, not the container's disk
+          test -d /tmp/media/Movies && test -d /tmp/media/TV && test -d /tmp/media/Torrents
+          test "$(stat -c %u /tmp/media/Torrents)" = 1000
+          curl -sf -c /tmp/ck -X POST http://127.0.0.1:8787/api/v1/auth/login \
+            -H 'Content-Type: application/json' \
+            -d '{"username":"admin","password":"ci-password-123"}' -o /dev/null
+          curl -sf -b /tmp/ck http://127.0.0.1:8787/api/v1/system/health | tee /dev/stderr \
+            | python3 -c "import json,sys; c={x['name']: x for x in json.load(sys.stdin)['checks']}['download_folder']; assert 'container' not in c['message'], c"
       - if: failure()
         run: docker logs fb
