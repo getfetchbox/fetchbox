@@ -450,7 +450,10 @@ class Explore:
                            if in_mood(m, [names[g] for g in i.genre_ids if g in names])]
                        for m in MOODS}  # fmt: skip
             taken: set[str | None] = {g.backdrop_url for g in genres}
-            out = ExploreOut(source="open", region=region, hero=new[:HERO_ITEMS], rows=rows,
+            # the banner: films with a wide picture (their trailer's), out lately then coming;
+            # posters only when none has one
+            wide = [i for i in [*new, *soon] if i.backdrop_url][:HERO_ITEMS]
+            out = ExploreOut(source="open", region=region, hero=wide or new[:HERO_ITEMS], rows=rows,
                              genres=genres[:OPEN_TILES],
                              moods=_mood_tiles(kind, by_mood, taken, poster=True))  # fmt: skip
             return _Kept(time.monotonic(), out, films, by_mood)
@@ -542,8 +545,16 @@ def youtube_id(url: str | None) -> str | None:
     return None
 
 
+def trailer_still(video_id: str) -> str:
+    """A frame from the middle of a YouTube video, 1280x720 (YouTube's own pick from the
+    video: a scene, unlike the uploader's thumbnail, which often has the title on it). The page
+    may choose another of its three for one without black bars, and falls back to a smaller
+    one when there's none that big."""
+    return f"https://i.ytimg.com/vi/{video_id}/maxres2.jpg"
+
+
 async def _films(p: OpenProvider, start: date, end: date) -> list[ExploreItem]:
-    got: list[tuple[TitleSummary, list[str]]] = []
+    got: list[tuple[TitleSummary, list[str], str | None]] = []
     for attempt in range(2):  # (Wikidata's query service sometimes gives up on one)
         try:
             got = await p.films_between(start, end)
@@ -551,9 +562,16 @@ async def _films(p: OpenProvider, start: date, end: date) -> list[ExploreItem]:
         except MetadataError as exc:
             log.warning("explore.films_failed", error=exc.message, attempt=attempt + 1)
             await asyncio.sleep(RETRY_AFTER)
+    # (Wikidata has films' posters, no wide pictures: a film's trailer gives one, for the
+    # banner — and says it has a trailer)
     return [
-        ExploreItem(**s.model_dump(), genre_ids=[genre_id(g) for g in gs])
-        for s, gs in got
+        ExploreItem(
+            **s.model_dump(),
+            genre_ids=[genre_id(g) for g in gs],
+            backdrop_url=trailer_still(yt) if yt else None,
+            has_trailer=True if yt else None,
+        )
+        for s, gs, yt in got
         if s.poster_url
     ][:ROW_ITEMS]
 

@@ -47,6 +47,10 @@ let hero: unknown[] = [];
 test.beforeEach(async ({ page }) => {
 	hero = [];
 	asked = [];
+	await serveAgain(page);
+});
+
+async function serveAgain(page: import('@playwright/test').Page): Promise<void> {
 	await serve(page, {
 		'trending/kinds': [{ id: 'movie', name: 'Movies', popular: '', popular_windows: true }],
 		'trending/explore': () => ({
@@ -65,7 +69,7 @@ test.beforeEach(async ({ page }) => {
 			])
 		)
 	});
-});
+}
 
 const card = (page: import('@playwright/test').Page) => page.locator('.preview');
 const poster = (page: import('@playwright/test').Page, name: string) => page.locator('.track .card', { hasText: name }).locator('.pic');
@@ -225,4 +229,75 @@ test("the big player (Shoji) carries on from where the card's preview got to, in
 	expect(src.pathname).toBe('/embed/first-trailer');
 	expect(Number(src.searchParams.get('start'))).toBeGreaterThanOrEqual(4);
 	expect(src.searchParams.get('hl')).toBe('en');
+});
+
+// ---- the banner: its shape, and a trailer's frame as its picture (no TMDB key) ----
+
+test('the banner is 16:9 at the full column width, never taller than most of the window', async ({ page }) => {
+	hero = [{ ...ITEMS[2], has_trailer: false }];
+	await page.setViewportSize({ width: 1600, height: 1000 });
+	await page.goto('/add');
+	const banner = page.locator('.hero');
+	await expect(banner).toContainText('No Trailer Film');
+	const column = (await page.locator('main').boundingBox())!;
+	let box = (await banner.boundingBox())!;
+	expect(Math.abs(box.width / box.height - 16 / 9)).toBeLessThan(0.02);
+	expect(box.width).toBeGreaterThan(column.width - 40); // (the column, less its padding)
+	// a short window: its height kept to 80% of it, its width the same
+	await page.setViewportSize({ width: 1600, height: 600 });
+	box = (await banner.boundingBox())!;
+	expect(box.height).toBeLessThanOrEqual(600 * 0.8 + 1);
+	expect(box.width).toBeGreaterThan(column.width - 40);
+});
+
+// a 1280x720 picture (as YouTube's frames are), drawn: black bars where asked
+const frame = (bars: 'none' | 'above-below' | 'sides' | 'top-only') => {
+	const scene = { none: [0, 0, 1280, 720], 'above-below': [0, 90, 1280, 540], sides: [160, 0, 960, 720], 'top-only': [0, 90, 1280, 630] }[bars];
+	return `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="#000"/><rect x="${scene[0]}" y="${scene[1]}" width="${scene[2]}" height="${scene[3]}" fill="#c84"/></svg>`;
+};
+
+async function bannerWith(page: import('@playwright/test').Page, video: string, missing = false): Promise<import('@playwright/test').Locator> {
+	await page.route('https://i.ytimg.com/**', (route) => {
+		const url = route.request().url();
+		const which = /\/vi\/([\w-]+)\//.exec(url)![1] as Parameters<typeof frame>[0];
+		if (missing && url.includes('/maxres')) return route.fulfill({ status: 404, body: '' });
+		return route.fulfill({ status: 200, contentType: 'image/svg+xml', headers: { 'Access-Control-Allow-Origin': '*' }, body: frame(which) });
+	});
+	hero = [{ ...ITEMS[0], has_trailer: true, backdrop_url: `https://i.ytimg.com/vi/${video}/maxres2.jpg` }];
+	await page.goto('/add');
+	const picture = page.locator('.hero img.backdrop');
+	await expect(picture).toHaveCount(1);
+	await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+	await page.waitForTimeout(100);
+	return picture;
+}
+const scaleOf = (picture: import('@playwright/test').Locator) =>
+	picture.evaluate((img) => {
+		const m = /scale\(([\d.]+)\)/.exec((img as HTMLElement).style.transform);
+		return m ? Number(m[1]) : 1;
+	});
+
+test("a trailer frame's black bars above and below are zoomed past", async ({ page }) => {
+	const picture = await bannerWith(page, 'above-below');
+	const s = await scaleOf(picture);
+	expect(s).toBeGreaterThan(720 / 540); // (the bars: a quarter of its height)
+	expect(s).toBeLessThan(1.5);
+	expect(await picture.evaluate((img) => (img as HTMLElement).style.transformOrigin)).toMatch(/^50% 50%/);
+});
+
+test("a trailer frame's black bars at the sides are zoomed past", async ({ page }) => {
+	const picture = await bannerWith(page, 'sides');
+	expect(await scaleOf(picture)).toBeGreaterThan(1280 / 960);
+});
+
+test('a frame with no bars, or one dark edge (a dark scene, not bars): shown as it is', async ({ page }) => {
+	expect(await scaleOf(await bannerWith(page, 'none'))).toBe(1);
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
+	await serveAgain(page);
+	expect(await scaleOf(await bannerWith(page, 'top-only'))).toBe(1);
+});
+
+test('a trailer with no 1280x720 frame: its 480x360 one', async ({ page }) => {
+	const picture = await bannerWith(page, 'above-below', true);
+	await expect(picture).toHaveAttribute('src', 'https://i.ytimg.com/vi/above-below/hq2.jpg');
 });

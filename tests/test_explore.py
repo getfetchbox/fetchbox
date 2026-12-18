@@ -61,6 +61,7 @@ class FakeOpen(OpenProvider):
         super().__init__()
         self.film_fails = 0
         self.asked: list[tuple[date, date]] = []
+        self.trailers = True  # (every other film has a trailer on YouTube)
 
     async def schedule_shows(self, days: list[date], *, web: bool, country: str = "US") -> Any:
         if not web:
@@ -84,9 +85,11 @@ class FakeOpen(OpenProvider):
             self.film_fails -= 1
             raise MetadataError("unavailable", "Wikidata unreachable: ReadTimeout")
         n = len(self.asked) * 10
-        return [(summary(n + i, overview="A film."), ["Action", "Drama"]) for i in range(6)] + [
-            (TitleSummary(kind="movie", tmdb_id=n + 9, name="No poster"), [])
-        ]
+        return [
+            (summary(n + i, overview="A film."), ["Action", "Drama"],
+             f"yt{n + i}" if self.trailers and i % 2 == 0 else None)
+            for i in range(6)
+        ] + [(TitleSummary(kind="movie", tmdb_id=n + 9, name="No poster"), [], "ytx")]  # fmt: skip
 
 
 class Media:
@@ -168,7 +171,13 @@ async def test_without_a_key_films_from_wikidata(monkeypatch: pytest.MonkeyPatch
     assert [r.key for r in out.rows] == ["new_releases", "upcoming", "past_year"]
     assert all(i.poster_url for r in out.rows for i in r.items)  # (none without a poster)
     assert p.asked[0] == p.asked[1] == (date(2026, 8, 14), date(2026, 12, 12))
-    assert out.hero and not out.hero[0].backdrop_url  # (a poster banner)
+    # the banner: films with a wide picture only, their trailer's (and so: with a trailer)
+    assert out.hero and all(
+        h.backdrop_url == f"https://i.ytimg.com/vi/yt{h.tmdb_id}/maxres2.jpg" and h.has_trailer
+        for h in out.hero
+    )
+    films = [i for r in out.rows for i in r.items]
+    assert any(i.backdrop_url is None and i.has_trailer is None for i in films)  # (no trailer)
     assert [g.name for g in out.genres] == ["Action", "Drama"]
     assert len(await e.genre("movie", genre_id("Action"))) >= ex.MIN_ROW
 
@@ -307,3 +316,19 @@ def test_youtube_ids() -> None:
     assert ex.youtube_id("https://m.youtube.com/watch?v=q&t=3") == "q"
     assert ex.youtube_id("https://vimeo.com/1") is None and ex.youtube_id(None) is None
     assert ex.youtube_id("https://notyoutube.com/watch?v=x") is None
+
+
+async def test_without_a_key_no_trailers_a_poster_banner(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No film has a trailer (so no wide picture): the banner shows posters rather than none."""
+    monkeypatch.setattr(ex, "RETRY_AFTER", 0)
+    p = FakeOpen()
+    p.trailers = False
+    out = await explore(p).get("movie")
+    assert out.hero and all(h.backdrop_url is None for h in out.hero)
+
+
+async def test_wikidata_gives_films_their_trailers() -> None:
+    """One read of the films' claims gives both their genres and their trailers' YouTube ids."""
+    genres, trailers = await OpenProvider()._film_facts(["Q1", "Q2"])
+    assert trailers == {"Q1": "trailerid"}  # (Q2 has no trailer)
+    assert "Q1" in genres

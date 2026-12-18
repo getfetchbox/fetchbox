@@ -441,10 +441,11 @@ class OpenProvider(MetadataProvider):
 
     async def films_between(
         self, start: date, end: date, limit: int = 30
-    ) -> list[tuple[TitleSummary, list[str]]]:
+    ) -> list[tuple[TitleSummary, list[str], str | None]]:
         """Films first released between these days that TMDB knows, the best known first (by
         how many Wikipedias have an article on them: Wikidata), with their posters and first
-        lines from the English Wikipedia, and their genres in plain words (``GENRES``)."""
+        lines from the English Wikipedia, their genres in plain words (``GENRES``), and their
+        trailer's YouTube id (or None)."""
         query = f"""SELECT ?item ?tmdb ?links ?name (MIN(?d) AS ?date) ?article WHERE {{
           ?item wdt:{P_INSTANCE} wd:Q11424; wdt:{P_TMDB_MOVIE} ?tmdb; wdt:{P_DATE} ?d;
                 wikibase:sitelinks ?links.
@@ -477,8 +478,8 @@ class OpenProvider(MetadataProvider):
             for page in (q.get("pages") or {}).values():
                 title = page.get("title") or ""
                 about[moved.get(title, title)] = page
-        genres = await self._film_genres([r["item"].rsplit("/", 1)[-1] for r in rows])
-        out: list[tuple[TitleSummary, list[str]]] = []
+        genres, trailers = await self._film_facts([r["item"].rsplit("/", 1)[-1] for r in rows])
+        out: list[tuple[TitleSummary, list[str], str | None]] = []
         for name, r in pages.items():
             page = about.get(name) or {}
             day = _date(r.get("date"))
@@ -487,25 +488,29 @@ class OpenProvider(MetadataProvider):
                 year=day.year if day else None, released=day,
                 overview=(page.get("extract") or "").strip(),
                 poster_url=(page.get("thumbnail") or {}).get("source"),
-            ), genres.get(r["item"].rsplit("/", 1)[-1], [])))  # fmt: skip
+            ), genres.get(r["item"].rsplit("/", 1)[-1], []),
+                trailers.get(r["item"].rsplit("/", 1)[-1])))  # fmt: skip
         return out
 
-    async def _film_genres(self, qids: list[str]) -> dict[str, list[str]]:
-        """Films' genres in plain words ("superhero film": Action), by Wikidata item."""
+    async def _film_facts(self, qids: list[str]) -> tuple[dict[str, list[str]], dict[str, str]]:
+        """Films' genres in plain words ("superhero film": Action), and their trailers' YouTube
+        ids, by Wikidata item (one read of their claims for both)."""
         try:
             films = await self._entities(qids, "claims")
             kinds = {qid: [g for v in _values(e, P_GENRE) if (g := _qid(v))]
                      for qid, e in films.items()}  # fmt: skip
+            trailers = {qid: t for qid, e in films.items()
+                        if isinstance(t := _first(e, P_YOUTUBE), str) and t}  # fmt: skip
             labels = await self._entities([g for gs in kinds.values() for g in gs], "labels")
         except MetadataError:
-            return {}
+            return {}, {}
         out: dict[str, list[str]] = {}
         for qid, gs in kinds.items():
             words = [(_label(labels.get(g, {}).get("labels")) or "").casefold() for g in gs]
             out[qid] = list(
                 dict.fromkeys(plain for w in words for key, plain in GENRES if key in w)
             )
-        return out
+        return out, trailers
 
     # ---- details ----------------------------------------------------------------------------
 
