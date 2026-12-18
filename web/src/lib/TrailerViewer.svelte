@@ -22,13 +22,14 @@
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import Slides from './Slides.svelte';
 
-	type Video = S['Video'];
+	// (start: the second to begin from, as a card's preview got to)
+	type Video = S['Video'] & { start?: number };
 	// the ones playing (a title's, or one season's); null: closed
 	let { trailers = $bindable(null) }: { trailers: Video[] | null } = $props();
 </script>
 
 <Slides
-	slides={(trailers ?? []).map((v) => ({ url: v.url, alt: v.name ?? tx.trailer, video: v.url }))}
+	slides={(trailers ?? []).map((v) => ({ url: v.url, alt: v.name ?? tx.trailer, video: v.url, start: v.start }))}
 	bind:at={
 		() => (trailers?.length ? 0 : null),
 		(v) => {

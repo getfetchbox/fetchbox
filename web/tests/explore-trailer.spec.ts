@@ -184,3 +184,45 @@ test('the sound: on until you mute it, and muted for the next cards until you un
 	await expect(card(page).locator('iframe')).toHaveClass(/shown/);
 	await expect(sound).toHaveAttribute('aria-label', 'Turn the sound off'); // (unmuted: kept)
 });
+
+// the fake player's record of what the page asked of it
+async function commands(page: import('@playwright/test').Page): Promise<unknown[][]> {
+	const frame = page.frames().find((f) => f.url().includes('youtube-nocookie.com/embed/'));
+	return frame ? await frame.evaluate(() => (window as unknown as { commands: unknown[][] }).commands) : [];
+}
+
+test("the card's player: in Fetchbox's language, captions off and at half volume, as its own settings", async ({ page }) => {
+	await page.goto('/add');
+	await poster(page, 'First Film').hover();
+	const player = card(page).locator('iframe');
+	await expect(player).toHaveClass(/shown/);
+	expect(new URL((await player.getAttribute('src'))!).searchParams.get('hl')).toBe('en');
+	await expect.poll(() => commands(page)).toContainEqual(['unloadModule', 'captions']);
+	expect(await commands(page)).toContainEqual(['setVolume', 50]);
+});
+
+test('the banner picture is cut mostly from the bottom (heads stay in)', async ({ page }) => {
+	hero = [{ ...ITEMS[2], has_trailer: false }];
+	await page.goto('/add');
+	const picture = page.locator('.hero .backdrop');
+	await expect(picture).toHaveCount(1);
+	expect(await picture.evaluate((el) => getComputedStyle(el).objectPosition)).toBe('50% 25%');
+});
+
+test("the big player (Shoji) carries on from where the card's preview got to, in Fetchbox's language", async ({ page }) => {
+	hero = [{ ...ITEMS[0], has_trailer: true }];
+	await page.goto('/add');
+	await poster(page, 'First Film').hover();
+	await expect(card(page).locator('iframe')).toHaveClass(/shown/);
+	await page.waitForTimeout(1500); // (the fake player: ~7 s in)
+	await page.mouse.move(2, 2);
+	await expect(card(page)).toHaveCount(0);
+	await page.locator('.hero').getByRole('button', { name: '▶ Trailer', exact: true }).click();
+	const big = page.locator('.shoji-dialog:visible .shoji-slide-provider-video iframe');
+	await expect(big).toHaveCount(1, { timeout: 10000 });
+	const src = new URL((await big.getAttribute('src'))!);
+	expect(src.hostname).toBe('www.youtube-nocookie.com');
+	expect(src.pathname).toBe('/embed/first-trailer');
+	expect(Number(src.searchParams.get('start'))).toBeGreaterThanOrEqual(4);
+	expect(src.searchParams.get('hl')).toBe('en');
+});

@@ -31,6 +31,6 @@
     "#lib/*": "./src/lib/*"
   },
   "dependencies": {
-    "@michaelyagi/shoji": "0.1.0-beta.21"
+    "@michaelyagi/shoji": "0.1.0-beta.22"
   }
 }

@@ -86,6 +86,7 @@ const PLAYER = `<!doctype html><script>
 const q = new URLSearchParams(location.search);
 const id = location.pathname.split('/').pop();
 let t = Number(q.get('start') || 0), muted = q.get('mute') === '1', parent_ = null;
+window.commands = []; // (what the page asked of it: read by the tests)
 const tell = (info) => parent_ && parent.postMessage(JSON.stringify({ event: 'infoDelivery', id: 1, channel: 'widget', info }), '*');
 addEventListener('message', (e) => {
 	let m; try { m = JSON.parse(e.data); } catch { return; }
@@ -95,7 +96,10 @@ addEventListener('message', (e) => {
 		if (error) return parent.postMessage(JSON.stringify({ event: 'onError', id: 1, channel: 'widget', info: error }), '*');
 		tell({ duration: 120, muted, playerState: id === 'never-plays' ? -1 : 1, currentTime: t });
 		if (id !== 'never-plays') setInterval(() => tell({ currentTime: (t += 1), playerState: 1 }), 200);
-	} else if (m.event === 'command' && (m.func === 'mute' || m.func === 'unMute')) {
+	} else if (m.event === 'command') {
+		window.commands.push([m.func, ...(m.args || [])]);
+	}
+	if (m.event === 'command' && (m.func === 'mute' || m.func === 'unMute')) {
 		muted = m.func === 'mute';
 		tell({ muted });
 	}
