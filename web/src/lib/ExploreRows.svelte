@@ -318,12 +318,12 @@
 	}
 
 	// ---- the banner: this week's top few, one at a time (by itself every 8 s, not while
-	// the pointer is on it, nor for anyone who'd rather nothing moved)
+	// the pointer is on it or a trailer is playing, nor for anyone who'd rather nothing moved)
 	let at = $state(0);
 	let resting = $state(false);
 	$effect(() => {
 		const n = data?.hero.length ?? 0;
-		if (n < 2 || resting || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		if (n < 2 || resting || playing || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 		const t = setInterval(() => (at = (at + 1) % n), 8000);
 		return () => clearInterval(t);
 	});

@@ -231,6 +231,29 @@ test("the big player (Shoji) carries on from where the card's preview got to, in
 	expect(src.searchParams.get('hl')).toBe('en');
 });
 
+test('the banner stays on its slide while its trailer plays, and moves on after', async ({ page }) => {
+	hero = [
+		{ ...ITEMS[0], has_trailer: true },
+		{ ...ITEMS[1], has_trailer: true }
+	];
+	await page.clock.install();
+	await page.goto('/add');
+	const banner = page.locator('.hero');
+	await expect(banner).toContainText('First Film');
+	await banner.getByRole('button', { name: '▶ Trailer', exact: true }).click();
+	const big = page.locator('.shoji-dialog:visible');
+	await expect(big.locator('.shoji-slide-provider-video iframe')).toHaveCount(1, { timeout: 10000 });
+	// (the pointer off the banner, which would hold it too)
+	await page.mouse.move(2, 2);
+	await banner.dispatchEvent('pointerleave');
+	await page.clock.runFor(10000); // (more than one turn: 8 s)
+	await expect(banner).toContainText('First Film');
+	await page.keyboard.press('Escape');
+	await expect(big).toHaveCount(0);
+	await page.clock.runFor(9000);
+	await expect(banner).toContainText('Second Film');
+});
+
 // ---- the banner: its shape, and a trailer's frame as its picture (no TMDB key) ----
 
 test('the banner is 16:9 at the full column width, never taller than most of the window', async ({ page }) => {
