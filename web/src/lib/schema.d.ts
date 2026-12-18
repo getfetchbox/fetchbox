@@ -6817,6 +6817,11 @@ export interface components {
             /** Genre Ids */
             genre_ids?: number[];
             /**
+             * Has Trailer
+             * @description The banner's titles (and the same titles in the rows): whether it has a trailer to play (YouTube); null: not looked up, or the lookup failed
+             */
+            has_trailer?: boolean | null;
+            /**
              * Kind
              * @enum {string}
              */

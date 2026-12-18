@@ -260,3 +260,50 @@ async def test_moods_without_a_key() -> None:
     assert len(await films.genre("movie", None, "thrilling")) >= ex.MIN_ROW
     assert await films.genre("movie", None, "thrilling", page=9) == []  # (past its end)
     assert await films.genre("movie", None, "spooky") == []
+
+
+async def test_the_banner_says_which_titles_have_a_trailer() -> None:
+    """Looked up once with the lists (not by each page): a YouTube trailer, none, one that
+    isn't YouTube's, and one whose details can't be read (unknown: the page asks itself)."""
+    e = explore(FakeTmdb())
+    asked: list[int] = []
+
+    def got(*urls: str, link: str | None = None) -> Any:
+        return SimpleNamespace(trailers=[SimpleNamespace(url=u) for u in urls], trailer_url=link)
+
+    slow = asyncio.Event()  # (the lookups answer only when let)
+
+    async def movie(tmdb_id: int) -> Any:
+        asked.append(tmdb_id)
+        await slow.wait()
+        n = tmdb_id % 100
+        if n == 0:
+            return got("https://www.youtube.com/watch?v=abc")
+        if n == 1:
+            return got()
+        if n == 2:
+            return got("https://vimeo.com/1")
+        if n == 3:
+            return got(link="https://youtu.be/xyz")
+        raise MetadataError("unavailable", "TMDB unreachable")
+
+    e.discovery.movie = movie  # type: ignore[attr-defined]
+    first = await asyncio.wait_for(e.get("movie"), 2)  # (not kept waiting for them)
+    assert all(h.has_trailer is None for h in first.hero)  # (unknown: the page asks)
+    slow.set()
+    await asyncio.gather(*e._marking)
+    out = await e.get("movie")
+    assert [h.has_trailer for h in out.hero] == [True, False, False, True, None]
+    assert sorted(asked) == sorted(h.tmdb_id for h in out.hero)  # (the banner's only)
+    assert all(i.has_trailer is None for r in out.rows[1:] for i in r.items)
+    # kept: the next visit asks nothing again
+    await e.get("movie")
+    assert len(asked) == len(out.hero)
+
+
+def test_youtube_ids() -> None:
+    assert ex.youtube_id("https://www.youtube.com/watch?v=abc") == "abc"
+    assert ex.youtube_id("https://youtu.be/xyz") == "xyz"
+    assert ex.youtube_id("https://m.youtube.com/watch?v=q&t=3") == "q"
+    assert ex.youtube_id("https://vimeo.com/1") is None and ex.youtube_id(None) is None
+    assert ex.youtube_id("https://notyoutube.com/watch?v=x") is None

@@ -328,10 +328,12 @@
 		return () => clearInterval(t);
 	});
 	const hero = $derived(data?.hero[at] ?? null);
-	// (the banner's title: whether it has a trailer, for its button)
+	// (the banner's title: whether it has a trailer, for its button: the server says, with
+	// the rows; asked here only when it couldn't tell)
 	$effect(() => {
-		if (hero?.video) void trailersOf(hero);
+		if (hero?.video && hero.video.has_trailer == null) void trailersOf(hero);
 	});
+	const heroTrailer = (i: Item) => (i.video?.has_trailer ?? hasTrailer[trailerKey(i)]) && !(trailerKey(i) in offYouTube);
 	// "2026 · ★ 7.4 · Action, Adventure"; music: the artist; a book: its author and year
 	const heroFacts = (i: Item) =>
 		i.video
@@ -390,6 +392,8 @@
 	// whether a title has one to play, once read: its Trailer button shows only then (one
 	// with none would open nothing)
 	let hasTrailer = $state<Record<string, boolean>>({});
+	// titles whose trailer plays only on YouTube itself: its video id
+	let offYouTube = $state<Record<string, string>>({});
 	const trailerKey = (i: Item) => (i.video ? `${i.video.kind}:${i.video.tmdb_id}` : '');
 	function trailersOf(item: Item): Promise<S['Video'][]> {
 		const i = item.video;
@@ -503,6 +507,14 @@
 	// the still picture stays until the player says it's playing; one that can't play here
 	// (not allowed embedded, gone) never shows its error screen
 	let player = $state<HTMLIFrameElement | null>(null);
+	// the speaker's choice, for the next cards too (this visit): with sound until you mute
+	// it (a browser lets the sound on only once you've clicked on the page: muted till then,
+	// and the speaker shows it)
+	let wantSound = true;
+	function speaker(on: boolean) {
+		wantSound = on;
+		sound(on);
+	}
 	function sound(on: boolean) {
 		if (!preview || !player) return;
 		player.contentWindow?.postMessage(JSON.stringify({ event: 'command', func: on ? 'unMute' : 'mute', args: [] }), YT);
@@ -516,6 +528,11 @@
 		try {
 			const m = JSON.parse(e.data);
 			if (m.event === 'onError') {
+				// 101, 150: its uploader allows it only on YouTube (a link there instead of
+				// the Trailer button); 100 and the rest: gone (nothing to open)
+				const key = trailerKey(preview.item);
+				if (m.info === 101 || m.info === 150) offYouTube[key] = preview.video;
+				else hasTrailer[key] = false;
 				preview = { ...preview, video: null };
 				return;
 			}
@@ -529,9 +546,10 @@
 			}
 			if (m.info?.playerState === 1 && !preview.playing) {
 				preview = { ...preview, playing: true };
-				// (it starts muted: the browser plays nothing else by itself; with sound once
-				// you've clicked on the page, which lets it)
-				if (navigator.userActivation?.hasBeenActive) sound(true);
+				// (it starts muted, as browsers play nothing else by themselves; with sound
+				// then, unless you muted an earlier one. Not before a click on the page: the
+				// browser would pause it rather than let it make a sound)
+				if (wantSound && navigator.userActivation?.hasBeenActive) sound(true);
 			}
 			// (the speaker shows what the player says: a browser can refuse the sound)
 			if (typeof m.info?.muted === 'boolean' && preview?.muted !== m.info.muted) preview = { ...preview!, muted: m.info.muted };
@@ -679,6 +697,14 @@
 	</button>
 {/snippet}
 
+{#snippet trailerButton(i: Item, cls: string)}
+	{#if offYouTube[trailerKey(i)]}
+		<a class="button {cls}" href="https://www.youtube.com/watch?v={offYouTube[trailerKey(i)]}" target="_blank" rel="noopener noreferrer">▶ {tx.watch_on_youtube} ↗</a>
+	{:else}
+		<button type="button" class={cls} onclick={() => playTrailer(i)}>▶ {tx.trailer}</button>
+	{/if}
+{/snippet}
+
 {#snippet card(i: Item)}
 	{@const s = status(i)}
 	<button type="button" class="card" onclick={() => pick(i)} aria-label={name(i)} use:dated={i}>
@@ -755,9 +781,9 @@
 				<h3>{name(hero)}</h3>
 				{#if heroFacts(hero)}<p class="facts">{heroFacts(hero)}</p>{/if}
 				{#if about(hero)}<p class="about">{about(hero)}</p>{/if}
-				{#if hero.video && hasTrailer[trailerKey(hero)]}
+				{#if hero.video && (heroTrailer(hero) || offYouTube[trailerKey(hero)])}
 					<div class="buttons">
-						<button type="button" onclick={() => playTrailer(hero)}>▶ {tx.trailer}</button>
+						{@render trailerButton(hero, '')}
 					</div>
 				{/if}
 			</div>
@@ -799,7 +825,7 @@
 				<iframe bind:this={player} class:shown={preview.playing} src={embed(preview.video, preview.from)} title={tx.trailer} allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" onload={listen}></iframe>
 			{/if}
 			{#if preview.playing}
-				<button type="button" class="sound" aria-label={preview.muted ? tx.sound_on : tx.sound_off} title={preview.muted ? tx.sound_on : tx.sound_off} onclick={() => sound(preview!.muted)}>
+				<button type="button" class="sound" aria-label={preview.muted ? tx.sound_on : tx.sound_off} title={preview.muted ? tx.sound_on : tx.sound_off} onclick={() => speaker(preview!.muted)}>
 					<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" />{#if preview.muted}<path d="m22 9-6 6M16 9l6 6" />{:else}<path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />{/if}</svg>
 				</button>
 			{/if}
@@ -810,9 +836,9 @@
 			<strong>{name(i)}</strong>
 			{#if meta(i)}<span class="muted small">{meta(i)}</span>{/if}
 			{#if about(i)}<p class="small p-about">{about(i)}</p>{/if}
-			{#if i.video && !preview.playing && hasTrailer[trailerKey(i)]}
+			{#if i.video && !preview.playing && (hasTrailer[trailerKey(i)] || offYouTube[trailerKey(i)])}
 				<div class="buttons">
-					<button type="button" class="small" onclick={() => playTrailer(i)}>▶ {tx.trailer}</button>
+					{@render trailerButton(i, 'small')}
 				</div>
 			{/if}
 		</div>
@@ -927,7 +953,8 @@
 		flex-wrap: wrap;
 		margin-top: 0.25rem;
 	}
-	.copy .buttons button:not(.primary) {
+	.copy .buttons button:not(.primary),
+	.copy .buttons a.button {
 		background: rgb(255 255 255 / 0.16);
 		border-color: rgb(255 255 255 / 0.3);
 		color: #fff;

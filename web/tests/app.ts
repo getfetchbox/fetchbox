@@ -78,7 +78,8 @@ async function file(path: string): Promise<{ status: number; contentType: string
 }
 
 // YouTube's embedded player, as far as the page can tell: it answers "listening" with
-// infoDelivery messages: playing (unless its video is "never-plays"), the time from its
+// infoDelivery messages: playing (unless its video is "never-plays"; "embed-blocked" and
+// "removed" answer with YouTube's errors 150 and 100 instead), the time from its
 // start= (a second every 200 ms, so tests needn't wait long), muted (it starts muted, as
 // mute=1 asks), and takes the mute/unMute commands.
 const PLAYER = `<!doctype html><script>
@@ -90,6 +91,8 @@ addEventListener('message', (e) => {
 	let m; try { m = JSON.parse(e.data); } catch { return; }
 	if (m.event === 'listening') {
 		parent_ = e.origin;
+		const error = { 'embed-blocked': 150, removed: 100 }[id];
+		if (error) return parent.postMessage(JSON.stringify({ event: 'onError', id: 1, channel: 'widget', info: error }), '*');
 		tell({ duration: 120, muted, playerState: id === 'never-plays' ? -1 : 1, currentTime: t });
 		if (id !== 'never-plays') setInterval(() => tell({ currentTime: (t += 1), playerState: 1 }), 200);
 	} else if (m.event === 'command' && (m.func === 'mute' || m.func === 'unMute')) {
