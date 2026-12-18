@@ -5,6 +5,8 @@ These pages go further.
 
 ## Using Fetchbox
 
+- [Where downloads go](downloads.md): the download folder, hard links or copies into
+  your library, seeding, NAS and Docker, and cleaning up after older versions.
 - [Statuses](statuses.md): what *In library*, *Missing*, *Not out yet*, *Not monitored*,
   *In Plex* and the rest mean, their icons, and the Monitored tick box.
 - [Requests from friends and family](requests.md): how people ask for movies, shows and

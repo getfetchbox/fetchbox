@@ -941,6 +941,9 @@
 					<span class="muted small">{tx.from_2} {tx.download_rules}{tx.change_for_this_title}</span>
 				{/if}
 			</summary>
+			<!-- (its own grid: a <details>'s contents sit in one box of their own, so the
+			     details' gap doesn't space them) -->
+			<div class="change-body">
 			{#if !(pending.kind === 'series' && monitorMode === 'episode')}
 				<p class="muted small rules-link"><a href="/settings/rules">{tx.download_rules}</a></p>
 			{/if}
@@ -993,6 +996,7 @@
 					</select>
 				</label>
 			{/if}
+			</div>
 			</details>
 
 			<label class="field">
@@ -1379,7 +1383,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.35rem 0.5rem;
-		margin: -0.35rem 0 0.5rem;
+		margin-top: -0.35rem; /* close under Quality, which it adds to */
 	}
 	.ver-pick {
 		display: inline-flex;
@@ -1715,6 +1719,10 @@
 		margin-bottom: 0.5rem;
 	}
 	.change[open] {
+		display: grid;
+		gap: 0.75rem;
+	}
+	.change-body {
 		display: grid;
 		gap: 0.75rem;
 	}

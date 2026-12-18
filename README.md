@@ -270,7 +270,7 @@ it in Settings → Downloads), never in your library. When one finishes, only th
 Fetchbox keeps go into the library: a hard link when it's on the same drive (no extra
 space), a copy when it's on another. What the download brought besides (samples, info
 files, pictures) stays behind and is deleted with it: as soon as it's filed, or, with
-seeding on, once its seeding goal is met.
+seeding on, once its seeding goal is met. More in [Where downloads go](docs/downloads.md).
 
 ### Troubleshooting: "database is locked" or stalls
 
