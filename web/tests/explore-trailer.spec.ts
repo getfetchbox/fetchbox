@@ -1,0 +1,126 @@
+// Explore (Add): a mouse resting on a poster opens its card, and the card plays the
+// title's trailer. (It once never did: the card was found, then dropped as "another
+// poster's" because the check compared $state's proxy with the item itself.)
+import { expect, test } from '@playwright/test';
+import { serve } from './app.ts';
+
+const movie = (tmdb_id: number, name: string) => ({
+	kind: 'movie',
+	tmdb_id,
+	name,
+	original_name: null,
+	original_language: null,
+	year: 2026,
+	released: '2026-06-01',
+	overview: `${name}: what it's about.`,
+	poster_url: null,
+	rating: null,
+	votes: null,
+	animation: null,
+	backdrop_url: null,
+	genre_ids: [],
+	title_id: null
+});
+const ITEMS = [
+	movie(101, 'First Film'),
+	movie(102, 'Second Film'),
+	{ ...movie(103, 'No Trailer Film'), backdrop_url: 'http://fetchbox.test/still.png' },
+	movie(104, 'Slow Film')
+];
+// each film's trailer (the fake player's video ids: "never-plays" never starts)
+const TRAILERS: Record<string, string | null> = { '101': 'first-trailer', '102': 'second-trailer', '103': null, '104': 'never-plays' };
+
+// the banner's one title (set by a test before it opens the page)
+let hero: unknown[] = [];
+
+test.beforeEach(async ({ page }) => {
+	hero = [];
+	await serve(page, {
+		'trending/kinds': [{ id: 'movie', name: 'Movies', popular: '', popular_windows: true }],
+		'trending/explore': () => ({
+			available: true,
+			source: 'open',
+			region: 'US',
+			hero,
+			rows: [{ key: 'new_releases', service: '', service_logo: null, because: '', items: ITEMS }],
+			genres: [],
+			moods: []
+		}),
+		...Object.fromEntries(
+			Object.entries(TRAILERS).map(([id, video]) => [
+				`discovery/movies/${id}`,
+				{ ...movie(Number(id), 'x'), trailers: video ? [{ url: `https://www.youtube.com/watch?v=${video}`, name: null, type: 'Trailer', official: true }] : [], trailer_url: null }
+			])
+		)
+	});
+});
+
+const card = (page: import('@playwright/test').Page) => page.locator('.preview');
+const poster = (page: import('@playwright/test').Page, name: string) => page.locator('.track .card', { hasText: name }).locator('.pic');
+
+test('a resting mouse plays the trailer, without the Trailer button, with a sound button', async ({ page }) => {
+	await page.goto('/add');
+	await poster(page, 'First Film').hover();
+	await expect(card(page)).toHaveAttribute('aria-label', 'First Film');
+	const player = card(page).locator('iframe');
+	await expect(player).toHaveAttribute('src', /\/embed\/first-trailer\?.*start=0/);
+	await expect(player).toHaveClass(/shown/); // (playing: shown over the still picture)
+	await expect(card(page).getByRole('button', { name: '▶ Trailer', exact: true })).toHaveCount(0);
+	const sound = card(page).locator('.sound');
+	await expect(sound).toBeVisible();
+	// the speaker turns the sound on and off, and shows what the player says
+	const was = await sound.getAttribute('aria-label');
+	await sound.click();
+	await expect(sound).not.toHaveAttribute('aria-label', was!);
+	await sound.click();
+	await expect(sound).toHaveAttribute('aria-label', was!);
+});
+
+test('coming back to a poster carries on from where its trailer got to', async ({ page }) => {
+	await page.goto('/add');
+	await poster(page, 'Second Film').hover();
+	await expect(card(page).locator('iframe')).toHaveClass(/shown/);
+	await page.waitForTimeout(1500); // (the fake player: ~7 s in)
+	await page.mouse.move(2, 2);
+	await expect(card(page)).toHaveCount(0);
+	await poster(page, 'Second Film').hover();
+	const src = await card(page).locator('iframe').getAttribute('src');
+	expect(Number(new URL(src!).searchParams.get('start'))).toBeGreaterThanOrEqual(4);
+	// another trailer starts from its own beginning
+	await page.mouse.move(2, 2);
+	await poster(page, 'First Film').hover();
+	await expect(card(page).locator('iframe')).toHaveAttribute('src', /start=0/);
+});
+
+test('a title with no trailer: its picture, and no Trailer button', async ({ page }) => {
+	await page.goto('/add');
+	await poster(page, 'No Trailer Film').hover();
+	await expect(card(page)).toHaveAttribute('aria-label', 'No Trailer Film');
+	await expect(card(page).locator('.screen img')).toHaveAttribute('src', /still\.png/);
+	await page.waitForTimeout(500); // (its details read: none to play)
+	await expect(card(page).locator('iframe')).toHaveCount(0);
+	await expect(card(page).getByRole('button', { name: '▶ Trailer', exact: true })).toHaveCount(0);
+	await expect(card(page).locator('.sound')).toHaveCount(0);
+});
+
+test('the Trailer button shows while a trailer has not started', async ({ page }) => {
+	await page.goto('/add');
+	await poster(page, 'Slow Film').hover();
+	await expect(card(page).locator('iframe')).toHaveAttribute('src', /never-plays/);
+	await page.waitForTimeout(500);
+	await expect(card(page).locator('iframe')).not.toHaveClass(/shown/);
+	await expect(card(page).getByRole('button', { name: '▶ Trailer', exact: true })).toBeVisible();
+});
+
+test('the banner: a Trailer button only for a title with a trailer', async ({ page }) => {
+	const banner = page.locator('.hero');
+	hero = [ITEMS[2]];
+	await page.goto('/add');
+	await expect(banner).toContainText('No Trailer Film');
+	await page.waitForTimeout(500);
+	await expect(banner.getByRole('button', { name: '▶ Trailer', exact: true })).toHaveCount(0);
+	hero = [ITEMS[0]];
+	await page.goto('/add?again');
+	await expect(banner).toContainText('First Film');
+	await expect(banner.getByRole('button', { name: '▶ Trailer', exact: true })).toBeVisible();
+});

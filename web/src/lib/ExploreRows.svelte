@@ -328,6 +328,10 @@
 		return () => clearInterval(t);
 	});
 	const hero = $derived(data?.hero[at] ?? null);
+	// (the banner's title: whether it has a trailer, for its button)
+	$effect(() => {
+		if (hero?.video) void trailersOf(hero);
+	});
 	// "2026 · ★ 7.4 · Action, Adventure"; music: the artist; a book: its author and year
 	const heroFacts = (i: Item) =>
 		i.video
@@ -383,15 +387,20 @@
 
 	// ---- trailers: a title's, read once (its details); the viewer plays them with sound
 	const trailers = new Map<string, Promise<S['Video'][]>>();
+	// whether a title has one to play, once read: its Trailer button shows only then (one
+	// with none would open nothing)
+	let hasTrailer = $state<Record<string, boolean>>({});
+	const trailerKey = (i: Item) => (i.video ? `${i.video.kind}:${i.video.tmdb_id}` : '');
 	function trailersOf(item: Item): Promise<S['Video'][]> {
 		const i = item.video;
 		if (!i) return Promise.resolve([]); // (music, books, comics: none)
-		const key = `${i.kind}:${i.tmdb_id}`;
+		const key = trailerKey(item);
 		let p = trailers.get(key);
 		if (!p) {
 			p = get<S['MovieDetail'] | S['SeriesDetail']>(`/discovery/${i.kind === 'movie' ? 'movies' : 'series'}/${i.tmdb_id}`)
 				.then((d) => (d.trailers?.length ? d.trailers : d.trailer_url ? [{ url: d.trailer_url, name: null, type: 'Trailer', official: true }] : []))
 				.catch(() => []);
+			p.then((t) => (hasTrailer[key] = t.some((v) => youtubeId(v.url))));
 			trailers.set(key, p);
 		}
 		return p;
@@ -405,7 +414,7 @@
 
 	// ---- the preview (a mouse resting on a poster): over the page, its trailer playing muted
 	const CLEAR = 64; // px kept free at a row's ends for its ‹ ›
-	type Preview = { item: Item; left: number; top: number; width: number; video: string | null; playing: boolean };
+	type Preview = { item: Item; left: number; top: number; width: number; video: string | null; from: number; playing: boolean; muted: boolean };
 	let preview = $state<Preview | null>(null);
 	let restTimer: ReturnType<typeof setTimeout> | undefined;
 	const canHover = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
@@ -425,10 +434,14 @@
 			// (kept on the screen when it opens; from then on it moves with its poster)
 			const top = Math.max(8, Math.min(at.top, window.innerHeight - 380));
 			lift = at.top - top;
-			preview = { item: i, left, top, width, video: null, playing: false };
+			preview = { item: i, left, top, width, video: null, from: 0, playing: false, muted: true };
+			// (the card as kept: $state hands back a proxy, never the object put in, so it's
+			// told by what it is, not by being i; null or another poster's: closed meanwhile)
+			const opened = preview;
 			const t = await trailersOf(i);
 			const id = youtubeId(t[0]?.url);
-			if (preview?.item === i && id) preview = { ...preview, video: id };
+			// (from where it got to last time)
+			if (preview === opened && id) preview = { ...preview, video: id, from: Math.floor(watched.get(id) ?? 0) };
 		}, 650);
 	}
 	// where the card goes: over its poster, inside its row clear of the row's ‹ › (CLEAR at
@@ -482,10 +495,19 @@
 		previewing = null;
 	}
 	const YT = 'https://www.youtube-nocookie.com';
-	const embed = (id: string) =>
-		`${YT}/embed/${id}?autoplay=1&mute=1&controls=0&playsinline=1&loop=1&playlist=${id}&modestbranding=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+	const embed = (id: string, from: number) =>
+		`${YT}/embed/${id}?autoplay=1&mute=1&controls=0&playsinline=1&loop=1&playlist=${id}&modestbranding=1&rel=0&start=${from}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+	// each trailer's place is kept (this visit): coming back to its poster carries on from it
+	const watched = new Map<string, number>();
+	const lengths = new Map<string, number>();
 	// the still picture stays until the player says it's playing; one that can't play here
 	// (not allowed embedded, gone) never shows its error screen
+	let player = $state<HTMLIFrameElement | null>(null);
+	function sound(on: boolean) {
+		if (!preview || !player) return;
+		player.contentWindow?.postMessage(JSON.stringify({ event: 'command', func: on ? 'unMute' : 'mute', args: [] }), YT);
+		preview = { ...preview, muted: !on };
+	}
 	function listen(e: Event) {
 		(e.currentTarget as HTMLIFrameElement).contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), YT);
 	}
@@ -493,8 +515,26 @@
 		if (e.origin !== YT || !preview?.video || typeof e.data !== 'string') return;
 		try {
 			const m = JSON.parse(e.data);
-			if (m.event === 'onError') preview = { ...preview, video: null };
-			else if (m.info?.playerState === 1 && !preview.playing) preview = { ...preview, playing: true };
+			if (m.event === 'onError') {
+				preview = { ...preview, video: null };
+				return;
+			}
+			const id = preview.video;
+			if (typeof m.info?.duration === 'number' && m.info.duration > 0) lengths.set(id, m.info.duration);
+			const at = m.info?.currentTime;
+			if (typeof at === 'number') {
+				// (near its end: from the start next time)
+				if (at > (lengths.get(id) ?? Infinity) - 10) watched.delete(id);
+				else watched.set(id, at);
+			}
+			if (m.info?.playerState === 1 && !preview.playing) {
+				preview = { ...preview, playing: true };
+				// (it starts muted: the browser plays nothing else by itself; with sound once
+				// you've clicked on the page, which lets it)
+				if (navigator.userActivation?.hasBeenActive) sound(true);
+			}
+			// (the speaker shows what the player says: a browser can refuse the sound)
+			if (typeof m.info?.muted === 'boolean' && preview?.muted !== m.info.muted) preview = { ...preview!, muted: m.info.muted };
 		} catch {
 			// not the player's
 		}
@@ -715,7 +755,7 @@
 				<h3>{name(hero)}</h3>
 				{#if heroFacts(hero)}<p class="facts">{heroFacts(hero)}</p>{/if}
 				{#if about(hero)}<p class="about">{about(hero)}</p>{/if}
-				{#if hero.video}
+				{#if hero.video && hasTrailer[trailerKey(hero)]}
 					<div class="buttons">
 						<button type="button" onclick={() => playTrailer(hero)}>▶ {tx.trailer}</button>
 					</div>
@@ -756,16 +796,21 @@
 			{#if w}<img src={w} alt="" />
 			{:else if poster(i)}<img class="blurred" src={poster(i)} alt="" /><img class="mini" src={poster(i)} alt="" />{/if}
 			{#if preview.video}
-				<iframe class:shown={preview.playing} src={embed(preview.video)} title={tx.trailer} allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" onload={listen}></iframe>
+				<iframe bind:this={player} class:shown={preview.playing} src={embed(preview.video, preview.from)} title={tx.trailer} allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" onload={listen}></iframe>
+			{/if}
+			{#if preview.playing}
+				<button type="button" class="sound" aria-label={preview.muted ? tx.sound_on : tx.sound_off} title={preview.muted ? tx.sound_on : tx.sound_off} onclick={() => sound(preview!.muted)}>
+					<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" />{#if preview.muted}<path d="m22 9-6 6M16 9l6 6" />{:else}<path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />{/if}</svg>
+				</button>
 			{/if}
 		</div>
-		<!-- the whole card opens it (as the banner); its trailer button above -->
+		<!-- the whole card opens it (as the banner); its trailer and sound buttons above -->
 		<button type="button" class="hit" aria-label={titleId(i) && !requesting ? tx.explore_open : name(i)} onclick={() => openItem(i)}></button>
 		<div class="p-body">
 			<strong>{name(i)}</strong>
 			{#if meta(i)}<span class="muted small">{meta(i)}</span>{/if}
 			{#if about(i)}<p class="small p-about">{about(i)}</p>{/if}
-			{#if i.video}
+			{#if i.video && !preview.playing && hasTrailer[trailerKey(i)]}
 				<div class="buttons">
 					<button type="button" class="small" onclick={() => playTrailer(i)}>▶ {tx.trailer}</button>
 				</div>
@@ -1333,6 +1378,25 @@
 	}
 	.screen iframe.shown {
 		opacity: 1;
+	}
+	.sound {
+		position: absolute;
+		right: 0.5rem;
+		top: 0.5rem; /* (clear of YouTube's own title, buttons and logo) */
+		z-index: 2; /* (above the card's tap) */
+		display: grid;
+		place-items: center;
+		width: 2rem;
+		height: 2rem;
+		min-height: 0;
+		padding: 0;
+		border-radius: 50%;
+		border: 0;
+		background: rgb(0 0 0 / 0.6);
+		color: #fff;
+	}
+	.sound:hover {
+		background: rgb(0 0 0 / 0.8);
 	}
 	.screen iframe,
 	.screen img {

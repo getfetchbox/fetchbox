@@ -1,0 +1,175 @@
+{
+	"config": {
+		"tmdb": {
+			"api_key": null,
+			"language": "en-US",
+			"include_adult": false
+		},
+		"tvdb": {
+			"api_key": null,
+			"pin": null
+		},
+		"search": {
+			"min_seeders": 1,
+			"live_seeders": true,
+			"season_pack_share": 1.0,
+			"automatic": true,
+			"missing_every_hours": 6,
+			"upgrade_every_hours": 24,
+			"retry_alternatives": 3
+		},
+		"storage": {
+			"recycle_days": 7,
+			"keep_after_watched_days": 2,
+			"keep_remove_when_deleted": true,
+			"rename_existing": false
+		},
+		"updates": {
+			"check": true,
+			"auto_install": false,
+			"plugins": {}
+		},
+		"network": {
+			"trusted_proxies": [],
+			"auth_header": null,
+			"public_url": null,
+			"block_private_webhooks": false,
+			"api_websites": "none",
+			"api_website_list": []
+		},
+		"music": {
+			"folder": "artist/album (year)",
+			"track": "nn - title",
+			"disc_folders": true,
+			"type_folders": false
+		},
+		"subtitles": {
+			"keep": true,
+			"languages": [
+				"en"
+			]
+		},
+		"setup": {
+			"dismissed": false
+		},
+		"watchlist": {
+			"movie_profile_id": null,
+			"series_profile_id": null,
+			"series_mode": "all",
+			"ask_first": false,
+			"client_id": "",
+			"trakt_client_id": null
+		},
+		"rules": {
+			"never": [],
+			"prefer_protocol": "either",
+			"movie": {
+				"default_profile_id": null,
+				"never": [],
+				"must": [],
+				"prefer": [],
+				"patterns": [],
+				"series_mode": "all",
+				"minimum_availability": "released",
+				"album_kinds": [
+					"album"
+				],
+				"search_on_add": true,
+				"choose_by": [
+					"kind",
+					"prefer",
+					"seeders",
+					"indexer",
+					"size"
+				],
+				"qualities": [],
+				"cutoff": null,
+				"size_allowance": null,
+				"sizes": {},
+				"scoring": {
+					"preset": "",
+					"groups": {},
+					"scores": {},
+					"custom": [],
+					"min_score": null,
+					"upgrade_until": false,
+					"until_score": null
+				}
+			},
+			"series": {
+				"default_profile_id": null,
+				"never": [],
+				"must": [],
+				"prefer": [],
+				"patterns": [],
+				"series_mode": "all",
+				"minimum_availability": "released",
+				"album_kinds": [
+					"album"
+				],
+				"search_on_add": true,
+				"choose_by": [
+					"kind",
+					"prefer",
+					"seeders",
+					"indexer",
+					"size"
+				],
+				"qualities": [],
+				"cutoff": null,
+				"size_allowance": null,
+				"sizes": {},
+				"scoring": {
+					"preset": "",
+					"groups": {},
+					"scores": {},
+					"custom": [],
+					"min_score": null,
+					"upgrade_until": false,
+					"until_score": null
+				}
+			},
+			"music": {
+				"default_profile_id": null,
+				"never": [],
+				"must": [],
+				"prefer": [],
+				"patterns": [],
+				"series_mode": "all",
+				"minimum_availability": "released",
+				"album_kinds": [
+					"album"
+				],
+				"search_on_add": false,
+				"choose_by": [
+					"kind",
+					"prefer",
+					"seeders",
+					"indexer",
+					"size"
+				],
+				"qualities": [],
+				"cutoff": null,
+				"size_allowance": null,
+				"sizes": {},
+				"scoring": {
+					"preset": "",
+					"groups": {},
+					"scores": {},
+					"custom": [],
+					"min_score": null,
+					"upgrade_until": false,
+					"until_score": null
+				}
+			},
+			"kinds": {}
+		},
+		"requests": {
+			"sign_in": [
+				"password"
+			],
+			"plex_open": false
+		}
+	},
+	"overridden": []
+}

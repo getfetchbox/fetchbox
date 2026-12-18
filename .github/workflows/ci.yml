@@ -46,6 +46,9 @@ jobs:
           git diff --exit-code -- openapi.json src/lib/schema.d.ts
       - run: npm run check
       - run: npm run build
+      # the built app in a browser (tests/: its API and YouTube's player stood in)
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm test
 
   test:
     # Pull requests: Linux, Python 3.12 (quick). Pushes to main and release branches: every

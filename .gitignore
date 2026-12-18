@@ -23,3 +23,5 @@ data/
 secrets.key
 node_modules/
 src/fetchbox/static/
+web/test-results/
+web/playwright-report/
