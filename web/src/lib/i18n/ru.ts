@@ -1433,6 +1433,8 @@ export const messages: Messages = {
 	explore_more_info: 'Подробнее',
 	explore_justwatch: 'Где что смотреть: JustWatch, через TMDB.',
 	explore_left: 'Прокрутить влево',
+	sound_on: 'Включить звук',
+	sound_off: 'Выключить звук',
 	explore_right: 'Прокрутить вправо',
 	explore_new_on: (service: unknown) => `Новое на ${sv(service)} на этой неделе`,
 	explore_popular_week: 'Популярное на этой неделе',

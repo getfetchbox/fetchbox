@@ -1421,6 +1421,8 @@ export const en = {
 	explore_more_info: 'More info',
 	explore_justwatch: 'Where each one streams: JustWatch, through TMDB.',
 	explore_left: 'Scroll left',
+	sound_on: 'Turn the sound on',
+	sound_off: 'Turn the sound off',
 	explore_right: 'Scroll right',
 	explore_new_on: (service: unknown) => `New this week on ${sv(service)}`,
 	explore_popular_week: 'Popular this week',

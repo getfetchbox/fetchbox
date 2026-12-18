@@ -1435,6 +1435,8 @@ export const messages: Messages = {
 	explore_more_info: '詳細',
 	explore_justwatch: '配信先の情報：JustWatch（TMDB 経由）。',
 	explore_left: '左へ',
+	sound_on: '音を出す',
+	sound_off: '音を消す',
 	explore_right: '右へ',
 	explore_new_on: (service: unknown) => `今週 ${sv(service)} で新着`,
 	explore_popular_week: '今週の人気',
