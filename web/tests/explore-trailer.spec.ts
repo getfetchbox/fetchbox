@@ -25,16 +25,28 @@ const ITEMS = [
 	movie(101, 'First Film'),
 	movie(102, 'Second Film'),
 	{ ...movie(103, 'No Trailer Film'), backdrop_url: 'http://fetchbox.test/still.png' },
-	movie(104, 'Slow Film')
+	movie(104, 'Slow Film'),
+	movie(105, 'Blocked Film'),
+	movie(106, 'Removed Film')
 ];
 // each film's trailer (the fake player's video ids: "never-plays" never starts)
-const TRAILERS: Record<string, string | null> = { '101': 'first-trailer', '102': 'second-trailer', '103': null, '104': 'never-plays' };
+const TRAILERS: Record<string, string | null> = {
+	'101': 'first-trailer',
+	'102': 'second-trailer',
+	'103': null,
+	'104': 'never-plays',
+	'105': 'embed-blocked', // (its uploader allows it on YouTube only)
+	'106': 'removed'
+};
+// the details the page asked for (the banner's: the server says, so none)
+let asked: string[] = [];
 
 // the banner's one title (set by a test before it opens the page)
 let hero: unknown[] = [];
 
 test.beforeEach(async ({ page }) => {
 	hero = [];
+	asked = [];
 	await serve(page, {
 		'trending/kinds': [{ id: 'movie', name: 'Movies', popular: '', popular_windows: true }],
 		'trending/explore': () => ({
@@ -49,7 +61,7 @@ test.beforeEach(async ({ page }) => {
 		...Object.fromEntries(
 			Object.entries(TRAILERS).map(([id, video]) => [
 				`discovery/movies/${id}`,
-				{ ...movie(Number(id), 'x'), trailers: video ? [{ url: `https://www.youtube.com/watch?v=${video}`, name: null, type: 'Trailer', official: true }] : [], trailer_url: null }
+				() => (asked.push(id), { ...movie(Number(id), 'x'), trailers: video ? [{ url: `https://www.youtube.com/watch?v=${video}`, name: null, type: 'Trailer', official: true }] : [], trailer_url: null })
 			])
 		)
 	});
@@ -112,15 +124,43 @@ test('the Trailer button shows while a trailer has not started', async ({ page }
 	await expect(card(page).getByRole('button', { name: '▶ Trailer', exact: true })).toBeVisible();
 });
 
-test('the banner: a Trailer button only for a title with a trailer', async ({ page }) => {
+test('the banner: a Trailer button only for a title the server says has one', async ({ page }) => {
 	const banner = page.locator('.hero');
-	hero = [ITEMS[2]];
+	const button = banner.getByRole('button', { name: '▶ Trailer', exact: true });
+	hero = [{ ...ITEMS[2], has_trailer: false }];
 	await page.goto('/add');
 	await expect(banner).toContainText('No Trailer Film');
 	await page.waitForTimeout(500);
-	await expect(banner.getByRole('button', { name: '▶ Trailer', exact: true })).toHaveCount(0);
-	hero = [ITEMS[0]];
+	await expect(button).toHaveCount(0);
+	hero = [{ ...ITEMS[0], has_trailer: true }];
 	await page.goto('/add?again');
 	await expect(banner).toContainText('First Film');
-	await expect(banner.getByRole('button', { name: '▶ Trailer', exact: true })).toBeVisible();
+	await expect(button).toBeVisible();
+	expect(asked).toEqual([]); // (the server told: nothing asked)
+	// a server that couldn't tell (null): the page asks
+	hero = [{ ...ITEMS[0], has_trailer: null }];
+	await page.goto('/add?once-more');
+	await expect(button).toBeVisible();
+	expect(asked).toEqual(['101']);
+});
+
+test('a trailer YouTube plays only on YouTube: Watch on YouTube instead', async ({ page }) => {
+	await page.goto('/add');
+	await poster(page, 'Blocked Film').hover();
+	await expect(card(page)).toHaveAttribute('aria-label', 'Blocked Film');
+	const link = card(page).getByRole('link', { name: /Watch on YouTube/ });
+	await expect(link).toHaveAttribute('href', 'https://www.youtube.com/watch?v=embed-blocked');
+	await expect(link).toHaveAttribute('target', '_blank');
+	await expect(card(page).locator('iframe')).toHaveCount(0); // (the picture stays)
+	await expect(card(page).getByRole('button', { name: '▶ Trailer', exact: true })).toHaveCount(0);
+});
+
+test('a trailer that is gone from YouTube: no button at all', async ({ page }) => {
+	await page.goto('/add');
+	await poster(page, 'Removed Film').hover();
+	await expect(card(page)).toHaveAttribute('aria-label', 'Removed Film');
+	await page.waitForTimeout(800);
+	await expect(card(page).locator('iframe')).toHaveCount(0);
+	await expect(card(page).getByRole('button', { name: '▶ Trailer', exact: true })).toHaveCount(0);
+	await expect(card(page).getByRole('link', { name: /Watch on YouTube/ })).toHaveCount(0);
 });

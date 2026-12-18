@@ -3830,6 +3830,18 @@
       "title": "Genre Ids",
       "type": "array"
      },
+     "has_trailer": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The banner's titles (and the same titles in the rows): whether it has a trailer to play (YouTube); null: not looked up, or the lookup failed",
+      "title": "Has Trailer"
+     },
      "kind": {
       "enum": [
        "movie",

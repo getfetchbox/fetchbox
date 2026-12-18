@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from functools import partial
 from typing import TYPE_CHECKING, Any, Literal
+from urllib.parse import parse_qs, urlsplit
 
 import structlog
 from pydantic import BaseModel, Field
@@ -44,6 +45,7 @@ KEEP_OPEN = {"series": 3 * 3600.0, "movie": 12 * 3600.0}
 ROW_ITEMS = 20
 MIN_ROW = 4  # a row with fewer isn't shown
 HERO_ITEMS = 5
+TRAILER_WAIT = 20.0  # s: the banner's trailers looked up (when kept lists are read)
 MAX_SERVICES = 7
 OPEN_SHOWS = 150  # without a key: the most popular shows of the week looked up on Wikidata
 OPEN_TILES = 10
@@ -132,6 +134,11 @@ class ExploreItem(TitleSummary):
     backdrop_url: str | None = Field(None, description="Its wide picture, when there's one")
     genre_ids: list[int] = Field(default_factory=list)
     title_id: str | None = Field(None, description="In the library already: its title")
+    has_trailer: bool | None = Field(
+        None,
+        description="The banner's titles (and the same titles in the rows): whether it has a "
+        "trailer to play (YouTube); null: not looked up, or the lookup failed",
+    )
 
 
 class ExploreRow(BaseModel):
@@ -299,10 +306,31 @@ class Explore:
     async def _read(self, kind: Video, last: tuple[int, str] | None) -> _Kept:
         p = self.discovery.provider()
         if isinstance(p, TmdbProvider):
-            return _Kept(time.monotonic(), await self._read_tmdb(p, kind, last))
-        if isinstance(p, OpenProvider):
-            return await self._read_open(p, kind)
-        return _Kept(time.monotonic(), ExploreOut(available=False))
+            got = _Kept(time.monotonic(), await self._read_tmdb(p, kind, last))
+        elif isinstance(p, OpenProvider):
+            got = await self._read_open(p, kind)
+        else:
+            return _Kept(time.monotonic(), ExploreOut(available=False))
+        await self._trailers(kind, got.out.hero)
+        return got
+
+    async def _trailers(self, kind: Video, hero: list[ExploreItem]) -> None:
+        """Mark the banner's titles with whether each has a trailer (read with the lists, once
+        for everyone, so the page needn't ask about each); one not read stays unknown."""
+
+        async def one(item: ExploreItem) -> None:
+            try:
+                d = await (self.discovery.movie(item.tmdb_id) if kind == "movie"
+                           else self.discovery.series(item.tmdb_id))  # fmt: skip
+            except Exception as exc:  # (unknown: the page looks it up itself)
+                log.debug("explore.trailer_unknown", tmdb_id=item.tmdb_id, error=repr(exc))
+                return
+            urls = [v.url for v in d.trailers or []] or ([d.trailer_url] if d.trailer_url else [])
+            item.has_trailer = any(youtube_id(u) for u in urls)
+
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout(TRAILER_WAIT):
+                await asyncio.gather(*(one(i) for i in hero))
 
     # ---- with TMDB ----------------------------------------------------------------------------
 
@@ -492,6 +520,19 @@ class Explore:
             moods=_mood_tiles(kind, by_mood, taken),
         )
         return _Kept(time.monotonic(), out, pool, by_mood)
+
+
+def youtube_id(url: str | None) -> str | None:
+    """A YouTube watch link's video id (youtube.com/watch?v=..., youtu.be/...), else None."""
+    if not url:
+        return None
+    u = urlsplit(url)
+    host = (u.hostname or "").lower()
+    if host == "youtu.be":
+        return u.path.lstrip("/") or None
+    if host == "youtube.com" or host.endswith(".youtube.com"):
+        return next(iter(parse_qs(u.query).get("v") or []), None)
+    return None
 
 
 async def _films(p: OpenProvider, start: date, end: date) -> list[ExploreItem]:
