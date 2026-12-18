@@ -69,12 +69,37 @@
 				locale: { videoUnavailable: tx.trailer_cant_play_here, watchVideo: tx.watch_on_youtube.replace('YouTube', '{provider}') }
 			}
 		});
+	// A trailer plays as its slide is shown (opening the viewer, or an arrow, is the click a
+	// browser wants before sound); one left is paused by Shoji, and carries on where it was
+	// when it's shown again. Its player is ready a moment after the slide: tried till then.
+	type Playable = HTMLElement & { play?: () => unknown; paused?: boolean };
+	let playing = 0;
+	function playShown(g: Gallery) {
+		const mine = ++playing;
+		const until = Date.now() + 15000;
+		const attempt = () => {
+			if (mine !== playing || !g.isOpen) return;
+			const player = g.getActiveMedia()?.querySelector<Playable>('.shoji-slide-provider-video');
+			if (!player) return; // (a picture)
+			if (typeof player.play === 'function') {
+				if (player.paused !== false) Promise.resolve(player.play()).catch(() => {});
+				return;
+			}
+			if (Date.now() < until) setTimeout(attempt, 200);
+		};
+		attempt();
+	}
 	// (a reinit() clears listeners: attached again after one)
 	const wire = (g: Gallery) => {
 		g.on('afterSlide', ({ to }) => {
 			if (at !== null) at = to;
+			playShown(g);
 		});
-		g.on('close', () => (at = null));
+		g.on('afterOpen', () => playShown(g));
+		g.on('close', () => {
+			playing++;
+			at = null;
+		});
 	};
 	let counterShown = true;
 	$effect(() => {
