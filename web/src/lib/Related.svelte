@@ -205,6 +205,7 @@
 		scrollbar-width: none;
 		padding: 0.4rem 0.4rem 0.2rem;
 		margin: -0.4rem -0.4rem 0;
+		scroll-padding-inline: 0.4rem; /* (snap to the padding's edge: the first poster's place is 0) */
 	}
 	.scroller::-webkit-scrollbar {
 		display: none;
