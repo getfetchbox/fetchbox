@@ -164,3 +164,23 @@ test('a trailer that is gone from YouTube: no button at all', async ({ page }) =
 	await expect(card(page).getByRole('button', { name: '▶ Trailer', exact: true })).toHaveCount(0);
 	await expect(card(page).getByRole('link', { name: /Watch on YouTube/ })).toHaveCount(0);
 });
+
+test('the sound: on until you mute it, and muted for the next cards until you unmute', async ({ page }) => {
+	await page.goto('/add');
+	await page.getByRole('heading').first().click(); // (a click on the page: sound allowed)
+	await poster(page, 'First Film').hover();
+	const sound = card(page).locator('.sound');
+	await expect(sound).toHaveAttribute('aria-label', 'Turn the sound off'); // (playing with sound)
+	await sound.click();
+	await expect(sound).toHaveAttribute('aria-label', 'Turn the sound on');
+	await page.mouse.move(2, 2);
+	await poster(page, 'Second Film').hover();
+	await expect(card(page).locator('iframe')).toHaveClass(/shown/);
+	await page.waitForTimeout(400);
+	await expect(sound).toHaveAttribute('aria-label', 'Turn the sound on'); // (muted: kept)
+	await sound.click();
+	await page.mouse.move(2, 2);
+	await poster(page, 'First Film').hover();
+	await expect(card(page).locator('iframe')).toHaveClass(/shown/);
+	await expect(sound).toHaveAttribute('aria-label', 'Turn the sound off'); // (unmuted: kept)
+});

@@ -271,8 +271,11 @@ async def test_the_banner_says_which_titles_have_a_trailer() -> None:
     def got(*urls: str, link: str | None = None) -> Any:
         return SimpleNamespace(trailers=[SimpleNamespace(url=u) for u in urls], trailer_url=link)
 
+    slow = asyncio.Event()  # (the lookups answer only when let)
+
     async def movie(tmdb_id: int) -> Any:
         asked.append(tmdb_id)
+        await slow.wait()
         n = tmdb_id % 100
         if n == 0:
             return got("https://www.youtube.com/watch?v=abc")
@@ -285,6 +288,10 @@ async def test_the_banner_says_which_titles_have_a_trailer() -> None:
         raise MetadataError("unavailable", "TMDB unreachable")
 
     e.discovery.movie = movie  # type: ignore[attr-defined]
+    first = await asyncio.wait_for(e.get("movie"), 2)  # (not kept waiting for them)
+    assert all(h.has_trailer is None for h in first.hero)  # (unknown: the page asks)
+    slow.set()
+    await asyncio.gather(*e._marking)
     out = await e.get("movie")
     assert [h.has_trailer for h in out.hero] == [True, False, False, True, None]
     assert sorted(asked) == sorted(h.tmdb_id for h in out.hero)  # (the banner's only)

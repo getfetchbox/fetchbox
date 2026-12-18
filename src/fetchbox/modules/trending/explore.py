@@ -185,6 +185,7 @@ class Explore:
         self._kept: dict[tuple[str, ...], _Kept] = {}
         self._reading: dict[tuple[str, ...], asyncio.Task[_Kept]] = {}
         self._warming: asyncio.Task[None] | None = None
+        self._marking: set[asyncio.Task[None]] = set()  # the banners' trailers, looked up
         self.today: Any = date.today  # tests: a fixed day
 
     # ---- what's read, kept and refreshed ------------------------------------------------------
@@ -246,7 +247,8 @@ class Explore:
             self._warming = asyncio.create_task(go(), name="explore-warm")
 
     async def stop(self) -> None:
-        for t in [*self._reading.values(), *([self._warming] if self._warming else [])]:
+        for t in [*self._reading.values(), *([self._warming] if self._warming else []),
+                  *self._marking]:  # fmt: skip
             t.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await t
@@ -311,7 +313,12 @@ class Explore:
             got = await self._read_open(p, kind)
         else:
             return _Kept(time.monotonic(), ExploreOut(available=False))
-        await self._trailers(kind, got.out.hero)
+        # (after: the lists aren't kept waiting for it; until then the page asks itself)
+        task = asyncio.create_task(
+            self._trailers(kind, got.out.hero), name=f"explore-trailers-{kind}"
+        )
+        self._marking.add(task)
+        task.add_done_callback(self._marking.discard)
         return got
 
     async def _trailers(self, kind: Video, hero: list[ExploreItem]) -> None:

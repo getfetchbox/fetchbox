@@ -507,6 +507,14 @@
 	// the still picture stays until the player says it's playing; one that can't play here
 	// (not allowed embedded, gone) never shows its error screen
 	let player = $state<HTMLIFrameElement | null>(null);
+	// the speaker's choice, for the next cards too (this visit): with sound until you mute
+	// it (a browser lets the sound on only once you've clicked on the page: muted till then,
+	// and the speaker shows it)
+	let wantSound = true;
+	function speaker(on: boolean) {
+		wantSound = on;
+		sound(on);
+	}
 	function sound(on: boolean) {
 		if (!preview || !player) return;
 		player.contentWindow?.postMessage(JSON.stringify({ event: 'command', func: on ? 'unMute' : 'mute', args: [] }), YT);
@@ -538,9 +546,10 @@
 			}
 			if (m.info?.playerState === 1 && !preview.playing) {
 				preview = { ...preview, playing: true };
-				// (it starts muted: the browser plays nothing else by itself; with sound once
-				// you've clicked on the page, which lets it)
-				if (navigator.userActivation?.hasBeenActive) sound(true);
+				// (it starts muted, as browsers play nothing else by themselves; with sound
+				// then, unless you muted an earlier one. Not before a click on the page: the
+				// browser would pause it rather than let it make a sound)
+				if (wantSound && navigator.userActivation?.hasBeenActive) sound(true);
 			}
 			// (the speaker shows what the player says: a browser can refuse the sound)
 			if (typeof m.info?.muted === 'boolean' && preview?.muted !== m.info.muted) preview = { ...preview!, muted: m.info.muted };
@@ -816,7 +825,7 @@
 				<iframe bind:this={player} class:shown={preview.playing} src={embed(preview.video, preview.from)} title={tx.trailer} allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" onload={listen}></iframe>
 			{/if}
 			{#if preview.playing}
-				<button type="button" class="sound" aria-label={preview.muted ? tx.sound_on : tx.sound_off} title={preview.muted ? tx.sound_on : tx.sound_off} onclick={() => sound(preview!.muted)}>
+				<button type="button" class="sound" aria-label={preview.muted ? tx.sound_on : tx.sound_off} title={preview.muted ? tx.sound_on : tx.sound_off} onclick={() => speaker(preview!.muted)}>
 					<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" />{#if preview.muted}<path d="m22 9-6 6M16 9l6 6" />{:else}<path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />{/if}</svg>
 				</button>
 			{/if}
