@@ -301,3 +301,55 @@ test('a trailer with no 1280x720 frame: its 480x360 one', async ({ page }) => {
 	const picture = await bannerWith(page, 'above-below', true);
 	await expect(picture).toHaveAttribute('src', 'https://i.ytimg.com/vi/above-below/hq2.jpg');
 });
+
+
+// ---- the big player (Shoji): each trailer plays as its slide is shown ----
+
+// YouTube's player script, stood in: players that are ready at once, play and pause when
+// told, and record it (window.calls: [video id, what])
+const IFRAME_API = `
+window.calls = [];
+window.YT = { PlayerState: { ENDED: 0, PLAYING: 1, PAUSED: 2 }, Player: class {
+	constructor(el, opts) {
+		this.id = opts.videoId; this.ev = opts.events || {}; this.muted = false;
+		calls.push([this.id, 'made']);
+		setTimeout(() => this.ev.onReady && this.ev.onReady(), 30);
+	}
+	playVideo() { calls.push([this.id, 'play']); this.ev.onStateChange && this.ev.onStateChange({ data: 1 }); }
+	pauseVideo() { calls.push([this.id, 'pause']); this.ev.onStateChange && this.ev.onStateChange({ data: 2 }); }
+	mute() { this.muted = true; } unMute() { this.muted = false; } isMuted() { return this.muted; }
+	setVolume() {} unloadModule() {} destroy() { calls.push([this.id, 'destroyed']); }
+} };
+window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIReady();
+`;
+
+test('the big player plays each trailer as its slide is shown, and carries on with one shown again', async ({ page }) => {
+	await page.route('https://www.youtube.com/iframe_api', (route) =>
+		route.fulfill({ status: 200, contentType: 'text/javascript', body: IFRAME_API })
+	);
+	await page.route('**/api/v1/discovery/movies/101', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				...movie(101, 'x'),
+				trailer_url: null,
+				trailers: ['one', 'two', 'three'].map((v) => ({ url: `https://www.youtube.com/watch?v=${v}`, name: v, type: 'Trailer', official: true }))
+			})
+		})
+	);
+	hero = [{ ...ITEMS[0], has_trailer: true }];
+	await page.goto('/add');
+	await page.locator('.hero').getByRole('button', { name: '▶ Trailer', exact: true }).click();
+	const calls = () => page.evaluate(() => (window as unknown as { calls: string[][] }).calls ?? []);
+	await expect.poll(calls).toContainEqual(['one', 'play']);
+	await page.keyboard.press('ArrowRight');
+	await expect.poll(calls).toContainEqual(['two', 'play']);
+	expect(await calls()).toContainEqual(['one', 'pause']);
+	const made = (await calls()).filter(([, what]) => what === 'made').length;
+	await page.keyboard.press('ArrowLeft');
+	await expect.poll(async () => (await calls()).filter(([id, what]) => id === 'one' && what === 'play').length).toBe(2);
+	// (the same player, carried on: not made again)
+	expect((await calls()).filter(([, what]) => what === 'made').length).toBe(made);
+	expect(await calls()).toContainEqual(['two', 'pause']);
+});
