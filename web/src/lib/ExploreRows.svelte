@@ -327,6 +327,51 @@
 		const t = setInterval(() => (at = (at + 1) % n), 8000);
 		return () => clearInterval(t);
 	});
+	// A film's wide picture from its trailer (no TMDB key): the frame YouTube takes from the
+	// middle of the video (a scene, unlike the uploader's thumbnail). A film wider or narrower
+	// than the frame has black bars in it: the picture is enlarged just past them, measured on
+	// the picture itself (YouTube allows reading its pixels).
+	function trim(e: Event) {
+		const img = e.currentTarget as HTMLImageElement;
+		if (!img.src.startsWith('https://i.ytimg.com/')) return;
+		try {
+			const W = 128, H = 72;
+			const c = document.createElement('canvas');
+			c.width = W;
+			c.height = H;
+			const g = c.getContext('2d', { willReadFrequently: true })!;
+			g.drawImage(img, 0, 0, W, H);
+			const px = g.getImageData(0, 0, W, H).data;
+			const black = (x: number, y: number) => {
+				const k = (y * W + x) * 4;
+				return px[k] + px[k + 1] + px[k + 2] < 54;
+			};
+			// a line is part of a bar when nearly all of it is near black
+			const row = (y: number) => { let n = 0; for (let x = 0; x < W; x++) n += +black(x, y); return n / W > 0.94; };
+			const col = (x: number) => { let n = 0; for (let y = 0; y < H; y++) n += +black(x, y); return n / H > 0.94; };
+			let top = 0, bottom = 0, left = 0, right = 0;
+			while (top < H / 3 && row(top)) top++;
+			while (bottom < H / 3 && row(H - 1 - bottom)) bottom++;
+			while (left < W / 3 && col(left)) left++;
+			while (right < W / 3 && col(W - 1 - right)) right++;
+			// bars come in pairs (a dark scene's one dark edge isn't one)
+			const v = Math.abs(top - bottom) <= 2 && top >= 2 ? top + bottom : 0;
+			const h = Math.abs(left - right) <= 3 && left >= 2 ? left + right : 0;
+			const scale = Math.min(1.6, Math.max(H / (H - v), W / (W - h)));
+			if (scale > 1.01) {
+				img.style.transformOrigin = `${((left + W - right) / 2 / W) * 100}% ${((top + H - bottom) / 2 / H) * 100}%`;
+				img.style.transform = `scale(${scale * 1.04})`; // (a little more: no dark seam at the edge)
+			}
+		} catch {
+			// (not readable: shown as it is)
+		}
+	}
+	// (none 1280x720: its 480x360 version; that one's bars above and below fall outside the cut)
+	function smaller(e: Event) {
+		const img = e.currentTarget as HTMLImageElement;
+		const m = /\/maxres([123])\.jpg$/.exec(img.src);
+		if (m) img.src = img.src.replace(m[0], `/hq${m[1]}.jpg`);
+	}
 	const hero = $derived(data?.hero[at] ?? null);
 	// (the banner's title: whether it has a trailer, for its button: the server says, with
 	// the rows; asked here only when it couldn't tell)
@@ -780,7 +825,7 @@
 		{@const w = wide(hero)}
 		<section class="hero" class:tall={!w} class:square-hero={!w && data.square} aria-label={data.rows[0]?.name} use:swipe={(dir) => data && (at = (at + dir + data.hero.length) % data.hero.length)} onpointerenter={() => (resting = true)} onpointerleave={() => (resting = false)}>
 			{#key hero.key}
-				{#if w}<img class="backdrop" src={w} alt="" />
+				{#if w}<img class="backdrop" src={w} alt="" crossorigin={w.startsWith('https://i.ytimg.com/') ? 'anonymous' : undefined} onload={trim} onerror={smaller} />
 				{:else}
 					<!-- no wide picture (films without a TMDB key, albums, books): its poster (or
 					     cover), over a blurred copy -->
@@ -833,7 +878,7 @@
 	{@const w = wide(i)}
 	<div class="preview" class:square={data?.square} style:left="{preview.left}px" style:top="{preview.top}px" style:width="{preview.width}px" role="dialog" aria-label={name(i)} tabindex="-1" onpointerleave={leave}>
 		<div class="screen">
-			{#if w}<img src={w} alt="" />
+			{#if w}<img src={w} alt="" crossorigin={w.startsWith('https://i.ytimg.com/') ? 'anonymous' : undefined} onload={trim} onerror={smaller} />
 			{:else if poster(i)}<img class="blurred" src={poster(i)} alt="" /><img class="mini" src={poster(i)} alt="" />{/if}
 			{#if preview.video}
 				<iframe bind:this={player} class:shown={preview.playing} src={embed(preview.video, preview.from)} title={tx.trailer} allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" onload={listen}></iframe>
@@ -867,9 +912,11 @@
 		position: relative;
 		overflow: hidden;
 		border-radius: 14px;
-		aspect-ratio: 21 / 8;
+		/* (the pictures' own shape, as tall as most of the window: little of them cut) */
+		width: 100%; /* (a short window limits its height, never its width) */
+		aspect-ratio: 16 / 9;
 		min-height: 17rem;
-		max-height: 30rem;
+		max-height: 80svh;
 		background: var(--surface-2);
 		margin: 0.25rem 0 1.75rem;
 	}
