@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	// One picture of a set, and what it is ("Scene 2", "#61"); or a video (a YouTube
 	// address: a trailer), played in the same viewer
-	export type Slide = { url: string; alt: string; video?: string };
+	export type Slide = { url: string; alt: string; video?: string; start?: number };
 </script>
 
 <script lang="ts">
@@ -17,7 +17,7 @@
 	import { Video } from '@michaelyagi/shoji/plugins/video';
 	import { Zoom } from '@michaelyagi/shoji/plugins/zoom';
 	import '@michaelyagi/shoji/style.css';
-	import { tx } from '#lib/i18n/index.svelte.ts';
+	import { i18n, tx } from '#lib/i18n/index.svelte.ts';
 	import { localUrl } from '#lib/i18n/links.ts';
 	import { fitting, small } from './imageSizes.ts';
 
@@ -39,7 +39,7 @@
 		slides.map((s) => {
 			const id = s.video ? youtubeId(s.video) : null;
 			return id
-				? { id: s.video!, src: s.video!, alt: s.alt, video: { provider: 'youtube' as const, id, url: localUrl(s.video!) } }
+				? { id: s.video!, src: s.video!, alt: s.alt, video: { provider: 'youtube' as const, id, url: localUrl(s.video!), ...(s.start ? { start: s.start } : {}) } }
 				: { id: s.url, src: fitting(s.url), thumb: small(s.url), alt: s.alt };
 		})
 	);
@@ -62,6 +62,10 @@
 			video: {
 				onEmbedError: 'open',
 				noCookie: true,
+				// YouTube's own settings: no captions (it shows them by itself when muted, or as
+				// the viewer's account asks), its text in Fetchbox's language
+				captions: 'off',
+				language: i18n.lang,
 				locale: { videoUnavailable: tx.trailer_cant_play_here, watchVideo: tx.watch_on_youtube.replace('YouTube', '{provider}') }
 			}
 		});

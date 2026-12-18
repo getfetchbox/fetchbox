@@ -409,11 +409,14 @@
 		}
 		return p;
 	}
-	let playing = $state<S['Video'][] | null>(null);
+	let playing = $state<(S['Video'] & { start?: number })[] | null>(null);
 	async function playTrailer(i: Item) {
 		closePreview();
 		const t = await trailersOf(i);
-		if (t.length) playing = t;
+		// (the one a card's preview played: from where it got to)
+		const first = youtubeId(t[0]?.url);
+		const at = first ? Math.floor(watched.get(first) ?? 0) : 0;
+		if (t.length) playing = at ? [{ ...t[0], start: at }, ...t.slice(1)] : t;
 	}
 
 	// ---- the preview (a mouse resting on a poster): over the page, its trailer playing muted
@@ -439,6 +442,7 @@
 			const top = Math.max(8, Math.min(at.top, window.innerHeight - 380));
 			lift = at.top - top;
 			preview = { item: i, left, top, width, video: null, from: 0, playing: false, muted: true };
+			lastState = null;
 			// (the card as kept: $state hands back a proxy, never the object put in, so it's
 			// told by what it is, not by being i; null or another poster's: closed meanwhile)
 			const opened = preview;
@@ -500,7 +504,7 @@
 	}
 	const YT = 'https://www.youtube-nocookie.com';
 	const embed = (id: string, from: number) =>
-		`${YT}/embed/${id}?autoplay=1&mute=1&controls=0&playsinline=1&loop=1&playlist=${id}&modestbranding=1&rel=0&start=${from}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+		`${YT}/embed/${id}?autoplay=1&mute=1&controls=0&playsinline=1&loop=1&playlist=${id}&modestbranding=1&rel=0&start=${from}&hl=${encodeURIComponent(i18n.lang)}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
 	// each trailer's place is kept (this visit): coming back to its poster carries on from it
 	const watched = new Map<string, number>();
 	const lengths = new Map<string, number>();
@@ -517,8 +521,13 @@
 	}
 	function sound(on: boolean) {
 		if (!preview || !player) return;
-		player.contentWindow?.postMessage(JSON.stringify({ event: 'command', func: on ? 'unMute' : 'mute', args: [] }), YT);
+		command(on ? 'unMute' : 'mute');
 		preview = { ...preview, muted: !on };
+	}
+	const PREVIEW_VOLUME = 50;
+	let lastState: number | null = null; // the card's player's (-1 unstarted, 1 playing, ...)
+	function command(func: string, ...args: unknown[]) {
+		player?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), YT);
 	}
 	function listen(e: Event) {
 		(e.currentTarget as HTMLIFrameElement).contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), YT);
@@ -544,8 +553,13 @@
 				if (at > (lengths.get(id) ?? Infinity) - 10) watched.delete(id);
 				else watched.set(id, at);
 			}
+			// each time it starts playing (again after a loop): captions off, as the player's
+			// own setting (YouTube shows them by itself when muted)
+			if (m.info?.playerState === 1 && lastState !== 1) command('unloadModule', 'captions');
+			if (typeof m.info?.playerState === 'number') lastState = m.info.playerState;
 			if (m.info?.playerState === 1 && !preview.playing) {
 				preview = { ...preview, playing: true };
+				command('setVolume', PREVIEW_VOLUME); // (quieter than the big player)
 				// (it starts muted, as browsers play nothing else by themselves; with sound
 				// then, unless you muted an earlier one. Not before a click on the page: the
 				// browser would pause it rather than let it make a sound)
@@ -884,6 +898,8 @@
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
+		/* (cut mostly from the bottom: heads and faces sit high in most stills) */
+		object-position: center 25%;
 		animation: fade 0.6s ease;
 	}
 	.shade {
