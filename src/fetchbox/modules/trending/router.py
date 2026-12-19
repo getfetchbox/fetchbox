@@ -20,6 +20,7 @@ from fetchbox.modules.trending.explore import MOODS, Explore, ExploreItem, Explo
 from fetchbox.modules.trending.names import search_text
 from fetchbox.modules.trending.personal import Who
 from fetchbox.modules.trending.popular import PopularLists
+from fetchbox.modules.trending.ready import Mark, Ready, ReadyOut
 from fetchbox.modules.trending.schemas import TrendingAlbum, TrendingArtist, TrendingHit
 from fetchbox.modules.trending.service import MATCH_TOP, TRENDING_JOB, TrendingService, best
 from fetchbox.modules.trending.shelves import ShelfItem, Shelves, ShelvesOut
@@ -517,3 +518,38 @@ async def shelves_tile(
     """A genre's or a mood's titles (a tile's ``ref``), a page at a time (none: the end)."""
     sh: Shelves = request.app.state.shelves
     return await sh.tile(kind, ref, page)
+
+
+@router.get("/downloadable", response_model=ReadyOut, dependencies=_read)
+async def downloadable(request: Request) -> ReadyOut:
+    """The titles known to be downloadable now, for a mark on their posters: a release in
+    the top of the type's default quality list (a video list's resolution, music's format),
+    passing the Download rules, with at least Fewest seeders (Usenet: as it is). Known from
+    the indexers' newest releases (Trending's feeds, seen in the last 2 days) and from titles
+    checked lately (GET /trending/downloadable/check). Not listed: not known to be."""
+    ready: Ready = request.app.state.ready
+    return await ready.known()
+
+
+@router.get(
+    "/downloadable/check",
+    response_model=Mark | None,
+    dependencies=[Depends(require("releases:read"))],
+)
+async def downloadable_check(
+    request: Request,
+    kind: Literal["movie", "series", "music"],
+    tmdb_id: int | None = Query(None, gt=0, description="A movie or show"),
+    artist: str = Query("", max_length=300, description="An album's artist"),
+    album: str = Query("", max_length=300, description="The album"),
+    mbid: str = Query("", max_length=36, description="The album's MusicBrainz id, if known"),
+) -> Mark | None:
+    """Whether one title is downloadable now: the indexers searched for it (a show: its
+    newest episode out; an album by its artist and name). Kept 3 hours; null: not now, or
+    nothing to search (no indexers)."""
+    ready: Ready = request.app.state.ready
+    if kind == "music" and not (artist.strip() and album.strip()):
+        raise ProblemError(422, "Validation Failed", "an artist and an album")
+    if kind != "music" and tmdb_id is None:
+        raise ProblemError(422, "Validation Failed", "a tmdb_id")
+    return await ready.check(kind, tmdb_id=tmdb_id, artist=artist, album=album, mbid=mbid)

@@ -20,6 +20,8 @@
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { local, loadFound } from '#lib/i18n/found.svelte.ts';
 	import Cover from './Cover.svelte';
+	import ReadyMark from './ReadyMark.svelte';
+	import { artistMark, loadReady, videoMark } from './ready.svelte.ts';
 	import StatusIcon, { type StatusTone } from './StatusIcon.svelte';
 	import { moviePosterWhen, wantMovieDates } from './movieDates.svelte.ts';
 
@@ -155,6 +157,15 @@
 		void rows;
 		requestAnimationFrame(ends);
 	});
+	// downloadable now (ready.svelte.ts): a movie or show, an artist with a new album; not
+	// what's in the library
+	loadReady();
+	function readyOf(r: Row) {
+		if (r.titleId || r.this) return null;
+		if (r.pick.video) return videoMark(r.pick.video.kind, r.pick.video.tmdb_id);
+		if (r.pick.artist) return artistMark(r.pick.artist.name);
+		return null;
+	}
 	const slide = (dir: -1 | 1) => scroller?.scrollBy({ left: dir * scroller.clientWidth * 0.85, behavior: 'smooth' });
 </script>
 
@@ -168,6 +179,7 @@
 					<button type="button" class="poster" onclick={() => onpick(r.pick)} aria-label={r.name}>
 						<span class="pic">
 							<Cover src={r.poster} name={r.name} fill ratio={music ? '1' : '2 / 3'} />
+							<ReadyMark mark={readyOf(r)} small />
 							{#if s && TONES.includes(s.tone)}<span class="chip {s.tone}" title={s.label} aria-label={s.label}><StatusIcon tone={s.tone as StatusTone} /></span>{/if}
 						</span>
 						<span class="name">{r.name}</span>

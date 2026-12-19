@@ -325,6 +325,35 @@ class ReleasesService:
         )
         return Plan(title.id, target, query, ctx, by_key)
 
+    async def default_context(self, kind: str) -> DecisionContext | None:
+        """How a release is judged for a new title of this type: its default quality list
+        (Download rules), the Download rules' words, Fewest seeders and the download clients
+        there are; nothing blocked or grabbed yet, any size (no runtime to judge it by).
+        None: the type has no quality list. (Explore's Downloadable marks.)"""
+        from fetchbox.modules.releases.rules import default_profile_id
+
+        rules_cfg = self.config.current.rules
+        profile_id = await default_profile_id(self.profiles, rules_cfg, kind)
+        if profile_id is None:
+            return None
+        profile = to_spec(await self.profiles.get_profile(profile_id))
+        rules = compile_rules(rules_cfg, kind)
+        extra, extra_scores = rules.formats() if kind != "music" else ([], {})
+        profile, formats = scored(profile, await self.profiles.format_specs(), rules_cfg,
+                                  kind, extra, extra_scores)  # fmt: skip
+        cfg = self.config.current.search
+        return DecisionContext(
+            profile=profile,
+            formats=formats,
+            min_seeders=cfg.min_seeders,
+            season_pack_share=cfg.season_pack_share,
+            rules=rules.rules(),
+            protocols=await self.protocols() if self.protocols else DecisionContext.protocols,
+            prefer_protocol=rules_cfg.prefer_protocol,
+            bonus=rules.bonus if kind == "music" and rules.prefer else None,
+            choose_by=rules_cfg.of(kind).choose_by,
+        )
+
     async def _album_target(self, title: Title, w: WantedItem) -> Target:
         """An album: its name, the artist's other titles (to tell albums apart), and the
         wanted edition's length and track count (to judge sizes)."""

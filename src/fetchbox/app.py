@@ -265,6 +265,10 @@ def create_app(
         trending = TrendingService(db, jobs, sources, discovery, media, music)
         trending.register_jobs(state.scheduler)
         app.state.trending = trending
+        from fetchbox.modules.trending.ready import Ready
+
+        # (Downloadable marks on posters: the feeds Trending reads, and titles checked)
+        app.state.ready = Ready(db, trending, releases, discovery)
         downloads = DownloadsService(
             db,
             bus,

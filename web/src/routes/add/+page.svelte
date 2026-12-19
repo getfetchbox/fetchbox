@@ -43,6 +43,8 @@
 	const mh = modalHistory('add');
 	import Trending from '#lib/Trending.svelte';
 	import ResultCard from '#lib/ResultCard.svelte';
+	import ReadyMark from '#lib/ReadyMark.svelte';
+	import { albumMark, artistMark, checkReady, loadReady, videoMark } from '#lib/ready.svelte.ts';
 	import OtherDownload, { type OtherPick } from '#lib/OtherDownload.svelte';
 	import ChooseTitle, { type ChoosePick } from '#lib/ChooseTitle.svelte';
 	import CastList from '#lib/CastList.svelte';
@@ -161,6 +163,7 @@
 	// what's in the library already, by "movie:438631" / "series:95396" (TMDB numbers movies
 	// and shows separately: the same number can be both)
 	let owned = $state(new Map<string, string>());
+	loadReady(); // (Downloadable marks for the posters)
 	// each one's state, for its card (In library, Missing, Downloading, Not monitored)
 	let titles = $state(new Map<string, Title>());
 	const status = (id: string) => {
@@ -464,6 +467,9 @@
 		ownPick = 'new';
 		ownOther = '';
 		pending = p;
+		// downloadable now? (an admin's: checked as it opens, its poster says so after)
+		if (p.kind !== 'music' && !owned.get(`${p.kind}:${p.r.tmdb_id}`)) checkReady(p.kind, { tmdbId: p.r.tmdb_id });
+		else if (p.kind === 'music' && p.release?.what === 'album') checkReady('music', { artist: p.release.artist, album: p.release.name });
 		// fresh, in case Settings changed since the page opened
 		get<S['DestinationOut'][]>('/destinations').then((d) => {
 			const before = defaultFolder(p.kind)?.path ?? '';
@@ -844,6 +850,8 @@
 				{/if}
 				<div class="head-text">
 					<h2 id="add-title">{tx.add(name)}</h2>
+					{#if pending.kind !== 'music'}<ReadyMark inline mark={videoMark(pending.kind, pending.r.tmdb_id)} />
+					{:else if rel?.what === 'album'}<ReadyMark inline mark={albumMark(rel.artist, rel.name)} />{/if}
 					{#if sub}<Blurb text={sub.text} url={sub.url} small />{:else if overview}<Blurb text={overview} small />{/if}
 					{#if rel}
 						<p class="muted small">
@@ -1202,6 +1210,7 @@
 						busy={addingArtist !== null || !profile}
 						chosen={pending?.kind === 'music' && pending.release?.what === 'album' && pending.release.name === rc.title && pending.release.artist === rc.artist}
 						label={tx.add_the_album_by(rc.title, rc.artist)}
+						ready={albumMark(rc.artist, rc.title)}
 					/>
 				{/each}
 			</div>
@@ -1236,6 +1245,7 @@
 								<span class="a-title">
 									<strong>{a.name}</strong>
 									<a class="away small" href="https://musicbrainz.org/artist/{a.mbid}" target="_blank" rel="noreferrer" title={tx.on_musicbrainz(a.name)} onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>{tx.musicbrainz}</a>
+									{#if !a.in_library}<ReadyMark inline small mark={artistMark(a.name, a.mbid)} />{/if}
 								</span>
 								{#if a.in_library}{@const st = status(a.in_library)}<span class="owned small"><StatusMark tone={st.tone} label={st.label} detail={st.detail} /></span>{/if}
 							</div>
@@ -1315,6 +1325,7 @@
 						busy={!mine && (adding !== null || !profile)}
 						chosen={pending !== null && pending.kind !== 'music' && pending.r.tmdb_id === r.tmdb_id}
 						label={mine ? tx.card_open_title(local(r)?.name || r.name, status(mine).label.replace('✓ ', '')) : tx.add_name_year(local(r)?.name || r.name, r.year)}
+						ready={mine ? null : videoMark(r.kind, r.tmdb_id)}
 					/>
 				{/each}
 			</div>

@@ -20,6 +20,7 @@
 	import { movieWhen, wantMovieDates } from '#lib/movieDates.svelte.ts';
 	import { titleName, titlePoster } from '#lib/i18n/titles.svelte.ts';
 	import { loadFound, local } from '#lib/i18n/found.svelte.ts';
+	import { albumMark, loadReady, videoMark } from '#lib/ready.svelte.ts';
 	import { localUrl } from '#lib/i18n/links.ts';
 	import { i18n, tx } from '#lib/i18n/index.svelte.ts';
 	// Trending on the Add page, for one media type, as two lists:
@@ -44,6 +45,15 @@
 		episode?: string | null; // the busiest episode ("S03E10"): Add can download just it
 		cover?: string | null; // (Explore's albums without an mbid: their cover)
 	};
+	loadReady(); // (Downloadable marks for the posters)
+	// a card's mark: a movie or show by its TMDB id, an album by its artist and name
+	function readyOf(c: Card) {
+		if (c.titleId) return null;
+		const p = c.pick;
+		if (p?.summary) return videoMark(p.summary.kind, p.summary.tmdb_id);
+		if (p?.album && p.artist) return albumMark(p.artist.name, p.album.name, p.album.mbid);
+		return null;
+	}
 	type Card = {
 		key: string;
 		name: string;
@@ -400,6 +410,7 @@
 						href={c.titleId && !requesting ? `/title/${c.titleId}` : null}
 						onopen={() => open(c)}
 						action={c.choose ? { label: actionLabel(c), run: () => (choosing = c.choose ?? null) } : null}
+						ready={readyOf(c)}
 						label={c.titleId ? tx.card_open_title(shownName(c), (statusOf(c.titleId)?.label ?? tx.in_your_library_lower).replace('✓ ', '')) : c.pick ? (requesting ? tx.card_request : tx.card_add)(square && c.detail ? tx.album_by(c.detail, c.name) : shownName(c)) : c.unidentified ? tx.card_download(c.name) : tx.search_for(c.name)}
 					/>
 				</li>

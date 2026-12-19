@@ -8,6 +8,8 @@
 	import { goto } from '$app/navigation';
 	import Cover from './Cover.svelte';
 	import StatusMark from './StatusMark.svelte';
+	import ReadyMark from './ReadyMark.svelte';
+	import type { Mark } from './ready.svelte.ts';
 	import type { StatusTone } from './StatusIcon.svelte';
 
 	let {
@@ -31,6 +33,7 @@
 		busy = false,
 		chosen = false,
 		action = null,
+		ready = null,
 		label
 	}: {
 		poster?: string | null;
@@ -54,6 +57,7 @@
 		chosen?: boolean;
 		label: string; // what a screen reader says it does
 		action?: { label: string; run: () => void } | null; // a small second thing to do ("Not this?")
+		ready?: Mark | null; // downloadable now (ready.svelte.ts): its poster's mark
 	} = $props();
 
 	function open() {
@@ -82,6 +86,7 @@
 	<div class="art" class:square>
 		<Cover src={poster} name={name} width="100%" ratio={square ? '1' : '2 / 3'} radius="6px" />
 		{#if rank}<span class="rank" aria-hidden="true">{rank}</span>{/if}
+		<ReadyMark mark={ready} small />
 	</div>
 	<div class="body">
 		<div class="top">

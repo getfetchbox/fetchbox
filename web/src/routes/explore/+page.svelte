@@ -10,6 +10,7 @@
 	import { ApiError, get, post, type S } from '#lib/api.ts';
 	import Cover from '#lib/Cover.svelte';
 	import ResultCard from '#lib/ResultCard.svelte';
+	import { albumMark, artistMark, loadReady, videoMark } from '#lib/ready.svelte.ts';
 	import ReleaseDates from '#lib/ReleaseDates.svelte';
 	import Trending from '#lib/Trending.svelte';
 	import { session } from '#lib/session.svelte.ts';
@@ -219,6 +220,7 @@
 	// for music)
 	const watchable = (k: Kind) => !!opts?.until_watched && (k === 'movie' || k === 'series');
 	const paused = $derived(!!opts && !opts.server_app);
+	loadReady(); // (Downloadable marks for the posters)
 	function ask(p: Pending, release = false) {
 		if (paused) {
 			toast = tx.requests_paused;
@@ -397,6 +399,7 @@
 					link={[tmdbLink(r.kind, r.tmdb_id), 'TMDB']}
 					onopen={() => ask({ kind, tmdb_id: r.tmdb_id, name: r.name, year: r.year, poster: r.poster_url, overview: r.overview, link: tmdbLink(r.kind, r.tmdb_id) })}
 					label={here(st) ? tx.card_open_title(local(r)?.name || r.name, st!.label.replace('✓ ', '')) : tx.request_name(local(r)?.name || r.name)}
+					ready={here(st) ? null : videoMark(kind, r.tmdb_id)}
 				/>
 			{/each}
 		</div>
@@ -448,6 +451,7 @@
 							detail={rc.artist}
 							onopen={() => askRelease('album', rc.title, rc.artist, rc.cover, { title: rc.title, artist: rc.artist })}
 							label={tx.request_the_album_by(rc.title, rc.artist)}
+							ready={albumMark(rc.artist, rc.title)}
 						/>
 					{/each}
 				</div>
@@ -468,6 +472,7 @@
 							link={[`https://musicbrainz.org/artist/${a.mbid}`, 'MusicBrainz']}
 							onopen={() => ask({ kind: 'music', mbid: a.mbid, name: a.name, year: a.begin_year, poster: a.picture, link: `https://musicbrainz.org/artist/${a.mbid}` })}
 							label={tx.request_name(a.name)}
+							ready={here(st) ? null : artistMark(a.name, a.mbid)}
 						/>
 					{/each}
 				</div>

@@ -4594,6 +4594,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/trending/downloadable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Downloadable
+         * @description The titles known to be downloadable now, for a mark on their posters: a release in
+         *     the top of the type's default quality list (a video list's resolution, music's format),
+         *     passing the Download rules, with at least Fewest seeders (Usenet: as it is). Known from
+         *     the indexers' newest releases (Trending's feeds, seen in the last 2 days) and from titles
+         *     checked lately (GET /trending/downloadable/check). Not listed: not known to be.
+         */
+        get: operations["downloadable_api_v1_trending_downloadable_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trending/downloadable/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Downloadable Check
+         * @description Whether one title is downloadable now: the indexers searched for it (a show: its
+         *     newest episode out; an album by its artist and name). Kept 3 hours; null: not now, or
+         *     nothing to search (no indexers).
+         */
+        get: operations["downloadable_check_api_v1_trending_downloadable_check_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/trending/explore": {
         parameters: {
             query?: never;
@@ -8396,6 +8442,37 @@ export interface components {
             /** Lines */
             lines: components["schemas"]["LogLineOut"][];
         };
+        /** Mark */
+        Mark: {
+            /**
+             * Album
+             * @description An artist's: the album of theirs that's downloadable
+             * @default
+             */
+            album: string;
+            /**
+             * Checked At
+             * Format: date-time
+             * @description When it was seen (its feed read, or checked)
+             */
+            checked_at: string;
+            /**
+             * Episode
+             * @description A show's: the episode it's of (S02E05), or the season
+             * @default
+             */
+            episode: string;
+            /**
+             * Quality
+             * @description Its quality: the top of the type's quality list (1080p)
+             */
+            quality: string;
+            /**
+             * Seeders
+             * @description Torrents: seeders (the most seen); Usenet: none
+             */
+            seeders?: number | null;
+        };
         /** MatchedFormat */
         MatchedFormat: {
             /** Id */
@@ -10124,6 +10201,33 @@ export interface components {
              * @description The read's job (none: one is already running)
              */
             job_id: string | null;
+        };
+        /** ReadyOut */
+        ReadyOut: {
+            /**
+             * Movie
+             * @description By TMDB id
+             * @default {}
+             */
+            movie: {
+                [key: string]: components["schemas"]["Mark"];
+            };
+            /**
+             * Music
+             * @description Albums ("album:<mbid>", "album:<artist>|<album>") and artists ("artist:<mbid>", "artist:<name>"), names as name_key makes them
+             * @default {}
+             */
+            music: {
+                [key: string]: components["schemas"]["Mark"];
+            };
+            /**
+             * Series
+             * @description By TMDB id
+             * @default {}
+             */
+            series: {
+                [key: string]: components["schemas"]["Mark"];
+            };
         };
         /** RecordHit */
         RecordHit: {
@@ -24800,6 +24904,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrendingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    downloadable_api_v1_trending_downloadable_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadyOut"];
+                };
+            };
+        };
+    };
+    downloadable_check_api_v1_trending_downloadable_check_get: {
+        parameters: {
+            query: {
+                kind: "movie" | "series" | "music";
+                /** @description A movie or show */
+                tmdb_id?: number | null;
+                /** @description An album's artist */
+                artist?: string;
+                /** @description The album */
+                album?: string;
+                /** @description The album's MusicBrainz id, if known */
+                mbid?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mark"] | null;
                 };
             };
             /** @description Validation Error */
