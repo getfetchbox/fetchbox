@@ -106,7 +106,7 @@
 					<button type="button" class="away fix" onclick={(e) => { e.stopPropagation(); action.run(); }} onkeydown={(e) => e.stopPropagation()}>{action.label}</button>
 				{/if}
 			</div>
-			{#if status && STATUS_TONES.includes(status.tone)}<span class="status-at small"><StatusMark tone={status.tone as StatusTone} label={status.label} detail={status.detail} /></span>
+			{#if status && STATUS_TONES.includes(status.tone)}<span class="status-at small"><StatusMark tone={status.tone as StatusTone} label={status.label} detail={status.detail} icon /></span>
 			{:else if status}<span class="status small {status.tone}">{status.label}</span>{/if}
 		</div>
 		{#if original && original !== name}<div class="sub">{original}</div>{/if}

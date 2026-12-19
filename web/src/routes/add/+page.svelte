@@ -867,17 +867,17 @@
 					<!-- when it's out (a movie's or a show's), under what it's about -->
 					<!-- (and its status at the end of that line: as the banner's, beside its facts) -->
 					{#snippet videoStatus()}
-						<!-- icon and words (a dialog has the room, on a phone too); what's there
+						<!-- the icon (its words: hover text); what's there
 						     already is added without searching -->
 						{#if pending && pending.kind !== 'music'}
 							{@const k = pending.kind}
 							{@const id = pending.r.tmdb_id}
 							{#if inServer(k, id)}
-								<StatusMark tone="inplex" label={tx.in_app(server.app)} full />
+								<StatusMark tone="inplex" label={tx.in_app(server.app)} icon />
 							{:else if onDisk}
 								<span class="have-badge in-line" title="{onDisk.name} · {tx.in_your_library_folder_file(onDisk.files, onDisk.files === 1 ? '' : 's')}">{tx.in_library_folder}</span>
 							{:else if !owned.get(`${k}:${id}`) && videoMark(k, id)}
-								<StatusMark tone="ready" label={tx.ready_downloadable} detail={readyDetail(videoMark(k, id)!)} full />
+								<StatusMark tone="ready" label={tx.ready_downloadable} detail={readyDetail(videoMark(k, id)!)} icon />
 							{/if}
 						{/if}
 					{/snippet}
@@ -888,16 +888,16 @@
 					<!-- to be sure it's the right one before anything downloads -->
 					{#if rel}
 						{#if rel.pick}
-							<!-- its page elsewhere, then its status: icon and words (a dialog has the room) -->
+							<!-- its page elsewhere, then its status: the icon (its words: hover text) -->
 							{@const ready = rel.what === 'album' ? albumMark(rel.artist, rel.name) : null}
 							<div class="links">
 								<a class="small verify" href="https://musicbrainz.org/release-group/{rel.pick.album_mbid}" target="_blank" rel="noreferrer">{tx.check_it_on_musicbrainz}</a>
 								{#if rel.pick.have === 'album' || rel.pick.have === 'song'}
-									<span class="small"><StatusMark tone="acquired" label={tx.chip_in_library} full /></span>
+									<span class="small"><StatusMark tone="acquired" label={tx.chip_in_library} icon /></span>
 								{:else if rel.pick.have === 'wanted'}
-									<span class="small"><StatusMark tone="missing" label={tx.chip_missing} full /></span>
+									<span class="small"><StatusMark tone="missing" label={tx.chip_missing} icon /></span>
 								{:else if ready}
-									<span class="small"><StatusMark tone="ready" label={tx.ready_downloadable} detail={readyDetail(ready)} full /></span>
+									<span class="small"><StatusMark tone="ready" label={tx.ready_downloadable} detail={readyDetail(ready)} icon /></span>
 								{/if}
 							</div>
 						{/if}
@@ -1271,8 +1271,8 @@
 									<strong>{a.name}</strong>
 									<a class="away small" href="https://musicbrainz.org/artist/{a.mbid}" target="_blank" rel="noreferrer" title={tx.on_musicbrainz(a.name)} onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>{tx.musicbrainz}</a>
 								</span>
-								{#if a.in_library}{@const st = status(a.in_library)}<span class="owned small"><StatusMark tone={st.tone} label={st.label} detail={st.detail} /></span>
-								{:else if artistMark(a.name, a.mbid)}{@const m = artistMark(a.name, a.mbid)!}<span class="owned small"><StatusMark tone="ready" label={tx.ready_downloadable} detail={readyDetail(m)} /></span>{/if}
+								{#if a.in_library}{@const st = status(a.in_library)}<span class="owned small"><StatusMark tone={st.tone} label={st.label} detail={st.detail} icon /></span>
+								{:else if artistMark(a.name, a.mbid)}{@const m = artistMark(a.name, a.mbid)!}<span class="owned small"><StatusMark tone="ready" label={tx.ready_downloadable} detail={readyDetail(m)} icon /></span>{/if}
 							</div>
 							<div class="muted small">
 								{[a.type, a.country, a.begin_year ? tx.since_year(a.begin_year) : null]
