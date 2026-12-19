@@ -376,3 +376,43 @@ test('the big player plays each trailer as its slide is shown, and carries on wi
 	expect((await calls()).filter(([, what]) => what === 'made').length).toBe(made);
 	expect(await calls()).toContainEqual(['two', 'pause']);
 });
+
+for (const [w, h, size] of [[1280, 800, 'desktop'], [360, 760, 'phone']] as const) {
+	test(`the banner's status sits beside its Trailer button, the title and its facts together (${size})`, async ({ page }) => {
+		await page.setViewportSize({ width: w, height: h });
+		const banner = page.locator('.hero');
+		hero = [{ ...ITEMS[0], title_id: 't-mine', has_trailer: true }];
+		await page.goto('/add');
+		const row = banner.locator('.copy .buttons');
+		await expect(row.getByRole('button', { name: '▶ Trailer', exact: true })).toBeVisible();
+		await expect(row.locator('.smark.acquired')).toBeVisible();
+		// one row: the status beside the button, not on a line of its own
+		const [b, s] = await Promise.all([row.getByRole('button', { name: '▶ Trailer', exact: true }).boundingBox(), row.locator('.smark').boundingBox()]);
+		expect(Math.abs(b!.y + b!.height / 2 - (s!.y + s!.height / 2))).toBeLessThan(4);
+		expect(s!.x).toBeGreaterThan(b!.x + b!.width);
+		// nothing between the title and its facts
+		const between = await banner.locator('.copy h3').evaluate((h) => h.nextElementSibling?.className ?? '');
+		expect(between).toContain('facts');
+		// no trailer: the status alone on that row
+		hero = [{ ...ITEMS[2], title_id: 't-mine', has_trailer: false }];
+		await page.goto('/add?again');
+		await expect(banner).toContainText('No Trailer Film');
+		await expect(row.locator('.smark.acquired')).toBeVisible();
+		await expect(row.getByRole('button')).toHaveCount(0);
+	});
+}
+
+test("a poster's card: its status beside the Trailer button", async ({ page }) => {
+	hero = [];
+	await serve(page, {
+		'trending/kinds': [{ id: 'movie', name: 'Movies', popular: '', popular_windows: true }],
+		'trending/explore': { available: true, source: 'open', region: 'US', hero: [], rows: [{ key: 'new_releases', service: '', service_logo: null, because: '', items: [{ ...ITEMS[0], title_id: 't-mine' }, ...ITEMS.slice(1)] }], genres: [], moods: [] },
+		'discovery/movies/101': { ...movie(101, 'x'), trailers: [{ url: 'https://www.youtube.com/watch?v=never-plays', name: null, type: 'Trailer', official: true }], trailer_url: null }
+	});
+	await page.goto('/add');
+	await poster(page, 'First Film').hover();
+	const row = card(page).locator('.p-body .buttons');
+	await expect(row.locator('.smark.acquired')).toBeVisible();
+	const between = await card(page).locator('.p-body strong').evaluate((s) => [s.nextElementSibling?.className ?? '', s.nextElementSibling?.nextElementSibling?.className ?? '']);
+	expect(between.join(' ')).not.toContain('status-line');
+});
