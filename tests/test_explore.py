@@ -13,6 +13,7 @@ import pytest
 
 from fetchbox.modules.trending import explore as ex
 from fetchbox.modules.trending.explore import Explore, genre_id, region_of, service_name
+from fetchbox.modules.trending.personal import Personal
 from fetchbox.providers.metadata import MetadataError, TitleSummary
 from fetchbox.providers.metadata.open import OpenProvider
 from fetchbox.providers.metadata.tmdb import TmdbProvider, TmdbSettings
@@ -105,6 +106,8 @@ def explore(provider: Any, titles: list[Any] | None = None, lang: str = "en-US")
     discovery = SimpleNamespace(provider=lambda: provider, config=config)
     e = Explore(discovery, Media(titles))  # type: ignore[arg-type]
     e.today = lambda: date(2026, 12, 12)
+    # (the rows for you: from the titles added last; no media servers, no series looked up)
+    e.personal = Personal(discovery, e.media, None, None)  # type: ignore[arg-type]
     return e
 
 
@@ -132,7 +135,7 @@ async def test_with_tmdb_rows_services_and_the_library_marked() -> None:
     assert (
         ("now_playing", "") in keys and ("upcoming", "") in keys and keys[-1] == ("top_rated", "")
     )
-    assert out.rows[1].because == "Mine 1"  # (more like the title added last)
+    assert out.rows[1].because == "Mine 1" and not out.rows[1].watched  # (added last)
     assert all(i.tmdb_id != 1 for i in out.rows[1].items)  # (not what you have)
     trending = out.rows[0].items
     assert trending[1].title_id == "t1" and trending[0].title_id is None  # marked

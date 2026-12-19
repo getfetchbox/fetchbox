@@ -18,6 +18,7 @@ from fetchbox.providers.media_servers import (
     MediaServerError,
     MediaServerProvider,
     ServerUser,
+    Watched,
     check_url,
     covering,
     parent_of,
@@ -234,6 +235,59 @@ class JellyfinProvider(MediaServerProvider):
         when = [d for u in users if u.get("Id") and (d := self._date(
             (await self._user_data(str(u["Id"]), item)).get("LastPlayedDate")))]  # fmt: skip
         return max(when) if when else None
+
+    @staticmethod
+    def _guids(item: dict[str, Any]) -> list[str]:
+        back = {k.lower(): scheme for scheme, keys in PROVIDER_KEYS.items() for k in keys}
+        return sorted({f"{scheme}://{str(v).lower()}"
+                       for k, v in (item.get("ProviderIds") or {}).items()
+                       if v and (scheme := back.get(str(k).lower()))})  # fmt: skip
+
+    async def recently_watched(
+        self, kind: str, user_id: str | None = None, user_name: str | None = None, limit: int = 10
+    ) -> list[Watched]:
+        item_type = {"movie": "Movie", "series": "Episode"}.get(kind)
+        if item_type is None:
+            return []
+        if user_id:
+            users = [user_id]
+        else:
+            try:
+                users = [str(u["Id"]) for u in (await self._call("GET", "/Users")).json() or []
+                         if u.get("Id")]  # fmt: skip
+            except (MediaServerError, ValueError, AttributeError, TypeError):
+                return []
+        params = {"IncludeItemTypes": item_type, "Recursive": "true", "Filters": "IsPlayed",
+                  "SortBy": "DatePlayed", "SortOrder": "Descending", "Fields": "ProviderIds",
+                  "Limit": limit * (5 if kind == "series" else 1)}  # fmt: skip
+        # the movie's (or the show's) id -> its name, when, and ids (a show's: read after)
+        latest: dict[str, tuple[str, datetime, list[str]]] = {}
+        for uid in users:
+            try:
+                r = await self._call("GET", f"/Users/{uid}/Items", params=params)
+                rows = r.json().get("Items") or []
+            except (MediaServerError, ValueError, AttributeError, TypeError):
+                continue
+            for i in rows:
+                when = self._date((i.get("UserData") or {}).get("LastPlayedDate"))
+                show = kind == "series"
+                key = str(i.get("SeriesId" if show else "Id") or "")
+                if not key or when is None:
+                    continue
+                if key not in latest or when > latest[key][1]:
+                    name = str(i.get("SeriesName" if show else "Name") or "")
+                    latest[key] = (name, when, [] if show else self._guids(i))
+        if kind == "series" and latest:
+            try:
+                r = await self._call("GET", "/Items", params={"Ids": ",".join(latest),
+                                                              "Fields": "ProviderIds"})  # fmt: skip
+                for s in r.json().get("Items") or []:
+                    if (k := str(s.get("Id") or "")) in latest:
+                        latest[k] = (*latest[k][:2], self._guids(s))
+            except (MediaServerError, ValueError, AttributeError, TypeError):
+                return []
+        got = sorted(latest.values(), key=lambda x: x[1], reverse=True)
+        return [Watched(guids=g, name=n, when=w) for n, w, g in got if g][:limit]
 
     async def watched_episodes(
         self, link: MediaLink, user_id: str | None = None, user_name: str | None = None

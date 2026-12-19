@@ -20,6 +20,7 @@ from fetchbox.providers.media_servers import (
     MediaServerError,
     MediaServerProvider,
     ServerUser,
+    Watched,
     check_url,
     covering,
     parent_of,
@@ -331,6 +332,44 @@ class PlexProvider(MediaServerProvider):
             ep = which.get(str(r.get("ratingKey")))
             if ep and (when := self._when([r])) and (ep not in out or when > out[ep]):
                 out[ep] = when
+        return out
+
+    async def recently_watched(
+        self, kind: str, user_id: str | None = None, user_name: str | None = None, limit: int = 10
+    ) -> list[Watched]:
+        want = {"movie": "movie", "series": "episode"}.get(kind)
+        if want is None:
+            return []
+        params: dict[str, Any] = {}
+        if user_name:
+            account = await self._account(user_name)
+            if account is None:
+                return []
+            params["accountID"] = account
+        latest: dict[str, tuple[str, datetime]] = {}  # the movie's or show's key -> name, when
+        for r in await self._history(**params):
+            if r.get("type") != want:
+                continue
+            show = want == "episode"
+            key = str(r.get("grandparentRatingKey" if show else "ratingKey") or "")
+            when = self._when([r])
+            if not key or key in latest or when is None:
+                continue
+            latest[key] = (str(r.get("grandparentTitle" if show else "title") or ""), when)
+            if len(latest) >= limit:
+                break
+        out: list[Watched] = []
+        for key, (name, when) in latest.items():
+            try:
+                got = await self._get(f"/library/metadata/{key}", includeGuids=1)
+                m = (got.json()["MediaContainer"].get("Metadata") or [{}])[0]
+            except (MediaServerError, ValueError, KeyError, TypeError, IndexError):
+                continue  # (gone from the library since)
+            guids = {str(g.get("id", "")).lower() for g in m.get("Guid") or []}
+            guids = (guids | legacy_ids(m.get("guid"))) - {""}
+            if guids:
+                out.append(Watched(guids=sorted(guids), name=name or str(m.get("title") or ""),
+                                   when=when))  # fmt: skip
         return out
 
     async def catalog(self, kind: str) -> set[str]:

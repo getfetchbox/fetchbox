@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 
 log = structlog.get_logger(__name__)
 KEEP = 6 * 3600.0
+SERIES_KEEP = 24 * 3600.0  # a title's series alone (Explore's gaps): changes seldom
 MORE = 20  # titles like it, after its series
 AT_ONCE = 4  # titles looked up at a time (their details: cached by discovery)
 Video = Literal["movie", "series"]
@@ -58,6 +59,7 @@ class Related:
         self.open_provider: OpenProvider | None = None  # (Wikidata's; tests: a fake)
         self._kept: dict[tuple[str, int], tuple[float, str, list[TitleSummary]]] = {}
         self._series_len: dict[tuple[str, int], int] = {}
+        self._series_only: dict[tuple[str, int], tuple[float, str, list[TitleSummary]]] = {}
         self._artists: dict[str, tuple[float, list[tuple[str, str | None]]]] = {}
         self.deezer_transport: Any = None  # (tests: a fake Deezer)
 
@@ -92,6 +94,19 @@ class Related:
                         series=at < n)
             for at, s in enumerate(items)
         ])  # fmt: skip
+
+    async def series_of(self, kind: Video, tmdb_id: int) -> tuple[str, list[TitleSummary]]:
+        """A title's series alone, without titles like it (a movie's: itself among them; a
+        show's sequels, prequels and spin-offs), kept a day. Raises when its source is down."""
+        source = "tmdb" if isinstance(self.discovery.provider(), TmdbProvider) else "open"
+        key = (f"{kind}:{source}", int(tmdb_id))  # (a TMDB key added: its collections)
+        hit = self._series_only.get(key)
+        if hit is None or time.monotonic() - hit[0] > SERIES_KEEP:
+            name, items = await (self._movie(tmdb_id) if kind == "movie"
+                                 else self._series(tmdb_id))  # fmt: skip
+            hit = (time.monotonic(), name, items)
+            self._series_only[key] = hit
+        return hit[1], hit[2]
 
     async def _with_more(
         self, kind: Video, tmdb_id: int, series: list[TitleSummary]
