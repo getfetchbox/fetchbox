@@ -28,6 +28,8 @@
 	import Cover from './Cover.svelte';
 	import StatusIcon, { type StatusTone } from './StatusIcon.svelte';
 	import TrailerViewer, { youtubeId } from './TrailerViewer.svelte';
+	import ReadyMark from './ReadyMark.svelte';
+	import { albumMark, artistMark, checkReady, loadReady, videoMark, type Mark } from './ready.svelte.ts';
 	import type { Pick } from './Trending.svelte';
 	import { untrack } from 'svelte';
 	import { moviePosterWhen, wantMovieDates } from './movieDates.svelte.ts';
@@ -309,6 +311,18 @@
 		const s = id ? (statusOf(id) ?? { label: tx.chip_in_library, tone: 'acquired' }) : null;
 		return s ?? (i.video && inServer(i.video.tmdb_id) ? { label: tx.in_app(serverApp), tone: 'inplex' } : null);
 	}
+	// downloadable now (ready.svelte.ts): a movie or show, an album, an artist with a new one;
+	// not what's here already (in the library, or on the media server)
+	loadReady();
+	function readyOf(i: Item): Mark | null {
+		if (titleId(i) || (i.video && inServer(i.video.tmdb_id))) return null;
+		if (i.video) return videoMark(kind, i.video.tmdb_id);
+		const sh = i.shelf;
+		if (kind !== 'music' || !sh) return null;
+		const artist = sh.artist?.name ?? sh.byline;
+		if (sh.album) return albumMark(artist, sh.album.name, sh.album.mbid);
+		return sh.artist ? artistMark(sh.artist.name, sh.artist.mbid) : null;
+	}
 	const toPick = (i: Item): Pick =>
 		i.video ? { summary: i.video } : { artist: i.shelf?.artist ?? null, album: i.shelf?.album ?? null, hit: i.shelf?.hit ?? null, cover: i.shelf?.poster_url ?? null };
 	// a title in the library: its page (for a requester: Explore's dialog, which says so)
@@ -489,6 +503,8 @@
 			const top = Math.max(8, Math.min(at.top, window.innerHeight - 380));
 			lift = at.top - top;
 			preview = { item: i, left, top, width, video: null, from: 0, playing: false, muted: true };
+			// (an admin's: downloadable now? checked as its card opens)
+			if (i.video && readyOf(i) === null && !titleId(i) && (kind === 'movie' || kind === 'series')) checkReady(kind, { tmdbId: i.video.tmdb_id });
 			lastState = null;
 			// (the card as kept: $state hands back a proxy, never the object put in, so it's
 			// told by what it is, not by being i; null or another poster's: closed meanwhile)
@@ -771,6 +787,7 @@
 	<button type="button" class="card" onclick={() => pick(i)} aria-label={name(i)} use:dated={i}>
 		<span class="pic" role="presentation" onpointerenter={(e) => rest(e, i)} onpointerleave={leave}>
 			<Cover src={poster(i)} name={name(i)} fill />
+			<ReadyMark mark={readyOf(i)} small />
 			{#if s && TONES.includes(s.tone)}<span class="chip {s.tone}" title={s.label} aria-label={s.label}><StatusIcon tone={s.tone as StatusTone} /></span>{/if}
 		</span>
 		<span class="name">{name(i)}</span>
@@ -840,6 +857,7 @@
 			<button type="button" class="hit" aria-label={titleId(hero) && !requesting ? tx.explore_open : name(hero)} onclick={() => openItem(hero)}></button>
 			<div class="copy">
 				<h3>{name(hero)}</h3>
+				{#if readyOf(hero)}<p class="ready-line"><ReadyMark inline mark={readyOf(hero)} /></p>{/if}
 				{#if heroFacts(hero)}<p class="facts">{heroFacts(hero)}</p>{/if}
 				{#if about(hero)}<p class="about">{about(hero)}</p>{/if}
 				{#if hero.video && (heroTrailer(hero) || offYouTube[trailerKey(hero)])}
@@ -988,6 +1006,9 @@
 		font-size: clamp(1.5rem, 3.6vw, 2.6rem);
 		line-height: 1.05;
 		text-wrap: balance;
+	}
+	.ready-line {
+		margin: 0.15rem 0 0.35rem;
 	}
 	.facts {
 		margin: 0;

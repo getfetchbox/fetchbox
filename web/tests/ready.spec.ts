@@ -1,0 +1,79 @@
+// Downloadable marks on posters: shown for what the server knows is downloadable now, not
+// for what's here already; an admin's card opening checks its title (a requester's never).
+import { expect, test } from '@playwright/test';
+import { serve, type Api } from './app.ts';
+
+const movie = (tmdb_id: number, name: string, title_id: string | null = null) => ({
+	kind: 'movie',
+	tmdb_id,
+	name,
+	original_name: null,
+	original_language: null,
+	year: 2026,
+	released: '2026-06-01',
+	overview: `${name}: what it's about.`,
+	poster_url: null,
+	rating: null,
+	votes: null,
+	animation: null,
+	backdrop_url: null,
+	genre_ids: [],
+	title_id
+});
+const ITEMS = [movie(201, 'Ready Film'), movie(202, 'Owned Film', 't-owned'), movie(203, 'Checked Film'), movie(204, 'Plain Film')];
+const mark = (seeders: number | null) => ({ quality: '1080p', seeders, checked_at: new Date().toISOString(), episode: '', album: '' });
+
+function api(checks: string[], me?: object): Api {
+	return {
+		...(me ? { 'auth/me': me } : {}),
+		'trending/kinds': [{ id: 'movie', name: 'Movies', popular: '', popular_windows: true }],
+		'trending/explore': { available: true, source: 'tmdb', region: 'US', hero: [], rows: [{ key: 'trending', service: '', service_logo: null, because: '', watched: false, items: ITEMS }], genres: [], moods: [] },
+		// (the owned one known too: never marked, it's here)
+		'trending/downloadable': { movie: { '201': mark(120), '202': mark(80) }, series: {}, music: {} },
+		'trending/downloadable/check': (u: URL) => {
+			checks.push(u.searchParams.get('tmdb_id') ?? '');
+			return u.searchParams.get('tmdb_id') === '203' ? mark(null) : null;
+		},
+		...Object.fromEntries(ITEMS.map((i) => [`discovery/movies/${i.tmdb_id}`, { ...i, trailers: [], trailer_url: null }]))
+	};
+}
+
+const card = (page: import('@playwright/test').Page, name: string) => page.locator('.track .card', { hasText: name });
+
+test('marked: what is downloadable, not what is here; an opened card is checked', async ({ page }) => {
+	const checks: string[] = [];
+	await serve(page, api(checks));
+	await page.goto('/add');
+	const ready = card(page, 'Ready Film').locator('.ready');
+	await expect(ready).toHaveText(/1080p/);
+	await expect(ready).toHaveAttribute('title', /Downloadable in 1080p · 120 seeders · seen/);
+	await expect(card(page, 'Owned Film').locator('.ready')).toHaveCount(0);
+	await expect(card(page, 'Plain Film').locator('.ready')).toHaveCount(0);
+	// a card opened (an admin's): its title checked, and marked when it is (Usenet: no seeders)
+	await card(page, 'Checked Film').locator('.pic').hover();
+	await expect.poll(() => checks).toContain('203');
+	const checked = card(page, 'Checked Film').locator('.ready');
+	await expect(checked).toHaveAttribute('title', /Downloadable in 1080p · Usenet/);
+	// one already known isn't searched for again
+	await page.mouse.move(2, 2);
+	await card(page, 'Ready Film').locator('.pic').hover();
+	await page.waitForTimeout(800);
+	expect(checks).not.toContain('201');
+});
+
+test("a requester sees the marks but never starts a search", async ({ page }) => {
+	const checks: string[] = [];
+	await serve(page, {
+		...api(checks, { type: 'user', id: 'u2', name: 'sam', scopes: ['requests:write', 'discovery:read'], via: 'session', language: 'en' }),
+		// (a requester's page: what they may request, theirs, what's on the server)
+		'requests/options': { kinds: ['movie', 'series', 'music'], plugin_kinds: [], keep_forever: true, keep_days: [], profiles: [], default_profiles: {}, series_mode: 'all', minimum_availability: 'released', server_app: 'Plex' },
+		'requests/mine': [],
+		'requests/library': [],
+		'requests/have': { app: 'Plex', tmdb_ids: [] }
+	});
+	await page.goto('/explore');
+	await expect(card(page, 'Ready Film').locator('.ready')).toHaveText(/1080p/);
+	await card(page, 'Checked Film').locator('.pic').hover();
+	await page.waitForTimeout(800);
+	expect(checks).toEqual([]);
+});

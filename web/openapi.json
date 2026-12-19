@@ -7620,6 +7620,51 @@
     "title": "LogsOut",
     "type": "object"
    },
+   "Mark": {
+    "properties": {
+     "album": {
+      "default": "",
+      "description": "An artist's: the album of theirs that's downloadable",
+      "title": "Album",
+      "type": "string"
+     },
+     "checked_at": {
+      "description": "When it was seen (its feed read, or checked)",
+      "format": "date-time",
+      "title": "Checked At",
+      "type": "string"
+     },
+     "episode": {
+      "default": "",
+      "description": "A show's: the episode it's of (S02E05), or the season",
+      "title": "Episode",
+      "type": "string"
+     },
+     "quality": {
+      "description": "Its quality: the top of the type's quality list (1080p)",
+      "title": "Quality",
+      "type": "string"
+     },
+     "seeders": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Torrents: seeders (the most seen); Usenet: none",
+      "title": "Seeders"
+     }
+    },
+    "required": [
+     "quality",
+     "checked_at"
+    ],
+    "title": "Mark",
+    "type": "object"
+   },
    "MatchedFormat": {
     "properties": {
      "id": {
@@ -11605,6 +11650,39 @@
      "job_id"
     ],
     "title": "ReadOut",
+    "type": "object"
+   },
+   "ReadyOut": {
+    "properties": {
+     "movie": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/Mark"
+      },
+      "default": {},
+      "description": "By TMDB id",
+      "title": "Movie",
+      "type": "object"
+     },
+     "music": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/Mark"
+      },
+      "default": {},
+      "description": "Albums (\"album:<mbid>\", \"album:<artist>|<album>\") and artists (\"artist:<mbid>\", \"artist:<name>\"), names as name_key makes them",
+      "title": "Music",
+      "type": "object"
+     },
+     "series": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/Mark"
+      },
+      "default": {},
+      "description": "By TMDB id",
+      "title": "Series",
+      "type": "object"
+     }
+    },
+    "title": "ReadyOut",
     "type": "object"
    },
    "RecordHit": {
@@ -39081,6 +39159,164 @@
      }
     ],
     "summary": "Most Downloaded",
+    "tags": [
+     "trending"
+    ]
+   }
+  },
+  "/api/v1/trending/downloadable": {
+   "get": {
+    "description": "The titles known to be downloadable now, for a mark on their posters: a release in\nthe top of the type's default quality list (a video list's resolution, music's format),\npassing the Download rules, with at least Fewest seeders (Usenet: as it is). Known from\nthe indexers' newest releases (Trending's feeds, seen in the last 2 days) and from titles\nchecked lately (GET /trending/downloadable/check). Not listed: not known to be.",
+    "operationId": "downloadable_api_v1_trending_downloadable_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReadyOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Downloadable",
+    "tags": [
+     "trending"
+    ]
+   }
+  },
+  "/api/v1/trending/downloadable/check": {
+   "get": {
+    "description": "Whether one title is downloadable now: the indexers searched for it (a show: its\nnewest episode out; an album by its artist and name). Kept 3 hours; null: not now, or\nnothing to search (no indexers).",
+    "operationId": "downloadable_check_api_v1_trending_downloadable_check_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "enum": [
+        "movie",
+        "series",
+        "music"
+       ],
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "description": "A movie or show",
+      "in": "query",
+      "name": "tmdb_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "exclusiveMinimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "A movie or show",
+       "title": "Tmdb Id"
+      }
+     },
+     {
+      "description": "An album's artist",
+      "in": "query",
+      "name": "artist",
+      "required": false,
+      "schema": {
+       "default": "",
+       "description": "An album's artist",
+       "maxLength": 300,
+       "title": "Artist",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The album",
+      "in": "query",
+      "name": "album",
+      "required": false,
+      "schema": {
+       "default": "",
+       "description": "The album",
+       "maxLength": 300,
+       "title": "Album",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The album's MusicBrainz id, if known",
+      "in": "query",
+      "name": "mbid",
+      "required": false,
+      "schema": {
+       "default": "",
+       "description": "The album's MusicBrainz id, if known",
+       "maxLength": 36,
+       "title": "Mbid",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/Mark"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Response Downloadable Check Api V1 Trending Downloadable Check Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Downloadable Check",
     "tags": [
      "trending"
     ]

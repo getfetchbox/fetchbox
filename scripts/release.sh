@@ -117,10 +117,15 @@ fi
 say "checks pass"
 
 # ---- 3. the PR ---------------------------------------------------------------------------------
-git push -q -f origin "$BRANCH:$REMOTE_BRANCH"
+[ -n "$(gh pr list -R "$R" --head "$REMOTE_BRANCH" --state merged --json number -q '.[0].number')" ] || git push -q -f origin "$BRANCH:$REMOTE_BRANCH"
 SHA=$(git rev-parse HEAD)
 N=$(gh pr list -R "$R" --head "$REMOTE_BRANCH" --state open --json number -q '.[0].number')
-if [ -n "$N" ]; then
+# (merged by an earlier try that stopped after: picked up, not opened again)
+MERGED_N=$(gh pr list -R "$R" --head "$REMOTE_BRANCH" --state merged --json number,headRefOid \
+  -q ".[] | select(.headRefOid == \"$(git rev-parse HEAD)\") | .number" | head -1)
+if [ -z "$N" ] && [ -n "$MERGED_N" ]; then
+  N=$MERGED_N
+elif [ -n "$N" ]; then
   gh api -X PATCH "repos/$R/pulls/$N" -f title="$V: $TITLE" -F body=@"$NOTES" > /dev/null
 else
   N=$(gh pr create -R "$R" --head "$REMOTE_BRANCH" --base main --title "$V: $TITLE" --body-file "$NOTES" \
