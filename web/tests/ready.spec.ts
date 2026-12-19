@@ -49,7 +49,7 @@ test('marked: what is downloadable, not what is here; an opened card is checked'
 	const ready = card(page, 'Ready Film').locator('.ready');
 	// (an arrow only: the resolution is always the default one, its hover text the rest)
 	await expect(ready).toHaveText('');
-	await expect(ready).toHaveAttribute('title', /^Downloadable now · 120 seeders · seen/);
+	await expect(ready).toHaveAttribute('title', /^Downloadable · 120 seeders · seen/);
 	// violet (the theme's own), never the green that says "In library"
 	const colours = await ready.evaluate((el) => {
 		const css = getComputedStyle(document.documentElement);
@@ -74,7 +74,7 @@ test('marked: what is downloadable, not what is here; an opened card is checked'
 	await card(page, 'Checked Film').locator('.pic').hover();
 	await expect.poll(() => checks).toContain('203');
 	const checked = card(page, 'Checked Film').locator('.ready');
-	await expect(checked).toHaveAttribute('title', /^Downloadable now · Usenet/);
+	await expect(checked).toHaveAttribute('title', /^Downloadable · Usenet/);
 	// one already known isn't searched for again
 	await page.mouse.move(2, 2);
 	await card(page, 'Ready Film').locator('.pic').hover();
@@ -93,7 +93,7 @@ test("a requester sees the marks but never starts a search", async ({ page }) =>
 		'requests/have': { app: 'Plex', tmdb_ids: [] }
 	});
 	await page.goto('/explore');
-	await expect(card(page, 'Ready Film').locator('.ready')).toHaveAttribute('title', /^Downloadable now/);
+	await expect(card(page, 'Ready Film').locator('.ready')).toHaveAttribute('title', /^Downloadable/);
 	await card(page, 'Checked Film').locator('.pic').hover();
 	await page.waitForTimeout(800);
 	expect(checks).toEqual([]);
@@ -106,7 +106,7 @@ test('posters on the screen are checked once: not what is here or known, not scr
 	await expect(card(page, 'Ready Film').locator('.ready')).toHaveCount(1);
 	// (without hovering: on the screen a moment)
 	await expect.poll(() => [...checks].sort()).toEqual(['203', '204']);
-	await expect(card(page, 'Checked Film').locator('.ready')).toHaveAttribute('title', /^Downloadable now/);
+	await expect(card(page, 'Checked Film').locator('.ready')).toHaveAttribute('title', /^Downloadable/);
 	await expect(card(page, 'Plain Film').locator('.ready')).toHaveCount(0); // (checked: not now)
 	// looked at again (to another page and back, in the app): not checked again (a reload
 	// asks again, and the server answers from what it kept)
@@ -170,3 +170,30 @@ test('a title removed since the rows were read: no "In library", and its arrow i
 	await expect(gone.locator('.ready')).toHaveCount(1);
 	await expect(gone.locator('.chip')).toHaveCount(0);
 });
+
+for (const [w, h, size] of [[1280, 800, 'desktop'], [360, 760, 'phone']] as const) {
+	test(`the Add dialog: its status in icon and words beside "Check it on TMDB" (${size})`, async ({ page }) => {
+		const checks: string[] = [];
+		await page.setViewportSize({ width: w, height: h });
+		await serve(page, {
+			...api(checks),
+			'media-servers/have': { app: 'Plex', tmdb_ids: [204], imdb_ids: [] },
+			'quality-profiles': [{ id: 'p1', name: '1080p', kind: 'movie', media: 'video', ladder: [{ name: 'WEB 1080p', qualities: ['WEBDL-1080p'] }], cutoff: 'WEB 1080p' }]
+		});
+		await page.goto('/add');
+		const dialog = page.locator('dialog[open]');
+		const line = dialog.locator('.links');
+		// downloadable: violet, the word too (a dialog has the room, on a phone too)
+		await card(page, 'Ready Film').locator(':scope > .name').click();
+		await expect(line).toContainText('Check it on TMDB');
+		await expect(line.locator('.smark.ready')).toBeVisible();
+		await expect(line.locator('.smark.ready .words')).toHaveText('Downloadable');
+		await expect(line.locator('.smark.ready .words')).toBeVisible();
+		await dialog.getByRole('button', { name: 'Close' }).first().click();
+		// on the media server: "In Plex", its own icon and words; no arrow
+		await card(page, 'Plain Film').locator(':scope > .name').click();
+		await expect(line.locator('.smark.inplex .words')).toHaveText('In Plex');
+		await expect(line.locator('.smark.inplex .words')).toBeVisible();
+		await expect(line.locator('.smark.ready')).toHaveCount(0);
+	});
+}

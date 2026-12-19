@@ -9,7 +9,7 @@ These pages go further.
   your library, seeding, NAS and Docker, and cleaning up after older versions.
 - [Statuses](statuses.md): what *In library*, *Missing*, *Not out yet*, *Not monitored*,
   *In Plex* and the rest mean, their icons, the Monitored tick box, and the violet
-  *Downloadable now* mark on posters.
+  *Downloadable* mark.
 - [Requests from friends and family](requests.md): how people ask for movies, shows and
   music, and how you approve them, for both sides.
 - [Sonarr and Radarr apps](compatibility.md): connecting Bazarr, nzb360, LunaSea, Home

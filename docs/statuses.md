@@ -6,10 +6,16 @@ results, Trending and the Calendar.
 
 ## At a glance
 
-Each status has its own icon and colour, the same everywhere: Library, Add (search results,
-Trending), Discover, Requests, the Calendar's legend and a title's page. On wider screens the
-icon comes before the words; on a phone, the icon alone, to save space (a title's own page
-keeps the words). Hovering over it (or a long press) shows its words.
+Each status has its own icon, colour and short words, the same everywhere: Library, Add
+(search results, Trending, Explore's rows), Requests, the Calendar's legend and a title's
+page.
+
+- **Posters:** the icon alone, in the top right corner.
+- **Cards** (search results, Trending, Explore's banner): the icon then the words; on a
+  phone, the icon alone, to save space.
+- **A title's page and the Add dialog:** the icon and the words, on a phone too.
+
+Hovering over an icon (or a long press) shows its words.
 
 | Wider screens | Phones | Hover text |
 |---|---|---|
@@ -19,6 +25,7 @@ keeps the words). Hovering over it (or a long press) shows its words.
 | <img src="img/status/downloading.svg" alt="Downloading" height="24"> | <img src="img/status/downloading-phone.svg" alt="Downloading" height="24"> | Downloading |
 | <img src="img/status/upcoming.svg" alt="Not out yet" height="24"> | <img src="img/status/upcoming-phone.svg" alt="Not out yet" height="24"> | Not out yet |
 | <img src="img/status/unmonitored.svg" alt="Not monitored" height="24"> | <img src="img/status/unmonitored-phone.svg" alt="Not monitored" height="24"> | Not monitored |
+| <img src="img/status/downloadable.svg" alt="Downloadable" height="24"> | <img src="img/status/downloadable-phone.svg" alt="Downloadable" height="24"> | Downloadable (not in your library yet: [below](#downloadable)) |
 
 ## The setting: Monitored
 
@@ -68,13 +75,13 @@ These describe copies you already have elsewhere; they aren't statuses.
 | Label | Where | What it means |
 |---|---|---|
 | **In Plex** (or Jellyfin, Emby) | Add's search results, Trending, the Add dialog | Your media server already has it. The Add dialog leaves *Search for it right away* unticked. |
-| **Already in your library folder** | The Add dialog | Its folder is already in your library folder with video files in it (checked when the media server doesn't have it). |
+| **In library folder** | The Add dialog | Its folder is already in your library folder with video files in it (checked when the media server doesn't have it). |
 | **Held** | The title's page | Added while your media server or library folder already had it: Fetchbox doesn't search for it, on its own or from new releases in your indexers' feeds, until you press **Search**. New episodes of a show still come as they air. |
 | **Already in Fetchbox** | Importing a library, watchlists | The title is already added to Fetchbox. Says nothing about its files. |
 
-## Downloadable now
+## Downloadable
 
-A small violet arrow in a poster's top right corner <img src="img/status/downloadable.svg" alt="Downloadable now" height="20">
+A small violet arrow in a poster's top right corner <img src="img/status/downloadable-phone.svg" alt="Downloadable" height="20">
 means that title can actually be downloaded right now. It's the status icon's corner: a
 title you have shows its status there instead, never both. Being out isn't enough: a film can
 be out on digital with no good copies anywhere yet. Violet, because no status uses it (the
@@ -91,7 +98,7 @@ It's shown when a release of the title:
   release has no seeders to count: it counts as it is, if you have a Usenet client.
 
 The resolution isn't written on it: it's always your default. Hovering over it (or a long
-press) says the rest: *Downloadable now · 120 seeders · seen 2 hours ago*, the episode for a
+press) says the rest: *Downloadable · 120 seeders · seen 2 hours ago*, the episode for a
 show, the album for an artist.
 
 | What | Marked when |

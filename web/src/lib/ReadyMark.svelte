@@ -4,9 +4,8 @@
 	// (violet: no status uses it; green would read as "In library"). Its hover text says the
 	// rest (which album or episode, seeders, when it was seen); the resolution isn't said:
 	// it's always the default one. Nothing when it isn't known to be downloadable.
-	import { ago } from './api.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
-	import type { Mark } from './ready.svelte.ts';
+	import { readyDetail, type Mark } from './ready.svelte.ts';
 
 	// (inline: beside a name, not over a picture)
 	// size and inset: the status chip's where it's shown (Explore's rows, the related row)
@@ -17,15 +16,7 @@
 		inset = '0.3rem'
 	}: { mark: Mark | null; inline?: boolean; size?: string; inset?: string } = $props();
 
-	const text = $derived.by(() => {
-		if (!mark) return '';
-		const parts = [tx.ready_downloadable];
-		if (mark.album) parts.push(mark.album);
-		if (mark.episode) parts.push(mark.episode);
-		parts.push(mark.seeders == null ? tx.ready_usenet : tx.ready_seeders(mark.seeders));
-		parts.push(tx.ready_seen(ago(mark.checked_at)));
-		return parts.join(' · ');
-	});
+	const text = $derived(mark ? `${tx.ready_downloadable} · ${readyDetail(mark)}` : '');
 </script>
 
 {#if mark}

@@ -29,7 +29,8 @@
 	import StatusIcon, { type StatusTone } from './StatusIcon.svelte';
 	import TrailerViewer, { youtubeId } from './TrailerViewer.svelte';
 	import ReadyMark from './ReadyMark.svelte';
-	import { albumMark, artistMark, checkReady, loadReady, readyWatch, videoMark, type Mark, type Target } from './ready.svelte.ts';
+	import { albumMark, artistMark, checkReady, loadReady, readyDetail, readyWatch, videoMark, type Mark, type Target } from './ready.svelte.ts';
+	import StatusMark from './StatusMark.svelte';
 	import type { Pick } from './Trending.svelte';
 	import { untrack } from 'svelte';
 	import { moviePosterWhen, wantMovieDates } from './movieDates.svelte.ts';
@@ -797,6 +798,15 @@
 	{/if}
 {/snippet}
 
+<!-- where there's room for words (the banner, a poster's card): its status as icon and
+     words (a phone: the icon), as on Add's results; else downloadable now, in violet -->
+{#snippet statusLine(i: Item)}
+	{@const s = status(i)}
+	{@const r = s ? null : readyOf(i)}
+	{#if s && TONES.includes(s.tone)}<span class="status-line small"><StatusMark tone={s.tone as StatusTone} label={s.label} /></span>
+	{:else if r}<span class="status-line small"><StatusMark tone="ready" label={tx.ready_downloadable} detail={readyDetail(r)} /></span>{/if}
+{/snippet}
+
 {#snippet card(i: Item)}
 	{@const s = status(i)}
 	<button type="button" class="card" onclick={() => pick(i)} aria-label={name(i)} use:dated={i}>
@@ -872,7 +882,7 @@
 			<button type="button" class="hit" aria-label={titleId(hero) && !requesting ? tx.explore_open : name(hero)} onclick={() => openItem(hero)}></button>
 			<div class="copy">
 				<h3 use:readyWatch={watchOf(hero)}>{name(hero)}</h3>
-				{#if readyOf(hero)}<p class="ready-line"><ReadyMark inline mark={readyOf(hero)} /></p>{/if}
+				{@render statusLine(hero)}
 				{#if heroFacts(hero)}<p class="facts">{heroFacts(hero)}</p>{/if}
 				{#if about(hero)}<p class="about">{about(hero)}</p>{/if}
 				{#if hero.video && (heroTrailer(hero) || offYouTube[trailerKey(hero)])}
@@ -929,6 +939,7 @@
 		<div class="p-body">
 			<strong>{name(i)}</strong>
 			{#if meta(i)}<span class="muted small">{meta(i)}</span>{/if}
+			{@render statusLine(i)}
 			{#if about(i)}<p class="small p-about">{about(i)}</p>{/if}
 			{#if i.video && !preview.playing && (hasTrailer[trailerKey(i)] || offYouTube[trailerKey(i)])}
 				<div class="buttons">
@@ -1022,8 +1033,9 @@
 		line-height: 1.05;
 		text-wrap: balance;
 	}
-	.ready-line {
-		margin: 0.15rem 0 0.35rem;
+	.status-line {
+		display: block;
+		margin: 0.25rem 0 0.35rem;
 	}
 	.facts {
 		margin: 0;
