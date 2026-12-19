@@ -197,3 +197,21 @@ for (const [w, h, size] of [[1280, 800, 'desktop'], [360, 760, 'phone']] as cons
 		await expect(line.locator('.smark.ready')).toHaveCount(0);
 	});
 }
+
+test('the related row knows the media server too: "In Plex", no arrow', async ({ page }) => {
+	const checks: string[] = [];
+	await serve(page, {
+		...api(checks),
+		'media-servers/have': { app: 'Plex', tmdb_ids: [201], imdb_ids: [] },
+		'quality-profiles': [{ id: 'p1', name: '1080p', kind: 'movie', media: 'video', ladder: [{ name: 'WEB 1080p', qualities: ['WEBDL-1080p'] }], cutoff: 'WEB 1080p' }],
+		'discovery/related': { name: 'Films', items: [{ ...movie(201, 'Ready Film'), this: false }, { ...movie(203, 'Checked Film'), this: false }, { ...movie(204, 'Plain Film'), this: true }] }
+	});
+	await page.goto('/add');
+	await card(page, 'Plain Film').locator(':scope > .name').click();
+	const related = page.locator('dialog[open] .related');
+	const plex = related.locator('.poster', { hasText: 'Ready Film' });
+	await expect(plex.locator('.chip.inplex')).toHaveCount(1);
+	await expect(plex.locator('.chip.inplex')).toHaveAttribute('title', 'In Plex');
+	await expect(plex.locator('.ready')).toHaveCount(0); // (downloadable, but you have it)
+	await expect(related.locator('.poster', { hasText: 'Checked Film' }).locator('.chip')).toHaveCount(0);
+});

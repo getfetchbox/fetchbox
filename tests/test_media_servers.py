@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -671,6 +672,48 @@ async def test_removed_or_in_plexs_trash_is_no_longer_in_plex(
             break
         await asyncio.sleep(0.02)
     assert (await c.get("/media-servers/have", params={"kind": "movie"})).json()["tmdb_ids"] == []
+
+
+async def test_a_title_an_older_agent_matched_is_in_plex_too(
+    c: httpx.AsyncClient, servers: FakeServers, server: Running
+) -> None:
+    """One matched by an older agent (an IMDb or TVDB id only) gets its TMDB id looked up,
+    in the background (not waited on), and then says "In Plex" too; looked up once."""
+    servers.plex_library = [
+        {"type": "movie", "title": "Dune", "ratingKey": "1", "Guid": [{"id": "tmdb://438631"}]},
+        {"type": "movie", "title": "Matrix", "ratingKey": "2",
+         "guid": "com.plexapp.agents.imdb://tt0133093?lang=en"},
+        {"type": "movie", "title": "Arrival", "ratingKey": "3", "Guid": [{"id": "imdb://tt2543164"}]},
+        {"type": "movie", "title": "Nobody knows", "ratingKey": "4", "Guid": [{"id": "imdb://tt0000001"}]},
+        {"type": "movie", "title": "A show's id", "ratingKey": "5", "Guid": [{"id": "tvdb://81189"}]},
+    ]  # fmt: skip
+    asked: list[tuple[str, str]] = []
+    found = {"tt0133093": ("movie", 603), "tt2543164": ("movie", 329865), "81189": ("series", 1396)}
+
+    async def find(source: str, value: str) -> Any:
+        asked.append((source, value))
+        hit = found.get(value)
+        return SimpleNamespace(kind=hit[0], tmdb_id=hit[1]) if hit else None
+
+    server.app.state.integrations.find_title = find
+    await _add(c, {"kind": "plex", "name": "Plex", "settings": {
+        "url": "http://plex:32400", "token": PLEX_TOKEN}})  # fmt: skip
+    got = (await c.get("/media-servers/have", params={"kind": "movie"})).json()
+    assert 438631 in got["tmdb_ids"]  # (at once: the others not waited on)
+    for _ in range(50):
+        got = (await c.get("/media-servers/have", params={"kind": "movie"})).json()
+        if 603 in got["tmdb_ids"]:
+            break
+        await asyncio.sleep(0.02)
+    # (a show's TVDB id: not a movie; one nobody knows: neither)
+    assert got["tmdb_ids"] == [603, 329865, 438631]
+    n = len(asked)
+    assert sorted(asked) == sorted([("imdb", "tt0133093"), ("imdb", "tt2543164"),
+                                    ("imdb", "tt0000001"), ("tvdb", "81189")])  # fmt: skip
+    server.app.state.integrations._have.clear()
+    await c.get("/media-servers/have", params={"kind": "movie"})
+    await asyncio.sleep(0.05)
+    assert len(asked) == n  # (remembered, the misses too)
 
 
 async def test_a_server_that_is_down_adds_nothing(

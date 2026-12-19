@@ -373,10 +373,13 @@ class PlexProvider(MediaServerProvider):
         return out
 
     async def catalog(self, kind: str) -> set[str]:
+        return set().union(*await self.catalog_items(kind))
+
+    async def catalog_items(self, kind: str) -> list[set[str]]:
         want = {"movie": "movie", "series": "show"}.get(kind)
         if want is None:
-            return set()
-        out: set[str] = set()
+            return []
+        out: list[set[str]] = []
         for lib in [x for x in await self.libraries() if x.kind == kind]:
             r = await self._get(f"/library/sections/{lib.id}/all",
                                 type={"movie": 1, "show": 2}[want], includeGuids=1)  # fmt: skip
@@ -387,9 +390,11 @@ class PlexProvider(MediaServerProvider):
             for m in items:
                 # (one in Plex's trash, its files gone, isn't there: "deletedAt" says so)
                 if m.get("type") == want and not m.get("deletedAt"):
-                    out |= {str(g.get("id", "")).lower() for g in m.get("Guid") or []}
-                    out |= legacy_ids(m.get("guid"))
-        out.discard("")
+                    ids = {str(g.get("id", "")).lower() for g in m.get("Guid") or []}
+                    ids |= legacy_ids(m.get("guid"))
+                    ids.discard("")
+                    if ids:
+                        out.append(ids)
         return out
 
     async def libraries(self) -> list[Library]:

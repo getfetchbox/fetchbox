@@ -1096,7 +1096,7 @@
 
 			<!-- related: at the bottom, before Cancel and Add -->
 			{#if pending.kind !== 'music'}
-				<Related kind={pending.kind} tmdbId={pending.r.tmdb_id} statusOf={statusHere} onpick={pickRelated} />
+				<Related kind={pending.kind} tmdbId={pending.r.tmdb_id} statusOf={statusHere} {inServer} serverApp={server.app} onpick={pickRelated} />
 			{:else if !pending.release && pending.a.name}
 				<Related kind="music" artist={pending.a.name} statusOf={statusHere} onpick={pickRelated} />
 			{/if}

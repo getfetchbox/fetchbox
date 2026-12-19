@@ -14,6 +14,7 @@ import contextlib
 import os
 import time
 from collections import Counter
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from pathlib import PurePath
 from typing import Any, Literal
@@ -58,6 +59,10 @@ LOCAL_FILES = 20000
 LINK_TTL = 600.0
 LINK_MISS_TTL = 120.0
 HAVE_TTL = 600.0  # what the media servers have (Add's "In Plex"): read again after this
+# a title an older agent matched (an IMDb or TVDB id only): its TMDB id, looked up
+XLATE_MISS = 24 * 3600.0  # s: one not found, looked up again after
+XLATE_AT_ONCE = 4
+XLATE_PER_PASS = 300  # looked up in one go (the rest: next time)
 # after something's removed or deleted: what they have is read fresh each time for a while
 # (the server drops it once it has rescanned its folder, a moment later)
 HAVE_FRESH_AFTER = 300.0
@@ -191,6 +196,10 @@ class IntegrationsService:
         self._links: dict[tuple[Any, ...], tuple[float, tuple[str, MediaLink] | None]] = {}
         self._have: dict[str, tuple[float, str, set[str]]] = {}
         self._fresh_until = 0.0  # what they have isn't kept until then (something was removed)
+        # an IMDb or TVDB id -> the title it is (its kind and TMDB id): set by the app
+        self.find_title: Callable[[str, str], Awaitable[Any]] | None = None
+        self._xlate: dict[str, tuple[float, int | None]] = {}  # "movie:imdb://tt.." -> TMDB id
+        self._xlating: dict[str, asyncio.Task[None]] = {}
 
         @bus.on("title.removed", "file.deleted")
         async def gone(ev: Event) -> None:
@@ -209,6 +218,10 @@ class IntegrationsService:
                 self._flush = asyncio.create_task(self._later(), name="media-server-refresh")
 
     async def stop(self) -> None:
+        for t in list(self._xlating.values()):
+            t.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await t
         if self._flush is not None and not self._flush.done():
             self._flush.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -330,12 +343,19 @@ class IntegrationsService:
         if (got := self._have.get(kind)) and now - got[0] < HAVE_TTL and now >= self._fresh_until:
             return got[1], got[2]
         app, ids = "", set()
+        unknown: set[str] = set()  # an older agent's ids (no TMDB id): looked up
         for row in await self.all():
             if not row.enabled:
                 continue
             p = self._provider(row)
             try:
-                found = await p.catalog(kind)
+                items = await p.catalog_items(kind)
+                found = set().union(*items)
+                for item in items:
+                    if not any(i.startswith("tmdb://") for i in item):
+                        known = self._known_tmdb(kind, item, unknown)
+                        if known is not None:
+                            found.add(f"tmdb://{known}")
             except NotImplementedError:
                 continue
             except Exception as exc:  # unreachable, refused: say nothing rather than fail
@@ -350,7 +370,53 @@ class IntegrationsService:
                 )
         if ids:  # nothing (no server yet, one down): asked again next time, not kept
             self._have[kind] = (now, app, ids)
+        if unknown and self.find_title is not None:
+            task = self._xlating.get(kind)
+            if task is None or task.done():
+                self._xlating[kind] = asyncio.create_task(
+                    self._look_up(kind, sorted(unknown)), name="media-server-ids"
+                )
         return app, ids
+
+    def _known_tmdb(self, kind: str, item: set[str], unknown: set[str]) -> int | None:
+        """The TMDB id of a title known only by IMDb or TVDB ids, when looked up already;
+        else its ids go in ``unknown`` (looked up, in the background)."""
+        now = time.monotonic()
+        mine = sorted(i for i in item if i.startswith(("imdb://", "tvdb://")))
+        for i in mine:
+            got = self._xlate.get(f"{kind}:{i}")
+            if got is not None and got[1] is not None:
+                return got[1]
+        for i in mine:
+            got = self._xlate.get(f"{kind}:{i}")
+            if got is None or now - got[0] >= XLATE_MISS:
+                unknown.add(i)
+        return None
+
+    async def _look_up(self, kind: str, ids: list[str]) -> None:
+        """Find the TMDB ids of these (TMDB's, else Wikidata's); once some are found, what
+        the servers have is read again with them ("In Plex" for those too)."""
+        assert self.find_title is not None
+        find = self.find_title
+        gate = asyncio.Semaphore(XLATE_AT_ONCE)
+        found = False
+
+        async def one(i: str) -> None:
+            nonlocal found
+            source, _, value = i.partition("://")
+            async with gate:
+                try:
+                    t = await find(source, value)
+                except Exception as exc:  # (not a valid id, the source down: a miss for now)
+                    log.debug("media_servers.id_unknown", id=i, error=repr(exc))
+                    t = None
+            tmdb = getattr(t, "tmdb_id", None) if t is not None and t.kind == kind else None
+            self._xlate[f"{kind}:{i}"] = (time.monotonic(), int(tmdb) if tmdb else None)
+            found = found or bool(tmdb)
+
+        await asyncio.gather(*(one(i) for i in ids[:XLATE_PER_PASS]))
+        if found:
+            self._have.pop(kind, None)
 
     async def watched(
         self, kind: str, guids: list[str], name: str, year: int | None,

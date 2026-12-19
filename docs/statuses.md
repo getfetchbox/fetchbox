@@ -74,7 +74,7 @@ These describe copies you already have elsewhere; they aren't statuses.
 
 | Label | Where | What it means |
 |---|---|---|
-| **In Plex** (or Jellyfin, Emby) | Add's search results, Trending, the Add dialog | Your media server already has it. The Add dialog leaves *Search for it right away* unticked. |
+| **In Plex** (or Jellyfin, Emby) | Add's search results, Trending, Explore, related titles, the Add dialog | Your media server already has it, even one an older Plex agent matched by its IMDb or TVDB id (Fetchbox looks up its TMDB id; the first time takes a moment). The Add dialog leaves *Search for it right away* unticked, and Explore's rows for you leave it out. |
 | **In library folder** | The Add dialog | Its folder is already in your library folder with video files in it (checked when the media server doesn't have it). |
 | **Held** | The title's page | Added while your media server or library folder already had it: Fetchbox doesn't search for it, on its own or from new releases in your indexers' feeds, until you press **Search**. New episodes of a show still come as they air. |
 | **Already in Fetchbox** | Importing a library, watchlists | The title is already added to Fetchbox. Says nothing about its files. |

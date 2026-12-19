@@ -135,7 +135,8 @@ class Personal:
 
     async def rows(self, kind: Video, who: Who) -> list[ExploreRow]:
         titles = [t for t in await self.media.all_titles() if t.kind == kind and t.tmdb_id]
-        owned = {_tid(t) for t in titles}
+        # what you have: in the library or on your media server (Plex: not missing either)
+        owned = {_tid(t) for t in titles} | await self._on_server(kind)
         from fetchbox.modules.trending.explore import MIN_ROW, ExploreRow
 
         # (the gaps keep theirs: the "because" rows go without them)
@@ -144,6 +145,21 @@ class Personal:
             gaps = []
         because = await self._because(kind, who, titles, owned | {i.tmdb_id for i in gaps})
         return [*because, *([ExploreRow(key="complete", items=gaps)] if gaps else [])]
+
+    async def _on_server(self, kind: Video) -> set[int]:
+        """The TMDB ids of what the media servers have (kept by the integrations; a slow
+        server isn't waited on past WAIT: none this time)."""
+        integrations = self.integrations
+        if integrations is None or not hasattr(integrations, "have"):
+            return set()
+        task = self._start(("server", kind), lambda: integrations.have(kind))
+        try:
+            async with asyncio.timeout(WAIT):
+                got = await asyncio.shield(task)
+        except TimeoutError:
+            return set()
+        ids = got[1] if got else set()
+        return {int(i[7:]) for i in ids if i.startswith("tmdb://") and i[7:].isdigit()}
 
     async def _because(
         self, kind: Video, who: Who, titles: list[Any], skip: set[int]

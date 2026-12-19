@@ -159,6 +159,11 @@ class MediaServerProvider(Provider):
         "imdb://tt0133093", "tvdb://..."): what Add marks "In Plex". One pass, no search."""
         raise NotImplementedError
 
+    async def catalog_items(self, kind: str) -> list[set[str]]:
+        """As ``catalog``, each title's ids on their own (one an older agent matched may
+        have an IMDb or TVDB id only: Fetchbox finds its TMDB id)."""
+        return [{i} for i in await self.catalog(kind)]
+
     async def watched(self, link: MediaLink, user_id: str, user_name: str) -> datetime | None:
         """When this user finished the title ``link`` points at (a movie: watched; a show:
         every episode the server has), or None: not yet, or the server can't say. Never

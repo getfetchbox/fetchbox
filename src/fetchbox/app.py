@@ -329,6 +329,16 @@ def create_app(
         notifications.public_only = lambda: config.current.network.block_private_webhooks
         app.state.notifications = notifications
         app.state.integrations = integrations
+
+        # (a title an older Plex agent matched, an IMDb or TVDB id only: its TMDB id)
+        async def find_title(source: str, value: str) -> Any:
+            if source not in ("imdb", "tvdb"):
+                return None
+            return await discovery.provider().find_by_external_id(
+                "imdb" if source == "imdb" else "tvdb", value
+            )
+
+        integrations.find_title = find_title
         from fetchbox.modules.trending.personal import Personal
 
         # (Explore's rows for you: what you watched, what's missing from your series)
