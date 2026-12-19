@@ -152,7 +152,8 @@
 		return d < 1 ? tx.leaving_today : tx.n_days_left(d);
 	}
 	function badge(r: R): { label: string; tone: string; title?: true } {
-		if (r.state === 'pending') return { label: admin ? tx.rq_waiting_for_you : tx.rq_waiting_approval, tone: 'missing' };
+		// (waiting: amber for you, it needs your answer; the clock for them, as Explore's "Requested")
+		if (r.state === 'pending') return admin ? { label: tx.rq_waiting_for_you, tone: 'missing' } : { label: tx.rq_waiting_approval, tone: 'upcoming', title: true };
 		if (r.state === 'declined') return { label: tx.rq_declined, tone: 'error' };
 		if (r.state === 'cancelled') return { label: tx.rq_cancelled, tone: 'muted' };
 		if (r.state === 'removed') return { label: tx.rq_removed, tone: 'muted' };

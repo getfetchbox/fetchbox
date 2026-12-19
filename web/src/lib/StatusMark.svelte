@@ -34,6 +34,9 @@
 	.downloading {
 		color: var(--accent);
 	}
+	.ready {
+		color: var(--ready, #a78bfa); /* (downloadable now: violet, no title state uses it) */
+	}
 	/* phones: the icon alone, in a circle (the words kept for screen readers) */
 	@media (max-width: 600px) {
 		.smark:not(.full) {

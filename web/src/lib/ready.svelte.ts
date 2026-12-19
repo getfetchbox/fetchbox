@@ -3,7 +3,8 @@
 // seeders). Read once for every poster on the page (GET /trending/downloadable: what the
 // indexers' newest releases say, and titles checked lately), and one title checked when an
 // admin opens it. Not known is no mark, never "not downloadable".
-import { get, type S } from './api.ts';
+import { ago, get, type S } from './api.ts';
+import { tx } from '#lib/i18n/index.svelte.ts';
 import { isAdmin } from './signIn.ts';
 import { session } from './session.svelte.ts';
 
@@ -151,4 +152,14 @@ export function readyWatch(node: Element, target: Target | null) {
 			onScreen.delete(node);
 		}
 	};
+}
+
+/** What a mark's words add (its hover text): the album or episode, seeders, when seen. */
+export function readyDetail(mark: Mark): string {
+	const parts: string[] = [];
+	if (mark.album) parts.push(mark.album);
+	if (mark.episode) parts.push(mark.episode);
+	parts.push(mark.seeders == null ? tx.ready_usenet : tx.ready_seeders(mark.seeders));
+	parts.push(tx.ready_seen(ago(mark.checked_at)));
+	return parts.join(' · ');
 }

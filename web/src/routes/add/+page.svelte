@@ -43,8 +43,7 @@
 	const mh = modalHistory('add');
 	import Trending from '#lib/Trending.svelte';
 	import ResultCard from '#lib/ResultCard.svelte';
-	import ReadyMark from '#lib/ReadyMark.svelte';
-	import { albumMark, artistMark, checkReady, loadReady, videoMark } from '#lib/ready.svelte.ts';
+	import { albumMark, artistMark, checkReady, loadReady, readyDetail, videoMark } from '#lib/ready.svelte.ts';
 	import OtherDownload, { type OtherPick } from '#lib/OtherDownload.svelte';
 	import ChooseTitle, { type ChoosePick } from '#lib/ChooseTitle.svelte';
 	import CastList from '#lib/CastList.svelte';
@@ -859,8 +858,6 @@
 				{/if}
 				<div class="head-text">
 					<h2 id="add-title">{tx.add(name)}</h2>
-					{#if pending.kind !== 'music'}<ReadyMark inline mark={inServer(pending.kind, pending.r.tmdb_id) || owned.get(`${pending.kind}:${pending.r.tmdb_id}`) ? null : videoMark(pending.kind, pending.r.tmdb_id)} />
-					{:else if rel?.what === 'album'}<ReadyMark inline mark={albumMark(rel.artist, rel.name)} />{/if}
 					{#if sub}<Blurb text={sub.text} url={sub.url} small />{:else if overview}<Blurb text={overview} small />{/if}
 					{#if rel}
 						<p class="muted small">
@@ -873,12 +870,18 @@
 					<!-- to be sure it's the right one before anything downloads -->
 					{#if rel}
 						{#if rel.pick}
-							<a class="small verify" href="https://musicbrainz.org/release-group/{rel.pick.album_mbid}" target="_blank" rel="noreferrer">{tx.check_it_on_musicbrainz}</a>
-							{#if rel.pick.have === 'album' || rel.pick.have === 'song'}
-								<span class="have-badge small">{tx.in_your_library}</span>
-							{:else if rel.pick.have === 'wanted'}
-								<span class="have-badge small">{tx.on_its_way}</span>
-							{/if}
+							<!-- its page elsewhere, then its status: icon and words (a dialog has the room) -->
+							{@const ready = rel.what === 'album' ? albumMark(rel.artist, rel.name) : null}
+							<div class="links">
+								<a class="small verify" href="https://musicbrainz.org/release-group/{rel.pick.album_mbid}" target="_blank" rel="noreferrer">{tx.check_it_on_musicbrainz}</a>
+								{#if rel.pick.have === 'album' || rel.pick.have === 'song'}
+									<span class="small"><StatusMark tone="acquired" label={tx.chip_in_library} full /></span>
+								{:else if rel.pick.have === 'wanted'}
+									<span class="small"><StatusMark tone="missing" label={tx.chip_missing} full /></span>
+								{:else if ready}
+									<span class="small"><StatusMark tone="ready" label={tx.ready_downloadable} detail={readyDetail(ready)} full /></span>
+								{/if}
+							</div>
 						{/if}
 					{:else if pending.kind === 'music'}
 						<a class="small verify" href="https://musicbrainz.org/artist/{pending.a.mbid}" target="_blank" rel="noreferrer">{tx.check_it_on_musicbrainz}</a>
@@ -894,11 +897,14 @@
 								}}>{tx.trailer}</a>
 							{/if}
 							<a class="small" href={localUrl(`https://www.themoviedb.org/${pending.kind === 'movie' ? 'movie' : 'tv'}/${pending.r.tmdb_id}`)} target="_blank" rel="noreferrer">{tx.check_it_on_tmdb}</a>
-							<!-- what's there already: a badge (it's added without searching) -->
+							<!-- its status: icon and words (a dialog has the room, on a phone too); what's
+							     there already is added without searching -->
 							{#if inServer(pending.kind, pending.r.tmdb_id)}
-								<span class="have-badge small">{tx.in_2(server.app)}</span>
+								<span class="small"><StatusMark tone="inplex" label={tx.in_app(server.app)} full /></span>
 							{:else if onDisk}
-								<span class="have-badge small" title={onDisk.name}>{tx.in_your_library_folder_file(onDisk.files, onDisk.files === 1 ? '' : 's')}</span>
+								<span class="have-badge small" title="{onDisk.name} · {tx.in_your_library_folder_file(onDisk.files, onDisk.files === 1 ? '' : 's')}">{tx.in_library_folder}</span>
+							{:else if !owned.get(`${pending.kind}:${pending.r.tmdb_id}`) && videoMark(pending.kind, pending.r.tmdb_id)}
+								<span class="small"><StatusMark tone="ready" label={tx.ready_downloadable} detail={readyDetail(videoMark(pending.kind, pending.r.tmdb_id)!)} full /></span>
 							{/if}
 						</div>
 					{/if}
@@ -1255,9 +1261,9 @@
 								<span class="a-title">
 									<strong>{a.name}</strong>
 									<a class="away small" href="https://musicbrainz.org/artist/{a.mbid}" target="_blank" rel="noreferrer" title={tx.on_musicbrainz(a.name)} onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>{tx.musicbrainz}</a>
-									{#if !a.in_library}<ReadyMark inline size="1.1rem" mark={artistMark(a.name, a.mbid)} />{/if}
 								</span>
-								{#if a.in_library}{@const st = status(a.in_library)}<span class="owned small"><StatusMark tone={st.tone} label={st.label} detail={st.detail} /></span>{/if}
+								{#if a.in_library}{@const st = status(a.in_library)}<span class="owned small"><StatusMark tone={st.tone} label={st.label} detail={st.detail} /></span>
+								{:else if artistMark(a.name, a.mbid)}{@const m = artistMark(a.name, a.mbid)!}<span class="owned small"><StatusMark tone="ready" label={tx.ready_downloadable} detail={readyDetail(m)} /></span>{/if}
 							</div>
 							<div class="muted small">
 								{[a.type, a.country, a.begin_year ? tx.since_year(a.begin_year) : null]
