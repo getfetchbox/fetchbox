@@ -4,9 +4,11 @@
 	// When to expect a title, for Add's and Discover's dialogs: a movie's cinema, digital
 	// and disc dates (what's still to come stands out); a show's status, when it started,
 	// and its next season or episode.
+	// `after`: the title's status (Add's dialog), at the end of the dates' line
+	import type { Snippet } from 'svelte';
 	import type { S } from './api.ts';
 
-	let { detail }: { detail: S['MovieDetail'] | S['SeriesDetail'] } = $props();
+	let { detail, after }: { detail: S['MovieDetail'] | S['SeriesDetail']; after?: Snippet } = $props();
 
 	const today = new Date().toISOString().slice(0, 10);
 	const day = dayText;
@@ -59,12 +61,17 @@
 		{:else if movie.status}
 			<strong class="expect">{movie.status}</strong>
 		{/if}
-		<!-- the other dates (the one in the line above isn't said twice) -->
-		{#if rest.length}
-			<span class="list">
-				{#each rest as i (i.label)}
-					<span class:soon={i.soon}>{LABEL[i.label] ?? i.label} {day(i.date!)}</span>
-				{/each}
+		<!-- the other dates (the one in the line above isn't said twice), then its status -->
+		{#if rest.length || after}
+			<span class="line">
+				{#if rest.length}
+					<span class="list">
+						{#each rest as i (i.label)}
+							<span class:soon={i.soon}>{LABEL[i.label] ?? i.label} {day(i.date!)}</span>
+						{/each}
+					</span>
+				{/if}
+				{@render after?.()}
 			</span>
 		{/if}
 	</div>
@@ -75,12 +82,18 @@
 		{:else if show.episode}
 			<strong class="expect">{tx.next_episode(day(show.episode.air_date!))}</strong>
 		{/if}
-		<span class="list">
-			{#if show.status}<span>{show.status}</span>{/if}
-			{#if show.first}<span>{tx.started(show.first.slice(0, 4))}</span>{/if}
-			{#if show.latest && show.latest !== show.upcoming}<span>{tx.latest_season(show.latest.number, show.latest.air_date!.slice(0, 4))}</span>{/if}
+		<span class="line">
+			<span class="list">
+				{#if show.status}<span>{show.status}</span>{/if}
+				{#if show.first}<span>{tx.started(show.first.slice(0, 4))}</span>{/if}
+				{#if show.latest && show.latest !== show.upcoming}<span>{tx.latest_season(show.latest.number, show.latest.air_date!.slice(0, 4))}</span>{/if}
+			</span>
+			{@render after?.()}
 		</span>
 	</div>
+{:else if after}
+	<!-- no dates known: its status alone -->
+	<div class="dates small"><span class="line">{@render after()}</span></div>
 {/if}
 
 <style>
@@ -90,6 +103,12 @@
 	}
 	.expect {
 		color: var(--accent);
+	}
+	.line {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.25rem 0.7rem;
 	}
 	.list {
 		display: flex;

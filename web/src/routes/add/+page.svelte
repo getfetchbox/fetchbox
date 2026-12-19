@@ -865,7 +865,25 @@
 						</p>
 					{/if}
 					<!-- when it's out (a movie's or a show's), under what it's about -->
-					{#if detail && !isMusic}<ReleaseDates {detail} />{/if}
+					<!-- (and its status at the end of that line: as the banner's, beside its facts) -->
+					{#snippet videoStatus()}
+						<!-- icon and words (a dialog has the room, on a phone too); what's there
+						     already is added without searching -->
+						{#if pending && pending.kind !== 'music'}
+							{@const k = pending.kind}
+							{@const id = pending.r.tmdb_id}
+							{#if inServer(k, id)}
+								<StatusMark tone="inplex" label={tx.in_app(server.app)} full />
+							{:else if onDisk}
+								<span class="have-badge in-line" title="{onDisk.name} · {tx.in_your_library_folder_file(onDisk.files, onDisk.files === 1 ? '' : 's')}">{tx.in_library_folder}</span>
+							{:else if !owned.get(`${k}:${id}`) && videoMark(k, id)}
+								<StatusMark tone="ready" label={tx.ready_downloadable} detail={readyDetail(videoMark(k, id)!)} full />
+							{/if}
+						{/if}
+					{/snippet}
+					{#if !isMusic}
+						{#if detail}<ReleaseDates {detail} after={videoStatus} />{:else}<div class="small">{@render videoStatus()}</div>{/if}
+					{/if}
 					{#if artistAbout}<Blurb text={artistAbout.text} url={artistAbout.url} lines={2} small />{/if}
 					<!-- to be sure it's the right one before anything downloads -->
 					{#if rel}
@@ -897,15 +915,6 @@
 								}}>{tx.trailer}</a>
 							{/if}
 							<a class="small" href={localUrl(`https://www.themoviedb.org/${pending.kind === 'movie' ? 'movie' : 'tv'}/${pending.r.tmdb_id}`)} target="_blank" rel="noreferrer">{tx.check_it_on_tmdb}</a>
-							<!-- its status: icon and words (a dialog has the room, on a phone too); what's
-							     there already is added without searching -->
-							{#if inServer(pending.kind, pending.r.tmdb_id)}
-								<span class="small"><StatusMark tone="inplex" label={tx.in_app(server.app)} full /></span>
-							{:else if onDisk}
-								<span class="have-badge small" title="{onDisk.name} · {tx.in_your_library_folder_file(onDisk.files, onDisk.files === 1 ? '' : 's')}">{tx.in_library_folder}</span>
-							{:else if !owned.get(`${pending.kind}:${pending.r.tmdb_id}`) && videoMark(pending.kind, pending.r.tmdb_id)}
-								<span class="small"><StatusMark tone="ready" label={tx.ready_downloadable} detail={readyDetail(videoMark(pending.kind, pending.r.tmdb_id)!)} full /></span>
-							{/if}
 						</div>
 					{/if}
 				</div>
@@ -1440,7 +1449,8 @@
 		gap: 0.4rem 0.9rem;
 		margin-top: 0.35rem;
 	}
-	.links .have-badge {
+	.links .have-badge,
+	.have-badge.in-line {
 		margin-top: 0;
 	}
 	/* the choices, set apart from what it is */

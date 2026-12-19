@@ -35,7 +35,7 @@ function api(checks: string[], me?: object): Api {
 			checks.push(u.searchParams.get('tmdb_id') ?? '');
 			return u.searchParams.get('tmdb_id') === '203' ? mark(null) : null;
 		},
-		...Object.fromEntries(ITEMS.map((i) => [`discovery/movies/${i.tmdb_id}`, { ...i, trailers: [], trailer_url: null, genres: [], alt_titles: [], translated_titles: [], backdrop_urls: [], poster_urls: [], cast: [], credits: [] }])),
+		...Object.fromEntries(ITEMS.map((i) => [`discovery/movies/${i.tmdb_id}`, { ...i, theatrical_date: '2026-03-01', digital_date: '2026-04-01', trailers: [], trailer_url: null, genres: [], alt_titles: [], translated_titles: [], backdrop_urls: [], poster_urls: [], cast: [], credits: [] }])),
 		'discovery/related': { name: '', items: [] }
 	};
 }
@@ -172,7 +172,7 @@ test('a title removed since the rows were read: no "In library", and its arrow i
 });
 
 for (const [w, h, size] of [[1280, 800, 'desktop'], [360, 760, 'phone']] as const) {
-	test(`the Add dialog: its status in icon and words beside "Check it on TMDB" (${size})`, async ({ page }) => {
+	test(`the Add dialog: its status in icon and words at the end of its dates' line (${size})`, async ({ page }) => {
 		const checks: string[] = [];
 		await page.setViewportSize({ width: w, height: h });
 		await serve(page, {
@@ -182,10 +182,14 @@ for (const [w, h, size] of [[1280, 800, 'desktop'], [360, 760, 'phone']] as cons
 		});
 		await page.goto('/add');
 		const dialog = page.locator('dialog[open]');
-		const line = dialog.locator('.links');
+		const line = dialog.locator('.dates .line');
 		// downloadable: violet, the word too (a dialog has the room, on a phone too)
 		await card(page, 'Ready Film').locator(':scope > .name').click();
-		await expect(line).toContainText('Check it on TMDB');
+		await expect(dialog.locator('.links')).toContainText('Check it on TMDB');
+		await expect(dialog.locator('.links .smark')).toHaveCount(0); // (not beside it now)
+		await expect(line).toContainText('Digital');
+		const [d, m] = await Promise.all([line.locator('.list').boundingBox(), line.locator('.smark').boundingBox()]);
+		if (size === 'desktop') expect(Math.abs(d!.y + d!.height / 2 - (m!.y + m!.height / 2))).toBeLessThan(6); // (one line; a phone's may wrap)
 		await expect(line.locator('.smark.ready')).toBeVisible();
 		await expect(line.locator('.smark.ready .words')).toHaveText('Downloadable');
 		await expect(line.locator('.smark.ready .words')).toBeVisible();
