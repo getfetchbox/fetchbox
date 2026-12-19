@@ -8,7 +8,8 @@ These pages go further.
 - [Where downloads go](downloads.md): the download folder, hard links or copies into
   your library, seeding, NAS and Docker, and cleaning up after older versions.
 - [Statuses](statuses.md): what *In library*, *Missing*, *Not out yet*, *Not monitored*,
-  *In Plex* and the rest mean, their icons, and the Monitored tick box.
+  *In Plex* and the rest mean, their icons, the Monitored tick box, and the violet
+  *Downloadable now* mark on posters.
 - [Requests from friends and family](requests.md): how people ask for movies, shows and
   music, and how you approve them, for both sides.
 - [Sonarr and Radarr apps](compatibility.md): connecting Bazarr, nzb360, LunaSea, Home

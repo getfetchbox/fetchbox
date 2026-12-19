@@ -1245,7 +1245,7 @@
 								<span class="a-title">
 									<strong>{a.name}</strong>
 									<a class="away small" href="https://musicbrainz.org/artist/{a.mbid}" target="_blank" rel="noreferrer" title={tx.on_musicbrainz(a.name)} onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>{tx.musicbrainz}</a>
-									{#if !a.in_library}<ReadyMark inline small mark={artistMark(a.name, a.mbid)} />{/if}
+									{#if !a.in_library}<ReadyMark inline size="1.1rem" mark={artistMark(a.name, a.mbid)} />{/if}
 								</span>
 								{#if a.in_library}{@const st = status(a.in_library)}<span class="owned small"><StatusMark tone={st.tone} label={st.label} detail={st.detail} /></span>{/if}
 							</div>

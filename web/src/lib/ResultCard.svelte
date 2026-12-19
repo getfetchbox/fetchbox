@@ -86,7 +86,8 @@
 	<div class="art" class:square>
 		<Cover src={poster} name={name} width="100%" ratio={square ? '1' : '2 / 3'} radius="6px" />
 		{#if rank}<span class="rank" aria-hidden="true">{rank}</span>{/if}
-		<ReadyMark mark={ready} small />
+		<!-- (top right: the rank is top left; a card's status is in its words, not on it) -->
+		<ReadyMark mark={ready} size="1.25rem" inset="4px" />
 	</div>
 	<div class="body">
 		<div class="top">

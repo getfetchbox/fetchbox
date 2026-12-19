@@ -19,6 +19,8 @@
 	--warn: #fbbf24;
 	--error: #f87171;
 	--ok-bg: #12301d;
+	--ready: #c4b5fd; /* (downloadable now: no status uses violet) */
+	--ready-bg: #2e2152;
 	--warn-bg: #3a2a0b;
 	--error-bg: #3b1515;
 	--info-bg: #172a4a;
@@ -38,6 +40,8 @@
 	--warn: #b45309;
 	--error: #b91c1c;
 	--ok-bg: #dcfce7;
+	--ready: #6d28d9; /* (downloadable now: no status uses violet) */
+	--ready-bg: #ede9fe;
 	--warn-bg: #fef3c7;
 	--error-bg: #fee2e2;
 	--info-bg: #dbeafe;
@@ -58,6 +62,8 @@
 	--warn: #ebcb8b;
 	--error: #d08770;
 	--ok-bg: #34402f;
+	--ready: #b48ead; /* (downloadable now: no status uses violet) */
+	--ready-bg: #3e3445;
 	--warn-bg: #4a432f;
 	--error-bg: #4a3431;
 	--info-bg: #2f4250;
@@ -78,6 +84,8 @@
 	--warn: #ff9f6b;
 	--error: #ff5470;
 	--ok-bg: #15301f;
+	--ready: #d8b4fe; /* (downloadable now: no status uses violet) */
+	--ready-bg: #2d1b45;
 	--warn-bg: #3a2416;
 	--error-bg: #3a1620;
 	--info-bg: #1f2d40;
@@ -99,6 +107,8 @@
 	--warn: #b34700;
 	--error: #e00000;
 	--ok-bg: #ccffcc;
+	--ready: #7a00cc; /* (downloadable now: no status uses violet) */
+	--ready-bg: #f0ccff;
 	--warn-bg: #ffdd99;
 	--error-bg: #ffcccc;
 	--info-bg: #ccffff;

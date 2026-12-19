@@ -179,8 +179,8 @@
 					<button type="button" class="poster" onclick={() => onpick(r.pick)} aria-label={r.name}>
 						<span class="pic">
 							<Cover src={r.poster} name={r.name} fill ratio={music ? '1' : '2 / 3'} />
-							<ReadyMark mark={readyOf(r)} small />
-							{#if s && TONES.includes(s.tone)}<span class="chip {s.tone}" title={s.label} aria-label={s.label}><StatusIcon tone={s.tone as StatusTone} /></span>{/if}
+							{#if s && TONES.includes(s.tone)}<span class="chip {s.tone}" title={s.label} aria-label={s.label}><StatusIcon tone={s.tone as StatusTone} /></span>
+							{:else}<ReadyMark mark={readyOf(r)} size="1.45rem" inset="0.35rem" />{/if}
 						</span>
 						<span class="name">{r.name}</span>
 						<span class="meta muted">{r.meta}</span>
