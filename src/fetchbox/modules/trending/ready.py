@@ -11,8 +11,9 @@ Two ways it's known, never by searching for every poster:
 - the indexers' newest releases Trending reads every hour (with the titles it matched them
   to): worked out again each time the feeds are read; what they say about a title counts
   while it was seen in the last FRESH;
-- one title checked when its dialog opens (an admin's: a search of the indexers, kept a few
-  hours; a few at a time at most).
+- one title checked when an admin looks at it: its poster on the screen a moment, or its
+  dialog opened (a search of the indexers, kept a few hours; a few at a time, and at most
+  PER_MINUTE new ones a minute).
 
 Not known is not "not downloadable": a title with no mark is just not known to be."""
 
@@ -55,6 +56,8 @@ FRESH = timedelta(days=2)  # a feed's release counts while seen this lately
 CHECK_KEEP = 3 * 3600.0  # s: a title checked, kept
 CHECK_FAILED_KEEP = 300.0  # s: one that couldn't be checked (indexers down): asked again after
 AT_ONCE = 2  # titles checked at a time
+PER_MINUTE = 20  # new checks a minute at most (posters on an admin's screen are checked):
+# past it, "busy" (the page asks again later), so browsing never floods the indexers
 NEW_ALBUM = 1  # years: an artist's album out this lately marks the artist
 Kind = Literal["movie", "series", "music"]
 
@@ -92,6 +95,10 @@ class ReadyOut(BaseModel):
     )
 
 
+class Busy(Exception):
+    """Too many new checks lately: asked again in a while."""
+
+
 @dataclass
 class _Checked:
     at: float
@@ -116,6 +123,7 @@ class Ready:
         self._checked: dict[tuple[str, ...], _Checked] = {}
         self._checking: dict[tuple[str, ...], asyncio.Task[Mark | None]] = {}
         self._gate = asyncio.Semaphore(AT_ONCE)
+        self._started: list[float] = []  # when the last minute's new checks started
         self.today: Any = date.today  # tests: a fixed day
 
     # ---- what's known -------------------------------------------------------------------------
@@ -238,6 +246,11 @@ class Ready:
             return hit.mark
         task = self._checking.get(key)
         if task is None or task.done():
+            now = time.monotonic()
+            self._started = [t for t in self._started if now - t < 60.0]
+            if len(self._started) >= PER_MINUTE:
+                raise Busy
+            self._started.append(now)
             task = asyncio.create_task(self._check(key), name="ready-check")
             self._checking[key] = task
             task.add_done_callback(lambda _t: self._checking.pop(key, None))

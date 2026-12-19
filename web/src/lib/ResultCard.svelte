@@ -9,7 +9,7 @@
 	import Cover from './Cover.svelte';
 	import StatusMark from './StatusMark.svelte';
 	import ReadyMark from './ReadyMark.svelte';
-	import type { Mark } from './ready.svelte.ts';
+	import { readyWatch, type Mark, type Target } from './ready.svelte.ts';
 	import type { StatusTone } from './StatusIcon.svelte';
 
 	let {
@@ -34,6 +34,7 @@
 		chosen = false,
 		action = null,
 		ready = null,
+		watch = null,
 		label
 	}: {
 		poster?: string | null;
@@ -58,6 +59,7 @@
 		label: string; // what a screen reader says it does
 		action?: { label: string; run: () => void } | null; // a small second thing to do ("Not this?")
 		ready?: Mark | null; // downloadable now (ready.svelte.ts): its poster's mark
+		watch?: Target | null; // what's checked once it's been on an admin's screen a moment (null: nothing)
 	} = $props();
 
 	function open() {
@@ -83,7 +85,7 @@
 </script>
 
 <div class="card result" class:busy class:chosen class:compact role="button" tabindex="0" aria-label={label} onclick={open} onkeydown={key}>
-	<div class="art" class:square>
+	<div class="art" class:square use:readyWatch={watch}>
 		<Cover src={poster} name={name} width="100%" ratio={square ? '1' : '2 / 3'} radius="6px" />
 		{#if rank}<span class="rank" aria-hidden="true">{rank}</span>{/if}
 		<!-- (top right: the rank is top left; a card's status is in its words, not on it) -->

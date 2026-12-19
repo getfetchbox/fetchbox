@@ -20,7 +20,7 @@
 	import { movieWhen, wantMovieDates } from '#lib/movieDates.svelte.ts';
 	import { titleName, titlePoster } from '#lib/i18n/titles.svelte.ts';
 	import { loadFound, local } from '#lib/i18n/found.svelte.ts';
-	import { albumMark, loadReady, videoMark } from '#lib/ready.svelte.ts';
+	import { albumMark, loadReady, videoMark, type Target } from '#lib/ready.svelte.ts';
 	import { localUrl } from '#lib/i18n/links.ts';
 	import { i18n, tx } from '#lib/i18n/index.svelte.ts';
 	// Trending on the Add page, for one media type, as two lists:
@@ -52,6 +52,14 @@
 		const p = c.pick;
 		if (p?.summary) return videoMark(p.summary.kind, p.summary.tmdb_id);
 		if (p?.album && p.artist) return albumMark(p.artist.name, p.album.name, p.album.mbid);
+		return null;
+	}
+	// what an admin's screen checks: the card's movie, show or album, when it isn't here
+	function watchOf(c: Card): Target | null {
+		if (c.titleId || (c.tmdb && inServer(c.tmdb))) return null;
+		const p = c.pick;
+		if (p?.summary && (p.summary.kind === 'movie' || p.summary.kind === 'series')) return { kind: p.summary.kind, tmdbId: p.summary.tmdb_id };
+		if (p?.album && p.artist) return { kind: 'music', artist: p.artist.name, album: p.album.name, mbid: p.album.mbid };
 		return null;
 	}
 	type Card = {
@@ -411,6 +419,7 @@
 						onopen={() => open(c)}
 						action={c.choose ? { label: actionLabel(c), run: () => (choosing = c.choose ?? null) } : null}
 						ready={readyOf(c)}
+						watch={watchOf(c)}
 						label={c.titleId ? tx.card_open_title(shownName(c), (statusOf(c.titleId)?.label ?? tx.in_your_library_lower).replace('✓ ', '')) : c.pick ? (requesting ? tx.card_request : tx.card_add)(square && c.detail ? tx.album_by(c.detail, c.name) : shownName(c)) : c.unidentified ? tx.card_download(c.name) : tx.search_for(c.name)}
 					/>
 				</li>

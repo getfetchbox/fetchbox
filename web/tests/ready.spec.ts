@@ -1,5 +1,6 @@
 // Downloadable marks on posters: shown for what the server knows is downloadable now, not
-// for what's here already; an admin's card opening checks its title (a requester's never).
+// for what's here already; a poster on an admin's screen a moment (or its card opened) is
+// checked, once (a requester's never).
 import { expect, test } from '@playwright/test';
 import { serve, type Api } from './app.ts';
 
@@ -95,4 +96,38 @@ test("a requester sees the marks but never starts a search", async ({ page }) =>
 	await card(page, 'Checked Film').locator('.pic').hover();
 	await page.waitForTimeout(800);
 	expect(checks).toEqual([]);
+});
+
+test('posters on the screen are checked once: not what is here or known, not scrolled past', async ({ page }) => {
+	const checks: string[] = [];
+	await serve(page, api(checks));
+	await page.goto('/add');
+	await expect(card(page, 'Ready Film').locator('.ready')).toHaveCount(1);
+	// (without hovering: on the screen a moment)
+	await expect.poll(() => [...checks].sort()).toEqual(['203', '204']);
+	await expect(card(page, 'Checked Film').locator('.ready')).toHaveAttribute('title', /^Downloadable now/);
+	await expect(card(page, 'Plain Film').locator('.ready')).toHaveCount(0); // (checked: not now)
+	// looked at again (to another page and back, in the app): not checked again (a reload
+	// asks again, and the server answers from what it kept)
+	const nav = page.getByRole('navigation');
+	await nav.getByRole('link', { name: 'Library' }).click();
+	await nav.getByRole('link', { name: 'Add' }).click();
+	await expect(card(page, 'Ready Film').locator('.ready')).toHaveCount(1);
+	await page.waitForTimeout(1500);
+	expect(checks.filter((c) => c === '204')).toHaveLength(1);
+});
+
+test('posters off the screen are not checked', async ({ page }) => {
+	const checks: string[] = [];
+	const many = Array.from({ length: 16 }, (_, n) => movie(400 + n, `Film ${n}`));
+	await serve(page, {
+		...api(checks),
+		'trending/explore': { available: true, source: 'tmdb', region: 'US', hero: [], rows: [{ key: 'trending', service: '', service_logo: null, because: '', watched: false, items: many }], genres: [], moods: [] }
+	});
+	await page.setViewportSize({ width: 900, height: 800 });
+	await page.goto('/add');
+	await expect.poll(() => checks.length).toBeGreaterThan(2);
+	await page.waitForTimeout(1500);
+	expect(checks).toContain('400');
+	expect(checks).not.toContain('415'); // (the row's end: off the screen)
 });

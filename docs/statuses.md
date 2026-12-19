@@ -106,14 +106,18 @@ title's page, and friends' Explore page. Not on what you already have (in your l
 on your media server).
 
 **How Fetchbox knows:** from your indexers' newest releases, which it already reads every
-hour for Trending (a release counts for 2 days after it was last seen there): no extra
-searching for every poster. And when an admin opens a title (its card or its Add dialog),
-that one title is checked right then, and the answer is kept for 3 hours. Friends see the
-marks but never start a search.
+hour for Trending (a release counts for 2 days after it was last seen there). And when an
+admin looks at a poster of something not in the library for a moment (it's on the screen,
+not just scrolled past), or opens its card or Add dialog, that title is checked right then.
+Each title is checked once in 3 hours, two at a time, and at most 20 new ones a minute,
+so browsing never floods your indexers. Friends see the marks but never start a search.
 
-**No mark doesn't mean "not downloadable"**, only "not known to be". Older titles rarely
-show up in the newest releases, so most have no mark until someone opens them, even when
-they're easy to find. The mark helps most with new and recent releases.
+**No mark**, for an admin, on a poster that's been on the screen a moment means it isn't
+downloadable right now (in your default quality, with enough seeders). Right after a page
+opens, a poster may not have been checked yet: the arrow appears once it has. One that
+couldn't be checked (indexers down, or many checked in the last minute) is tried again the
+next time it's on your screen. For friends, who don't start searches, no mark only means
+"not known to be".
 
 ## Requests (friends and family)
 

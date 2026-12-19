@@ -1211,6 +1211,7 @@
 						chosen={pending?.kind === 'music' && pending.release?.what === 'album' && pending.release.name === rc.title && pending.release.artist === rc.artist}
 						label={tx.add_the_album_by(rc.title, rc.artist)}
 						ready={albumMark(rc.artist, rc.title)}
+						watch={{ kind: 'music', artist: rc.artist, album: rc.title }}
 					/>
 				{/each}
 			</div>
@@ -1326,6 +1327,7 @@
 						chosen={pending !== null && pending.kind !== 'music' && pending.r.tmdb_id === r.tmdb_id}
 						label={mine ? tx.card_open_title(local(r)?.name || r.name, status(mine).label.replace('✓ ', '')) : tx.add_name_year(local(r)?.name || r.name, r.year)}
 						ready={mine ? null : videoMark(r.kind, r.tmdb_id)}
+						watch={mine || inServer(r.kind, r.tmdb_id) ? null : { kind: r.kind, tmdbId: r.tmdb_id }}
 					/>
 				{/each}
 			</div>

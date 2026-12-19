@@ -29,7 +29,7 @@
 	import StatusIcon, { type StatusTone } from './StatusIcon.svelte';
 	import TrailerViewer, { youtubeId } from './TrailerViewer.svelte';
 	import ReadyMark from './ReadyMark.svelte';
-	import { albumMark, artistMark, checkReady, loadReady, videoMark, type Mark } from './ready.svelte.ts';
+	import { albumMark, artistMark, checkReady, loadReady, readyWatch, videoMark, type Mark, type Target } from './ready.svelte.ts';
 	import type { Pick } from './Trending.svelte';
 	import { untrack } from 'svelte';
 	import { moviePosterWhen, wantMovieDates } from './movieDates.svelte.ts';
@@ -322,6 +322,14 @@
 		const artist = sh.artist?.name ?? sh.byline;
 		if (sh.album) return albumMark(artist, sh.album.name, sh.album.mbid);
 		return sh.artist ? artistMark(sh.artist.name, sh.artist.mbid) : null;
+	}
+	// what an admin's screen checks (ready.svelte.ts): a movie, show or album not here
+	function watchOf(i: Item): Target | null {
+		if (titleId(i) || (i.video && inServer(i.video.tmdb_id))) return null;
+		if (i.video && (kind === 'movie' || kind === 'series')) return { kind, tmdbId: i.video.tmdb_id };
+		const sh = i.shelf;
+		if (kind === 'music' && sh?.album) return { kind: 'music', artist: sh.artist?.name ?? sh.byline, album: sh.album.name, mbid: sh.album.mbid };
+		return null;
 	}
 	const toPick = (i: Item): Pick =>
 		i.video ? { summary: i.video } : { artist: i.shelf?.artist ?? null, album: i.shelf?.album ?? null, hit: i.shelf?.hit ?? null, cover: i.shelf?.poster_url ?? null };
@@ -785,7 +793,7 @@
 {#snippet card(i: Item)}
 	{@const s = status(i)}
 	<button type="button" class="card" onclick={() => pick(i)} aria-label={name(i)} use:dated={i}>
-		<span class="pic" role="presentation" onpointerenter={(e) => rest(e, i)} onpointerleave={leave}>
+		<span class="pic" role="presentation" onpointerenter={(e) => rest(e, i)} onpointerleave={leave} use:readyWatch={s ? null : watchOf(i)}>
 			<Cover src={poster(i)} name={name(i)} fill />
 			{#if s && TONES.includes(s.tone)}<span class="chip {s.tone}" title={s.label} aria-label={s.label}><StatusIcon tone={s.tone as StatusTone} /></span>
 			{:else}<ReadyMark mark={readyOf(i)} size="1.55rem" inset="0.4rem" />{/if}
@@ -856,7 +864,7 @@
 			<!-- the whole banner opens it (its page, or Add's dialog); its trailer and dots above -->
 			<button type="button" class="hit" aria-label={titleId(hero) && !requesting ? tx.explore_open : name(hero)} onclick={() => openItem(hero)}></button>
 			<div class="copy">
-				<h3>{name(hero)}</h3>
+				<h3 use:readyWatch={watchOf(hero)}>{name(hero)}</h3>
 				{#if readyOf(hero)}<p class="ready-line"><ReadyMark inline mark={readyOf(hero)} /></p>{/if}
 				{#if heroFacts(hero)}<p class="facts">{heroFacts(hero)}</p>{/if}
 				{#if about(hero)}<p class="about">{about(hero)}</p>{/if}
