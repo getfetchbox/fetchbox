@@ -787,8 +787,8 @@
 	<button type="button" class="card" onclick={() => pick(i)} aria-label={name(i)} use:dated={i}>
 		<span class="pic" role="presentation" onpointerenter={(e) => rest(e, i)} onpointerleave={leave}>
 			<Cover src={poster(i)} name={name(i)} fill />
-			<ReadyMark mark={readyOf(i)} small />
-			{#if s && TONES.includes(s.tone)}<span class="chip {s.tone}" title={s.label} aria-label={s.label}><StatusIcon tone={s.tone as StatusTone} /></span>{/if}
+			{#if s && TONES.includes(s.tone)}<span class="chip {s.tone}" title={s.label} aria-label={s.label}><StatusIcon tone={s.tone as StatusTone} /></span>
+			{:else}<ReadyMark mark={readyOf(i)} size="1.55rem" inset="0.4rem" />{/if}
 		</span>
 		<span class="name">{name(i)}</span>
 		<span class="meta muted">{meta(i)}</span>

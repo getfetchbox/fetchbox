@@ -1,5 +1,6 @@
 <script lang="ts">
-	// A poster's Downloadable mark: a small violet chip with a down arrow at its bottom left
+	// A poster's Downloadable mark: a small violet chip with a down arrow at its top right
+	// (the status chip's corner, at its size: never both, what's here isn't marked)
 	// (violet: no status uses it; green would read as "In library"). Its hover text says the
 	// rest (which album or episode, seeders, when it was seen); the resolution isn't said:
 	// it's always the default one. Nothing when it isn't known to be downloadable.
@@ -8,7 +9,13 @@
 	import type { Mark } from './ready.svelte.ts';
 
 	// (inline: beside a name, not over a picture)
-	let { mark, small = false, inline = false }: { mark: Mark | null; small?: boolean; inline?: boolean } = $props();
+	// size and inset: the status chip's where it's shown (Explore's rows, the related row)
+	let {
+		mark,
+		inline = false,
+		size = '1.3rem',
+		inset = '0.3rem'
+	}: { mark: Mark | null; inline?: boolean; size?: string; inset?: string } = $props();
 
 	const text = $derived.by(() => {
 		if (!mark) return '';
@@ -22,7 +29,7 @@
 </script>
 
 {#if mark}
-	<span class="ready" class:small class:inline title={text} aria-label={text} role="img">
+	<span class="ready" class:inline style:--size={size} style:--inset={inset} title={text} aria-label={text} role="img">
 		<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.8v9.4M3.9 8.3L8 12.4l4.1-4.1" /></svg>
 	</span>
 {/if}
@@ -30,13 +37,13 @@
 <style>
 	.ready {
 		position: absolute;
-		left: 0.35rem;
-		bottom: 0.35rem;
+		top: var(--inset);
+		right: var(--inset);
 		z-index: 2;
 		display: inline-grid;
 		place-items: center;
-		width: 1.45rem;
-		height: 1.45rem;
+		width: var(--size);
+		height: var(--size);
 		border-radius: 999px;
 		/* (the theme's violet, solid over any picture) */
 		color: var(--ready, #c4b5fd);
@@ -46,21 +53,13 @@
 		pointer-events: auto;
 	}
 	svg {
-		width: 0.9rem;
-		height: 0.9rem;
+		width: 62%;
+		height: 62%;
 		fill: none;
 		stroke: currentColor;
 		stroke-width: 2.2;
 		stroke-linecap: round;
 		stroke-linejoin: round;
-	}
-	.small {
-		width: 1.25rem;
-		height: 1.25rem;
-	}
-	.small svg {
-		width: 0.78rem;
-		height: 0.78rem;
 	}
 	.inline {
 		position: static;

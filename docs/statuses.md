@@ -74,8 +74,9 @@ These describe copies you already have elsewhere; they aren't statuses.
 
 ## Downloadable now
 
-A small violet arrow on a poster's bottom left <img src="img/status/downloadable.svg" alt="Downloadable now" height="20">
-means that title can actually be downloaded right now. Being out isn't enough: a film can
+A small violet arrow in a poster's top right corner <img src="img/status/downloadable.svg" alt="Downloadable now" height="20">
+means that title can actually be downloaded right now. It's the status icon's corner: a
+title you have shows its status there instead, never both. Being out isn't enough: a film can
 be out on digital with no good copies anywhere yet. Violet, because no status uses it (the
 green of *In library* would look like you already have it).
 

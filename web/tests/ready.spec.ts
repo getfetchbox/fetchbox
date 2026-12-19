@@ -60,6 +60,12 @@ test('marked: what is downloadable, not what is here; an opened card is checked'
 	});
 	expect(colours.mark).toBe(colours.ready);
 	expect(colours.mark).not.toBe(colours.ok);
+	// the status icon's corner (top right), and never with a status: what's here has its own
+	const pic = await card(page, 'Ready Film').locator('.pic').boundingBox();
+	const at = await ready.boundingBox();
+	expect(at!.x + at!.width).toBeGreaterThan(pic!.x + pic!.width - 12);
+	expect(at!.y).toBeLessThan(pic!.y + 12);
+	await expect(card(page, 'Owned Film').locator('.chip')).toHaveCount(1);
 	await expect(card(page, 'Owned Film').locator('.ready')).toHaveCount(0);
 	await expect(card(page, 'Plain Film').locator('.ready')).toHaveCount(0);
 	// a card opened (an admin's): its title checked, and marked when it is (Usenet: no seeders)
