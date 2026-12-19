@@ -172,21 +172,26 @@ class JellyfinProvider(MediaServerProvider):
         return f"{self.cfg.url.rstrip('/')}/web/#/details?id={item_id}&serverId={server_id}"
 
     async def catalog(self, kind: str) -> set[str]:
+        return set().union(*await self.catalog_items(kind))
+
+    async def catalog_items(self, kind: str) -> list[set[str]]:
         kind_type = {"movie": "Movie", "series": "Series"}.get(kind)
         if kind_type is None:
-            return set()
+            return []
         params = {"IncludeItemTypes": kind_type, "Recursive": "true", "Fields": "ProviderIds"}
         r = await self._call("GET", "/Items", params=params)
         back = {k.lower(): scheme for scheme, keys in PROVIDER_KEYS.items() for k in keys}
-        out: set[str] = set()
+        out: list[set[str]] = []
         try:
             items = r.json().get("Items") or []
         except ValueError:
             return out
         for i in items:
-            for k, v in (i.get("ProviderIds") or {}).items():
-                if v and (scheme := back.get(str(k).lower())):
-                    out.add(f"{scheme}://{str(v).lower()}")
+            ids = {f"{scheme}://{str(v).lower()}"
+                   for k, v in (i.get("ProviderIds") or {}).items()
+                   if v and (scheme := back.get(str(k).lower()))}  # fmt: skip
+            if ids:
+                out.append(ids)
         return out
 
     # ---- who watched what; signing in as yourself -------------------------------------

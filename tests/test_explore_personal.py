@@ -211,6 +211,25 @@ async def test_complete_it_the_films_missing_from_your_series() -> None:
     assert len(related.asked) > n  # (and looked for again)
 
 
+async def test_whats_on_the_media_server_isnt_missing_or_recommended() -> None:
+    related = Related({1: [summary(n) for n in range(1, 10)]})
+    servers = Servers([])
+    plex = {"tmdb://3", "tmdb://4", "tmdb://101", "imdb://tt9"}
+    servers.have = lambda kind: _have(plex)  # type: ignore[attr-defined]
+    e = explore([title("a", 1)], servers=servers, related=related)
+    await e.get("movie", Who())
+    await asyncio.sleep(0.05)
+    out = await e.get("movie", Who())
+    row = next(r for r in out.rows if r.key == "complete")
+    assert [i.tmdb_id for i in row.items] == [2, 5, 6, 7, 8, 9]  # (3 and 4: in Plex)
+    because = next(r for r in out.rows if r.key == "because")
+    assert 101 not in [i.tmdb_id for i in because.items]
+
+
+async def _have(ids: set[str]) -> tuple[str, set[str]]:
+    return "Plex", ids
+
+
 async def test_complete_it_without_a_tmdb_key_too() -> None:
     related = Related({5001: [summary(n, kind="series") for n in (5002, 5003, 5004, 5005)]})
     e = explore([title("s", 5001, kind="series")], related=related, provider=OpenProvider())

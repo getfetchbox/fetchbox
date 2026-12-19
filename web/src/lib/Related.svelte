@@ -35,6 +35,8 @@
 		again = 0,
 		statusOf = null,
 		stateOf = null,
+		inServer = null,
+		serverApp = '',
 		onpick,
 	}: {
 		kind: string; // movie, series, or a plugin's kind
@@ -48,6 +50,9 @@
 		// since the row was read); undefined: the page can't tell (the row's word stands)
 		statusOf?: ((titleId: string) => { label: string; tone: string } | null | undefined) | null;
 		stateOf?: ((key: string) => { label: string; tone: string } | null) | null; // by "movie:603" or a ref (Explore's: requested...)
+		// what the media server has ("In Plex"): the page's, else read here (a movie or show)
+		inServer?: ((kind: string, tmdbId: number) => boolean) | null;
+		serverApp?: string;
 		onpick: (p: RelatedPick) => void;
 	} = $props();
 
@@ -141,12 +146,27 @@
 				}); // (a requester can't read it: "in library")
 		}
 	});
+	// on the media server (Plex, Jellyfin, Emby): the page's, else read here once per type
+	let server = $state<{ kind: string; app: string; ids: Set<number> } | null>(null);
+	$effect(() => {
+		const k = kind;
+		if (inServer || stateOf || (k !== 'movie' && k !== 'series') || server?.kind === k) return;
+		get<S['HaveOut']>('/media-servers/have', { kind: k })
+			.then((h) => (server = { kind: k, app: h.app, ids: new Set(h.tmdb_ids) }))
+			.catch(() => {}); // (no server, or not allowed: no "In Plex")
+	});
+	const onServer = (r: Row) => {
+		const v = r.pick.video;
+		if (!v) return false;
+		return inServer ? inServer(v.kind, v.tmdb_id) : !!server && server.kind === v.kind && server.ids.has(v.tmdb_id);
+	};
+	const appName = $derived(serverApp || server?.app || 'Plex');
 	// in the library: as the row says, unless the page knows it's gone since
 	const ownId = (r: Row) => (r.titleId && statusOf?.(r.titleId) !== null && read[r.titleId] !== null ? r.titleId : null);
 	const status = (r: Row) =>
 		(ownId(r) ? (statusOf?.(r.titleId!) ?? read[r.titleId!] ?? { label: tx.chip_in_library, tone: 'acquired' }) : null) ??
 		stateOf?.(r.key) ??
-		null;
+		(onServer(r) ? { label: tx.in_app(appName), tone: 'inplex' } : null);
 	const title = $derived(
 		kind === 'movie' ? tx.related_movies : kind === 'series' ? tx.related_shows : kind === 'music' ? tx.related_music : tx.related_of(noun || kind)
 	);
@@ -167,14 +187,14 @@
 	// what's in the library
 	loadReady();
 	function readyOf(r: Row) {
-		if (ownId(r) || r.this) return null;
+		if (ownId(r) || r.this || onServer(r)) return null;
 		if (r.pick.video) return videoMark(r.pick.video.kind, r.pick.video.tmdb_id);
 		if (r.pick.artist) return artistMark(r.pick.artist.name);
 		return null;
 	}
 	function watchOf(r: Row): Target | null {
 		const v = r.pick.video;
-		if (ownId(r) || r.this || !v || (v.kind !== 'movie' && v.kind !== 'series')) return null;
+		if (ownId(r) || r.this || onServer(r) || !v || (v.kind !== 'movie' && v.kind !== 'series')) return null;
 		return { kind: v.kind, tmdbId: v.tmdb_id };
 	}
 	const slide = (dir: -1 | 1) => scroller?.scrollBy({ left: dir * scroller.clientWidth * 0.85, behavior: 'smooth' });
