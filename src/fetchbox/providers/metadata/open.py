@@ -597,22 +597,28 @@ class OpenProvider(MetadataProvider):
 
     async def movie_series(self, tmdb_id: int) -> tuple[str, list[int]]:
         """The film series a movie is part of on Wikidata (its name), and the series' films'
-        TMDB ids in the order they came out; ("", []) when it's in none."""
-        q = f"""SELECT ?tmdb ?date ?seriesLabel WHERE {{
+        TMDB ids in the order they came out; ("", []) when it's in none. In several (Toy
+        Story 3: "Toy Story" and "Pixar films"): the smallest, its own."""
+        q = f"""SELECT ?series ?tmdb ?date ?seriesLabel WHERE {{
           ?film wdt:P4947 "{int(tmdb_id)}" . ?film wdt:P179 ?series .
           ?part wdt:P179 ?series . ?part wdt:P4947 ?tmdb .
           OPTIONAL {{ ?part wdt:P577 ?date }}
           SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en". }}
         }}"""
         rows = await self._sparql(q)
-        best: dict[int, str] = {}
+        each: dict[str, tuple[str, dict[int, str]]] = {}  # series -> its name, film -> date
         for r in rows:
             tid = str(r.get("tmdb") or "")
             if tid.isdigit():
+                name, films = each.setdefault(str(r.get("series") or ""), (
+                    str(r.get("seriesLabel") or ""), {}))  # fmt: skip
                 d = str(r.get("date") or "9999")
-                best[int(tid)] = min(best.get(int(tid), d), d)
-        name = next((str(r.get("seriesLabel") or "") for r in rows if r.get("seriesLabel")), "")
-        return (name, sorted(best, key=lambda t: best[t])) if len(best) > 1 else ("", [])
+                films[int(tid)] = min(films.get(int(tid), d), d)
+        found = [x for x in each.values() if len(x[1]) > 1]
+        if not found:
+            return "", []
+        name, best = min(found, key=lambda x: len(x[1]))
+        return name, sorted(best, key=lambda t: best[t])
 
     async def show_relations(self, tmdb_id: int) -> list[int]:
         """A show's sequels, prequels and spin-offs on Wikidata (follows, followed by, a

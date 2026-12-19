@@ -13,10 +13,12 @@ from pydantic import BaseModel, Field
 
 from fetchbox.core.errors import ProblemError
 from fetchbox.modules.auth.deps import CurrentPrincipal, require
+from fetchbox.modules.auth.service import Principal
 from fetchbox.modules.releases.offered import OfferedOut, offered
 from fetchbox.modules.releases.service import ReleasesService
 from fetchbox.modules.trending.explore import MOODS, Explore, ExploreItem, ExploreOut
 from fetchbox.modules.trending.names import search_text
+from fetchbox.modules.trending.personal import Who
 from fetchbox.modules.trending.popular import PopularLists
 from fetchbox.modules.trending.schemas import TrendingAlbum, TrendingArtist, TrendingHit
 from fetchbox.modules.trending.service import MATCH_TOP, TRENDING_JOB, TrendingService, best
@@ -441,16 +443,36 @@ async def popular(
                       name=lists.plugin_list(kind))  # fmt: skip
 
 
+async def _who(request: Request, p: Principal) -> Who:
+    """Whose watching Explore's "Because you watched" is from: an admin's, anyone's on the
+    media servers; a friend's, their own account's there (none linked: no one's)."""
+    if p.has("releases:write"):
+        return Who(everyone=True)
+    if p.type != "user":
+        return Who()
+    try:
+        user = await request.app.state.auth.user(p.id)
+    except Exception:
+        return Who()
+    return Who(media_kind=user.media_kind, user_id=user.media_user_id,
+               user_name=user.media_user_name or user.username)  # fmt: skip
+
+
 @router.get("/explore", response_model=ExploreOut, dependencies=_read)
-async def explore(request: Request, kind: Literal["movie", "series"] = "movie") -> ExploreOut:
+async def explore(
+    request: Request, p: CurrentPrincipal, kind: Literal["movie", "series"] = "movie"
+) -> ExploreOut:
     """Movies or shows to browse: a banner, rows and genre tiles. With a TMDB key: trending,
-    more like the title added last, popular on each big streaming service in the country, in
+    more like what you watched lately (your media server's history; else the titles added
+    last), popular on each big streaming service in the country, in
     cinemas or on the air, coming soon, top rated. Without one: shows with new episodes this
     week (TVmaze: by popularity, by streaming service, on TV), films out lately and coming
-    (Wikidata, with Wikipedia's posters). What's in the library is marked. ``available``
-    false: nothing could be read (Trending's Popular list is the one)."""
+    (Wikidata, with Wikipedia's posters). Either way, after the first row: what's missing
+    from the film series (or the shows' sequels and spin-offs) in the library. What's in
+    the library is marked. ``available`` false: nothing could be read (Trending's Popular
+    list is the one)."""
     ex: Explore = request.app.state.explore
-    return await ex.get(kind)
+    return await ex.get(kind, await _who(request, p))
 
 
 @router.get("/explore/genre", response_model=list[ExploreItem], dependencies=_read)

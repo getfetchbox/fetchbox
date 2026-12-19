@@ -255,3 +255,23 @@ async def test_setup_says_whether_a_tvdb_key_is_set(client: httpx.AsyncClient) -
     assert (await client.get("/system/setup")).json()["tvdb"] is True
     await client.patch("/system/config", json={"tvdb": {"api_key": None, "pin": None}})
     assert (await client.get("/system/setup")).json()["tvdb"] is False
+
+
+async def test_a_film_in_several_series_gets_its_own_the_smallest() -> None:
+    from fetchbox.providers.metadata.open import OpenProvider
+
+    p = OpenProvider()
+
+    async def sparql(q: str, **kw: Any) -> list[dict[str, Any]]:  # Toy Story 3: in two
+        toy = [("862", "1995"), ("863", "1999"), ("10193", "2010"), ("301528", "2019")]
+        pixar = [*toy, ("9806", "2004"), ("62177", "2012"), ("14160", "2009")]
+        return [*({"series": "Q1", "seriesLabel": "Pixar films", "tmdb": t, "date": d}
+                  for t, d in pixar),
+                *({"series": "Q2", "seriesLabel": "Toy Story", "tmdb": t, "date": d}
+                  for t, d in toy)]  # fmt: skip
+
+    p._sparql = sparql  # type: ignore[method-assign]
+    try:
+        assert await p.movie_series(10193) == ("Toy Story", [862, 863, 10193, 301528])
+    finally:
+        await p.aclose()

@@ -65,7 +65,9 @@
 			case 'trending':
 				return tx.explore_trending;
 			case 'because':
-				return tx.explore_because(r.because);
+				return r.watched ? tx.explore_because_watched(r.because) : tx.explore_because(r.because);
+			case 'complete':
+				return kind === 'movie' ? tx.explore_complete_movie : tx.explore_complete_series;
 			case 'service':
 				return source === 'open' ? tx.explore_new_on(r.service) : tx.explore_on(r.service);
 			case 'popular_week':

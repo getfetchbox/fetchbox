@@ -109,6 +109,15 @@ class MediaLink(BaseModel):
     files: dict[str, tuple[int, int, int | None]] = {}
 
 
+class Watched(BaseModel):
+    """A title watched lately: its ids ("tmdb://603", "imdb://tt0133093"), its name on the
+    server, and when it was last watched (a show: its latest episode)."""
+
+    guids: list[str]
+    name: str
+    when: datetime
+
+
 class ServerUser(BaseModel):
     """Someone on a media server: their id there, their name, and email when it says."""
 
@@ -166,6 +175,14 @@ class MediaServerProvider(Provider):
         """A show's episodes watched ("season:episode" -> when), by this user, or by anyone
         when none is given. Empty: none, or the server can't say (never raises)."""
         return {}
+
+    async def recently_watched(
+        self, kind: str, user_id: str | None = None, user_name: str | None = None, limit: int = 10
+    ) -> list[Watched]:
+        """Titles of a kind (movie, series) watched lately, the latest first, each once (a
+        show: by its episodes): by this user, or by anyone when none is given. Empty: none,
+        or the server can't say (never raises)."""
+        return []
 
     async def machine_id(self) -> str | None:
         """Plex: the server's own id. Others: None."""

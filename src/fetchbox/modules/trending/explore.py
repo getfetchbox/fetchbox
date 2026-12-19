@@ -2,7 +2,8 @@
 without one.
 
 With TMDB: a banner (this week's top few, with their wide pictures), then rows: trending
-this week, more like the title added last, popular on each big streaming service in the
+this week, more like what you watched or added lately and what's missing from your series
+(personal.py: per person, not kept here), popular on each big streaming service in the
 country (which service has what is JustWatch's data, through TMDB: said under the rows), in
 cinemas (or on the air this week), coming soon, top rated; and genre tiles.
 
@@ -31,6 +32,7 @@ from urllib.parse import parse_qs, urlsplit
 import structlog
 from pydantic import BaseModel, Field
 
+from fetchbox.modules.trending.personal import Personal, Who
 from fetchbox.providers.metadata import MetadataError, TitleSummary
 from fetchbox.providers.metadata.open import GENRES, OpenProvider
 from fetchbox.providers.metadata.tmdb import TmdbProvider
@@ -143,13 +145,16 @@ class ExploreItem(TitleSummary):
 
 class ExploreRow(BaseModel):
     key: str = Field(
-        description="trending, because (more like a title you have), service (on a streaming "
+        description="trending, because (more like a title watched or added lately), complete "
+        "(missing from the film series, or the shows' sequels and spin-offs, in the library), "
+        "service (on a streaming "
         "service), now_playing, on_the_air, upcoming, top_rated, popular_week (without a "
         "key: shows with new episodes this week), new_releases (without a key: films out lately)"
     )
     service: str = Field("", description="service: its name (Netflix)")
     service_logo: str | None = None
     because: str = Field("", description="because: the title it's like")
+    watched: bool = Field(False, description="because: a title watched lately (else: added)")
     items: list[ExploreItem]
 
 
@@ -187,29 +192,29 @@ class Explore:
         self._warming: asyncio.Task[None] | None = None
         self._marking: set[asyncio.Task[None]] = set()  # the banners' trailers, looked up
         self.today: Any = date.today  # tests: a fixed day
+        self.personal: Personal | None = None  # (the rows for you; tests: none, or a fake)
 
     # ---- what's read, kept and refreshed ------------------------------------------------------
 
-    def _key(self, kind: Video, last: tuple[int, str] | None) -> tuple[str, ...]:
+    def _key(self, kind: Video) -> tuple[str, ...]:
         p = self.discovery.provider()
         lang = self.discovery.config.current.tmdb.language
         source = "tmdb" if isinstance(p, TmdbProvider) else "open"
-        # (the "because" row depends on the title added last: TMDB's only)
-        return (kind, source, lang, str(last) if source == "tmdb" else "")
+        return (kind, source, lang)
 
     def _keep(self, key: tuple[str, ...]) -> float:
         return KEEP_TMDB if key[1] == "tmdb" else KEEP_OPEN[key[0]]
 
-    async def _kept_for(self, kind: Video, last: tuple[int, str] | None) -> _Kept:
+    async def _kept_for(self, kind: Video) -> _Kept:
         """The kept lists (read now the first time; old ones are given and read again in the
         background)."""
-        key = self._key(kind, last)
+        key = self._key(kind)
         hit = self._kept.get(key)
         if hit is not None and time.monotonic() - hit.at < self._keep(key):
             return hit
         task = self._reading.get(key)
         if task is None or task.done():
-            task = asyncio.create_task(self._read(kind, last), name=f"explore-{kind}")
+            task = asyncio.create_task(self._read(kind), name=f"explore-{kind}")
             self._reading[key] = task
             task.add_done_callback(partial(self._store, key))
         if hit is not None:
@@ -238,8 +243,9 @@ class Explore:
 
             async def one(kind: Video) -> None:
                 with contextlib.suppress(Exception):
-                    _, last = await self._owned(kind)
-                    await self._kept_for(kind, last)
+                    await self._kept_for(kind)
+                    if self.personal is not None:
+                        await self.personal.warm(kind)
 
             await asyncio.gather(one("movie"), one("series"))
 
@@ -252,27 +258,32 @@ class Explore:
             t.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await t
+        if self.personal is not None:
+            await self.personal.stop()
 
-    async def _owned(self, kind: Video) -> tuple[dict[int, str], tuple[int, str] | None]:
-        """The library's titles of this type by TMDB id, and the one added last (id, name)."""
+    async def _owned(self, kind: Video) -> dict[int, str]:
+        """The library's titles of this type by TMDB id."""
         titles = [t for t in await self.media.all_titles() if t.kind == kind and t.tmdb_id]
-        last = max(titles, key=lambda t: t.added_at, default=None)
-        return {int(t.tmdb_id): t.id for t in titles if t.tmdb_id}, (
-            (int(last.tmdb_id), last.name) if last and last.tmdb_id else None
-        )
+        return {int(t.tmdb_id): t.id for t in titles if t.tmdb_id}
 
     # ---- the API's ----------------------------------------------------------------------------
 
-    async def get(self, kind: Video) -> ExploreOut:
-        owned, last = await self._owned(kind)
-        kept = await self._kept_for(kind, last)
+    async def get(self, kind: Video, who: Who | None = None) -> ExploreOut:
+        """Everyone's rows, with this person's own after the first (more like what they
+        watched or added lately, what's missing from their series)."""
+        owned = await self._owned(kind)
+        kept = await self._kept_for(kind)
         out = kept.out.model_copy(deep=True)
+        out.rows = [r for r in out.rows if len(r.items) >= MIN_ROW]
+        if self.personal is not None and out.rows:
+            try:
+                mine = await self.personal.rows(kind, who or Who())
+            except Exception as exc:  # (everyone's rows still)
+                log.warning("explore.personal_failed", kind=kind, error=repr(exc))
+                mine = []
+            out.rows[1:1] = mine
         for item in [*out.hero, *(i for r in out.rows for i in r.items)]:
             item.title_id = owned.get(item.tmdb_id)
-        for r in out.rows:  # (more like what you have: not what you have)
-            if r.key == "because":
-                r.items = [i for i in r.items if i.title_id is None]
-        out.rows = [r for r in out.rows if len(r.items) >= MIN_ROW]
         out.available = bool(out.rows)
         return out
 
@@ -280,7 +291,7 @@ class Explore:
         self, kind: Video, genre: int | None, mood: str = "", page: int = 1
     ) -> list[ExploreItem]:
         """A genre's (or a mood's) most popular titles, a page (20) at a time."""
-        owned, last = await self._owned(kind)
+        owned = await self._owned(kind)
         p = self.discovery.provider()
         if isinstance(p, TmdbProvider):
             what = "movie" if kind == "movie" else "tv"
@@ -298,17 +309,17 @@ class Explore:
                 known["page"] = page
             items = await self._tmdb_list(p, kind, f"/discover/{what}", **known)
         else:
-            kept = await self._kept_for(kind, last)
+            kept = await self._kept_for(kind)
             got = kept.moods.get(mood, []) if mood else kept.pool.get(genre or 0, [])
             items = [i.model_copy() for i in got[(page - 1) * ROW_ITEMS : page * ROW_ITEMS]]
         for i in items:
             i.title_id = owned.get(i.tmdb_id)
         return items
 
-    async def _read(self, kind: Video, last: tuple[int, str] | None) -> _Kept:
+    async def _read(self, kind: Video) -> _Kept:
         p = self.discovery.provider()
         if isinstance(p, TmdbProvider):
-            got = _Kept(time.monotonic(), await self._read_tmdb(p, kind, last))
+            got = _Kept(time.monotonic(), await self._read_tmdb(p, kind))
         elif isinstance(p, OpenProvider):
             got = await self._read_open(p, kind)
         else:
@@ -357,9 +368,7 @@ class Explore:
             if s.poster_url
         ][:ROW_ITEMS]
 
-    async def _read_tmdb(
-        self, tmdb: TmdbProvider, kind: Video, last: tuple[int, str] | None
-    ) -> ExploreOut:
+    async def _read_tmdb(self, tmdb: TmdbProvider, kind: Video) -> ExploreOut:
         what = "movie" if kind == "movie" else "tv"
         region = region_of(self.discovery.config.current.tmdb.language)
         try:
@@ -378,7 +387,6 @@ class Explore:
                   "sort_by": "popularity.desc"}  # fmt: skip
         jobs: dict[str, Any] = {
             "trending": L(tmdb, kind, f"/trending/{what}/week"),
-            **({"because": L(tmdb, kind, f"/{what}/{last[0]}/recommendations")} if last else {}),
             **{f"service:{c['id']}": L(tmdb, kind, f"/discover/{what}",
                                          with_watch_providers=c["id"], **stream)
                for c in chosen},
@@ -395,8 +403,7 @@ class Explore:
                 rows.append(ExploreRow(key="service", service=c["name"], service_logo=c["logo"],
                                        items=items))  # fmt: skip
             else:
-                rows.append(ExploreRow(key=k, because=last[1] if k == "because" and last else "",
-                                       items=items))  # fmt: skip
+                rows.append(ExploreRow(key=k, items=items))
         hero = [i for i in got.get("trending") or [] if i.backdrop_url][:HERO_ITEMS]
         try:
             names = await tmdb.genres(kind)

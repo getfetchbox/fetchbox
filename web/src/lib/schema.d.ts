@@ -4604,11 +4604,14 @@ export interface paths {
         /**
          * Explore
          * @description Movies or shows to browse: a banner, rows and genre tiles. With a TMDB key: trending,
-         *     more like the title added last, popular on each big streaming service in the country, in
+         *     more like what you watched lately (your media server's history; else the titles added
+         *     last), popular on each big streaming service in the country, in
          *     cinemas or on the air, coming soon, top rated. Without one: shows with new episodes this
          *     week (TVmaze: by popularity, by streaming service, on TV), films out lately and coming
-         *     (Wikidata, with Wikipedia's posters). What's in the library is marked. ``available``
-         *     false: nothing could be read (Trending's Popular list is the one).
+         *     (Wikidata, with Wikipedia's posters). Either way, after the first row: what's missing
+         *     from the film series (or the shows' sequels and spin-offs) in the library. What's in
+         *     the library is marked. ``available`` false: nothing could be read (Trending's Popular
+         *     list is the one).
          */
         get: operations["explore_api_v1_trending_explore_get"];
         put?: never;
@@ -6909,7 +6912,7 @@ export interface components {
             items: components["schemas"]["ExploreItem"][];
             /**
              * Key
-             * @description trending, because (more like a title you have), service (on a streaming service), now_playing, on_the_air, upcoming, top_rated, popular_week (without a key: shows with new episodes this week), new_releases (without a key: films out lately)
+             * @description trending, because (more like a title watched or added lately), complete (missing from the film series, or the shows' sequels and spin-offs, in the library), service (on a streaming service), now_playing, on_the_air, upcoming, top_rated, popular_week (without a key: shows with new episodes this week), new_releases (without a key: films out lately)
              */
             key: string;
             /**
@@ -6920,6 +6923,12 @@ export interface components {
             service: string;
             /** Service Logo */
             service_logo?: string | null;
+            /**
+             * Watched
+             * @description because: a title watched lately (else: added)
+             * @default false
+             */
+            watched: boolean;
         };
         /** ExportIn */
         ExportIn: {

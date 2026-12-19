@@ -4035,7 +4035,7 @@
       "type": "array"
      },
      "key": {
-      "description": "trending, because (more like a title you have), service (on a streaming service), now_playing, on_the_air, upcoming, top_rated, popular_week (without a key: shows with new episodes this week), new_releases (without a key: films out lately)",
+      "description": "trending, because (more like a title watched or added lately), complete (missing from the film series, or the shows' sequels and spin-offs, in the library), service (on a streaming service), now_playing, on_the_air, upcoming, top_rated, popular_week (without a key: shows with new episodes this week), new_releases (without a key: films out lately)",
       "title": "Key",
       "type": "string"
      },
@@ -4055,6 +4055,12 @@
        }
       ],
       "title": "Service Logo"
+     },
+     "watched": {
+      "default": false,
+      "description": "because: a title watched lately (else: added)",
+      "title": "Watched",
+      "type": "boolean"
      }
     },
     "required": [
@@ -19283,7 +19289,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.21.8"
+  "version": "0.21.9"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -39082,7 +39088,7 @@
   },
   "/api/v1/trending/explore": {
    "get": {
-    "description": "Movies or shows to browse: a banner, rows and genre tiles. With a TMDB key: trending,\nmore like the title added last, popular on each big streaming service in the country, in\ncinemas or on the air, coming soon, top rated. Without one: shows with new episodes this\nweek (TVmaze: by popularity, by streaming service, on TV), films out lately and coming\n(Wikidata, with Wikipedia's posters). What's in the library is marked. ``available``\nfalse: nothing could be read (Trending's Popular list is the one).",
+    "description": "Movies or shows to browse: a banner, rows and genre tiles. With a TMDB key: trending,\nmore like what you watched lately (your media server's history; else the titles added\nlast), popular on each big streaming service in the country, in\ncinemas or on the air, coming soon, top rated. Without one: shows with new episodes this\nweek (TVmaze: by popularity, by streaming service, on TV), films out lately and coming\n(Wikidata, with Wikipedia's posters). Either way, after the first row: what's missing\nfrom the film series (or the shows' sequels and spin-offs) in the library. What's in\nthe library is marked. ``available`` false: nothing could be read (Trending's Popular\nlist is the one).",
     "operationId": "explore_api_v1_trending_explore_get",
     "parameters": [
      {

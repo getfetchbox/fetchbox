@@ -325,6 +325,10 @@ def create_app(
         notifications.public_only = lambda: config.current.network.block_private_webhooks
         app.state.notifications = notifications
         app.state.integrations = integrations
+        from fetchbox.modules.trending.personal import Personal
+
+        # (Explore's rows for you: what you watched, what's missing from your series)
+        app.state.explore.personal = Personal(discovery, media, app.state.related, integrations)
         app.state.portable = Portable(db, box, provider_registry, config)
         app.state.updates = UpdateChecker()
         existing = ExistingLibrary(
