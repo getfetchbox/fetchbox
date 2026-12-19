@@ -19367,7 +19367,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.21.11"
+  "version": "0.21.12"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -39199,7 +39199,7 @@
   },
   "/api/v1/trending/downloadable/check": {
    "get": {
-    "description": "Whether one title is downloadable now: the indexers searched for it (a show: its\nnewest episode out; an album by its artist and name). Kept 3 hours; null: not now, or\nnothing to search (no indexers).",
+    "description": "Whether one title is downloadable now: the indexers searched for it (a show: its\nnewest episode out; an album by its artist and name). Kept 3 hours; null: not now, or\nnothing to search (no indexers). 429: many checked in the last minute (20 new ones at\nmost): ask again later.",
     "operationId": "downloadable_check_api_v1_trending_downloadable_check_get",
     "parameters": [
      {

@@ -4629,7 +4629,8 @@ export interface paths {
          * Downloadable Check
          * @description Whether one title is downloadable now: the indexers searched for it (a show: its
          *     newest episode out; an album by its artist and name). Kept 3 hours; null: not now, or
-         *     nothing to search (no indexers).
+         *     nothing to search (no indexers). 429: many checked in the last minute (20 new ones at
+         *     most): ask again later.
          */
         get: operations["downloadable_check_api_v1_trending_downloadable_check_get"];
         put?: never;
