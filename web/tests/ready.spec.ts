@@ -152,3 +152,21 @@ test('on the media server: "In Plex" on the poster and no arrow anywhere, its Ad
 	await page.waitForTimeout(1200);
 	expect(checks).not.toContain('201'); // (and never checked)
 });
+
+test('a title removed since the rows were read: no "In library", and its arrow if downloadable', async ({ page }) => {
+	const checks: string[] = [];
+	const rows = [movie(202, 'Owned Film', 't-owned'), movie(205, 'Removed Film', 't-gone')];
+	await serve(page, {
+		...api(checks),
+		'trending/explore': { available: true, source: 'tmdb', region: 'US', hero: [], rows: [{ key: 'trending', service: '', service_logo: null, because: '', watched: false, items: rows }], genres: [], moods: [] },
+		'trending/downloadable': { movie: { '202': mark(80), '205': mark(30) }, series: {}, music: {} },
+		// the library now: the owned one only (the other was removed after the rows were read)
+		titles: { items: [{ id: 't-owned', kind: 'movie', tmdb_id: 202, name: 'Owned Film', wanted: [{ state: 'acquired', monitored: true }], episodes: null, albums: null, items: null, available_from: null }], next_cursor: null }
+	});
+	await page.goto('/add');
+	await expect(card(page, 'Owned Film').locator('.chip.acquired')).toHaveCount(1);
+	await expect(card(page, 'Owned Film').locator('.ready')).toHaveCount(0);
+	const gone = card(page, 'Removed Film');
+	await expect(gone.locator('.ready')).toHaveCount(1);
+	await expect(gone.locator('.chip')).toHaveCount(0);
+});
