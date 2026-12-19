@@ -53,31 +53,102 @@ export function artistMark(artist: string | null | undefined, mbid?: string | nu
 	return (mbid ? m[`artist:${mbid}`] : null) ?? (artist ? m[`artist:${nameKey(artist)}`] : null) ?? null;
 }
 
+export type Target = { kind: Kind; tmdbId?: number | null; artist?: string; album?: string; mbid?: string | null };
+
+const KEEP_MS = 3 * 60 * 60_000; // a title checked isn't asked about again for this long (the server keeps it too)
+const LOOK_MS = 800; // a poster on the screen this long is checked (not one scrolled past)
+const AT_ONCE = 2; // checks at a time (each searches every indexer)
+const asked = new Map<string, number>(); // what was checked (or is being), and when
+const onScreen = new Set<Element>();
+const queue: { key: string; what: Target; node: Element | null }[] = [];
+let running = 0;
+
+function keyOf(w: Target): string | null {
+	if (w.kind === 'music') return w.artist && w.album ? `music:${nameKey(w.artist)}|${nameKey(w.album)}` : null;
+	return w.tmdbId ? `${w.kind}:${w.tmdbId}` : null;
+}
+const markOf = (w: Target) => (w.kind === 'music' ? albumMark(w.artist, w.album, w.mbid) : videoMark(w.kind, w.tmdbId));
+
 /** An admin opened a title: check it now (the server keeps the answer a few hours), so its
  *  poster says so everywhere. A requester doesn't search the indexers: what's known only. */
-export function checkReady(kind: Kind, what: { tmdbId?: number | null; artist?: string; album?: string; mbid?: string | null }): void {
+export function checkReady(kind: Kind, what: Omit<Target, 'kind'>): void {
+	ask({ kind, ...what }, null, true);
+}
+
+function ask(w: Target, node: Element | null, now = false): void {
 	if (!isAdmin(session.me)) return;
-	const query: Record<string, string> = { kind };
-	if (kind === 'music') {
-		if (!what.artist || !what.album) return;
-		Object.assign(query, { artist: what.artist, album: what.album, mbid: what.mbid ?? '' });
-	} else {
-		if (!what.tmdbId) return;
-		query.tmdb_id = String(what.tmdbId);
+	const key = keyOf(w);
+	if (!key || markOf(w)) return; // (known to be already)
+	const at = asked.get(key);
+	if (at !== undefined && Date.now() - at < KEEP_MS) return;
+	if (queue.some((q) => q.key === key)) return;
+	if (now) queue.unshift({ key, what: w, node });
+	else queue.push({ key, what: w, node });
+	pump();
+}
+
+function pump(): void {
+	while (running < AT_ONCE && queue.length) {
+		const job = queue.shift()!;
+		if (job.node && !onScreen.has(job.node)) continue; // (scrolled away meanwhile)
+		if (markOf(job.what)) continue;
+		running++;
+		asked.set(job.key, Date.now());
+		check(job.what).finally(() => {
+			running--;
+			pump();
+		});
 	}
-	get<Mark | null>('/trending/downloadable/check', query)
-		.then((mark) => {
-			const known = state.known ?? { movie: {}, series: {}, music: {} };
-			const book = { ...known[kind] };
-			const keys =
-				kind === 'music'
-					? [...(what.mbid ? [`album:${what.mbid}`] : []), `album:${nameKey(what.artist!)}|${nameKey(what.album!)}`]
-					: [String(what.tmdbId)];
-			for (const k of keys) {
-				if (mark) book[k] = mark;
-				else delete book[k];
-			}
-			state.known = { ...known, [kind]: book };
-		})
-		.catch(() => {}); // (couldn't check: what was known stays)
+}
+
+async function check(w: Target): Promise<void> {
+	const query: Record<string, string> = { kind: w.kind };
+	if (w.kind === 'music') Object.assign(query, { artist: w.artist!, album: w.album!, mbid: w.mbid ?? '' });
+	else query.tmdb_id = String(w.tmdbId);
+	try {
+		const got = await get<Mark | null>('/trending/downloadable/check', query);
+		const mark = got?.quality ? got : null; // (anything else: not downloadable now)
+		const known = state.known ?? { movie: {}, series: {}, music: {} };
+		const book = { ...known[w.kind] };
+		const keys =
+			w.kind === 'music' ? [...(w.mbid ? [`album:${w.mbid}`] : []), `album:${nameKey(w.artist!)}|${nameKey(w.album!)}`] : [String(w.tmdbId)];
+		for (const k of keys) {
+			if (mark) book[k] = mark;
+			else delete book[k];
+		}
+		state.known = { ...known, [w.kind]: book };
+	} catch {
+		asked.delete(keyOf(w)!); // (couldn't check: asked again when it's next on the screen)
+	}
+}
+
+/** A poster of something not in the library: checked once it's been on the screen a moment
+ *  (an admin's; a few at a time; each title once in a few hours). Null: nothing to check. */
+export function readyWatch(node: Element, target: Target | null) {
+	let current = target;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const io =
+		typeof IntersectionObserver === 'undefined'
+			? null
+			: new IntersectionObserver(
+					([e]) => {
+						clearTimeout(timer);
+						if (e?.isIntersecting) {
+							onScreen.add(node);
+							timer = setTimeout(() => current && ask(current, node), LOOK_MS);
+						} else onScreen.delete(node);
+					},
+					{ threshold: 0.6 }
+				);
+	io?.observe(node);
+	return {
+		update(t: Target | null) {
+			current = t;
+		},
+		destroy() {
+			clearTimeout(timer);
+			io?.disconnect();
+			onScreen.delete(node);
+		}
+	};
 }

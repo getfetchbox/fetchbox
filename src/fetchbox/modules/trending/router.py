@@ -20,7 +20,7 @@ from fetchbox.modules.trending.explore import MOODS, Explore, ExploreItem, Explo
 from fetchbox.modules.trending.names import search_text
 from fetchbox.modules.trending.personal import Who
 from fetchbox.modules.trending.popular import PopularLists
-from fetchbox.modules.trending.ready import Mark, Ready, ReadyOut
+from fetchbox.modules.trending.ready import Busy, Mark, Ready, ReadyOut
 from fetchbox.modules.trending.schemas import TrendingAlbum, TrendingArtist, TrendingHit
 from fetchbox.modules.trending.service import MATCH_TOP, TRENDING_JOB, TrendingService, best
 from fetchbox.modules.trending.shelves import ShelfItem, Shelves, ShelvesOut
@@ -546,10 +546,15 @@ async def downloadable_check(
 ) -> Mark | None:
     """Whether one title is downloadable now: the indexers searched for it (a show: its
     newest episode out; an album by its artist and name). Kept 3 hours; null: not now, or
-    nothing to search (no indexers)."""
+    nothing to search (no indexers). 429: many checked in the last minute (20 new ones at
+    most): ask again later."""
     ready: Ready = request.app.state.ready
     if kind == "music" and not (artist.strip() and album.strip()):
         raise ProblemError(422, "Validation Failed", "an artist and an album")
     if kind != "music" and tmdb_id is None:
         raise ProblemError(422, "Validation Failed", "a tmdb_id")
-    return await ready.check(kind, tmdb_id=tmdb_id, artist=artist, album=album, mbid=mbid)
+    try:
+        return await ready.check(kind, tmdb_id=tmdb_id, artist=artist, album=album, mbid=mbid)
+    except Busy:
+        raise ProblemError(429, "Too Many Requests", "many titles checked lately: try again in a "
+                           "minute", slug="busy") from None  # fmt: skip

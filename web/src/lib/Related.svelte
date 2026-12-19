@@ -21,7 +21,7 @@
 	import { local, loadFound } from '#lib/i18n/found.svelte.ts';
 	import Cover from './Cover.svelte';
 	import ReadyMark from './ReadyMark.svelte';
-	import { artistMark, loadReady, videoMark } from './ready.svelte.ts';
+	import { artistMark, loadReady, readyWatch, videoMark, type Target } from './ready.svelte.ts';
 	import StatusIcon, { type StatusTone } from './StatusIcon.svelte';
 	import { moviePosterWhen, wantMovieDates } from './movieDates.svelte.ts';
 
@@ -166,6 +166,11 @@
 		if (r.pick.artist) return artistMark(r.pick.artist.name);
 		return null;
 	}
+	function watchOf(r: Row): Target | null {
+		const v = r.pick.video;
+		if (r.titleId || r.this || !v || (v.kind !== 'movie' && v.kind !== 'series')) return null;
+		return { kind: v.kind, tmdbId: v.tmdb_id };
+	}
 	const slide = (dir: -1 | 1) => scroller?.scrollBy({ left: dir * scroller.clientWidth * 0.85, behavior: 'smooth' });
 </script>
 
@@ -177,7 +182,7 @@
 				{#each rows as r (r.key)}
 					{@const s = status(r)}
 					<button type="button" class="poster" onclick={() => onpick(r.pick)} aria-label={r.name}>
-						<span class="pic">
+						<span class="pic" use:readyWatch={s ? null : watchOf(r)}>
 							<Cover src={r.poster} name={r.name} fill ratio={music ? '1' : '2 / 3'} />
 							{#if s && TONES.includes(s.tone)}<span class="chip {s.tone}" title={s.label} aria-label={s.label}><StatusIcon tone={s.tone as StatusTone} /></span>
 							{:else}<ReadyMark mark={readyOf(r)} size="1.45rem" inset="0.35rem" />{/if}

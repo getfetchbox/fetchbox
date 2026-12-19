@@ -239,3 +239,22 @@ def test_any_lists_top_resolution_and_a_season_pack() -> None:
     pack = ReleaseCandidate(title="Severance.S02.1080p.ATVP.WEB-DL.DDP5.1.H.264-NTb", seeders=9)
     best = rd._best([pack], show, _ctx())
     assert best is not None and rd._mark(best, datetime.now(UTC), episode="S02E05").episode == "S02"
+
+
+async def test_new_checks_are_capped_a_minute(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running, monkeypatch: Any
+) -> None:
+    monkeypatch.setattr(rd, "PER_MINUTE", 2)
+    await _indexer(c, fakes, "one", [Item("Dune.2021.1080p.BluRay.x264-GRP", size=12 * GB,
+                                          seeders=70)])  # fmt: skip
+    ok = [await c.get("/trending/downloadable/check", params={"kind": "movie", "tmdb_id": n})
+          for n in (DUNE, SEVERANCE)]  # fmt: skip
+    assert [r.status_code for r in ok] == [200, 200]
+    busy = await c.get("/trending/downloadable/check", params={"kind": "series", "tmdb_id": 1399})
+    assert busy.status_code == 429
+    # (one checked already is still answered: it's kept, not a new search)
+    again = await c.get("/trending/downloadable/check", params={"kind": "movie", "tmdb_id": DUNE})
+    assert again.status_code == 200 and again.json()["seeders"] == 70
+    server.app.state.ready._started = [t - 61 for t in server.app.state.ready._started]
+    later = await c.get("/trending/downloadable/check", params={"kind": "series", "tmdb_id": 1399})
+    assert later.status_code == 200  # (a minute on)
