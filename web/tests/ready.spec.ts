@@ -35,7 +35,7 @@ function api(checks: string[], me?: object): Api {
 			checks.push(u.searchParams.get('tmdb_id') ?? '');
 			return u.searchParams.get('tmdb_id') === '203' ? mark(null) : null;
 		},
-		...Object.fromEntries(ITEMS.map((i) => [`discovery/movies/${i.tmdb_id}`, { ...i, trailers: [], trailer_url: null, genres: [], alt_titles: [], translated_titles: [], backdrop_urls: [], poster_urls: [], cast: [], credits: [] }])),
+		...Object.fromEntries(ITEMS.map((i) => [`discovery/movies/${i.tmdb_id}`, { ...i, theatrical_date: '2026-03-01', digital_date: '2026-04-01', trailers: [], trailer_url: null, genres: [], alt_titles: [], translated_titles: [], backdrop_urls: [], poster_urls: [], cast: [], credits: [] }])),
 		'discovery/related': { name: '', items: [] }
 	};
 }
@@ -172,7 +172,7 @@ test('a title removed since the rows were read: no "In library", and its arrow i
 });
 
 for (const [w, h, size] of [[1280, 800, 'desktop'], [360, 760, 'phone']] as const) {
-	test(`the Add dialog: its status in icon and words beside "Check it on TMDB" (${size})`, async ({ page }) => {
+	test(`the Add dialog: its status at the end of its dates' line, the icon alone (its words the hover text) (${size})`, async ({ page }) => {
 		const checks: string[] = [];
 		await page.setViewportSize({ width: w, height: h });
 		await serve(page, {
@@ -182,18 +182,24 @@ for (const [w, h, size] of [[1280, 800, 'desktop'], [360, 760, 'phone']] as cons
 		});
 		await page.goto('/add');
 		const dialog = page.locator('dialog[open]');
-		const line = dialog.locator('.links');
+		const line = dialog.locator('.dates .line');
 		// downloadable: violet, the word too (a dialog has the room, on a phone too)
 		await card(page, 'Ready Film').locator(':scope > .name').click();
-		await expect(line).toContainText('Check it on TMDB');
+		await expect(dialog.locator('.links')).toContainText('Check it on TMDB');
+		await expect(dialog.locator('.links .smark')).toHaveCount(0); // (not beside it now)
+		await expect(line).toContainText('Digital');
+		const [d, m] = await Promise.all([line.locator('.list').boundingBox(), line.locator('.smark').boundingBox()]);
+		expect(Math.abs(d!.y + d!.height / 2 - (m!.y + m!.height / 2))).toBeLessThan(size === 'desktop' ? 6 : 999); // (one line; a phone's may wrap)
 		await expect(line.locator('.smark.ready')).toBeVisible();
 		await expect(line.locator('.smark.ready .words')).toHaveText('Downloadable');
-		await expect(line.locator('.smark.ready .words')).toBeVisible();
+		expect((await line.locator('.smark.ready .words').boundingBox())?.width ?? 0).toBeLessThanOrEqual(1); // (for screen readers)
+		await expect(line.locator('.smark.ready')).toHaveAttribute('title', /^Downloadable/);
 		await dialog.getByRole('button', { name: 'Close' }).first().click();
-		// on the media server: "In Plex", its own icon and words; no arrow
+		// on the media server: "In Plex", its own icon; no arrow
 		await card(page, 'Plain Film').locator(':scope > .name').click();
 		await expect(line.locator('.smark.inplex .words')).toHaveText('In Plex');
-		await expect(line.locator('.smark.inplex .words')).toBeVisible();
+		expect((await line.locator('.smark.inplex .words').boundingBox())?.width ?? 0).toBeLessThanOrEqual(1); // (for screen readers)
+		await expect(line.locator('.smark.inplex')).toHaveAttribute('title', /^In Plex/);
 		await expect(line.locator('.smark.ready')).toHaveCount(0);
 	});
 }
@@ -214,4 +220,21 @@ test('the related row knows the media server too: "In Plex", no arrow', async ({
 	await expect(plex.locator('.chip.inplex')).toHaveAttribute('title', 'In Plex');
 	await expect(plex.locator('.ready')).toHaveCount(0); // (downloadable, but you have it)
 	await expect(related.locator('.poster', { hasText: 'Checked Film' }).locator('.chip')).toHaveCount(0);
+});
+
+test("Add's search results: the status as an icon alone, its words the hover text", async ({ page }) => {
+	const checks: string[] = [];
+	await serve(page, {
+		...api(checks),
+		'media-servers/have': { app: 'Plex', tmdb_ids: [201], imdb_ids: [] },
+		'discovery/search': [{ ...movie(201, 'Ready Film'), title_id: null }]
+	});
+	await page.goto('/add');
+	await page.getByPlaceholder(/Movie title/).fill('Ready');
+	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	const mark = page.locator('.result .status-at .smark.inplex');
+	await expect(mark).toBeVisible();
+	await expect(mark).toHaveAttribute('title', 'In Plex');
+	const box = await mark.boundingBox();
+	expect(Math.abs(box!.width - box!.height)).toBeLessThan(2); // (a circle, no words)
 });

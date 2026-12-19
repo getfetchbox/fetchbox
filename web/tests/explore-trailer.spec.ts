@@ -378,31 +378,27 @@ test('the big player plays each trailer as its slide is shown, and carries on wi
 });
 
 for (const [w, h, size] of [[1280, 800, 'desktop'], [360, 760, 'phone']] as const) {
-	test(`the banner's status sits beside its Trailer button, the title and its facts together (${size})`, async ({ page }) => {
+	test(`the banner's status sits on the second line, after its year and rating (${size})`, async ({ page }) => {
 		await page.setViewportSize({ width: w, height: h });
 		const banner = page.locator('.hero');
-		hero = [{ ...ITEMS[0], title_id: 't-mine', has_trailer: true }];
+		hero = [{ ...ITEMS[0], rating: 7.8, title_id: 't-mine', has_trailer: true }];
 		await page.goto('/add');
-		const row = banner.locator('.copy .buttons');
-		await expect(row.getByRole('button', { name: '▶ Trailer', exact: true })).toBeVisible();
-		await expect(row.locator('.smark.acquired')).toBeVisible();
-		// one row: the status beside the button, not on a line of its own
-		const [b, s] = await Promise.all([row.getByRole('button', { name: '▶ Trailer', exact: true }).boundingBox(), row.locator('.smark').boundingBox()]);
-		expect(Math.abs(b!.y + b!.height / 2 - (s!.y + s!.height / 2))).toBeLessThan(4);
-		expect(s!.x).toBeGreaterThan(b!.x + b!.width);
-		// nothing between the title and its facts
-		const between = await banner.locator('.copy h3').evaluate((h) => h.nextElementSibling?.className ?? '');
-		expect(between).toContain('facts');
-		// no trailer: the status alone on that row
-		hero = [{ ...ITEMS[2], title_id: 't-mine', has_trailer: false }];
-		await page.goto('/add?again');
-		await expect(banner).toContainText('No Trailer Film');
-		await expect(row.locator('.smark.acquired')).toBeVisible();
-		await expect(row.getByRole('button')).toHaveCount(0);
+		const line = banner.locator('.copy .facts-line');
+		await expect(line.locator('.facts')).toContainText('7.8');
+		await expect(line.locator('.smark.acquired')).toBeVisible();
+		// one line: the status after the facts, the title alone above
+		const [f, s] = await Promise.all([line.locator('.facts').boundingBox(), line.locator('.smark').boundingBox()]);
+		expect(Math.abs(f!.y + f!.height / 2 - (s!.y + s!.height / 2))).toBeLessThan(4);
+		expect(s!.x).toBeGreaterThan(f!.x + f!.width);
+		expect(await banner.locator('.copy h3').evaluate((h) => h.nextElementSibling?.className ?? '')).toContain('facts-line');
+		// the words on a desktop, the icon alone on a phone
+		const wordsWide = (await line.locator('.smark .words').boundingBox())?.width ?? 0;
+		expect(size === 'desktop' ? wordsWide > 20 : wordsWide <= 1).toBe(true); // (a phone's: for screen readers only)
+		await expect(banner.locator('.buttons .smark')).toHaveCount(0);
 	});
 }
 
-test("a poster's card: its status beside the Trailer button", async ({ page }) => {
+test("a poster's card: its status after its year and rating", async ({ page }) => {
 	hero = [];
 	await serve(page, {
 		'trending/kinds': [{ id: 'movie', name: 'Movies', popular: '', popular_windows: true }],
@@ -411,8 +407,8 @@ test("a poster's card: its status beside the Trailer button", async ({ page }) =
 	});
 	await page.goto('/add');
 	await poster(page, 'First Film').hover();
-	const row = card(page).locator('.p-body .buttons');
-	await expect(row.locator('.smark.acquired')).toBeVisible();
-	const between = await card(page).locator('.p-body strong').evaluate((s) => [s.nextElementSibling?.className ?? '', s.nextElementSibling?.nextElementSibling?.className ?? '']);
-	expect(between.join(' ')).not.toContain('status-line');
+	const line = card(page).locator('.p-body .facts-line');
+	await expect(line).toContainText('2026');
+	await expect(line.locator('.smark.acquired')).toBeVisible();
+	await expect(card(page).locator('.p-body .buttons .smark')).toHaveCount(0);
 });
