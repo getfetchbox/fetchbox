@@ -7,6 +7,7 @@ follows its documented /library/sections API.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 from typing import Any
@@ -645,6 +646,31 @@ async def test_what_the_media_servers_have(c: httpx.AsyncClient, servers: FakeSe
     servers.jf_items = [SEVERANCE_JF]
     shows = (await c.get("/media-servers/have", params={"kind": "series"})).json()
     assert 95396 in shows["tmdb_ids"] and shows["app"] in ("Plex", "Jellyfin")
+
+
+async def test_removed_or_in_plexs_trash_is_no_longer_in_plex(
+    c: httpx.AsyncClient, servers: FakeServers, server: Running
+) -> None:
+    """Something removed from the library (its files deleted) stops saying "In Plex" as soon
+    as Plex drops it: what Plex has is read fresh for a while after, not kept; and one in
+    Plex's trash (its files gone, "deletedAt") isn't counted."""
+    servers.plex_library = [
+        {"type": "movie", "title": "Dune", "ratingKey": "1", "Guid": [{"id": "tmdb://438631"}]},
+        {"type": "movie", "title": "Binned", "ratingKey": "2", "Guid": [{"id": "tmdb://603"}],
+         "deletedAt": 1765400000},
+    ]  # fmt: skip
+    await _add(c, {"kind": "plex", "name": "Plex", "settings": {
+        "url": "http://plex:32400", "token": PLEX_TOKEN}})  # fmt: skip
+    got = (await c.get("/media-servers/have", params={"kind": "movie"})).json()
+    assert got["tmdb_ids"] == [438631]  # (the one in its trash: not)
+    # removed from the library: Plex drops it after its rescan; not kept as it was
+    servers.plex_library = []
+    await server.app.state.fb.bus.emit("title.removed", title_id="t1")
+    for _ in range(50):
+        if (await c.get("/media-servers/have", params={"kind": "movie"})).json()["tmdb_ids"] == []:
+            break
+        await asyncio.sleep(0.02)
+    assert (await c.get("/media-servers/have", params={"kind": "movie"})).json()["tmdb_ids"] == []
 
 
 async def test_a_server_that_is_down_adds_nothing(

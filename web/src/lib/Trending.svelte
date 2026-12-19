@@ -48,7 +48,7 @@
 	loadReady(); // (Downloadable marks for the posters)
 	// a card's mark: a movie or show by its TMDB id, an album by its artist and name
 	function readyOf(c: Card) {
-		if (c.titleId) return null;
+		if (c.titleId || (c.tmdb && inServer(c.tmdb))) return null; // (here already: its status says so)
 		const p = c.pick;
 		if (p?.summary) return videoMark(p.summary.kind, p.summary.tmdb_id);
 		if (p?.album && p.artist) return albumMark(p.artist.name, p.album.name, p.album.mbid);

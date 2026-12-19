@@ -35,7 +35,8 @@ function api(checks: string[], me?: object): Api {
 			checks.push(u.searchParams.get('tmdb_id') ?? '');
 			return u.searchParams.get('tmdb_id') === '203' ? mark(null) : null;
 		},
-		...Object.fromEntries(ITEMS.map((i) => [`discovery/movies/${i.tmdb_id}`, { ...i, trailers: [], trailer_url: null }]))
+		...Object.fromEntries(ITEMS.map((i) => [`discovery/movies/${i.tmdb_id}`, { ...i, trailers: [], trailer_url: null, genres: [], alt_titles: [], translated_titles: [], backdrop_urls: [], poster_urls: [], cast: [], credits: [] }])),
+		'discovery/related': { name: '', items: [] }
 	};
 }
 
@@ -130,4 +131,24 @@ test('posters off the screen are not checked', async ({ page }) => {
 	await page.waitForTimeout(1500);
 	expect(checks).toContain('400');
 	expect(checks).not.toContain('415'); // (the row's end: off the screen)
+});
+
+test('on the media server: "In Plex" on the poster and no arrow anywhere, its Add dialog too', async ({ page }) => {
+	const checks: string[] = [];
+	await serve(page, {
+		...api(checks),
+		'media-servers/have': { app: 'Plex', tmdb_ids: [201], imdb_ids: [] },
+		// (a quality list: Add's dialog opens with one)
+		'quality-profiles': [{ id: 'p1', name: '1080p', kind: 'movie', media: 'video', ladder: [{ name: 'WEB 1080p', qualities: ['WEBDL-1080p'] }], cutoff: 'WEB 1080p' }]
+	});
+	await page.goto('/add');
+	const plex = card(page, 'Ready Film');
+	await expect(plex.locator('.chip.inplex')).toHaveCount(1);
+	await expect(plex.locator('.ready')).toHaveCount(0);
+	await plex.locator(':scope > .name').click(); // (its name: the poster opens a preview card first)
+	const dialog = page.locator('dialog[open]');
+	await expect(dialog).toContainText('Ready Film');
+	await expect(dialog.locator('.ready')).toHaveCount(0);
+	await page.waitForTimeout(1200);
+	expect(checks).not.toContain('201'); // (and never checked)
 });

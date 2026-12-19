@@ -850,7 +850,7 @@
 				{/if}
 				<div class="head-text">
 					<h2 id="add-title">{tx.add(name)}</h2>
-					{#if pending.kind !== 'music'}<ReadyMark inline mark={videoMark(pending.kind, pending.r.tmdb_id)} />
+					{#if pending.kind !== 'music'}<ReadyMark inline mark={inServer(pending.kind, pending.r.tmdb_id) || owned.get(`${pending.kind}:${pending.r.tmdb_id}`) ? null : videoMark(pending.kind, pending.r.tmdb_id)} />
 					{:else if rel?.what === 'album'}<ReadyMark inline mark={albumMark(rel.artist, rel.name)} />{/if}
 					{#if sub}<Blurb text={sub.text} url={sub.url} small />{:else if overview}<Blurb text={overview} small />{/if}
 					{#if rel}
@@ -1326,7 +1326,7 @@
 						busy={!mine && (adding !== null || !profile)}
 						chosen={pending !== null && pending.kind !== 'music' && pending.r.tmdb_id === r.tmdb_id}
 						label={mine ? tx.card_open_title(local(r)?.name || r.name, status(mine).label.replace('✓ ', '')) : tx.add_name_year(local(r)?.name || r.name, r.year)}
-						ready={mine ? null : videoMark(r.kind, r.tmdb_id)}
+						ready={mine || inServer(r.kind, r.tmdb_id) ? null : videoMark(r.kind, r.tmdb_id)}
 						watch={mine || inServer(r.kind, r.tmdb_id) ? null : { kind: r.kind, tmdbId: r.tmdb_id }}
 					/>
 				{/each}
