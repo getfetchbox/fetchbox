@@ -45,15 +45,28 @@ test('marked: what is downloadable, not what is here; an opened card is checked'
 	await serve(page, api(checks));
 	await page.goto('/add');
 	const ready = card(page, 'Ready Film').locator('.ready');
-	await expect(ready).toHaveText(/1080p/);
-	await expect(ready).toHaveAttribute('title', /Downloadable in 1080p · 120 seeders · seen/);
+	// (an arrow only: the resolution is always the default one, its hover text the rest)
+	await expect(ready).toHaveText('');
+	await expect(ready).toHaveAttribute('title', /^Downloadable now · 120 seeders · seen/);
+	// violet (the theme's own), never the green that says "In library"
+	const colours = await ready.evaluate((el) => {
+		const css = getComputedStyle(document.documentElement);
+		const probe = document.createElement('span');
+		document.body.append(probe);
+		const as = (v: string) => ((probe.style.color = css.getPropertyValue(v).trim()), getComputedStyle(probe).color);
+		const out = { mark: getComputedStyle(el).color, ready: as('--ready'), ok: as('--ok') };
+		probe.remove();
+		return out;
+	});
+	expect(colours.mark).toBe(colours.ready);
+	expect(colours.mark).not.toBe(colours.ok);
 	await expect(card(page, 'Owned Film').locator('.ready')).toHaveCount(0);
 	await expect(card(page, 'Plain Film').locator('.ready')).toHaveCount(0);
 	// a card opened (an admin's): its title checked, and marked when it is (Usenet: no seeders)
 	await card(page, 'Checked Film').locator('.pic').hover();
 	await expect.poll(() => checks).toContain('203');
 	const checked = card(page, 'Checked Film').locator('.ready');
-	await expect(checked).toHaveAttribute('title', /Downloadable in 1080p · Usenet/);
+	await expect(checked).toHaveAttribute('title', /^Downloadable now · Usenet/);
 	// one already known isn't searched for again
 	await page.mouse.move(2, 2);
 	await card(page, 'Ready Film').locator('.pic').hover();
@@ -72,7 +85,7 @@ test("a requester sees the marks but never starts a search", async ({ page }) =>
 		'requests/have': { app: 'Plex', tmdb_ids: [] }
 	});
 	await page.goto('/explore');
-	await expect(card(page, 'Ready Film').locator('.ready')).toHaveText(/1080p/);
+	await expect(card(page, 'Ready Film').locator('.ready')).toHaveAttribute('title', /^Downloadable now/);
 	await card(page, 'Checked Film').locator('.pic').hover();
 	await page.waitForTimeout(800);
 	expect(checks).toEqual([]);

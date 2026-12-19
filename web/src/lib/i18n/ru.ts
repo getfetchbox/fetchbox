@@ -1414,7 +1414,7 @@ export const messages: Messages = {
 	nav_activity: 'Активность',
 	nav_settings: 'Настройки',
 	explore_trending: 'В тренде на этой неделе',
-	ready_downloadable: (quality: unknown) => `Можно скачать в ${sv(quality)}`,
+	ready_downloadable: 'Можно скачать сейчас',
 	ready_seeders: (n: number) => `сидов: ${n}`,
 	ready_usenet: 'Usenet',
 	ready_seen: (when: string) => `проверено ${when}`,

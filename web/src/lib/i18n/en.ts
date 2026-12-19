@@ -1402,7 +1402,7 @@ export const en = {
 	nav_activity: 'Activity',
 	nav_settings: 'Settings',
 	explore_trending: 'Trending this week',
-	ready_downloadable: (quality: unknown) => `Downloadable in ${sv(quality)}`,
+	ready_downloadable: 'Downloadable now',
 	ready_seeders: (n: number) => `${n} ${n === 1 ? 'seeder' : 'seeders'}`,
 	ready_usenet: 'Usenet',
 	ready_seen: (when: string) => `seen ${when}`,

@@ -1416,7 +1416,7 @@ export const messages: Messages = {
 	nav_activity: 'アクティビティ',
 	nav_settings: '設定',
 	explore_trending: '今週のトレンド',
-	ready_downloadable: (quality: unknown) => `${sv(quality)} でダウンロード可能`,
+	ready_downloadable: '今すぐダウンロード可能',
 	ready_seeders: (n: number) => `シーダー ${n}`,
 	ready_usenet: 'Usenet',
 	ready_seen: (when: string) => `確認: ${when}`,

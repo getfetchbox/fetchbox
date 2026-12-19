@@ -72,6 +72,48 @@ These describe copies you already have elsewhere; they aren't statuses.
 | **Held** | The title's page | Added while your media server or library folder already had it: Fetchbox doesn't search for it, on its own or from new releases in your indexers' feeds, until you press **Search**. New episodes of a show still come as they air. |
 | **Already in Fetchbox** | Importing a library, watchlists | The title is already added to Fetchbox. Says nothing about its files. |
 
+## Downloadable now
+
+A small violet arrow on a poster's bottom left <img src="img/status/downloadable.svg" alt="Downloadable now" height="20">
+means that title can actually be downloaded right now. Being out isn't enough: a film can
+be out on digital with no good copies anywhere yet. Violet, because no status uses it (the
+green of *In library* would look like you already have it).
+
+It's shown when a release of the title:
+
+- is in your **default quality** for its type (Settings > Quality & rules): for movies and
+  TV, any copy your default list takes in its resolution (a *1080p* list's HDTV, Blu-ray
+  and WEB copies alike; *Any*: 1080p); for music, the top of its list (FLAC, say);
+- passes your **Download rules** (*Never* words, *Must include*; cam and screener copies are
+  never on a list);
+- has at least your **Fewest seeders** (Quality & rules > Everything > Searching). A Usenet
+  release has no seeders to count: it counts as it is, if you have a Usenet client.
+
+The resolution isn't written on it: it's always your default. Hovering over it (or a long
+press) says the rest: *Downloadable now · 120 seeders · seen 2 hours ago*, the episode for a
+show, the album for an artist.
+
+| What | Marked when |
+|---|---|
+| A movie | a copy of it is downloadable |
+| A show | its **newest episode** is (or a season pack with it) |
+| An album | it is |
+| An artist | an album of theirs from the last year is ("is the new one out?") |
+
+**Where:** Explore's rows and banner, Add's search results, Trending, the related row on a
+title's page, and friends' Explore page. Not on what you already have (in your library, or
+on your media server).
+
+**How Fetchbox knows:** from your indexers' newest releases, which it already reads every
+hour for Trending (a release counts for 2 days after it was last seen there): no extra
+searching for every poster. And when an admin opens a title (its card or its Add dialog),
+that one title is checked right then, and the answer is kept for 3 hours. Friends see the
+marks but never start a search.
+
+**No mark doesn't mean "not downloadable"**, only "not known to be". Older titles rarely
+show up in the newest releases, so most have no mark until someone opens them, even when
+they're easy to find. The mark helps most with new and recent releases.
+
 ## Requests (friends and family)
 
 A request has its own short life, then its title uses the words above
