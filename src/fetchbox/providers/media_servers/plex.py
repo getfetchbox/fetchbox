@@ -385,7 +385,8 @@ class PlexProvider(MediaServerProvider):
             except (ValueError, KeyError, TypeError):
                 continue
             for m in items:
-                if m.get("type") == want:
+                # (one in Plex's trash, its files gone, isn't there: "deletedAt" says so)
+                if m.get("type") == want and not m.get("deletedAt"):
                     out |= {str(g.get("id", "")).lower() for g in m.get("Guid") or []}
                     out |= legacy_ids(m.get("guid"))
         out.discard("")

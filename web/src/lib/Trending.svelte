@@ -46,9 +46,11 @@
 		cover?: string | null; // (Explore's albums without an mbid: their cover)
 	};
 	loadReady(); // (Downloadable marks for the posters)
+	// in the library: as the list says, unless the page knows it's gone since
+	const ownId = (c: Card) => (c.titleId && statusOf(c.titleId) !== null ? c.titleId : null);
 	// a card's mark: a movie or show by its TMDB id, an album by its artist and name
 	function readyOf(c: Card) {
-		if (c.titleId) return null;
+		if (ownId(c) || (c.tmdb && inServer(c.tmdb))) return null; // (here already: its status says so)
 		const p = c.pick;
 		if (p?.summary) return videoMark(p.summary.kind, p.summary.tmdb_id);
 		if (p?.album && p.artist) return albumMark(p.artist.name, p.album.name, p.album.mbid);
@@ -56,7 +58,7 @@
 	}
 	// what an admin's screen checks: the card's movie, show or album, when it isn't here
 	function watchOf(c: Card): Target | null {
-		if (c.titleId || (c.tmdb && inServer(c.tmdb))) return null;
+		if (ownId(c) || (c.tmdb && inServer(c.tmdb))) return null;
 		const p = c.pick;
 		if (p?.summary && (p.summary.kind === 'movie' || p.summary.kind === 'series')) return { kind: p.summary.kind, tmdbId: p.summary.tmdb_id };
 		if (p?.album && p.artist) return { kind: 'music', artist: p.artist.name, album: p.album.name, mbid: p.album.mbid };
@@ -88,7 +90,7 @@
 		ondownload,
 		serverApp = '',
 		inServer = () => false,
-		statusOf = () => null,
+		statusOf = () => undefined,
 		requesting = false
 	}: {
 		kind: string;
@@ -100,7 +102,9 @@
 		serverApp?: string; // Plex, Jellyfin, Emby: what has them
 		inServer?: (tmdbId: number) => boolean; // a movie or show it has: "In Plex"
 		// one already added: what it is now (In library, Missing, Downloading, Not monitored)
-		statusOf?: (titleId: string) => { label: string; tone: string } | null;
+		// a library title's status; null: not in the library now (removed since the list was
+		// read); undefined: the page can't tell (the list's word stands)
+		statusOf?: (titleId: string) => { label: string; tone: string } | null | undefined;
 		// Discover (a requester): cards ask (onpick), even one already added (it may still
 		// be on its way); no title pages, no "Read now"
 		requesting?: boolean;
@@ -403,24 +407,24 @@
 						dateText={c.pick?.summary?.kind === 'movie' ? movieWhen(c.pick.summary.tmdb_id) : null}
 						rating={c.rating}
 						detail={square && c.detail ? shownName(c) : c.detail}
-						status={c.titleId
-							? (statusOf(c.titleId) ?? { label: tx.chip_in_library, tone: 'acquired' })
+						status={ownId(c)
+							? (statusOf(ownId(c)!) ?? { label: tx.chip_in_library, tone: 'acquired' })
 							: c.tmdb && inServer(c.tmdb)
 								? { label: tx.in_app(serverApp), tone: 'inplex' }
 								: c.unidentified
 									? { label: tx.not_identified_download_only, tone: 'other' }
 									: null}
 						stat={[c.line, short(c.tags)].filter(Boolean).join(' · ')}
-						overview={local(c.pick?.summary)?.overview || c.overview || (!c.pick && !c.titleId && !c.unidentified ? tx.not_matched_click_to_search : '')}
+						overview={local(c.pick?.summary)?.overview || c.overview || (!c.pick && !ownId(c) && !c.unidentified ? tx.not_matched_click_to_search : '')}
 						link={c.link}
 						rank={n + 1}
 						{square}
-						href={c.titleId && !requesting ? `/title/${c.titleId}` : null}
+						href={ownId(c) && !requesting ? `/title/${ownId(c)}` : null}
 						onopen={() => open(c)}
 						action={c.choose ? { label: actionLabel(c), run: () => (choosing = c.choose ?? null) } : null}
 						ready={readyOf(c)}
 						watch={watchOf(c)}
-						label={c.titleId ? tx.card_open_title(shownName(c), (statusOf(c.titleId)?.label ?? tx.in_your_library_lower).replace('✓ ', '')) : c.pick ? (requesting ? tx.card_request : tx.card_add)(square && c.detail ? tx.album_by(c.detail, c.name) : shownName(c)) : c.unidentified ? tx.card_download(c.name) : tx.search_for(c.name)}
+						label={ownId(c) ? tx.card_open_title(shownName(c), (statusOf(ownId(c)!)?.label ?? tx.in_your_library_lower).replace('✓ ', '')) : c.pick ? (requesting ? tx.card_request : tx.card_add)(square && c.detail ? tx.album_by(c.detail, c.name) : shownName(c)) : c.unidentified ? tx.card_download(c.name) : tx.search_for(c.name)}
 					/>
 				</li>
 			{/each}

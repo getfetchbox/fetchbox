@@ -166,9 +166,17 @@
 	loadReady(); // (Downloadable marks for the posters)
 	// each one's state, for its card (In library, Missing, Downloading, Not monitored)
 	let titles = $state(new Map<string, Title>());
+	let titlesRead = $state(false);
 	const status = (id: string) => {
 		const t = titles.get(id);
 		return t ? statusOf(t) : { label: tx.chip_in_library, tone: 'acquired' as const, detail: '' };
+	};
+	// for cards whose list says a title's in the library (Explore's rows, Trending, the related
+	// row): its status; null once the library's read and it isn't in it (removed since: the
+	// list was read before); undefined: not read yet (trust the list)
+	const statusHere = (id: string) => {
+		const t = titles.get(id);
+		return t ? statusOf(t) : titlesRead ? null : undefined;
 	};
 	// what Plex (or Jellyfin, Emby) has, by "movie:438631": marked "In Plex", and adding one
 	// leaves "Search now" off (nothing downloads that the server already has)
@@ -528,6 +536,7 @@
 				for (const t of byId.values()) if (t.tmdb_id) all.set(`${t.kind}:${t.tmdb_id}`, t.id);
 				owned = all;
 				titles = byId;
+				titlesRead = true;
 			})
 			.catch(() => {});
 	});
@@ -850,7 +859,7 @@
 				{/if}
 				<div class="head-text">
 					<h2 id="add-title">{tx.add(name)}</h2>
-					{#if pending.kind !== 'music'}<ReadyMark inline mark={videoMark(pending.kind, pending.r.tmdb_id)} />
+					{#if pending.kind !== 'music'}<ReadyMark inline mark={inServer(pending.kind, pending.r.tmdb_id) || owned.get(`${pending.kind}:${pending.r.tmdb_id}`) ? null : videoMark(pending.kind, pending.r.tmdb_id)} />
 					{:else if rel?.what === 'album'}<ReadyMark inline mark={albumMark(rel.artist, rel.name)} />{/if}
 					{#if sub}<Blurb text={sub.text} url={sub.url} small />{:else if overview}<Blurb text={overview} small />{/if}
 					{#if rel}
@@ -1081,9 +1090,9 @@
 
 			<!-- related: at the bottom, before Cancel and Add -->
 			{#if pending.kind !== 'music'}
-				<Related kind={pending.kind} tmdbId={pending.r.tmdb_id} statusOf={(id) => status(id)} onpick={pickRelated} />
+				<Related kind={pending.kind} tmdbId={pending.r.tmdb_id} statusOf={statusHere} onpick={pickRelated} />
 			{:else if !pending.release && pending.a.name}
-				<Related kind="music" artist={pending.a.name} statusOf={(id) => status(id)} onpick={pickRelated} />
+				<Related kind="music" artist={pending.a.name} statusOf={statusHere} onpick={pickRelated} />
 			{/if}
 			{#if error}<p class="notice error">{error.message}</p>{/if}
 			<div class="row foot">
@@ -1287,7 +1296,7 @@
 		<Trending
 			{kind}
 			plural={info.plural}
-			statusOf={(id) => status(id)}
+			statusOf={statusHere}
 			serverApp={server.app}
 			inServer={(id) => inServer(kind, id)}
 			onpick={pickTitle}
@@ -1326,7 +1335,7 @@
 						busy={!mine && (adding !== null || !profile)}
 						chosen={pending !== null && pending.kind !== 'music' && pending.r.tmdb_id === r.tmdb_id}
 						label={mine ? tx.card_open_title(local(r)?.name || r.name, status(mine).label.replace('✓ ', '')) : tx.add_name_year(local(r)?.name || r.name, r.year)}
-						ready={mine ? null : videoMark(r.kind, r.tmdb_id)}
+						ready={mine || inServer(r.kind, r.tmdb_id) ? null : videoMark(r.kind, r.tmdb_id)}
 						watch={mine || inServer(r.kind, r.tmdb_id) ? null : { kind: r.kind, tmdbId: r.tmdb_id }}
 					/>
 				{/each}

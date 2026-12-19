@@ -44,7 +44,7 @@
 	let {
 		kind,
 		requesting = false,
-		statusOf = () => null,
+		statusOf = () => undefined,
 		inServer = () => false,
 		serverApp = '',
 		onpick,
@@ -52,7 +52,9 @@
 	}: {
 		kind: string;
 		requesting?: boolean;
-		statusOf?: (titleId: string) => { label: string; tone: string } | null;
+		// a library title's status; null: not in the library now (removed since the rows were
+		// read); undefined: the page can't tell (the rows' word stands)
+		statusOf?: (titleId: string) => { label: string; tone: string } | null | undefined;
 		inServer?: (tmdbId: number) => boolean;
 		serverApp?: string;
 		onpick: (p: Pick) => void;
@@ -299,7 +301,12 @@
 	// hover and for screen readers)
 	const TONES: string[] = ['acquired', 'inplex', 'missing', 'downloading', 'upcoming', 'unmonitored'];
 	// (an album: its artist may be here, not it; its dialog says)
-	const titleId = (i: Item) => i.video?.title_id ?? (i.shelf?.album ? null : i.shelf?.title_id) ?? null;
+	const listed = (i: Item) => i.video?.title_id ?? (i.shelf?.album ? null : i.shelf?.title_id) ?? null;
+	// in the library: as the rows say, unless the page knows it's gone since (rows are kept a while)
+	const titleId = (i: Item) => {
+		const id = listed(i);
+		return id && statusOf(id) !== null ? id : null;
+	};
 	const name = (i: Item) => (i.video ? local(i.video)?.name || i.video.name : (i.shelf?.name ?? ''));
 	const poster = (i: Item) => (i.video ? local(i.video)?.poster_url || i.video.poster_url : (i.shelf?.poster_url ?? null));
 	const about = (i: Item) => (i.video ? local(i.video)?.overview || i.video.overview : i.shelf?.overview) || '';

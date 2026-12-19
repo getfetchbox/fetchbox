@@ -35,7 +35,8 @@ function api(checks: string[], me?: object): Api {
 			checks.push(u.searchParams.get('tmdb_id') ?? '');
 			return u.searchParams.get('tmdb_id') === '203' ? mark(null) : null;
 		},
-		...Object.fromEntries(ITEMS.map((i) => [`discovery/movies/${i.tmdb_id}`, { ...i, trailers: [], trailer_url: null }]))
+		...Object.fromEntries(ITEMS.map((i) => [`discovery/movies/${i.tmdb_id}`, { ...i, trailers: [], trailer_url: null, genres: [], alt_titles: [], translated_titles: [], backdrop_urls: [], poster_urls: [], cast: [], credits: [] }])),
+		'discovery/related': { name: '', items: [] }
 	};
 }
 
@@ -130,4 +131,42 @@ test('posters off the screen are not checked', async ({ page }) => {
 	await page.waitForTimeout(1500);
 	expect(checks).toContain('400');
 	expect(checks).not.toContain('415'); // (the row's end: off the screen)
+});
+
+test('on the media server: "In Plex" on the poster and no arrow anywhere, its Add dialog too', async ({ page }) => {
+	const checks: string[] = [];
+	await serve(page, {
+		...api(checks),
+		'media-servers/have': { app: 'Plex', tmdb_ids: [201], imdb_ids: [] },
+		// (a quality list: Add's dialog opens with one)
+		'quality-profiles': [{ id: 'p1', name: '1080p', kind: 'movie', media: 'video', ladder: [{ name: 'WEB 1080p', qualities: ['WEBDL-1080p'] }], cutoff: 'WEB 1080p' }]
+	});
+	await page.goto('/add');
+	const plex = card(page, 'Ready Film');
+	await expect(plex.locator('.chip.inplex')).toHaveCount(1);
+	await expect(plex.locator('.ready')).toHaveCount(0);
+	await plex.locator(':scope > .name').click(); // (its name: the poster opens a preview card first)
+	const dialog = page.locator('dialog[open]');
+	await expect(dialog).toContainText('Ready Film');
+	await expect(dialog.locator('.ready')).toHaveCount(0);
+	await page.waitForTimeout(1200);
+	expect(checks).not.toContain('201'); // (and never checked)
+});
+
+test('a title removed since the rows were read: no "In library", and its arrow if downloadable', async ({ page }) => {
+	const checks: string[] = [];
+	const rows = [movie(202, 'Owned Film', 't-owned'), movie(205, 'Removed Film', 't-gone')];
+	await serve(page, {
+		...api(checks),
+		'trending/explore': { available: true, source: 'tmdb', region: 'US', hero: [], rows: [{ key: 'trending', service: '', service_logo: null, because: '', watched: false, items: rows }], genres: [], moods: [] },
+		'trending/downloadable': { movie: { '202': mark(80), '205': mark(30) }, series: {}, music: {} },
+		// the library now: the owned one only (the other was removed after the rows were read)
+		titles: { items: [{ id: 't-owned', kind: 'movie', tmdb_id: 202, name: 'Owned Film', wanted: [{ state: 'acquired', monitored: true }], episodes: null, albums: null, items: null, available_from: null }], next_cursor: null }
+	});
+	await page.goto('/add');
+	await expect(card(page, 'Owned Film').locator('.chip.acquired')).toHaveCount(1);
+	await expect(card(page, 'Owned Film').locator('.ready')).toHaveCount(0);
+	const gone = card(page, 'Removed Film');
+	await expect(gone.locator('.ready')).toHaveCount(1);
+	await expect(gone.locator('.chip')).toHaveCount(0);
 });

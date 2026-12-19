@@ -60,6 +60,7 @@
 	// what's here already (by "movie:438631"), what the media server has, what I've asked for
 	let facts = $state(new Map<string, S['LibraryFact']>());
 	let byId = $state(new Map<string, S['LibraryFact']>());
+	let factsOf = $state(''); // the type whose library facts are read
 	let server = $state<{ app: string; ids: Set<number> }>({ app: '', ids: new Set() });
 	let mine = $state<S['RequestOut'][]>([]);
 
@@ -81,6 +82,7 @@
 			if (k !== kind) return;
 			facts = new Map(all.map((f) => [k === 'music' ? `music:${f.mbid}` : isPlugin(k) ? `${k}:${f.ref}` : `${k}:${f.tmdb_id}`, f]));
 			byId = new Map(all.map((f) => [f.title_id, f]));
+			factsOf = k;
 		});
 		// (music: no TMDB ids to check; the app's name kept, read without depending on it,
 		// else this would run again on its own change, endlessly)
@@ -104,6 +106,9 @@
 		return null;
 	}
 	const here = (s: { tone: string } | null) => !!s && (s.tone === 'acquired' || s.tone === 'inplex');
+	// in the library (any state) or on the media server: never a Downloadable arrow
+	const owns = (k: Kind, id: number | string | null | undefined) =>
+		facts.has(`${k}:${id}`) || (k !== 'music' && typeof id === 'number' && server.ids.has(id));
 
 	// ---- searching (as Add) -------------------------------------------------------------
 	let seq = 0;
@@ -399,7 +404,7 @@
 					link={[tmdbLink(r.kind, r.tmdb_id), 'TMDB']}
 					onopen={() => ask({ kind, tmdb_id: r.tmdb_id, name: r.name, year: r.year, poster: r.poster_url, overview: r.overview, link: tmdbLink(r.kind, r.tmdb_id) })}
 					label={here(st) ? tx.card_open_title(local(r)?.name || r.name, st!.label.replace('✓ ', '')) : tx.request_name(local(r)?.name || r.name)}
-					ready={here(st) ? null : videoMark(kind, r.tmdb_id)}
+					ready={owns(kind, r.tmdb_id) ? null : videoMark(kind, r.tmdb_id)}
 				/>
 			{/each}
 		</div>
@@ -472,7 +477,7 @@
 							link={[`https://musicbrainz.org/artist/${a.mbid}`, 'MusicBrainz']}
 							onopen={() => ask({ kind: 'music', mbid: a.mbid, name: a.name, year: a.begin_year, poster: a.picture, link: `https://musicbrainz.org/artist/${a.mbid}` })}
 							label={tx.request_name(a.name)}
-							ready={here(st) ? null : artistMark(a.name, a.mbid)}
+							ready={owns('music', a.mbid) ? null : artistMark(a.name, a.mbid)}
 						/>
 					{/each}
 				</div>
@@ -494,7 +499,8 @@
 			statusOf={(id) => {
 				const f = byId.get(id);
 				const r = f && asked(kind, kind === 'music' ? f.mbid : isPlugin(kind) ? f.ref : f.tmdb_id);
-				return r?.state === 'pending' ? { label: tx.requested, tone: 'upcoming' } : (f?.state ?? null);
+				// (not in the library now: null, once read; before: undefined, the list's word stands)
+				return r?.state === 'pending' ? { label: tx.requested, tone: 'upcoming' } : (f?.state ?? (factsOf === kind ? null : undefined));
 			}}
 			serverApp={server.app}
 			inServer={(id) => server.ids.has(id)}

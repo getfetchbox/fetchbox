@@ -15,7 +15,7 @@
 	// (it's the page's or the dialog's own).
 	// None to show: nothing at all.
 	import { untrack } from 'svelte';
-	import { get, type S, type Title } from './api.ts';
+	import { ApiError, get, type S, type Title } from './api.ts';
 	import { statusOf as titleStatus } from './PosterCard.svelte';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { local, loadFound } from '#lib/i18n/found.svelte.ts';
@@ -44,7 +44,9 @@
 		artist?: string | null; // music: an artist's name (artists like it)
 		noun?: string; // a plugin kind's name ("Books"): "Related books"
 		again?: number; // changed: read again (one just added: its chip)
-		statusOf?: ((titleId: string) => { label: string; tone: string } | null) | null; // (none: each one read)
+		// a library title's status (none: each one read); null: not in the library now (removed
+		// since the row was read); undefined: the page can't tell (the row's word stands)
+		statusOf?: ((titleId: string) => { label: string; tone: string } | null | undefined) | null;
 		stateOf?: ((key: string) => { label: string; tone: string } | null) | null; // by "movie:603" or a ref (Explore's: requested...)
 		onpick: (p: RelatedPick) => void;
 	} = $props();
@@ -125,7 +127,7 @@
 	const TONES = ['acquired', 'inplex', 'missing', 'downloading', 'upcoming', 'unmonitored'];
 	// a library one's status: the page's (statusOf), else read here (its title: missing,
 	// downloading...); one not in the library: the page's own (stateOf: Explore's requested)
-	let read = $state<Record<string, { label: string; tone: string }>>({});
+	let read = $state<Record<string, { label: string; tone: string } | null>>({}); // (null: gone)
 	$effect(() => {
 		if (statusOf) return;
 		for (const r of rows) {
@@ -134,11 +136,15 @@
 			read[id] = { label: tx.chip_in_library, tone: 'acquired' };
 			get<Title>(`/titles/${id}`)
 				.then((t) => (read[id] = titleStatus(t)))
-				.catch(() => {}); // (a requester can't: "in library")
+				.catch((e) => {
+					if (e instanceof ApiError && e.status === 404) read[id] = null; // (removed since)
+				}); // (a requester can't read it: "in library")
 		}
 	});
+	// in the library: as the row says, unless the page knows it's gone since
+	const ownId = (r: Row) => (r.titleId && statusOf?.(r.titleId) !== null && read[r.titleId] !== null ? r.titleId : null);
 	const status = (r: Row) =>
-		(r.titleId ? (statusOf?.(r.titleId) ?? read[r.titleId] ?? { label: tx.chip_in_library, tone: 'acquired' }) : null) ??
+		(ownId(r) ? (statusOf?.(r.titleId!) ?? read[r.titleId!] ?? { label: tx.chip_in_library, tone: 'acquired' }) : null) ??
 		stateOf?.(r.key) ??
 		null;
 	const title = $derived(
@@ -161,14 +167,14 @@
 	// what's in the library
 	loadReady();
 	function readyOf(r: Row) {
-		if (r.titleId || r.this) return null;
+		if (ownId(r) || r.this) return null;
 		if (r.pick.video) return videoMark(r.pick.video.kind, r.pick.video.tmdb_id);
 		if (r.pick.artist) return artistMark(r.pick.artist.name);
 		return null;
 	}
 	function watchOf(r: Row): Target | null {
 		const v = r.pick.video;
-		if (r.titleId || r.this || !v || (v.kind !== 'movie' && v.kind !== 'series')) return null;
+		if (ownId(r) || r.this || !v || (v.kind !== 'movie' && v.kind !== 'series')) return null;
 		return { kind: v.kind, tmdbId: v.tmdb_id };
 	}
 	const slide = (dir: -1 | 1) => scroller?.scrollBy({ left: dir * scroller.clientWidth * 0.85, behavior: 'smooth' });

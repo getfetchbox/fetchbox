@@ -58,6 +58,9 @@ LOCAL_FILES = 20000
 LINK_TTL = 600.0
 LINK_MISS_TTL = 120.0
 HAVE_TTL = 600.0  # what the media servers have (Add's "In Plex"): read again after this
+# after something's removed or deleted: what they have is read fresh each time for a while
+# (the server drops it once it has rescanned its folder, a moment later)
+HAVE_FRESH_AFTER = 300.0
 PRODUCTS = {"plex": "Plex", "jellyfin": "Jellyfin", "emby": "Emby"}
 EVENTS = (
     "import.completed",
@@ -187,6 +190,14 @@ class IntegrationsService:
         self._learned: dict[str, tuple[float, list[PathMapping]]] = {}  # server id ->
         self._links: dict[tuple[Any, ...], tuple[float, tuple[str, MediaLink] | None]] = {}
         self._have: dict[str, tuple[float, str, set[str]]] = {}
+        self._fresh_until = 0.0  # what they have isn't kept until then (something was removed)
+
+        @bus.on("title.removed", "file.deleted")
+        async def gone(ev: Event) -> None:
+            # (no longer "In Plex" once the server drops it: asked again, not kept)
+            self._have.clear()
+            self._links.clear()
+            self._fresh_until = time.monotonic() + HAVE_FRESH_AFTER
 
         @bus.on(*EVENTS)
         async def changed(ev: Event) -> None:
@@ -217,6 +228,7 @@ class IntegrationsService:
             for row in await self.all():
                 if row.enabled:
                     await self._refresh_one(row, folders)
+            self._have.clear()  # (rescanned: what they have may have changed)
 
     async def _refresh_one(self, row: MediaServer, folders: list[str]) -> None:
         mappings = [PathMapping.model_validate(m) for m in row.path_mappings or []]
@@ -315,7 +327,7 @@ class IntegrationsService:
         Plex, Jellyfin, Emby together. Kept 10 minutes; a server that doesn't answer adds
         nothing (Add then just doesn't say "In Plex")."""
         now = time.monotonic()
-        if (got := self._have.get(kind)) and now - got[0] < HAVE_TTL:
+        if (got := self._have.get(kind)) and now - got[0] < HAVE_TTL and now >= self._fresh_until:
             return got[1], got[2]
         app, ids = "", set()
         for row in await self.all():
