@@ -11,10 +11,10 @@ Each status has its own icon, colour and short words, the same everywhere: Libra
 page.
 
 - **Posters:** the icon alone, in the top right corner.
-- **Explore's banner and a poster's hover card:** the icon then the words, beside the
-  title's year and rating; on a phone, the icon alone.
-- **Search results and the Add dialog:** the icon alone, to save space (beside the title's
-  year and rating, or at the end of its release dates).
+- **Explore's banner:** the icon then the words, beside the title's year and rating; on a
+  phone, the icon alone.
+- **A poster's hover card, search results and the Add dialog:** the icon alone, to save
+  space (beside the title's year and rating, or at the end of its release dates).
 - **A title's page:** the icon and the words, on a phone too.
 
 Hovering over an icon (or a long press) shows its words.

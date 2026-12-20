@@ -355,13 +355,21 @@
 	}
 
 	// ---- the banner: this week's top few, one at a time (by itself every 8 s, not while
-	// the pointer is on it or a trailer is playing, nor for anyone who'd rather nothing moved)
+	// the pointer is on it or a trailer is playing, nor for anyone who'd rather nothing moved;
+	// paused while a dialog is open over it, an Add card's: on from where it was once closed)
 	let at = $state(0);
 	let resting = $state(false);
 	$effect(() => {
 		const n = data?.hero.length ?? 0;
 		if (n < 2 || resting || playing || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-		const t = setInterval(() => (at = (at + 1) % n), 8000);
+		let shown = 0; // seconds this title has been shown without a dialog over it
+		const t = setInterval(() => {
+			if (document.querySelector('dialog:modal')) return;
+			if (++shown >= 8) {
+				shown = 0;
+				at = (at + 1) % n;
+			}
+		}, 1000);
 		return () => clearInterval(t);
 	});
 	// A film's wide picture from its trailer (no TMDB key): the frame YouTube takes from the
@@ -806,11 +814,12 @@
 <!-- where there's room for words (the banner, a poster's card): its status as icon and
      words (a phone: the icon), as on Add's results; else downloadable now, in violet. On the
      second line, after its year, genre and rating -->
-{#snippet statusLine(i: Item)}
+<!-- (the banner: the icon and words; a poster's card, narrow: the icon alone) -->
+{#snippet statusLine(i: Item, icon = false)}
 	{@const s = status(i)}
 	{@const r = s ? null : readyOf(i)}
-	{#if s && TONES.includes(s.tone)}<span class="status-line small"><StatusMark tone={s.tone as StatusTone} label={s.label} /></span>
-	{:else if r}<span class="status-line small"><StatusMark tone="ready" label={tx.ready_downloadable} detail={readyDetail(r)} /></span>{/if}
+	{#if s && TONES.includes(s.tone)}<span class="status-line small"><StatusMark tone={s.tone as StatusTone} label={s.label} {icon} /></span>
+	{:else if r}<span class="status-line small"><StatusMark tone="ready" label={tx.ready_downloadable} detail={readyDetail(r)} {icon} /></span>{/if}
 {/snippet}
 
 {#snippet card(i: Item)}
@@ -944,7 +953,7 @@
 		<button type="button" class="hit" aria-label={titleId(i) && !requesting ? tx.explore_open : name(i)} onclick={() => openItem(i)}></button>
 		<div class="p-body">
 			<strong>{name(i)}</strong>
-			{#if meta(i) || hasStatus(i)}<div class="facts-line">{#if meta(i)}<span class="muted small">{meta(i)}</span>{/if}{@render statusLine(i)}</div>{/if}
+			{#if meta(i) || hasStatus(i)}<div class="facts-line">{#if meta(i)}<span class="muted small">{meta(i)}</span>{/if}{@render statusLine(i, true)}</div>{/if}
 			{#if about(i)}<p class="small p-about">{about(i)}</p>{/if}
 			{#if i.video && !preview.playing && (hasTrailer[trailerKey(i)] || offYouTube[trailerKey(i)])}
 				<div class="buttons">
