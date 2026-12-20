@@ -1702,7 +1702,6 @@ export const messages: Messages = {
 	year_dot: (year: unknown) => ` · ${year}`,
 	theme_word: 'Тема',
 	appearance: 'Тема и язык',
-	letter_keys: 'Клавиши W A S D работают как стрелки',
 	theme_and_language: (theme: string, language: string) => `Тема: ${theme} · Язык: ${language}`,
 	ck_builtin: 'Встроенный движок',
 	ck_direct: 'Прямые',

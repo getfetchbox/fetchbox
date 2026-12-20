@@ -1704,7 +1704,6 @@ export const messages: Messages = {
 	year_dot: (year: unknown) => ` · ${year}`,
 	theme_word: 'テーマ',
 	appearance: 'テーマと言語',
-	letter_keys: 'W A S D キーを矢印キーとして使う',
 	theme_and_language: (theme: string, language: string) => `テーマ：${theme} · 言語：${language}`,
 	ck_builtin: '組み込みエンジン',
 	ck_direct: '直接',

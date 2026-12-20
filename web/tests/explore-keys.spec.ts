@@ -1,7 +1,7 @@
 // Explore (Add) with the keyboard: ← → (and A D) turn the banner, starting its 8 s again;
 // a poster with the keyboard's focus moves along its row and between rows (arrows or
 // W A S D), its card opening after a moment; Esc closes the card, then leaves the rows;
-// Enter opens it. Not while typing, with Ctrl/Shift, nor (letters) once turned off.
+// Enter opens it. Not while typing, nor with Ctrl/Shift. W A S D always (no switch).
 import { expect, test, type Page } from '@playwright/test';
 import { serve } from './app.ts';
 
@@ -61,7 +61,7 @@ async function focusPoster(page: Page, name: string) {
 	await page.locator(`.track .card[aria-label="${name}"]`).focus();
 }
 
-test('← → and A D turn the banner; not while typing, with Shift, or with letters off', async ({ page }) => {
+test('← → and A D turn the banner; not while typing, nor with Shift', async ({ page }) => {
 	await page.goto('/add');
 	await expect(banner(page)).toHaveText('Banner One');
 	await page.keyboard.press('ArrowRight');
@@ -87,24 +87,16 @@ test('← → and A D turn the banner; not while typing, with Shift, or with let
 	await expect(banner(page)).toHaveText('Banner Two');
 });
 
-test('turned off in the theme menu, W A S D do nothing; the arrows still do', async ({ page }) => {
+test('W A S D are always on: no switch in the theme menu, an old "off" from 0.21.22 ignored', async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem('fetchbox-letter-keys', 'off'));
 	await page.goto('/add');
 	await expect(banner(page)).toHaveText('Banner One');
 	await page.locator('.picker .trigger').click();
-	const letters = page.getByRole('checkbox', { name: 'W A S D work as arrow keys' });
-	await expect(letters).toBeChecked();
-	await letters.uncheck();
+	await expect(page.locator('.picker').getByRole('checkbox')).toHaveCount(0);
 	await page.locator('.picker .trigger').click(); // (closed)
 	await page.locator('body').click({ position: { x: 2, y: 400 } });
 	await page.keyboard.press('d');
-	await expect(banner(page)).toHaveText('Banner One');
-	await page.keyboard.press('ArrowRight');
 	await expect(banner(page)).toHaveText('Banner Two');
-	// kept for this browser
-	await page.reload();
-	await expect(banner(page)).toHaveText('Banner One');
-	await page.keyboard.press('d');
-	await expect(banner(page)).toHaveText('Banner One');
 });
 
 test('a turn by hand starts its 8 seconds again', async ({ page }) => {
