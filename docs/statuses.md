@@ -19,6 +19,9 @@ page.
 
 Hovering over an icon (or a long press) shows its words.
 
+An album of an artist in your library shows the album's own status (In library, Missing,
+Downloading, Not out yet), not the artist's; one of theirs you don't want shows none.
+
 | Wider screens | Phones | Hover text |
 |---|---|---|
 | <img src="img/status/acquired.svg" alt="In library" height="24"> | <img src="img/status/acquired-phone.svg" alt="In library" height="24"> | In library |

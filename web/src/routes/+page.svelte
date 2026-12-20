@@ -8,6 +8,7 @@
 	import PosterCard, { stageOf } from '#lib/PosterCard.svelte';
 	import { ApiError, get, type Download, type S, type Title } from '#lib/api.ts';
 	import { libraryKept } from '#lib/libraryKept.ts';
+	import { loadTitles } from '#lib/libraryIndex.ts';
 
 	// (as it was last: shown at once coming back, so you're put back where you were)
 	let titles = $state<Title[] | null>(libraryKept.titles);
@@ -56,11 +57,9 @@
 
 	async function load() {
 		try {
-			const [p, d] = await Promise.all([
-				get<S['TitlePage']>('/titles', { limit: 500 }),
-				get<Download[]>('/downloads').catch(() => [] as Download[])
-			]);
-			titles = p.items;
+			// every title, all its pages (not only the first 500)
+			const [all, d] = await Promise.all([loadTitles(), get<Download[]>('/downloads').catch(() => [] as Download[])]);
+			titles = [...all.values()];
 			downloads = d.filter((x) => x.status === 'queued' || x.status === 'downloading');
 			libraryKept.titles = titles;
 			libraryKept.downloads = downloads;
