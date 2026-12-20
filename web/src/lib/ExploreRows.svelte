@@ -35,6 +35,7 @@
 	import type { Pick } from './Trending.svelte';
 	import { untrack } from 'svelte';
 	import { moviePosterWhen, wantMovieDates } from './movieDates.svelte.ts';
+	import { direction, type Direction } from './keys.svelte.ts';
 
 	type Video = S['ExploreItem'];
 	type Shelf = S['ShelfItem'];
@@ -364,8 +365,16 @@
 	// paused while a dialog is open over it, an Add card's: on from where it was once closed)
 	let at = $state(0);
 	let resting = $state(false);
+	let moved = $state(0); // (moved by hand: its 8 s start again)
+	function go(dir: 1 | -1) {
+		const n = data?.hero.length ?? 0;
+		if (n < 2) return;
+		at = (at + dir + n) % n;
+		moved++;
+	}
 	$effect(() => {
 		const n = data?.hero.length ?? 0;
+		void moved;
 		if (n < 2 || resting || playing || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 		let shown = 0; // seconds this title has been shown without a dialog over it
 		const t = setInterval(() => {
@@ -522,8 +531,30 @@
 	const canHover = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
 	function rest(e: PointerEvent, i: Item) {
 		if (e.pointerType !== 'mouse' || !canHover()) return;
+		byKeys = false;
+		openSoon(e.currentTarget as HTMLElement, i, 650);
+	}
+	// A poster chosen with the keyboard (its focus showing: Tab, the arrow keys, W A S D):
+	// its card opens after a moment, as a resting mouse's (one held down to skim a row opens
+	// none on the way); the next poster's replaces it, and it closes as focus leaves the rows.
+	// Whichever moved last, the mouse or the keys, has the card.
+	const KEY_WAIT = 500;
+	let byKeys = false;
+	function focused(e: FocusEvent, i: Item) {
+		const card = e.currentTarget as HTMLElement;
+		if (!card.matches(':focus-visible')) return; // (a click's focus: the mouse has it)
+		closePreview();
+		byKeys = true;
+		const pic = card.querySelector('.pic') as HTMLElement | null;
+		if (pic) openSoon(pic, i, KEY_WAIT);
+	}
+	function blurred(e: FocusEvent) {
+		if (!byKeys) return;
+		if ((e.relatedTarget as Element | null)?.closest?.('.preview')) return;
+		closePreview();
+	}
+	function openSoon(el: HTMLElement, i: Item, wait: number) {
 		clearTimeout(restTimer);
-		const el = e.currentTarget as HTMLElement;
 		restTimer = setTimeout(async () => {
 			const track = el.closest('.track') as HTMLElement | null;
 			previewing?.removeAttribute('data-previewing');
@@ -547,7 +578,7 @@
 			const id = youtubeId(t[0]?.url);
 			// (from where it got to last time)
 			if (preview === opened && id) preview = { ...preview, video: id, from: Math.floor(watched.get(id) ?? 0) };
-		}, 650);
+		}, wait);
 	}
 	// where the card goes: over its poster, inside its row clear of the row's ‹ › (CLEAR at
 	// each end); null when the poster is (mostly) off the screen
@@ -794,9 +825,103 @@
 		seen.observe(row);
 		return { destroy: () => (row.removeEventListener('scroll', mark), seen.disconnect()) };
 	}
+
+	// ---- the keyboard (keys.svelte.ts: the arrow keys, W A S D as well): ← → (A D) turn the
+	// banner while it's on the screen; a poster or tile with the keyboard's focus (Tab) moves
+	// along its row with ← →, to the row above or below with ↑ ↓ (from the first row up: the
+	// banner, and down from it again), Enter opens it; Esc closes its card, then leaves the
+	// rows. Not on a genre's or mood's page (a grid: Tab), nor under a dialog
+	let heroEl = $state<HTMLElement | null>(null);
+	const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const onScreen = (el: HTMLElement) => {
+		const r = el.getBoundingClientRect();
+		return r.bottom > 0 && r.top < window.innerHeight;
+	};
+	function keyed(e: KeyboardEvent) {
+		if (!data || genre || !root || document.querySelector('dialog:modal')) return;
+		const el = document.activeElement as HTMLElement | null;
+		const item = el?.closest?.('.scroller > .card, .scroller > .tile') as HTMLElement | null;
+		const ours = item && root.contains(item) && item.matches(':focus-visible') ? item : null;
+		if (e.key === 'Escape' && !e.defaultPrevented) {
+			if (preview || byKeys) {
+				clearTimeout(restTimer);
+				closePreview();
+				byKeys = false;
+				e.preventDefault();
+			} else if (ours) ours.blur();
+			return;
+		}
+		const d = direction(e);
+		if (!d) return;
+		if (ours) {
+			e.preventDefault();
+			return move(ours, d);
+		}
+		const onHero = !!heroEl && !!el && heroEl.contains(el) && el.matches(':focus-visible');
+		if (onHero && d === 'down') {
+			e.preventDefault();
+			return enter(rows()[0], -Infinity);
+		}
+		// the banner: focus nowhere in particular, or in the rows (a click's)
+		const free = !el || el === document.body || root.contains(el);
+		if ((d === 'left' || d === 'right') && free && heroEl && onScreen(heroEl)) {
+			e.preventDefault();
+			go(d === 'left' ? -1 : 1);
+		}
+	}
+	const rows = () => [...(root?.querySelectorAll<HTMLElement>('.scroller') ?? [])].filter((r) => r.querySelector('.card, .tile'));
+	function move(from: HTMLElement, d: Direction) {
+		if (d === 'left' || d === 'right') {
+			const to = (d === 'left' ? from.previousElementSibling : from.nextElementSibling) as HTMLElement | null;
+			if (to) show(to);
+			return;
+		}
+		const all = rows();
+		const n = all.indexOf(from.parentElement as HTMLElement) + (d === 'up' ? -1 : 1);
+		if (n < 0) {
+			const hit = heroEl?.querySelector<HTMLElement>('.hit');
+			if (hit) show(hit);
+			return;
+		}
+		const r = from.getBoundingClientRect();
+		if (all[n]) enter(all[n], r.left + r.width / 2);
+	}
+	// into a row: its poster nearest across from x (of those in view; -Infinity: the first)
+	function enter(row: HTMLElement | undefined, x: number) {
+		if (!row) return;
+		const box = row.getBoundingClientRect();
+		const its = [...row.children].filter((c) => c.matches('.card, .tile')) as HTMLElement[];
+		const inView = its.filter((c) => {
+			const r = c.getBoundingClientRect();
+			return r.right > box.left + 8 && r.left < box.right - 8;
+		});
+		const from = inView.length ? inView : its;
+		const mid = (c: HTMLElement) => {
+			const r = c.getBoundingClientRect();
+			return r.left + r.width / 2;
+		};
+		const to = from.reduce((a, c) => (Math.abs(mid(c) - x) < Math.abs(mid(a) - x) ? c : a), from[0]);
+		if (to) show(to);
+	}
+	// focused and scrolled into view: clear of its row's ‹ › and of the top bar
+	function show(el: HTMLElement) {
+		el.focus({ preventScroll: true });
+		const behavior = still() ? 'auto' : 'smooth';
+		const row = el.parentElement;
+		if (row?.classList.contains('scroller')) {
+			const r = el.getBoundingClientRect();
+			const b = row.getBoundingClientRect();
+			const dx = r.left < b.left + CLEAR ? r.left - b.left - CLEAR : r.right > b.right - CLEAR ? r.right - b.right + CLEAR : 0;
+			if (dx) row.scrollBy({ left: dx, behavior });
+		}
+		const top = (document.querySelector('header')?.getBoundingClientRect().bottom ?? 0) + 16;
+		const r = el.getBoundingClientRect();
+		const dy = r.top < top ? r.top - top : r.bottom > window.innerHeight - 16 ? r.bottom - window.innerHeight + 16 : 0;
+		if (dy) window.scrollBy({ top: dy, behavior });
+	}
 </script>
 
-<svelte:window onmessage={heard} onscroll={onScroll} onresize={onScroll} />
+<svelte:window onmessage={heard} onscroll={onScroll} onresize={onScroll} onkeydown={keyed} />
 
 {#snippet arrows()}
 	<!-- as the slideshow's: round, see-through, a thin chevron -->
@@ -829,7 +954,7 @@
 
 {#snippet card(i: Item)}
 	{@const s = status(i)}
-	<button type="button" class="card" onclick={() => pick(i)} aria-label={name(i)} use:dated={i}>
+	<button type="button" class="card" onclick={() => pick(i)} onfocus={(e) => focused(e, i)} onblur={blurred} aria-label={name(i)} use:dated={i}>
 		<span class="pic" role="presentation" onpointerenter={(e) => rest(e, i)} onpointerleave={leave} use:readyWatch={s ? null : watchOf(i)}>
 			<Cover src={poster(i)} name={name(i)} fill />
 			{#if s && TONES.includes(s.tone)}<span class="chip {s.tone}" title={s.label} aria-label={s.label}><StatusIcon tone={s.tone as StatusTone} /></span>
@@ -887,7 +1012,7 @@
 	{:else}
 	{#if hero}
 		{@const w = wide(hero)}
-		<section class="hero" class:tall={!w} class:square-hero={!w && data.square} aria-label={data.rows[0]?.name} use:swipe={(dir) => data && (at = (at + dir + data.hero.length) % data.hero.length)} onpointerenter={() => (resting = true)} onpointerleave={() => (resting = false)}>
+		<section class="hero" class:tall={!w} class:square-hero={!w && data.square} aria-label={data.rows[0]?.name} bind:this={heroEl} use:swipe={go} onpointerenter={() => (resting = true)} onpointerleave={() => (resting = false)}>
 			{#key hero.key}
 				{#if w}<img class="backdrop" src={w} alt="" crossorigin={w.startsWith('https://i.ytimg.com/') ? 'anonymous' : undefined} onload={trim} onerror={smaller} />
 				{:else}

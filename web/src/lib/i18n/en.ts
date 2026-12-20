@@ -1690,6 +1690,7 @@ export const en = {
 	year_dot: (year: unknown) => ` · ${year}`,
 	theme_word: 'Theme',
 	appearance: 'Theme and language',
+	letter_keys: 'W A S D work as arrow keys',
 	theme_and_language: (theme: string, language: string) => `Theme: ${theme} · Language: ${language}`,
 	ck_builtin: 'Built-in engine',
 	ck_direct: 'Direct',

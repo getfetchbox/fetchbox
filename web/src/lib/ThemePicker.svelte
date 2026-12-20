@@ -4,8 +4,10 @@
 	import { patch } from './api.ts';
 	import { loadPluginWords } from './i18n/pluginWords.ts';
 	import { loadTitleNames } from './i18n/titles.svelte.ts';
+	import { keys, setLetters } from './keys.svelte.ts';
 
-	// The colour theme, as swatches in the top bar; and the language (kept with the account).
+	// The colour theme, as swatches in the top bar; the language (kept with the account); and
+	// whether W A S D move like the arrow keys (Add's banner and rows; per browser).
 	let theme = $state<ThemeId>(currentTheme());
 	let open = $state(false);
 	let root = $state<HTMLElement>();
@@ -146,6 +148,10 @@
 					{#each LANGUAGES as l (l.code)}<option value={l.code} lang={l.code}>{l.name}</option>{/each}
 				</select>
 			</label>
+			<label class="check">
+				<input type="checkbox" checked={keys.letters} onchange={(e) => setLetters(e.currentTarget.checked)} />
+				<span>{tx.letter_keys}</span>
+			</label>
 		</div>
 	{/if}
 </div>
@@ -249,6 +255,17 @@
 	.options li.on {
 		color: var(--accent);
 		font-weight: 600;
+	}
+	.check {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.45rem;
+		font-size: 0.85rem;
+		cursor: pointer;
+	}
+	.check input {
+		margin: 0.15rem 0 0;
+		flex-shrink: 0;
 	}
 	.choice select {
 		flex: 1;
