@@ -53,8 +53,7 @@ What it does:
   sets a card to the right title.
 - **Browse with the keyboard:** on the Add page, ← → (or A D) turn the banner. Tab into
   the rows, then the arrows (or W A S D) move between posters and rows, each poster's preview
-  opening after a moment; Enter opens it, Esc leaves. W A S D can be turned off in the
-  theme menu (top right).
+  opening after a moment; Enter opens it, Esc leaves.
 - **Search the indexers by any text:** when Add finds nothing, search your indexers
   instead. A release Fetchbox can't tie to a title can still be downloaded as it is, to an
   Other folder, outside your library.
