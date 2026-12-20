@@ -21,6 +21,7 @@
 	import { titleName, titlePoster } from '#lib/i18n/titles.svelte.ts';
 	import { loadFound, local } from '#lib/i18n/found.svelte.ts';
 	import { albumMark, loadReady, videoMark, type Target } from '#lib/ready.svelte.ts';
+	import { albumStatus } from '#lib/albumStatus.svelte.ts';
 	import { localUrl } from '#lib/i18n/links.ts';
 	import { i18n, tx } from '#lib/i18n/index.svelte.ts';
 	// Trending on the Add page, for one media type, as two lists:
@@ -49,8 +50,10 @@
 	// in the library: as the list says, unless the page knows it's gone since
 	const ownId = (c: Card) => (c.titleId && statusOf(c.titleId) !== null ? c.titleId : null);
 	// a card's mark: a movie or show by its TMDB id, an album by its artist and name
+	// an album of an artist in the library: the album's own status (an admin's)
+	const albumOf = (c: Card) => (c.album && !requesting ? albumStatus(c.album.artistId, c.album.name, c.album.mbid) : null);
 	function readyOf(c: Card) {
-		if (ownId(c) || (c.tmdb && inServer(c.tmdb))) return null; // (here already: its status says so)
+		if (ownId(c) || (c.tmdb && inServer(c.tmdb)) || albumOf(c)) return null; // (here already: its status says so)
 		const p = c.pick;
 		if (p?.summary) return videoMark(p.summary.kind, p.summary.tmdb_id);
 		if (p?.album && p.artist) return albumMark(p.artist.name, p.album.name, p.album.mbid);
@@ -79,6 +82,7 @@
 		link: [string, string] | null;
 		rating?: number | null;
 		tmdb?: number | null;
+		album?: { artistId: string | null; name: string; mbid: string | null } | null; // (its own status: albumStatus)
 		unidentified?: boolean; // tried, no title found: downloaded as it is
 		choose?: ChoosePick | null; // "Not this? Choose the title" (Most downloaded's movies and shows)
 	};
@@ -256,7 +260,8 @@
 				overview: i.summary?.overview ?? i.hit?.overview ?? '',
 				tags: [],
 				poster: i.poster_url,
-				titleId: i.album?.mbid ? null : i.title_id, // (an album: its dialog says if it is here)
+				titleId: i.album?.mbid ? null : i.title_id, // (an album: its own status, below)
+				album: i.album ? { artistId: i.title_id ?? null, name: i.album.name, mbid: i.album.mbid ?? null } : null,
 				pick: i.summary || i.artist || i.hit ? { summary: i.summary, artist: i.artist, album: i.album, hit: i.hit } : null,
 				search: i.name,
 				link: away(i.summary, i.album),
@@ -279,6 +284,7 @@
 			tags: i.qualities,
 			poster: i.poster_url,
 			titleId: i.album?.mbid ? null : i.title_id,
+			album: i.album ? { artistId: i.title_id ?? null, name: i.album.name, mbid: i.album.mbid ?? null } : null,
 			pick:
 				i.summary || i.artist || i.hit
 					? { summary: i.summary, artist: i.artist, album: i.album, hit: i.hit, episode: /^S\d+E\d+$/.test(i.detail ?? '') ? i.detail : null }
@@ -411,7 +417,9 @@
 							? (statusOf(ownId(c)!) ?? { label: tx.chip_in_library, tone: 'acquired' })
 							: c.tmdb && inServer(c.tmdb)
 								? { label: tx.in_app(serverApp), tone: 'inplex' }
-								: c.unidentified
+								: albumOf(c)
+									? albumOf(c)
+									: c.unidentified
 									? { label: tx.not_identified_download_only, tone: 'other' }
 									: null}
 						stat={[c.line, short(c.tags)].filter(Boolean).join(' · ')}

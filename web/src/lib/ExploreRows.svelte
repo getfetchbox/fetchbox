@@ -31,6 +31,7 @@
 	import ReadyMark from './ReadyMark.svelte';
 	import { albumMark, artistMark, checkReady, loadReady, readyDetail, readyWatch, videoMark, type Mark, type Target } from './ready.svelte.ts';
 	import StatusMark from './StatusMark.svelte';
+	import { albumStatus } from './albumStatus.svelte.ts';
 	import type { Pick } from './Trending.svelte';
 	import { untrack } from 'svelte';
 	import { moviePosterWhen, wantMovieDates } from './movieDates.svelte.ts';
@@ -317,13 +318,17 @@
 	function status(i: Item) {
 		const id = titleId(i);
 		const s = id ? (statusOf(id) ?? { label: tx.chip_in_library, tone: 'acquired' }) : null;
-		return s ?? (i.video && inServer(i.video.tmdb_id) ? { label: tx.in_app(serverApp), tone: 'inplex' } : null);
+		if (s) return s;
+		if (i.video && inServer(i.video.tmdb_id)) return { label: tx.in_app(serverApp), tone: 'inplex' };
+		// an album of an artist in the library: the album's own (an admin's: its albums read)
+		const al = i.shelf?.album;
+		return al && !requesting ? albumStatus(i.shelf?.title_id, al.name, al.mbid) : null;
 	}
 	// downloadable now (ready.svelte.ts): a movie or show, an album, an artist with a new one;
 	// not what's here already (in the library, or on the media server)
 	loadReady();
 	function readyOf(i: Item): Mark | null {
-		if (titleId(i) || (i.video && inServer(i.video.tmdb_id))) return null;
+		if (status(i)) return null; // (here already, or on its way: its status says so)
 		if (i.video) return videoMark(kind, i.video.tmdb_id);
 		const sh = i.shelf;
 		if (kind !== 'music' || !sh) return null;

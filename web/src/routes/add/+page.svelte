@@ -43,7 +43,8 @@
 	const mh = modalHistory('add');
 	import Trending from '#lib/Trending.svelte';
 	import ResultCard from '#lib/ResultCard.svelte';
-	import { albumMark, artistMark, checkReady, loadReady, readyDetail, videoMark } from '#lib/ready.svelte.ts';
+	import { albumMark, artistMark, checkReady, loadReady, nameKey, readyDetail, videoMark } from '#lib/ready.svelte.ts';
+	import { albumStatus } from '#lib/albumStatus.svelte.ts';
 	import OtherDownload, { type OtherPick } from '#lib/OtherDownload.svelte';
 	import ChooseTitle, { type ChoosePick } from '#lib/ChooseTitle.svelte';
 	import CastList from '#lib/CastList.svelte';
@@ -173,6 +174,12 @@
 	// for cards whose list says a title's in the library (Explore's rows, Trending, the related
 	// row): its status; null once the library's read and it isn't in it (removed since: the
 	// list was read before); undefined: not read yet (trust the list)
+	// a music artist in the library, by name (an album found: its own status, albumStatus)
+	const artistIdOf = (name: string) => {
+		const key = nameKey(name);
+		for (const t of titles.values()) if (t.kind === 'music' && nameKey(t.name) === key) return t.id;
+		return null;
+	};
 	const statusHere = (id: string) => {
 		const t = titles.get(id);
 		return t ? statusOf(t) : titlesRead ? null : undefined;
@@ -1234,8 +1241,9 @@
 						busy={addingArtist !== null || !profile}
 						chosen={pending?.kind === 'music' && pending.release?.what === 'album' && pending.release.name === rc.title && pending.release.artist === rc.artist}
 						label={tx.add_the_album_by(rc.title, rc.artist)}
-						ready={albumMark(rc.artist, rc.title)}
-						watch={{ kind: 'music', artist: rc.artist, album: rc.title }}
+						status={albumStatus(artistIdOf(rc.artist), rc.title)}
+						ready={albumStatus(artistIdOf(rc.artist), rc.title) ? null : albumMark(rc.artist, rc.title)}
+						watch={albumStatus(artistIdOf(rc.artist), rc.title) ? null : { kind: 'music', artist: rc.artist, album: rc.title }}
 					/>
 				{/each}
 			</div>
