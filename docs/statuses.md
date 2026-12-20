@@ -119,10 +119,13 @@ on your media server).
 
 **How Fetchbox knows:** from your indexers' newest releases, which it already reads every
 hour for Trending (a release counts for 2 days after it was last seen there). And when an
-admin looks at a poster of something not in the library for a moment (it's on the screen,
-not just scrolled past), or opens its card or Add dialog, that title is checked right then.
-Each title is checked once in 3 hours, two at a time, and at most 20 new ones a minute,
-so browsing never floods your indexers. Friends see the marks but never start a search.
+admin's screen shows a poster of something not in the library (on the screen, or just below
+it, about to be scrolled to), or they open its card or Add dialog, that title is checked
+right then; a genre's or mood's page has its titles checked as it opens. The mark comes as
+soon as one indexer has a release that counts (the others aren't waited for), and a slow
+indexer is given 10 seconds. Each title is checked once in 3 hours, four at a time, and at
+most 40 new ones a minute, so browsing never floods your indexers. Friends see the marks
+but never start a search.
 
 **No mark**, for an admin, on a poster that's been on the screen a moment means it isn't
 downloadable right now (in your default quality, with enough seeders). Right after a page

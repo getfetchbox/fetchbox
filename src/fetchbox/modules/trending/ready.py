@@ -20,9 +20,11 @@ Not known is not "not downloadable": a title with no mark is just not known to b
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import re
 import time
 import unicodedata
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
@@ -41,7 +43,7 @@ from fetchbox.modules.releases.decision import (
     decide,
 )
 from fetchbox.modules.releases.parser import parse_release
-from fetchbox.modules.releases.search import gather
+from fetchbox.modules.releases.search import SourceFailure, search_source
 from fetchbox.modules.trending.models import TrendingRelease
 from fetchbox.providers.indexers import ReleaseCandidate, SearchQuery
 
@@ -55,9 +57,12 @@ KINDS = ("movie", "series", "music")
 FRESH = timedelta(days=2)  # a feed's release counts while seen this lately
 CHECK_KEEP = 3 * 3600.0  # s: a title checked, kept
 CHECK_FAILED_KEEP = 300.0  # s: one that couldn't be checked (indexers down): asked again after
-AT_ONCE = 2  # titles checked at a time
-PER_MINUTE = 20  # new checks a minute at most (posters on an admin's screen are checked):
+AT_ONCE = 4  # titles checked at a time (posters on an admin's screen)
+PER_MINUTE = 40  # new checks a minute at most (posters on an admin's screen are checked):
 # past it, "busy" (the page asks again later), so browsing never floods the indexers
+CHECK_TIMEOUT = 10.0  # s: an indexer's answer waited for (a slow one doesn't hold it up)
+WARM_AT_ONCE = 2  # a page's titles checked ahead, at a time (beside the posters' own)
+WARM_MAX = 20  # titles of a page checked ahead (a genre's page: its 20)
 NEW_ALBUM = 1  # years: an artist's album out this lately marks the artist
 Kind = Literal["movie", "series", "music"]
 
@@ -123,6 +128,7 @@ class Ready:
         self._checked: dict[tuple[str, ...], _Checked] = {}
         self._checking: dict[tuple[str, ...], asyncio.Task[Mark | None]] = {}
         self._gate = asyncio.Semaphore(AT_ONCE)
+        self._warm_gate = asyncio.Semaphore(WARM_AT_ONCE)
         self._started: list[float] = []  # when the last minute's new checks started
         self.today: Any = date.today  # tests: a fixed day
 
@@ -256,8 +262,44 @@ class Ready:
             task.add_done_callback(lambda _t: self._checking.pop(key, None))
         return await asyncio.shield(task)
 
-    async def _check(self, key: tuple[str, ...]) -> Mark | None:
-        async with self._gate:
+    def warm(self, kind: Kind, tmdb_ids: list[int]) -> None:
+        """Check a page's titles ahead, in the background (a genre's page as it opens), so
+        their posters' checks find the answer, or wait on the search already under way.
+        Not counted against the posters' checks a minute; ones known already are skipped."""
+        known = self._known[1] if self._known is not None else None
+        book = getattr(known, kind, {}) if known is not None else {}
+        started = 0
+        for tmdb_id in tmdb_ids:
+            if started >= WARM_MAX:
+                break
+            key: tuple[str, ...] = (kind, str(tmdb_id))
+            hit = self._checked.get(key)
+            if str(tmdb_id) in book or key in self._checking:
+                continue
+            if hit is not None and time.monotonic() - hit.at < CHECK_KEEP:
+                continue
+            task = asyncio.create_task(self._check(key, self._warm_gate), name="ready-warm")
+            self._checking[key] = task
+            task.add_done_callback(self._done(key))
+            started += 1
+
+    def _done(self, key: tuple[str, ...]) -> Callable[[asyncio.Task[Mark | None]], None]:
+        def forget(_t: asyncio.Task[Mark | None]) -> None:
+            self._checking.pop(key, None)
+
+        return forget
+
+    async def stop(self) -> None:
+        for t in list(self._checking.values()):
+            t.cancel()
+        for t in list(self._checking.values()):
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await t
+
+    async def _check(
+        self, key: tuple[str, ...], gate: asyncio.Semaphore | None = None
+    ) -> Mark | None:
+        async with gate or self._gate:
             try:
                 mark = await self._search(key)
             except Exception as exc:  # (the indexers or the title's details didn't answer)
@@ -310,11 +352,38 @@ class Ready:
         sources = await self.releases.sources.release_sources()
         if not sources:
             return None
-        found, failures = await gather(sources, query)
-        if failures and not found:
-            raise RuntimeError(f"no indexer answered ({len(failures)} failed)")
-        best = _best(found, target, ctx)
+        best = await first_good(sources, query, lambda found: _best(found, target, ctx))
         return _mark(best, utcnow(), episode=episode) if best is not None else None
+
+
+async def first_good(
+    sources: Sequence[Any], query: SearchQuery,
+    judge: Callable[[list[ReleaseCandidate]], Decision | None],
+    *, wait: float | None = None,
+) -> Decision | None:  # fmt: skip
+    """The indexers searched together; the answer as soon as one has a release that counts
+    (the rest stopped: one is all a mark needs), else once they've all answered (each
+    waited for CHECK_TIMEOUT at most). None: nothing that counts; raises when none answered."""
+    each = CHECK_TIMEOUT if wait is None else wait
+    tasks = [asyncio.create_task(search_source(s, query, source_timeout=each)) for s in sources]
+    found: list[ReleaseCandidate] = []
+    failed = answered = 0
+    try:
+        for done in asyncio.as_completed(tasks):
+            got = await done
+            if isinstance(got, SourceFailure):
+                failed += 1
+                continue
+            answered += 1
+            found.extend(got)
+            if (best := judge(found)) is not None:
+                return best
+    finally:
+        for t in tasks:
+            t.cancel()
+    if failed and not answered:
+        raise RuntimeError(f"no indexer answered ({failed} failed)")
+    return None
 
 
 # ---- judging ------------------------------------------------------------------------------------

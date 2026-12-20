@@ -592,6 +592,7 @@ def create_app(
             await state.bus.emit("system.stopping")
             await app.state.explore.stop()
             await app.state.shelves.stop()
+            await app.state.ready.stop()
             if (stop := getattr(app.state, "watchdog_stop", None)) is not None:
                 stop.set()
             await app.state.plugins.stop()

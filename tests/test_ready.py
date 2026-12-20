@@ -5,11 +5,14 @@ feeds and from one title checked at a time; not known is no mark."""
 
 from __future__ import annotations
 
+import asyncio
+import time
 from datetime import UTC, date, datetime, timedelta
 from email.utils import format_datetime
 from typing import Any
 
 import httpx
+import pytest
 
 from fetchbox.modules.releases.decision import DecisionContext, Target
 from fetchbox.modules.trending import ready as rd
@@ -258,3 +261,81 @@ async def test_new_checks_are_capped_a_minute(
     server.app.state.ready._started = [t - 61 for t in server.app.state.ready._started]
     later = await c.get("/trending/downloadable/check", params={"kind": "series", "tmdb_id": 1399})
     assert later.status_code == 200  # (a minute on)
+
+
+# ---- checked fast: the first indexer with it answers; a slow one doesn't hold it up ---------
+
+
+class _Source:
+    """An indexer answering after ``after`` seconds (or failing)."""
+
+    def __init__(self, name: str, found: list[ReleaseCandidate], after: float = 0.0,
+                 fail: bool = False) -> None:  # fmt: skip
+        self.id = self.name = name
+        self.priority = 25
+        self.found, self.after, self.fail = found, after, fail
+        self.finished = False
+
+    async def search(self, query: Any) -> list[ReleaseCandidate]:
+        await asyncio.sleep(self.after)
+        if self.fail:
+            raise RuntimeError("down")
+        self.finished = True
+        return self.found
+
+
+async def test_the_first_indexer_with_it_answers() -> None:
+    from fetchbox.providers.indexers import SearchQuery
+
+    target = Target("movie", ("Dune",), year=2021)
+    good = ReleaseCandidate(title="Dune.2021.1080p.WEB-DL.x264-GRP", seeders=40, size=12 * GB)
+    fast, slow = _Source("fast", [good]), _Source("slow", [], after=30)
+    t0 = time.monotonic()
+    best = await rd.first_good([slow, fast], SearchQuery("movie", ("Dune",)),
+                               lambda found: rd._best(found, target, _ctx()))  # fmt: skip
+    assert best is not None and best.candidate.title == good.title
+    assert time.monotonic() - t0 < 5 and not slow.finished  # (not waited for: stopped)
+    # nothing that counts: every indexer's answer waited for, each for a while at most
+    slow, failing = _Source("slow", [], after=30), _Source("down", [], fail=True)
+    t0 = time.monotonic()
+    sources = [slow, _Source("empty", []), failing]
+    none = await rd.first_good(sources, SearchQuery("movie", ("Dune",)),
+                               lambda found: rd._best(found, target, _ctx()), wait=0.2)  # fmt: skip
+    assert none is None and time.monotonic() - t0 < 5
+    # none answered at all: said so (asked again in a few minutes, not kept for hours)
+    with pytest.raises(RuntimeError):
+        await rd.first_good([failing], SearchQuery("movie", ("Dune",)),
+                            lambda found: rd._best(found, target, _ctx()))  # fmt: skip
+
+
+async def test_a_genres_page_is_checked_ahead_for_an_admin(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    from fetchbox.modules.auth.scopes import REQUESTER
+    from fetchbox.modules.trending.explore import ExploreItem
+
+    await _indexer(c, fakes, "one", [Item("Dune.2021.1080p.BluRay.x264-GRP", size=12 * GB,
+                                          seeders=70)])  # fmt: skip
+
+    async def genre(kind: str, genre: int | None, mood: str = "", page: int = 1) -> list[Any]:
+        return [ExploreItem(kind="movie", tmdb_id=int(DUNE), name="Dune"),
+                ExploreItem(kind="movie", tmdb_id=1, name="Mine", title_id="t-mine")]  # fmt: skip
+
+    server.app.state.explore.genre = genre
+    ready = server.app.state.ready
+    # a requester's page: not checked (they don't search the indexers)
+    r = await c.post("/auth/keys", json={"name": "like a requester", "scopes": sorted(REQUESTER)})
+    async with server.client(r.json()["key"]) as them:
+        assert (await them.get("/trending/explore/genre", params={"genre": 28})).status_code == 200
+    assert not ready._checking and not ready._checked
+    # an admin's: its titles checked ahead (not one in the library), not counted a minute
+    assert (await c.get("/trending/explore/genre", params={"genre": 28})).status_code == 200
+    assert set(ready._checking) == {("movie", DUNE)} and not ready._started
+    await asyncio.gather(*ready._checking.values())
+    # its poster's check: the answer found ahead, no new search
+    n = len(fakes.torznab["one"].requests)
+    r = await c.get("/trending/downloadable/check", params={"kind": "movie", "tmdb_id": DUNE})
+    assert r.json()["seeders"] == 70 and len(fakes.torznab["one"].requests) == n
+    # asked again: known, not checked again
+    ready.warm("movie", [int(DUNE)])
+    assert not ready._checking
