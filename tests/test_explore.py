@@ -225,6 +225,17 @@ def test_moods_by_genre() -> None:
     )
     assert ex.in_mood("mind_bending", ["Science-Fiction"])  # (TVmaze's way of writing it)
     assert ex.in_mood("cozy", ["Children"]) and not ex.in_mood("cozy", ["Family", "Crime"])
+    # Animation alone isn't cozy (an animated Batman), nor is family action
+    assert not ex.in_mood("cozy", ["Animation", "Action"])
+    assert ex.in_mood("cozy", ["Animation", "Family"])
+    assert not ex.in_mood("cozy", ["Animation", "Family", "Action"])
+    # Mind bending: not the sci-fi blockbusters
+    assert ex.in_mood("mind_bending", ["Drama", "Science Fiction", "Mystery"])
+    assert not ex.in_mood("mind_bending", ["Action", "Adventure", "Science Fiction"])
+    assert ex.mood_genres("movie", "cozy") == ({10751}, {27, 53, 80, 10752, 28})
+    # Shows' Sci-Fi & Fantasy is one genre: in mind bending, never also kept out of it
+    inc, exc = ex.mood_genres("series", "mind_bending")
+    assert inc == {10765, 9648} and 10765 not in exc and 10759 in exc
     inc, exc = ex.mood_genres("movie", "thrilling")
     assert inc == {28, 53} and 35 in exc and 16 in exc
     assert ex.mood_genres("series", "spooky") == (set(), {35, 10751, 10762, 16})  # (no Horror)

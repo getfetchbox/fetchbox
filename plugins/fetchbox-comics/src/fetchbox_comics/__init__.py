@@ -81,9 +81,9 @@ GENRES = ["Action", "Adventure", "Comedy", "Drama", "Fantasy", "Horror", "Myster
           "Psychological", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural",
           "Thriller"]  # fmt: skip
 MOODS: dict[str, tuple[list[str], list[str]]] = {
-    "cozy": (["Slice of Life"], ["Horror", "Psychological", "Thriller"]),
+    "cozy": (["Slice of Life"], ["Horror", "Psychological", "Thriller", "Ecchi"]),
     "funny": (["Comedy"], ["Horror", "Psychological"]),
-    "romantic": (["Romance"], ["Horror"]),
+    "romantic": (["Romance"], ["Horror", "Ecchi"]),
     "thrilling": (["Thriller"], ["Comedy"]),
     "spooky": (["Horror", "Supernatural"], ["Comedy", "Romance"]),
     "mind_bending": (["Psychological", "Mystery"], ["Comedy"]),

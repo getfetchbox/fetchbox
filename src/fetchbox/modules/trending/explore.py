@@ -78,18 +78,21 @@ def service_name(name: str) -> str | None:
 
 # Moods: genres that fit one, and genres that don't (by their English names; TMDB's by id,
 # as its names are in the chosen language). A title is in a mood with any of the first and
-# none of the second
+# none of the second (TMDB's discover can ask just that: with any, without all). Cozy needs
+# a family or children's genre: animation alone is no sign (animated Batman, Akira); mind
+# bending keeps out the action and adventure blockbusters sci-fi is mostly made of
 MOODS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
-    "cozy": (("family", "animation", "kids", "children"), ("horror", "thriller", "crime", "war")),
+    "cozy": (("family", "kids", "children"), ("horror", "thriller", "crime", "war", "action")),
     "funny": (("comedy",), ("horror", "war")),
-    "romantic": (("romance",), ("horror", "war")),
+    "romantic": (("romance",), ("horror", "war", "thriller", "crime")),
     "thrilling": (("thriller", "action", "espionage"),
-                  ("animation", "family", "kids", "children", "comedy")),
+                  ("animation", "family", "kids", "children", "comedy", "documentary")),
     "spooky": (("horror", "supernatural"), ("comedy", "family", "kids", "children", "animation")),
     "mind_bending": (("science fiction", "mystery"),
-                     ("animation", "family", "kids", "children", "comedy")),
+                     ("animation", "family", "kids", "children", "comedy", "action",
+                      "adventure", "fantasy")),
     "epic": (("adventure", "fantasy", "war"),
-             ("comedy", "animation", "kids", "children", "family", "documentary")),
+             ("comedy", "animation", "kids", "children", "family", "documentary", "horror")),
     "true_stories": (("documentary", "history"), ("animation",)),
 }  # fmt: skip
 TMDB_GENRES: dict[str, dict[str, tuple[int, ...]]] = {
@@ -105,11 +108,12 @@ TMDB_GENRES: dict[str, dict[str, tuple[int, ...]]] = {
 
 
 def mood_genres(kind: str, mood: str) -> tuple[set[int], set[int]]:
-    """A mood's TMDB genre ids for the type: those in it, those kept out."""
+    """A mood's TMDB genre ids for the type: those in it, those kept out (never one that's
+    in it too: shows' Sci-Fi & Fantasy is one genre, in mind bending for its sci-fi)."""
     ids = TMDB_GENRES["movie" if kind == "movie" else "series"]
     inc, exc = MOODS[mood]
-    return ({i for g in inc for i in ids.get(g, ())},
-            {i for g in exc for i in ids.get(g, ())})  # fmt: skip
+    yes = {i for g in inc for i in ids.get(g, ())}
+    return yes, {i for g in exc for i in ids.get(g, ())} - yes
 
 
 def in_mood(mood: str, genres: list[str]) -> bool:
