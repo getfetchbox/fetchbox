@@ -51,6 +51,10 @@ What it does:
   week, with anime as its own list for TV. A tap opens the usual Add dialog (an episode's
   card can add just that episode); anything you have already says so, and *Not this?*
   sets a card to the right title.
+- **Browse with the keyboard:** on the Add page, ← → (or A D) turn the banner. Tab into
+  the rows, then the arrows (or W A S D) move between posters and rows, each poster's preview
+  opening after a moment; Enter opens it, Esc leaves. W A S D can be turned off in the
+  theme menu (top right).
 - **Search the indexers by any text:** when Add finds nothing, search your indexers
   instead. A release Fetchbox can't tie to a title can still be downloaded as it is, to an
   Other folder, outside your library.
