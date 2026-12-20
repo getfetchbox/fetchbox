@@ -52,6 +52,8 @@ test.beforeEach(async ({ page }) => {
 
 async function serveAgain(page: import('@playwright/test').Page): Promise<void> {
 	await serve(page, {
+		// (a quality list: Add's dialog opens with one)
+		'quality-profiles': [{ id: 'p1', name: '1080p', kind: 'movie', media: 'video', ladder: [{ name: 'WEB 1080p', qualities: ['WEBDL-1080p'] }], cutoff: 'WEB 1080p' }],
 		'trending/kinds': [{ id: 'movie', name: 'Movies', popular: '', popular_windows: true }],
 		'trending/explore': () => ({
 			available: true,
@@ -62,10 +64,11 @@ async function serveAgain(page: import('@playwright/test').Page): Promise<void> 
 			genres: [],
 			moods: []
 		}),
+		'discovery/related': { name: '', items: [] },
 		...Object.fromEntries(
 			Object.entries(TRAILERS).map(([id, video]) => [
 				`discovery/movies/${id}`,
-				() => (asked.push(id), { ...movie(Number(id), 'x'), trailers: video ? [{ url: `https://www.youtube.com/watch?v=${video}`, name: null, type: 'Trailer', official: true }] : [], trailer_url: null })
+				() => (asked.push(id), { ...movie(Number(id), 'x'), genres: [], alt_titles: [], translated_titles: [], backdrop_urls: [], poster_urls: [], cast: [], credits: [], trailers: video ? [{ url: `https://www.youtube.com/watch?v=${video}`, name: null, type: 'Trailer', official: true }] : [], trailer_url: null })
 			])
 		)
 	});
@@ -254,6 +257,28 @@ test('the banner stays on its slide while its trailer plays, and moves on after'
 	await expect(banner).toContainText('Second Film');
 });
 
+test("the banner stays on its slide while a title's Add card is open, and moves on after", async ({ page }) => {
+	hero = [
+		{ ...ITEMS[0], has_trailer: true },
+		{ ...ITEMS[1], has_trailer: true }
+	];
+	await page.clock.install();
+	await page.goto('/add');
+	const banner = page.locator('.hero');
+	await expect(banner).toContainText('First Film');
+	await banner.locator('.hit').click();
+	const dialog = page.locator('dialog[open]');
+	await expect(dialog).toHaveCount(1);
+	await page.mouse.move(2, 2);
+	await banner.dispatchEvent('pointerleave');
+	await page.clock.runFor(10000); // (more than one turn: 8 s)
+	await expect(banner).toContainText('First Film');
+	await page.keyboard.press('Escape');
+	await expect(dialog).toHaveCount(0);
+	await page.clock.runFor(9000);
+	await expect(banner).toContainText('Second Film');
+});
+
 // ---- the banner: its shape, and a trailer's frame as its picture (no TMDB key) ----
 
 test('the banner is 16:9 at the full column width, never taller than most of the window', async ({ page }) => {
@@ -398,7 +423,7 @@ for (const [w, h, size] of [[1280, 800, 'desktop'], [360, 760, 'phone']] as cons
 	});
 }
 
-test("a poster's card: its status after its year and rating", async ({ page }) => {
+test("a poster's card: its status after its year and rating, the icon alone (its words the hover text)", async ({ page }) => {
 	hero = [];
 	await serve(page, {
 		'trending/kinds': [{ id: 'movie', name: 'Movies', popular: '', popular_windows: true }],
@@ -409,6 +434,9 @@ test("a poster's card: its status after its year and rating", async ({ page }) =
 	await poster(page, 'First Film').hover();
 	const line = card(page).locator('.p-body .facts-line');
 	await expect(line).toContainText('2026');
-	await expect(line.locator('.smark.acquired')).toBeVisible();
+	const mark = line.locator('.smark.acquired');
+	await expect(mark).toBeVisible();
+	await expect(mark).toHaveAttribute('title', /In library/);
+	expect((await mark.locator('.words').boundingBox())?.width ?? 0).toBeLessThanOrEqual(1);
 	await expect(card(page).locator('.p-body .buttons .smark')).toHaveCount(0);
 });
