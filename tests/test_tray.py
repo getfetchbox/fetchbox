@@ -229,6 +229,7 @@ def test_no_new_browser_tab_after_an_update(tmp_path: Path) -> None:
     assert not opens_on_start(tmp_path, "0.10.12")  # a different version again, say back
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the macOS menu (POSIX paths)")
 def test_mac_uninstall_asks_first_each_folder_keep_by_default_then_the_app_to_the_bin(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
