@@ -144,6 +144,8 @@ async def test_install_from_the_web_ui_goes_through_the_tray(
         r = await c.post("/system/updates/install")
         assert r.status_code == 202 and r.json() == {"version": "v9.0.0"}
         assert (await c.get("/system/updates")).json()["installing"] == "v9.0.0"
+        # every open page hears an update is on its way
+        assert (await c.get("/system/state")).json()["updating_to"] == "v9.0.0"
         # only the tray takes it
         assert (await c.post("/system/tray/requests")).status_code == 403
         tray = {TRAY_HEADER: "tray-token"}

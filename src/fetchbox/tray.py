@@ -226,10 +226,10 @@ class Supervisor:
             self.proc = None
             self.status, self.healthy = "Stopped", False
 
-    def call(self, method: str, path: str) -> httpx.Response | None:
+    def call(self, method: str, path: str, body: Any = None) -> httpx.Response | None:
         """The API with the tray's own token (scopes system:write, downloads:write)."""
         try:
-            return httpx.request(method, f"{self.url}/api/v1{path}", timeout=10.0,
+            return httpx.request(method, f"{self.url}/api/v1{path}", timeout=10.0, json=body,
                                  headers={"X-Fetchbox-Supervisor": self.token})  # fmt: skip
         except httpx.HTTPError:
             return None
@@ -470,6 +470,8 @@ class Updates:
         try:
             self.error = ""
             self.busy = f"Downloading Fetchbox {self.latest}…"
+            # (every open Fetchbox page says an update is on its way, then reloads)
+            self.sup.call("POST", "/system/tray/updating", {"version": self.latest})
             path = updater.download(*self.files, self.folder)
             self.busy = f"Installing Fetchbox {self.latest}…"
             self.sup.stop()  # jobs finish, torrents save their state
@@ -478,6 +480,8 @@ class Updates:
             self.busy, self.error = "", str(exc)
             if not self.sup.running:
                 self.sup.start()
+            else:
+                self.sup.call("POST", "/system/tray/updating", {"version": None})
             return
         quit_tray()
 

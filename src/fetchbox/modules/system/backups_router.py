@@ -145,4 +145,5 @@ async def restore_backup(
     stop = getattr(request.app.state, "request_shutdown", None)
     if stop is not None:
         asyncio.get_running_loop().call_later(0.5, stop)
+        request.app.state.restarting = True  # (open pages say so)
     return RestoreOut(staged=_out(info), restarting=stop is not None)
