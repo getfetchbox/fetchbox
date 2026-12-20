@@ -37,6 +37,9 @@
 	});
 	const headline = $derived(movie && movie.next && !movie.out ? movie.next : null);
 	const rest = $derived((movie?.items ?? []).filter((i) => i !== headline));
+	// the line under the headline: its parts, one after another (wrapping between them, a
+	// "·" ending the line, never starting one), the status icon kept with the last part
+	type Bit = { text: string; soon?: boolean };
 	const show = $derived.by(() => {
 		if (isMovie(detail)) return null;
 		const d = detail;
@@ -63,16 +66,7 @@
 		{/if}
 		<!-- the other dates (the one in the line above isn't said twice), then its status -->
 		{#if rest.length || after}
-			<span class="line">
-				{#if rest.length}
-					<span class="list">
-						{#each rest as i (i.label)}
-							<span class:soon={i.soon}>{LABEL[i.label] ?? i.label} {day(i.date!)}</span>
-						{/each}
-					</span>
-				{/if}
-				{@render after?.()}
-			</span>
+			{@render line(rest.map((i) => ({ text: `${LABEL[i.label] ?? i.label} ${day(i.date!)}`, soon: i.soon })))}
 		{/if}
 	</div>
 {:else if show && (show.status || show.first)}
@@ -82,19 +76,25 @@
 		{:else if show.episode}
 			<strong class="expect">{tx.next_episode(day(show.episode.air_date!))}</strong>
 		{/if}
-		<span class="line">
-			<span class="list">
-				{#if show.status}<span>{show.status}</span>{/if}
-				{#if show.first}<span>{tx.started(show.first.slice(0, 4))}</span>{/if}
-				{#if show.latest && show.latest !== show.upcoming}<span>{tx.latest_season(show.latest.number, show.latest.air_date!.slice(0, 4))}</span>{/if}
-			</span>
-			{@render after?.()}
-		</span>
+		{@render line([
+			...(show.status ? [{ text: show.status }] : []),
+			...(show.first ? [{ text: tx.started(show.first.slice(0, 4)) }] : []),
+			...(show.latest && show.latest !== show.upcoming ? [{ text: tx.latest_season(show.latest.number, show.latest.air_date!.slice(0, 4)) }] : [])
+		])}
 	</div>
 {:else if after}
 	<!-- no dates known: its status alone -->
-	<div class="dates small"><span class="line">{@render after()}</span></div>
+	<div class="dates small">{@render line([])}</div>
 {/if}
+
+{#snippet line(bits: Bit[])}
+	<span class="line">
+		{#each bits as b, n (n)}
+			<span class="bit" class:soon={b.soon}>{b.text}{#if n < bits.length - 1}<span class="dot" aria-hidden="true">·</span>{:else if after}<span class="after">{@render after()}</span>{/if}</span>{' '}
+		{/each}
+		{#if !bits.length && after}<span class="after">{@render after()}</span>{/if}
+	</span>
+{/snippet}
 
 <style>
 	.dates {
@@ -105,20 +105,22 @@
 		color: var(--accent);
 	}
 	.line {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.25rem 0.7rem;
-	}
-	.list {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.15rem 0;
 		color: var(--muted);
 	}
-	.list > span + span::before {
-		content: '·';
-		margin: 0 0.45rem;
+	.bit {
+		white-space: nowrap;
+	}
+	.dot {
+		margin: 0 0.2rem 0 0.45rem;
+	}
+	.after {
+		display: inline-flex;
+		vertical-align: middle;
+		margin-left: 0.6rem;
+		white-space: normal;
+	}
+	.line > .after:first-child {
+		margin-left: 0;
 	}
 	.soon {
 		color: var(--text);

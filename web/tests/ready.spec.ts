@@ -188,8 +188,11 @@ for (const [w, h, size] of [[1280, 800, 'desktop'], [360, 760, 'phone']] as cons
 		await expect(dialog.locator('.links')).toContainText('Check it on TMDB');
 		await expect(dialog.locator('.links .smark')).toHaveCount(0); // (not beside it now)
 		await expect(line).toContainText('Digital');
-		const [d, m] = await Promise.all([line.locator('.list').boundingBox(), line.locator('.smark').boundingBox()]);
-		expect(Math.abs(d!.y + d!.height / 2 - (m!.y + m!.height / 2))).toBeLessThan(size === 'desktop' ? 6 : 999); // (one line; a phone's may wrap)
+		// beside the last date, on its line (a phone's dates may wrap, the icon goes with the last)
+		const last = line.locator('.bit').last();
+		await expect(last.locator('.smark')).toHaveCount(1);
+		const [d, m] = await Promise.all([last.boundingBox(), line.locator('.smark').boundingBox()]);
+		expect(Math.abs(d!.y + d!.height / 2 - (m!.y + m!.height / 2))).toBeLessThan(6);
 		await expect(line.locator('.smark.ready')).toBeVisible();
 		await expect(line.locator('.smark.ready .words')).toHaveText('Downloadable');
 		expect((await line.locator('.smark.ready .words').boundingBox())?.width ?? 0).toBeLessThanOrEqual(1); // (for screen readers)
