@@ -208,8 +208,8 @@ begin
         DelTree(DownloadsDir, True, True, True);
     end;
     if WhereRead and (TorrentsDir <> '') and DirExists(TorrentsDir) then
-      if MsgBox('Also delete your download folder (moved in Settings > Downloads)?' +
-                #13#10#13#10 + TorrentsDir,
+      if MsgBox('Also delete your download folder (moved in Settings > Downloads)?' + #13#10#13#10 +
+                TorrentsDir,
                 mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
         DelTree(TorrentsDir, True, True, True);
     if WhereRead and (RecycleDirs <> '') then
