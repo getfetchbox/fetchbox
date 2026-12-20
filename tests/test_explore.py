@@ -346,3 +346,25 @@ async def test_wikidata_gives_films_their_trailers() -> None:
     genres, trailers = await OpenProvider()._film_facts(["Q1", "Q2"])
     assert trailers == {"Q1": "trailerid"}  # (Q2 has no trailer)
     assert "Q1" in genres
+
+
+def test_genre_tiles_show_their_genre_best() -> None:
+    def item(n: int, genres: list[int]) -> ex.ExploreItem:
+        return ex.ExploreItem(tmdb_id=n, name=f"Film {n}", kind="movie",
+                              backdrop_url=f"b{n}", genre_ids=genres)  # fmt: skip
+
+    batman = item(1, [16, 28, 80])  # an animated Batman: Animation, Action, Crime
+    pixar = item(2, [16, 10751, 35])  # Animation, Family, Comedy
+    thriller = item(3, [53, 10749])  # a thriller with a love story
+    love = item(4, [10749, 18])  # Romance, Drama
+    tiles = ex._tiles("movie", {16: "Animation", 10749: "Romance"}, [batman, thriller, pixar, love])
+    pics = {t.name: t.backdrop_url for t in tiles}
+    assert pics == {"Animation": "b2", "Romance": "b4"}
+    # the genre its main one, then the fewest genres
+    assert (
+        ex.tile_fit(28, [28], set())
+        < ex.tile_fit(28, [28, 12], set())
+        < ex.tile_fit(28, [12, 28], set())
+    )
+    # a genre known by its name only (TVmaze's): its clashes by name
+    assert ex.genre_id("Horror") in ex.clash_ids("series", ex.genre_id("Children"), "Children")

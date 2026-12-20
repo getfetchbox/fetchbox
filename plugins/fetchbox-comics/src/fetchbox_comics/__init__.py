@@ -89,6 +89,11 @@ MOODS: dict[str, tuple[list[str], list[str]]] = {
     "mind_bending": (["Psychological", "Mystery"], ["Comedy"]),
     "epic": (["Adventure", "Fantasy"], ["Comedy", "Slice of Life", "Romance"]),
 }
+# A gentle genre's tile never pictures a manga also in one of these
+TILE_CLASH: dict[str, list[str]] = {
+    "Comedy": ["Horror", "Ecchi"], "Romance": ["Horror", "Ecchi"],
+    "Slice of Life": ["Horror", "Ecchi", "Psychological"], "Sports": ["Ecchi"],
+}  # fmt: skip
 # AniList's relations that make a manga's series (in order), and those beside it (then
 # readers' recommendations)
 LINE = {"PREQUEL", "SEQUEL", "PARENT"}
@@ -279,6 +284,7 @@ class Comics(MediaKind):
         def picture(inc: list[str], exc: list[str]) -> str | None:
             fits = [m for m in pool if set(inc) & set(m.get("genres") or [])
                     and not set(exc) & set(m.get("genres") or [])]  # fmt: skip
+            fits.sort(key=lambda m: len(m.get("genres") or []))  # (the fewest: the clearest)
             pics = [p for m in fits for p in (m.get("bannerImage"), _cover(m)) if p]
             pic = next((p for p in pics if p not in taken), None)
             if pic:
@@ -286,7 +292,7 @@ class Comics(MediaKind):
             return pic
 
         genres = [Tile(ref=f"genre:{g}", name=g, picture=p)
-                  for g in GENRES if (p := picture([g], []))]  # fmt: skip
+                  for g in GENRES if (p := picture([g], TILE_CLASH.get(g, [])))]  # fmt: skip
         moods = [Tile(ref=f"mood:{k}", mood=k, picture=p)
                  for k, (inc, exc) in MOODS.items() if (p := picture(inc, exc))]  # fmt: skip
         hits = [[_manga_hit(m) for m in x] for x in (trending, popular, top, manhwa)]

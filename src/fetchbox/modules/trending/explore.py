@@ -123,6 +123,34 @@ def in_mood(mood: str, genres: list[str]) -> bool:
     return any(w in n for n in names for w in inc) and not any(w in n for n in names for w in exc)
 
 
+# Genre tiles' pictures: a gentle genre's never shows a title also in one of these (an
+# animated Batman for Animation, a thriller with a love story for Romance)
+CLASH: dict[str, tuple[str, ...]] = {
+    "family": ("horror", "thriller", "crime", "war"),
+    "kids": ("horror", "thriller", "crime", "war"),
+    "children": ("horror", "thriller", "crime", "war"),
+    "animation": ("horror", "thriller", "crime", "war"),
+    "comedy": ("horror", "war"),
+    "romance": ("horror", "war", "thriller", "crime"),
+}
+
+
+def clash_ids(kind: str, gid: int, name: str = "") -> set[int]:
+    """The genres a genre tile's picture mustn't be in too: TMDB's ids for the type, or
+    (a genre known by its name only) those names' ids."""
+    if gid < 1_000_000:
+        ids = TMDB_GENRES["movie" if kind == "movie" else "series"]
+        words = {w for g, v in ids.items() if gid in v for w in CLASH.get(g, ())}
+        return {i for w in words for i in ids.get(w, ())} - {gid}
+    return {genre_id(w) for w in CLASH.get(name.casefold(), ())}
+
+
+def tile_fit(gid: int, ids: list[int], clash: set[int]) -> tuple[bool, int, int]:
+    """How well a title shows a genre's tile (lower: better): not in a clashing genre, the
+    genre its first (its main one), then the fewest genres (only that genre, best)."""
+    return (bool(clash & set(ids)), ids.index(gid) if gid in ids else len(ids), len(ids))
+
+
 def region_of(language: str) -> str:
     """The country in TMDB's language setting ("en-GB": GB), else the US."""
     return language.split("-")[1] if "-" in language else "US"
@@ -414,7 +442,7 @@ class Explore:
         except MetadataError:
             names = {}
         pool = [i for r in rows for i in r.items]
-        genres = _tiles(names, pool)
+        genres = _tiles(kind, names, pool)
         taken: set[str | None] = {g.backdrop_url for g in genres}
 
         def fits(mood: str, i: ExploreItem) -> bool:
@@ -451,8 +479,12 @@ class Explore:
             used: set[int] = set()
             genres: list[ExploreGenre] = []
             for g in sorted(films, key=lambda g: -len(films[g])):
-                pic = next((i for i in films[g] if i.tmdb_id not in used), None)
-                if pic is None or len(films[g]) < MIN_ROW or g not in names:
+                if len(films[g]) < MIN_ROW or g not in names:
+                    continue
+                clash = clash_ids(kind, g, names[g])
+                pic = min((i for i in films[g] if i.tmdb_id not in used),
+                          key=lambda i: tile_fit(g, i.genre_ids, clash), default=None)  # fmt: skip
+                if pic is None:
                     continue
                 used.add(pic.tmdb_id)
                 genres.append(ExploreGenre(id=g, name=names[g], backdrop_url=pic.poster_url))
@@ -497,14 +529,16 @@ class Explore:
         items = {s["id"]: item(s) for s in known}
         # wide pictures: the banner's and the genre tiles' (TVmaze's backgrounds)
         tiles: dict[str, dict[str, Any]] = {}
-        for s in known:
-            for g in s.get("genres") or []:
-                if (
-                    g not in tiles
-                    and len(tiles) < OPEN_TILES
-                    and s["id"] not in [t["id"] for t in tiles.values()]
-                ):
-                    tiles[g] = s
+        order = list(dict.fromkeys(g for s in known for g in s.get("genres") or []))
+        for g in order:  # (in the order they come up; each its best fit)
+            if len(tiles) >= OPEN_TILES:
+                break
+            gid, taken_ids = genre_id(g), {t["id"] for t in tiles.values()}
+            clash = clash_ids(kind, gid, g)
+            fits = [s for s in known if g in (s.get("genres") or []) and s["id"] not in taken_ids]
+            if fits:
+                tiles[g] = min(fits, key=lambda s: tile_fit(
+                    gid, [genre_id(x) for x in s.get("genres") or []], clash))  # fmt: skip
         for s in [*known[:HERO_ITEMS], *tiles.values()]:
             if items[s["id"]].backdrop_url is None:
                 items[s["id"]].backdrop_url = await p.show_background(s["id"])
@@ -587,15 +621,17 @@ async def _films(p: OpenProvider, start: date, end: date) -> list[ExploreItem]:
     ][:ROW_ITEMS]
 
 
-def _tiles(names: dict[int, str], pool: list[ExploreItem]) -> list[ExploreGenre]:
+def _tiles(kind: str, names: dict[int, str], pool: list[ExploreItem]) -> list[ExploreGenre]:
     """Genre tiles, the commonest first, each with a wide picture from the rows (one not
-    used by another tile)."""
+    used by another tile): the title that shows the genre best (tile_fit)."""
     seen: set[int] = set()
     pics = [i for i in pool if i.backdrop_url]
     counts = {g: sum(g in i.genre_ids for i in pics) for g in names}
     out: list[ExploreGenre] = []
     for gid in sorted(names, key=lambda g: -counts[g]):
-        pic = next((i for i in pics if gid in i.genre_ids and i.tmdb_id not in seen), None)
+        clash = clash_ids(kind, gid)
+        fits = [i for i in pics if gid in i.genre_ids and i.tmdb_id not in seen]
+        pic = min(fits, key=lambda i: tile_fit(gid, i.genre_ids, clash), default=None)
         if pic is None:
             continue
         seen.add(pic.tmdb_id)
