@@ -271,6 +271,11 @@ def _plugin(args: argparse.Namespace) -> int:
     return subprocess.call(cmd, cwd=root, env=env)
 
 
+# The server's exit code when it stopped to be started again (a restore, a settings reset):
+# the desktop tray starts it again, as do systemd (Restart=on-failure) and Docker.
+RESTART_EXIT = 75
+
+
 def _ask_yes_no(question: str) -> bool:
     """A question on the terminal; anything but y/yes (or no terminal at all) is no."""
     print(question)
@@ -392,10 +397,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         server = uvicorn.Server(config)
 
+        restart = [False]
+
         def request_shutdown() -> None:
             server.should_exit = True
 
+        def request_restart() -> None:
+            # (exit RESTART_EXIT: the tray, systemd and Docker start it again)
+            restart[0] = True
+            server.should_exit = True
+
         fastapi_app.state.request_shutdown = request_shutdown
+        fastapi_app.state.request_restart = request_restart
         from fetchbox.modules.auth.deps import TRAY_ENV
 
         handover = os.environ.get(TRAY_ENV)  # started by the desktop tray
@@ -412,6 +425,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 from fetchbox.tray import clear_handover
 
                 clear_handover(settings.data_dir)
+        if restart[0]:
+            print("Fetchbox stopped to restart: start it again if nothing does", file=sys.stderr)
+            return RESTART_EXIT
         return 0
 
     if args.command == "reset-password":

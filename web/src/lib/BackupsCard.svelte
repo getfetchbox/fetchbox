@@ -2,6 +2,7 @@
 	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { ask, askText } from '#lib/dialogs.svelte.ts';
 	import { ApiError, bytes, del, get, post, upload, type S } from './api.ts';
+	import { expectRestart } from './serverWatch.svelte.ts';
 
 	// Backups of the database and settings: made weekly and before updates, or now.
 	type Backup = S['BackupOut'];
@@ -61,6 +62,7 @@
 			message = r.restarting
 				? tx.restoring_restarting
 				: tx.staged_restart;
+			if (r.restarting) expectRestart();
 		});
 	}
 	const onFile = (e: Event) => {

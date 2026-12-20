@@ -113,7 +113,7 @@ computer only: `--host 127.0.0.1`, `host = "127.0.0.1"` in `data/config.toml`, o
 ### Docker
 
 ```sh
-docker run -d --name fetchbox -p 8787:8787 -p 6881:6881 -p 6881:6881/udp \
+docker run -d --name fetchbox --restart unless-stopped -p 8787:8787 -p 6881:6881 -p 6881:6881/udp \
   -e FETCHBOX_ADMIN_PASSWORD=change-me -e PUID=1000 -e PGID=1000 \
   -v fetchbox-config:/config -v /srv/media:/data ghcr.io/getfetchbox/fetchbox
 ```

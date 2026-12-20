@@ -613,6 +613,10 @@ class AuthService:
 
     # ---- API keys: authentication -----------------------------------------------------
 
+    def forget_cached_keys(self) -> None:
+        """Keys changed outside this service (a settings reset): checked afresh."""
+        self._key_cache.clear()
+
     async def resolve_api_key(self, raw: str, *, ip: str | None) -> Principal | None:
         parsed = parse_key(raw)
         if parsed is None:

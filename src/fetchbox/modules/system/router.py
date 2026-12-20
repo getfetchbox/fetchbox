@@ -269,6 +269,13 @@ class ResetIn(BaseModel):
         description="Also delete the media files in the library folders (into each folder's "
         "recycle folder when it has one). Off: the files stay, ready to import again",
     )
+    reset_settings: bool = Field(
+        default=False,
+        description="Also reset every setting (indexers, clients, library folders, profiles, "
+        "naming, notifications, media servers, friends' accounts, API keys, plugins' "
+        "settings): Fetchbox restarts as a new install would. The admin login, its "
+        "sign-ins, backups and config.toml (address, port) stay",
+    )
 
 
 class ResetOut(BaseModel):
@@ -277,6 +284,9 @@ class ResetOut(BaseModel):
     files_deleted: int
     not_stopped: list[str] = Field(description="Downloads a client couldn't stop (offline?)")
     not_deleted: list[str] = Field(description="Media files that couldn't be deleted")
+    restarting: bool = Field(
+        default=False, description="The settings were reset: Fetchbox restarts to start as new"
+    )
 
 
 @router.post(
@@ -289,7 +299,9 @@ async def reset_data(body: ResetIn, request: Request, p: CurrentPrincipal) -> Re
     """Delete all data and keep the settings. Titles, the wanted list, history, the queue,
     grabs, the blocklist, activity and jobs go; indexers, clients, library folders,
     profiles, naming, notifications, users and keys stay. A backup is made first.
-    Downloads are stopped (unfinished data deleted); media files stay unless asked."""
+    Downloads are stopped (unfinished data deleted); media files stay unless asked.
+    With ``reset_settings`` the settings go too and Fetchbox restarts as a new install
+    would, keeping the admin login (and this sign-in), backups and config.toml."""
     from fetchbox.modules.system.reset import ResetError
 
     if body.confirm.strip().lower() != CONFIRM_RESET:
@@ -297,10 +309,24 @@ async def reset_data(body: ResetIn, request: Request, p: CurrentPrincipal) -> Re
             422, "Validation Failed", f'confirm must be "{CONFIRM_RESET}"', slug="validation"
         )
     try:
-        r = await request.app.state.reset.run(delete_files=body.delete_files, actor=p.actor())
+        r = await request.app.state.reset.run(
+            delete_files=body.delete_files, actor=p.actor(), reset_settings=body.reset_settings
+        )
     except ResetError as exc:
         raise ProblemError(409, "Conflict", exc.message, slug="conflict") from None
+    restarting = False
+    if r.settings_reset:
+        request.app.state.auth.forget_cached_keys()  # (the API keys are gone)
+        # (every part reads its settings as it starts: a fresh start seeds the defaults)
+        restart = getattr(request.app.state, "request_restart", None) or getattr(
+            request.app.state, "request_shutdown", None
+        )
+        if restart is not None:
+            asyncio.get_running_loop().call_later(0.5, restart)
+            request.app.state.restarting = True
+            restarting = True
     return ResetOut(
+        restarting=restarting,
         backup=r.backup,
         downloads_stopped=r.downloads_stopped,
         files_deleted=r.files_deleted,

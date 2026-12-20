@@ -20,6 +20,15 @@ let stale = false; // the server restarted while this page wasn't looking: next 
 let misses = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let watching = false;
+let backTo: string | null = null; // where the page goes once the restart it asked for is done
+
+/** This page asked for a restart (a restore, an import, a settings reset): checked often
+ * until the server is back, then the page reloads by itself. */
+export function expectRestart(to: string | null = null) {
+	backTo = to;
+	server.restarting = true;
+	if (watching) schedule();
+}
 
 /** The server restarted since this page loaded (an update, a restore): reload on the next click. */
 export const isStale = () => stale;
@@ -46,7 +55,8 @@ async function check(): Promise<void> {
 		if (boot === null) boot = s.boot;
 		else if (s.boot !== boot) {
 			if (waiting) {
-				location.reload(); // back after an update or restart this page saw coming
+				if (backTo) location.href = backTo;
+				else location.reload(); // back after an update or restart this page saw coming
 				return;
 			}
 			stale = true;

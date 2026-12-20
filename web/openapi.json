@@ -13213,6 +13213,12 @@
       "description": "Also delete the media files in the library folders (into each folder's recycle folder when it has one). Off: the files stay, ready to import again",
       "title": "Delete Files",
       "type": "boolean"
+     },
+     "reset_settings": {
+      "default": false,
+      "description": "Also reset every setting (indexers, clients, library folders, profiles, naming, notifications, media servers, friends' accounts, API keys, plugins' settings): Fetchbox restarts as a new install would. The admin login, its sign-ins, backups and config.toml (address, port) stay",
+      "title": "Reset Settings",
+      "type": "boolean"
      }
     },
     "required": [
@@ -13251,6 +13257,12 @@
       },
       "title": "Not Stopped",
       "type": "array"
+     },
+     "restarting": {
+      "default": false,
+      "description": "The settings were reset: Fetchbox restarts to start as new",
+      "title": "Restarting",
+      "type": "boolean"
      }
     },
     "required": [
@@ -36144,7 +36156,7 @@
   },
   "/api/v1/system/reset-data": {
    "post": {
-    "description": "Delete all data and keep the settings. Titles, the wanted list, history, the queue,\ngrabs, the blocklist, activity and jobs go; indexers, clients, library folders,\nprofiles, naming, notifications, users and keys stay. A backup is made first.\nDownloads are stopped (unfinished data deleted); media files stay unless asked.",
+    "description": "Delete all data and keep the settings. Titles, the wanted list, history, the queue,\ngrabs, the blocklist, activity and jobs go; indexers, clients, library folders,\nprofiles, naming, notifications, users and keys stay. A backup is made first.\nDownloads are stopped (unfinished data deleted); media files stay unless asked.\nWith ``reset_settings`` the settings go too and Fetchbox restarts as a new install\nwould, keeping the admin login (and this sign-in), backups and config.toml.",
     "operationId": "reset_data_api_v1_system_reset_data_post",
     "requestBody": {
      "content": {
