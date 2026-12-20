@@ -7,10 +7,17 @@
 	// was, and the browser can put you back where you were)
 	const rowsKept = new Map<string, { raw: unknown; at: number }>();
 	const ROWS_KEEP_MS = 10 * 60 * 1000;
+	// where the rows were (how far down, each row's sideways scroll, the banner's title), per
+	// type and history entry: back from a genre's or mood's page, or from a title's page, the
+	// rows are as they were left (a fresh visit, a new entry: from the start)
+	type Place = { y: number; left: Record<string, number>; at: number };
+	const placeKept = new Map<string, Place>();
+	// how far down a genre's or mood's page was (from its top), per type and tile
+	const tileDown = new Map<string, number>();
 </script>
 
 <script lang="ts">
-	import { goto, pushState } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto, pushState, replaceState } from '$app/navigation';
 	import { page as nav } from '$app/state';
 	// Titles to browse, like a streaming app (Add's and Explore's Popular), for every media
 	// type: a banner of a few top titles, rows that scroll sideways, genre and mood tiles.
@@ -33,7 +40,7 @@
 	import StatusMark from './StatusMark.svelte';
 	import { albumStatus } from './albumStatus.svelte.ts';
 	import type { Pick } from './Trending.svelte';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { moviePosterWhen, wantMovieDates } from './movieDates.svelte.ts';
 	import { direction, type Direction } from './keys.svelte.ts';
 
@@ -166,7 +173,10 @@
 		const video = k === 'movie' || k === 'series';
 		const kept = rowsKept.get(`${k}:${untrack(() => i18n.lang)}`);
 		if (kept && Date.now() - kept.at < ROWS_KEEP_MS) {
-			untrack(() => (raw = kept.raw as typeof raw));
+			untrack(() => {
+				raw = kept.raw as typeof raw;
+				at = placeOf(k)?.at ?? 0;
+			});
 			if (video) void loadFound([...((kept.raw as { video: S['ExploreOut'] }).video.hero ?? [])]);
 			return;
 		}
@@ -203,19 +213,57 @@
 	// a genre's or mood's page is a history entry (the address stays): Back closes it, and
 	// Back from a title's page opened there comes back to it
 	function openTile(t: Tile) {
+		keepPlace();
 		pushState('', { ...nav.state, tile: { kind, key: t.key } });
 		showTile(t);
 	}
 	function closeTile() {
 		if (nav.state.tile) history.back();
-		else genre = null;
+		else {
+			genre = null;
+			void backToPlace();
+		}
+	}
+	// (this history entry's own name for its place)
+	$effect(() => {
+		if (!nav.state.place) untrack(() => replaceState('', { ...nav.state, place: `${Date.now()}-${Math.random()}` }));
+	});
+	const placeOf = (k = kind) => placeKept.get(`${k}:${nav.state.place}`);
+	function keepPlace() {
+		if (root && genre) tileDown.set(`${kind}:${genre.key}`, -root.getBoundingClientRect().top);
+		if (!root || genre || !nav.state.place) return;
+		const left: Record<string, number> = {};
+		for (const s of root.querySelectorAll<HTMLElement>('.scroller[data-place]')) left[s.dataset.place!] = s.scrollLeft;
+		placeKept.set(`${kind}:${nav.state.place}`, { y: -root.getBoundingClientRect().top, left, at });
+	}
+	// leaving for a title's page (or anywhere): kept; back here, as it was
+	beforeNavigate(() => keepPlace());
+	afterNavigate((n) => {
+		if (n.type === 'popstate') void backToPlace();
+	});
+	// back from a genre's or mood's page, or a title's: as far down as the rows were (from
+	// the rows' own top, whatever's above them now; the rows put their own sideways scroll
+	// back as they're shown again)
+	async function backToPlace() {
+		const tile = nav.state.tile?.kind === kind; // (back to a genre's page: its own place)
+		await tick();
+		const down = !root ? undefined : tile ? (genre ? tileDown.get(`${kind}:${genre.key}`) : undefined) : genre ? undefined : placeOf()?.y;
+		if (root && down !== undefined) window.scrollTo({ top: root.getBoundingClientRect().top + window.scrollY + down, behavior: 'instant' });
+	}
+	// a row shown again: its sideways scroll as it was
+	function placed(row: HTMLElement, key: string) {
+		const x = placeOf()?.left[key];
+		if (x) row.scrollLeft = x;
 	}
 	$effect(() => {
 		const want = nav.state.tile;
 		const d = data;
 		untrack(() => {
 			if (!want || want.kind !== kind) {
-				if (genre) genre = null; // (Back)
+				if (genre) {
+					genre = null; // (Back)
+					void backToPlace();
+				}
 				return;
 			}
 			if (genre?.key === want.key || !d) return;
@@ -356,7 +404,7 @@
 	function pick(i: Item) {
 		closePreview();
 		const id = titleId(i);
-		if (id && !requesting) location.assign(`/title/${id}`);
+		if (id && !requesting) void goto(`/title/${id}`);
 		else onpick(toPick(i));
 	}
 
@@ -969,7 +1017,7 @@
 	<section class="row-wrap" aria-label={label}>
 		<h3 class="row-name">{label}</h3>
 		<div class="track tiles-track" use:ends>
-			<div class="scroller tiles" use:dragScroll>
+			<div class="scroller tiles" use:dragScroll data-place="tiles:{moods ? 'moods' : 'genres'}" use:placed={`tiles:${moods ? 'moods' : 'genres'}`}>
 				{#each list as g (g.key)}
 					<button type="button" class="tile" class:mood={moods} data-mood={g.mood || null} onclick={() => openTile(g)}>
 						{#if g.picture}<img src={g.picture} alt="" loading="lazy" />{/if}
@@ -1050,7 +1098,7 @@
 				{#if r.logo}<img class="logo" src={r.logo} alt="" />{/if}{r.name}
 			</h3>
 			<div class="track" use:ends>
-				<div class="scroller" use:dragScroll>{#each r.items as i (i.key)}{@render card(i)}{/each}</div>
+				<div class="scroller" use:dragScroll data-place="row:{r.key}:{r.name}" use:placed={`row:${r.key}:${r.name}`}>{#each r.items as i (i.key)}{@render card(i)}{/each}</div>
 				{@render arrows()}
 			</div>
 		</section>
