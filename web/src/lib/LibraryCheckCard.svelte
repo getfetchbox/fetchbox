@@ -130,9 +130,11 @@
 			{#if !report.missing.length && !report.duplicates.length && !report.unknown_count}<strong>{tx.all_good}</strong>{/if}
 		</p>
 		{#if report.missing.length}
-			<div class="block">
-				<div class="spread"><strong>{tx.missing_from_disk(report.missing.length)}</strong>
-					{#if report.missing.length > 1}<button class="small" onclick={forget} disabled={!!acting}>{tx.search_for_all_again}</button>{/if}</div>
+			<!-- each kind a line with its count, opened to see its files (missing, the one to act
+			     on, starts open; the others closed: they can run to hundreds) -->
+			<details class="block" open>
+				<summary><strong>{tx.missing_from_disk(report.missing.length)}</strong></summary>
+				{#if report.missing.length > 1}<div><button class="small" onclick={forget} disabled={!!acting}>{tx.search_for_all_again}</button></div>{/if}
 				{#each report.missing as m (m.file_id)}
 					<div class="small line row-item">
 						<span class="grow">{#if m.title_id}<a href="/title/{m.title_id}">{m.title}</a>: {/if}<span class="mono">{m.path}</span></span>
@@ -140,22 +142,22 @@
 						{#if m.title_id}<button class="small danger" onclick={() => removeTitle(m)} disabled={!!acting}>{tx.remove_from_library}</button>{/if}
 					</div>
 				{/each}
-			</div>
+			</details>
 		{/if}
 		{#if report.duplicates.length}
-			<div class="block">
-				<strong>{tx.duplicates(report.duplicates.length)}</strong>
+			<details class="block">
+				<summary><strong>{tx.duplicates(report.duplicates.length)}</strong></summary>
 				<div class="muted small">{tx.the_same_file_more_than_once}</div>
 				{#each report.duplicates as g, i (i)}
 					<div class="group">
 						{#each g as f (f.file_id)}<div class="small line">{f.title ?? ''} · {bytes(f.size)} · <span class="mono">{f.path}</span></div>{/each}
 					</div>
 				{/each}
-			</div>
+			</details>
 		{/if}
 		{#if report.unknown_count}
-			<div class="block">
-				<strong>{tx.not_in_fetchbox(report.unknown_count)}</strong>
+			<details class="block">
+				<summary><strong>{tx.not_in_fetchbox(report.unknown_count)}</strong></summary>
 				<div class="muted small">{tx.video_files_in_your_library_folders}</div>
 				{#each strays as [name, files] (name)}
 					{#if files.length === 1}
@@ -168,7 +170,7 @@
 					{/if}
 				{/each}
 				{#if report.unknown_count > report.unknown.length}<div class="muted small">{tx.and_more(report.unknown_count - report.unknown.length)}</div>{/if}
-			</div>
+			</details>
 		{/if}
 	{/if}
 </div>
@@ -182,6 +184,13 @@
 		gap: 0.25rem;
 		border-top: 1px solid var(--border);
 		padding-top: 0.5rem;
+	}
+	.block > summary {
+		cursor: pointer;
+		padding: 0.15rem 0;
+	}
+	.block[open] > summary {
+		margin-bottom: 0.25rem;
 	}
 	.group {
 		border-left: 3px solid var(--warn, #d97706);
