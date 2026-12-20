@@ -3882,6 +3882,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Presence
+         * @description Who else has Fetchbox open right now (before an update interrupts them).
+         */
+        get: operations["presence_api_v1_system_presence_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/reset-data": {
         parameters: {
             query?: never;
@@ -3966,6 +3986,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Server State
+         * @description For every open page (a few times a minute): the server's version and start, and an
+         *     update or restart on its way, so the page can say so and reload once it's back.
+         */
+        get: operations["server_state_api_v1_system_state_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/status": {
         parameters: {
             query?: never;
@@ -4020,6 +4061,27 @@ export interface paths {
          * @description For the desktop tray (polled): what the web UI asked it to do. Taken once.
          */
         post: operations["tray_requests_api_v1_system_tray_requests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/tray/updating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tray Updating
+         * @description For the desktop tray: an update it's installing (its menu's, or the web UI's), so
+         *     every open page says so; null when it couldn't (the download failed).
+         */
+        post: operations["tray_updating_api_v1_system_tray_updating_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9886,6 +9948,14 @@ export interface components {
              */
             window: "day" | "week";
         };
+        /** PresenceOut */
+        PresenceOut: {
+            /**
+             * Others
+             * @description Other people with Fetchbox open now (their names)
+             */
+            others: string[];
+        };
         /** PresetOut */
         PresetOut: {
             /** Description */
@@ -11407,6 +11477,27 @@ export interface components {
             /** Tmdb Ids */
             tmdb_ids: number[];
         };
+        /** ServerStateOut */
+        ServerStateOut: {
+            /**
+             * Boot
+             * @description This start of the server: a different one means it restarted
+             */
+            boot: string;
+            /**
+             * Restarting
+             * @description Restarting now (a restore, an import)
+             * @default false
+             */
+            restarting: boolean;
+            /**
+             * Updating To
+             * @description An update to this version is on its way: back in a moment
+             */
+            updating_to?: string | null;
+            /** Version */
+            version: string;
+        };
         /** SessionOut */
         SessionOut: {
             /**
@@ -12419,6 +12510,14 @@ export interface components {
              * @description A version to install now
              */
             install: string | null;
+        };
+        /** TrayUpdatingIn */
+        TrayUpdatingIn: {
+            /**
+             * Version
+             * @description The version on its way; null: not any more
+             */
+            version: string | null;
         };
         /** TrendingAlbum */
         TrendingAlbum: {
@@ -23128,6 +23227,26 @@ export interface operations {
             };
         };
     };
+    presence_api_v1_system_presence_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresenceOut"];
+                };
+            };
+        };
+    };
     reset_data_api_v1_system_reset_data_post: {
         parameters: {
             query?: never;
@@ -23298,6 +23417,26 @@ export interface operations {
             };
         };
     };
+    server_state_api_v1_system_state_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerStateOut"];
+                };
+            };
+        };
+    };
     get_status_api_v1_system_status_get: {
         parameters: {
             query?: never;
@@ -23354,6 +23493,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrayRequestsOut"];
+                };
+            };
+        };
+    };
+    tray_updating_api_v1_system_tray_updating_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrayUpdatingIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

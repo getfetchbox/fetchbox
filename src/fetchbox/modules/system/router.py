@@ -3,17 +3,20 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import secrets
+import time
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 from pydantic import BaseModel, Field
 
+from fetchbox import __version__
 from fetchbox.core.concurrency import etag
 from fetchbox.core.errors import ProblemError, problem_responses
 from fetchbox.core.health import HealthReport
 from fetchbox.core.idempotency import IdempotencyKey, idempotent
 from fetchbox.core.state import State
-from fetchbox.modules.auth.deps import CurrentPrincipal, public, require
+from fetchbox.modules.auth.deps import CurrentPrincipal, authenticated, public, require
 from fetchbox.modules.system import jobs as system_jobs
 from fetchbox.modules.system import service
 from fetchbox.modules.system.config import ConfigService
@@ -35,6 +38,69 @@ async def ping() -> Ping:
 
 _read = [Depends(require("system:read"))]
 _write = [Depends(require("system:write"))]
+
+
+# ---- what every open page checks every few seconds: this server's version and start,
+# whether it's about to update or restart, and (kept here) who has Fetchbox open now ----
+
+BOOT = secrets.token_hex(8)  # this start of the server: another one = it restarted
+HERE_FOR = 60.0  # seconds since a page last checked: still has Fetchbox open
+UPDATING_FOR = 15 * 60.0  # an update said and not done by then (its download failed): not said
+
+
+def _set_updating(request: Request, version: str | None) -> None:
+    request.app.state.updating_to = (version, time.monotonic()) if version else None
+
+
+def _updating(request: Request) -> str | None:
+    said = getattr(request.app.state, "updating_to", None)
+    if not said or time.monotonic() - said[1] > UPDATING_FOR:
+        return None
+    return str(said[0])
+
+
+class ServerStateOut(BaseModel):
+    version: str
+    boot: str = Field(description="This start of the server: a different one means it restarted")
+    updating_to: str | None = Field(
+        default=None, description="An update to this version is on its way: back in a moment"
+    )
+    restarting: bool = Field(default=False, description="Restarting now (a restore, an import)")
+
+
+def _presence(request: Request) -> dict[str, tuple[str, float]]:
+    here: dict[str, tuple[str, float]] | None = getattr(request.app.state, "presence", None)
+    if here is None:
+        here = request.app.state.presence = {}
+    return here
+
+
+@router.get("/state", response_model=ServerStateOut, dependencies=[Depends(authenticated())])
+async def server_state(request: Request, p: CurrentPrincipal) -> ServerStateOut:
+    """For every open page (a few times a minute): the server's version and start, and an
+    update or restart on its way, so the page can say so and reload once it's back."""
+    if p.type == "user" and p.via in ("session", "proxy"):
+        _presence(request)[p.id] = (p.name, time.monotonic())
+    return ServerStateOut(
+        version=__version__,
+        boot=BOOT,
+        updating_to=_updating(request),
+        restarting=bool(getattr(request.app.state, "restarting", False)),
+    )
+
+
+class PresenceOut(BaseModel):
+    others: list[str] = Field(description="Other people with Fetchbox open now (their names)")
+
+
+@router.get("/presence", response_model=PresenceOut, dependencies=_read)
+async def presence(request: Request, p: CurrentPrincipal) -> PresenceOut:
+    """Who else has Fetchbox open right now (before an update interrupts them)."""
+    now = time.monotonic()
+    here = _presence(request)
+    for uid in [u for u, (_n, at) in here.items() if now - at > HERE_FOR]:
+        del here[uid]
+    return PresenceOut(others=sorted(n for u, (n, _at) in here.items() if u != p.id))
 
 
 @router.get("/health", response_model=HealthReport, dependencies=_read)
@@ -502,7 +568,22 @@ async def install_update(request: Request) -> InstallOut:
             slug="update-not-installable",
         )
     request.app.state.install_requested = info.latest
+    _set_updating(request, str(info.latest))  # (every open page says so)
     return InstallOut(version=str(info.latest))
+
+
+class TrayUpdatingIn(BaseModel):
+    version: str | None = Field(description="The version on its way; null: not any more")
+
+
+@router.post("/tray/updating", status_code=204, dependencies=_write)
+async def tray_updating(body: TrayUpdatingIn, request: Request, p: CurrentPrincipal) -> Response:
+    """For the desktop tray: an update it's installing (its menu's, or the web UI's), so
+    every open page says so; null when it couldn't (the download failed)."""
+    if p.id != "tray":
+        raise ProblemError(403, "Forbidden", "only the desktop tray says this", slug="forbidden")
+    _set_updating(request, body.version)
+    return Response(status_code=204)
 
 
 class TrayRequestsOut(BaseModel):

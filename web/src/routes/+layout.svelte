@@ -2,7 +2,7 @@
 	import { srv } from '#lib/i18n/serverText.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import '#lib/app.css';
-	import { goto } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { get, post, rate, SignedOut, type Download, type S } from '#lib/api.ts';
 	import { session } from '#lib/session.svelte.ts';
@@ -17,6 +17,8 @@
 	import { i18n } from '#lib/i18n/index.svelte.ts';
 	import { loadPluginWords } from '#lib/i18n/pluginWords.ts';
 	import { loadTitleNames } from '#lib/i18n/titles.svelte.ts';
+	import { bannerText, isStale, watchServer } from '#lib/serverWatch.svelte.ts';
+	import { untrack } from 'svelte';
 	// signed out (sign-in, an invite): this browser's last language; signed in, the account's
 	i18n.fromBrowser();
 	// text cut short anywhere shows in full on hover
@@ -27,6 +29,21 @@
 	$effect(() => clearableFields()); // (every text field: an × to empty it)
 
 	let { children } = $props();
+
+	// the server's version and start, checked every few seconds while signed in: an update or
+	// restart is said to everyone with a page open, and the page reloads once it's back; a
+	// page that missed one (asleep) loads fully on its next click (never old pages against a
+	// new server)
+	$effect(() => {
+		if (!session.me) return;
+		return untrack(() => watchServer()); // (its own state isn't this effect's)
+	});
+	beforeNavigate(({ to, cancel, willUnload }) => {
+		if (!isStale() || willUnload || !to?.url) return;
+		cancel();
+		location.href = to.url.href;
+	});
+	const serverSays = $derived(bannerText());
 
 	// An admin sees everything (and Requests once someone can request); a requester (a
 	// friend or family member) only Explore and their own requests.
@@ -257,6 +274,10 @@
 			</div>
 		</div>
 	</header>
+	{#if serverSays}
+		<!-- an update or restart under way (for everyone with a page open): back by itself -->
+		<div class="server-says" role="status">{serverSays}</div>
+	{/if}
 	{@render children()}
 	{#if session.host && admin}
 		<footer>
@@ -274,6 +295,23 @@
 <Chooser />
 
 <style>
+	.server-says {
+		position: fixed;
+		left: 50%;
+		bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+		transform: translateX(-50%);
+		z-index: 60;
+		width: max-content;
+		max-width: calc(100vw - 2rem);
+		padding: 0.6rem 1rem;
+		border-radius: 10px;
+		border: 1px solid var(--border);
+		background: var(--surface-2);
+		color: var(--text);
+		box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+		font-size: 0.9rem;
+		text-align: center;
+	}
 	.waiting {
 		margin-left: 0.35rem;
 		min-width: 1.1rem;

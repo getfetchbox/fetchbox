@@ -118,7 +118,7 @@ docker run -d --name fetchbox -p 8787:8787 -p 6881:6881 -p 6881:6881/udp \
   -v fetchbox-config:/config -v /srv/media:/data ghcr.io/getfetchbox/fetchbox
 ```
 
-`/config` holds the database and settings. `/data` is the library (`Movies/`, `TV/`,
+`/config` holds the database and settings ([removing it](docs/uninstall.md#docker)). `/data` is the library (`Movies/`, `TV/`,
 `Music/`) and the download folder (`Torrents/`). Downloads stay in `Torrents/` while they
 download and seed; when one finishes, only its files go into the library, as hard links
 (the same drive: one file in two places, no extra space). Keep the download folder on a
@@ -139,6 +139,8 @@ update themselves from the tray menu. The Windows build is unsigned; the macOS o
 signed with Fetchbox's own certificate (the same every release, so macOS keeps its folder
 permissions across updates), not Apple's. The bundled README.txt explains getting past
 SmartScreen or Gatekeeper the first time. Building them yourself: `packaging/README.md`.
+Where Fetchbox keeps its data, and uninstalling (it asks before deleting anything):
+[Where Fetchbox keeps things](docs/uninstall.md).
 
 ### Recommended setup: a Mac, a NAS and Plex
 

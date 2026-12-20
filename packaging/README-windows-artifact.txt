@@ -13,7 +13,8 @@ sign-in, or quit.
 
 Windows SmartScreen may say it "protected your PC", because this build isn't signed.
 Click "More info", then "Run anyway". Your data is kept in %LOCALAPPDATA%\Fetchbox;
-uninstalling asks before deleting it, and never touches your movies or downloads.
+uninstalling (Settings > Apps) asks about it, the downloads folder and Fetchbox's
+recycle folders, each on its own (keeping is the default). Your library is never deleted.
 
 From a terminal it is also the full command line, e.g.  Fetchbox.exe serve --port 8787
 or  Fetchbox.exe reset-password.

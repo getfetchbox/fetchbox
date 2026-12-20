@@ -227,3 +227,58 @@ def test_no_new_browser_tab_after_an_update(tmp_path: Path) -> None:
     assert not opens_on_start(tmp_path, "0.10.13")  # the first start after an update
     assert opens_on_start(tmp_path, "0.10.13")  # then as before
     assert not opens_on_start(tmp_path, "0.10.12")  # a different version again, say back
+
+
+def test_mac_uninstall_asks_first_each_folder_keep_by_default_then_the_app_to_the_bin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The macOS menu's Uninstall…: Cancel does nothing; Uninstall stops the server, asks
+    about each folder (the dialog's cancel button is Keep) and moves the app to the Bin."""
+    from fetchbox import tray, uninstall
+
+    scripts: list[str] = []
+    answers = iter(["Uninstall", "Keep", "Delete", "OK"])
+
+    def osascript(cmd: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        scripts.append(cmd[2])
+        if cmd[2].startswith('tell application "Finder"'):
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        a = next(answers)
+        # (the cancel button: osascript fails with "User canceled", nothing on stdout)
+        ok = a in ("Uninstall", "Delete", "OK")
+        return subprocess.CompletedProcess(
+            cmd, 0 if ok else 1, f"button returned:{a}" if ok else "", ""
+        )
+
+    data, downloads = tmp_path / "data", tmp_path / "dl"
+    data.mkdir()
+    (downloads / "Torrents").mkdir(parents=True)
+    monkeypatch.setenv("FETCHBOX_DOWNLOADS_ROOT", str(downloads))
+    monkeypatch.setattr(tray.subprocess, "run", osascript)
+    monkeypatch.setattr(uninstall, "how_installed", lambda _s: "desktop")
+    monkeypatch.setattr(uninstall, "remove_autostart", lambda: None)
+    monkeypatch.setattr(uninstall, "app_path", lambda: Path("/Applications/Fetchbox.app"))
+    settings = load_settings(data)
+    stopped: list[bool] = []
+    sup = Supervisor(settings)
+    monkeypatch.setattr(sup, "stop", lambda: stopped.append(True))
+
+    assert tray.mac_uninstall(sup, settings) is True
+    assert stopped == [True]
+    assert downloads.is_dir()  # Keep
+    assert not data.exists()  # Delete
+    assert 'default button "Keep" cancel button "Keep"' in scripts[1]
+    assert any('delete POSIX file "/Applications/Fetchbox.app"' in s for s in scripts)
+    assert "Moved to the Bin" in scripts[-1]
+
+    # Cancel: nothing at all
+    answers = iter(["Cancel"])
+    stopped.clear()
+    assert tray.mac_uninstall(sup, settings) is False
+    assert stopped == [] and downloads.is_dir()
+
+
+def test_applescript_strings_are_quoted() -> None:
+    from fetchbox.tray import _applescript
+
+    assert _applescript('a "b" \\c') == '"a \\"b\\" \\\\c"'

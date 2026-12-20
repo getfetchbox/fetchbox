@@ -491,6 +491,13 @@
 		if (!update) return;
 		const from = update.current;
 		installNote = '';
+		// somebody else has Fetchbox open: the restart interrupts them (asked first)
+		try {
+			const here = await get<S['PresenceOut']>('/system/presence');
+			if (here.others.length && !(await ask(tx.others_using_now(here.others.join(', '), here.others.length), tx.update_anyway))) return;
+		} catch {
+			/* (an older server: no asking) */
+		}
 		try {
 			installing = (await post<S['InstallOut']>('/system/updates/install')).version;
 		} catch (e) {
