@@ -7,6 +7,9 @@ These pages go further.
 
 - [Where downloads go](downloads.md): the download folder, hard links or copies into
   your library, seeding, NAS and Docker, and cleaning up after older versions.
+- [Where Fetchbox keeps things, and uninstalling](uninstall.md): its data and downloads
+  folders on each system, the small files in your library folders, and uninstalling
+  cleanly from Windows, macOS, Linux and Docker.
 - [Statuses](statuses.md): what *In library*, *Missing*, *Not out yet*, *Not monitored*,
   *In Plex* and the rest mean, their icons, the Monitored tick box, and the violet
   *Downloadable* mark.

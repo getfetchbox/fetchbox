@@ -353,6 +353,60 @@ def set_autostart(on: bool) -> None:
                      f"Exec={shlex.join(cmd)}\nX-GNOME-Autostart-enabled=true\n")  # fmt: skip
 
 
+# ---- uninstalling (macOS: no uninstaller of its own; Windows has one in Settings > Apps) ----
+
+
+def _applescript(text: str) -> str:
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _dialog(text: str, buttons: tuple[str, ...], default: str, cancel: str | None = None) -> str:
+    """A macOS dialog; the button clicked ("" for the cancel one, or no answer)."""
+    script = (
+        f'display dialog {_applescript(text)} with title "Uninstall Fetchbox" '
+        f"buttons {{{', '.join(_applescript(b) for b in buttons)}}} "
+        f"default button {_applescript(default)}"
+        + (f" cancel button {_applescript(cancel)}" if cancel else "")
+        + " with icon caution"
+    )
+    r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, check=False)
+    out = r.stdout.strip()
+    return out.split("button returned:", 1)[1].split(",")[0] if "button returned:" in out else ""
+
+
+def _to_bin(path: Path) -> bool:
+    script = f'tell application "Finder" to delete POSIX file {_applescript(str(path))}'
+    r = subprocess.run(["osascript", "-e", script], capture_output=True, check=False)
+    return r.returncode == 0
+
+
+def mac_uninstall(sup: Supervisor, settings: Settings) -> bool:
+    """The menu's Uninstall…: asked first, then each folder (keep by default), the app to
+    the Bin. True: done (the tray should quit)."""
+    from fetchbox import uninstall
+
+    go = _dialog(
+        "Uninstall Fetchbox? It stops Fetchbox, asks about each of its folders (keeping is "
+        "the default; your library is never deleted), and moves the app to the Bin.",
+        ("Cancel", "Uninstall"),
+        "Cancel",
+        cancel="Cancel",
+    )
+    if go != "Uninstall":
+        return False
+    sup.stop()
+    lines: list[str] = []
+    uninstall.run(
+        settings,
+        lambda q: _dialog(q, ("Keep", "Delete"), "Keep", cancel="Keep") == "Delete",
+        lines.append,
+        remove_app=_to_bin,
+    )
+    _dialog("\n".join(ln for ln in lines if ln and not ln.startswith("Uninstalling")) or "Done.",
+            ("OK",), "OK")  # fmt: skip
+    return True
+
+
 # ---- updates (an installed Windows / macOS copy) -----------------------------------------
 
 UPDATE_EVERY = 6 * 3600.0
@@ -474,6 +528,14 @@ def run(settings: Settings) -> int:
 
         threading.Thread(target=work, daemon=True, name="tray-share").start()
 
+    def uninstall_(icon: Any, *_: Any) -> None:
+        def work() -> None:
+            if mac_uninstall(sup, settings):
+                stopping.set()
+                icon.stop()
+
+        threading.Thread(target=work, daemon=True, name="tray-uninstall").start()
+
     def install_update(icon: Any, *_: Any) -> None:
         def quit_tray() -> None:
             stopping.set()
@@ -525,6 +587,7 @@ def run(settings: Settings) -> int:
             checked=lambda _: autostart_enabled(),
         ),
         pystray.Menu.SEPARATOR,
+        pystray.MenuItem("Uninstall…", uninstall_, visible=sys.platform == "darwin"),
         pystray.MenuItem("Quit Fetchbox", quit_),
     )
     icon = pystray.Icon("fetchbox", icon_image(simple=True), "Fetchbox", menu)

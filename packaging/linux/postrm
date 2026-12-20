@@ -1,7 +1,28 @@
 #!/bin/sh
 set -e
-# The data in /var/lib/fetchbox (settings, library database, downloads) is kept even on
-# purge: it may hold finished downloads. Delete it by hand if you want it gone.
+# apt remove: the program goes; settings, library database and downloads stay (install it
+#   again and it's as you left it).
+# apt purge: settings and the library database go too (/var/lib/fetchbox/data), and the
+#   fetchbox user. Downloads (/var/lib/fetchbox/Downloads) are kept: they may be your
+#   library. Delete them yourself if you want them gone.
+if [ "$1" = "purge" ]; then
+    rm -rf /var/lib/fetchbox/data
+    if getent passwd fetchbox >/dev/null; then
+        deluser --quiet --system fetchbox >/dev/null 2>&1 || userdel fetchbox >/dev/null 2>&1 || true
+    fi
+    if getent group fetchbox >/dev/null; then
+        delgroup --quiet --system fetchbox >/dev/null 2>&1 || groupdel fetchbox >/dev/null 2>&1 || true
+    fi
+    # (the folder itself only when nothing is left in it)
+    rmdir /var/lib/fetchbox 2>/dev/null || true
+    if [ -d /var/lib/fetchbox ]; then
+        echo
+        echo "Fetchbox's settings and database are deleted. Kept: /var/lib/fetchbox"
+        echo "(downloads, and your library if it's in there). Delete it yourself if you"
+        echo "want it gone:  sudo rm -rf /var/lib/fetchbox"
+        echo
+    fi
+fi
 if [ -d /run/systemd/system ]; then
     systemctl daemon-reload || true
 fi

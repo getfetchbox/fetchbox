@@ -22,5 +22,6 @@ Fetchbox running (its menu has "Start at login"). You're needed at the Mac again
 allow a new protected place (a second network drive, say).
 
 Your data is kept
-in ~/Library/Application Support/Fetchbox. To uninstall, quit Fetchbox and move it to
-the Bin; delete that folder too if you want your settings gone.
+in ~/Library/Application Support/Fetchbox. To uninstall: Fetchbox's menu > Uninstall…
+It asks about each folder (its data, the downloads folder; keeping is the default),
+then moves the app to the Bin. Your library is never deleted.

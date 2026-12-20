@@ -5,8 +5,9 @@ http://127.0.0.1:8787):
                sudo apt install ./Fetchbox-Linux-x86_64-*.deb
              It runs as the "fetchbox" user with its data in /var/lib/fetchbox.
              Settings (network access, downloads folder): /etc/default/fetchbox.
-             Logs: journalctl -u fetchbox. Remove: sudo apt remove fetchbox (your data
-             in /var/lib/fetchbox is kept).
+             Logs: journalctl -u fetchbox. Remove: sudo apt remove fetchbox (settings,
+             database and downloads kept); sudo apt purge fetchbox also deletes the
+             settings, the database and the fetchbox user (downloads kept).
   .AppImage  One file, any distribution: chmod +x it and run it (it starts the
              server). With arguments it is the command line, e.g.
              ./Fetchbox-*.AppImage reset-password
@@ -15,3 +16,7 @@ http://127.0.0.1:8787):
 Outside the .deb, data goes in ~/.local/share/fetchbox (or --data DIR). To let other
 computers reach it, set a password first (fetchbox reset-password), then serve with
 --host 0.0.0.0.
+
+To uninstall the AppImage or the plain build: ./Fetchbox-*.AppImage uninstall (or
+./fetchbox uninstall). It stops Fetchbox and asks about each folder (its data, the
+downloads folder; keeping is the default), then you delete the file itself.

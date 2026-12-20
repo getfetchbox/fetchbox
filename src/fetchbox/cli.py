@@ -57,6 +57,12 @@ def _parser() -> argparse.ArgumentParser:
     rp.add_argument("--username", help="also rename the admin user")
     rp.add_argument("--password-stdin", action="store_true", help="read the password from stdin")
 
+    un = sub.add_parser(
+        "uninstall",
+        help="stop Fetchbox and delete its data and downloads folders (each asked; default keep)",
+    )
+    un.add_argument("--where", metavar="FILE", help=argparse.SUPPRESS)  # (Windows uninstaller)
+
     pr = sub.add_parser("parse", help="show how release names are parsed (no server needed)")
     pr.add_argument("names", nargs="*", help="release names (default: stdin, one per line)")
     pr.add_argument("--all", action="store_true", help="include fields that are empty/default")
@@ -265,6 +271,18 @@ def _plugin(args: argparse.Namespace) -> int:
     return subprocess.call(cmd, cwd=root, env=env)
 
 
+def _ask_yes_no(question: str) -> bool:
+    """A question on the terminal; anything but y/yes (or no terminal at all) is no."""
+    print(question)
+    if not sys.stdin or not sys.stdin.isatty():
+        print("  (no terminal to answer on: kept)")
+        return False
+    try:
+        return input("  Delete? [y/N] ").strip().lower() in ("y", "yes")
+    except EOFError:
+        return False
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     if args.command == "parse":
@@ -278,9 +296,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     from fetchbox.core.logging import configure_logging
 
     skip = {"command", "data_dir", "revision", "username", "password_stdin", "action", "out",
-            "search", "limit", "with_key", "file"}  # fmt: skip
+            "search", "limit", "with_key", "file", "where"}  # fmt: skip
     cli = {k: v for k, v in vars(args).items() if k not in skip}
     settings = load_settings(args.data_dir, **cli)
+    # (before logging: a log file would recreate, and on Windows lock, the data folder)
+    if args.command == "uninstall":
+        from fetchbox import uninstall
+
+        if args.where:
+            uninstall.where(settings, Path(args.where))
+            return 0
+        return uninstall.run(settings, _ask_yes_no, print)
+
     configure_logging(settings.log_level, settings.log_format, settings.logs_dir)
 
     if args.command == "backup":
