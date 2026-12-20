@@ -120,27 +120,32 @@ async def recheck_seeders(
     return decide_all(again, target, ctx)
 
 
+async def search_source(
+    src: ReleaseSource, query: SearchQuery, *, source_timeout: float = 30.0
+) -> list[Candidate] | SourceFailure:
+    """One source's results for the query (each marked with its source), or its failure."""
+    try:
+        found = await asyncio.wait_for(src.search(query), source_timeout)
+    except TimeoutError:
+        log.warning("search.source_timed_out", source=src.name, seconds=source_timeout)
+        return SourceFailure(src.id, src.name, f"timed out after {source_timeout:g}s")
+    except Exception as exc:
+        log.warning("search.source_failed", source=src.name, error=str(exc))
+        return SourceFailure(src.id, src.name, str(exc) or type(exc).__name__)
+    return [
+        c.model_copy(update={"source_id": src.id, "source_name": src.name,
+                             "priority": src.priority})
+        for c in found
+    ]  # fmt: skip
+
+
 async def gather(
     sources: Sequence[ReleaseSource], query: SearchQuery, *, source_timeout: float = 30.0
 ) -> tuple[list[Candidate], list[SourceFailure]]:
     """Every source's results for the query (each marked with its source), and the sources
     that failed."""
-
-    async def one(src: ReleaseSource) -> list[Candidate] | SourceFailure:
-        try:
-            found = await asyncio.wait_for(src.search(query), source_timeout)
-        except TimeoutError:
-            log.warning("search.source_timed_out", source=src.name, seconds=source_timeout)
-            return SourceFailure(src.id, src.name, f"timed out after {source_timeout:g}s")
-        except Exception as exc:
-            log.warning("search.source_failed", source=src.name, error=str(exc))
-            return SourceFailure(src.id, src.name, str(exc) or type(exc).__name__)
-        return [
-            c.model_copy(update={"source_id": src.id, "source_name": src.name,
-                                 "priority": src.priority})
-            for c in found
-        ]  # fmt: skip
-
-    results = await asyncio.gather(*(one(s) for s in sources))
+    results = await asyncio.gather(
+        *(search_source(s, query, source_timeout=source_timeout) for s in sources)
+    )
     candidates = [c for r in results if isinstance(r, list) for c in r]
     return candidates, [r for r in results if isinstance(r, SourceFailure)]

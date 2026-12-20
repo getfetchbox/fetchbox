@@ -57,8 +57,9 @@ export function artistMark(artist: string | null | undefined, mbid?: string | nu
 export type Target = { kind: Kind; tmdbId?: number | null; artist?: string; album?: string; mbid?: string | null };
 
 const KEEP_MS = 3 * 60 * 60_000; // a title checked isn't asked about again for this long (the server keeps it too)
-const LOOK_MS = 800; // a poster on the screen this long is checked (not one scrolled past)
-const AT_ONCE = 2; // checks at a time (each searches every indexer)
+const LOOK_MS = 300; // a poster on (or nearly on) the screen this long is checked (not one scrolled past)
+const AHEAD = '0px 0px 50% 0px'; // posters half a screen below it count: checked before they're scrolled to
+const AT_ONCE = 4; // checks at a time (each searches the indexers: the server answers once one has it)
 const asked = new Map<string, number>(); // what was checked (or is being), and when
 const onScreen = new Set<Element>();
 const queue: { key: string; what: Target; node: Element | null }[] = [];
@@ -123,7 +124,7 @@ async function check(w: Target): Promise<void> {
 	}
 }
 
-/** A poster of something not in the library: checked once it's been on the screen a moment
+/** A poster of something not in the library: checked once it's been on (or just below) the screen a moment
  *  (an admin's; a few at a time; each title once in a few hours). Null: nothing to check. */
 export function readyWatch(node: Element, target: Target | null) {
 	let current = target;
@@ -139,7 +140,7 @@ export function readyWatch(node: Element, target: Target | null) {
 							timer = setTimeout(() => current && ask(current, node), LOOK_MS);
 						} else onScreen.delete(node);
 					},
-					{ threshold: 0.6 }
+					{ threshold: 0.6, rootMargin: AHEAD }
 				);
 	io?.observe(node);
 	return {

@@ -479,6 +479,7 @@ async def explore(
 @router.get("/explore/genre", response_model=list[ExploreItem], dependencies=_read)
 async def explore_genre(
     request: Request,
+    p: CurrentPrincipal,
     genre: int | None = Query(None, ge=1),
     mood: str | None = Query(None, max_length=20),
     kind: Literal["movie", "series"] = "movie",
@@ -491,7 +492,12 @@ async def explore_genre(
     if genre is None and mood is None:
         raise ProblemError(422, "Validation Failed", "a genre or a mood")
     ex: Explore = request.app.state.explore
-    return await ex.genre(kind, genre, mood or "", page)
+    items = await ex.genre(kind, genre, mood or "", page)
+    if p.has("releases:read"):  # (an admin's: its posters' Downloadable marks checked ahead)
+        ready: Ready | None = getattr(request.app.state, "ready", None)
+        if ready is not None:
+            ready.warm(kind, [i.tmdb_id for i in items if not i.title_id])
+    return items
 
 
 @router.get("/shelves", response_model=ShelvesOut, dependencies=_read)
@@ -546,7 +552,7 @@ async def downloadable_check(
 ) -> Mark | None:
     """Whether one title is downloadable now: the indexers searched for it (a show: its
     newest episode out; an album by its artist and name). Kept 3 hours; null: not now, or
-    nothing to search (no indexers). 429: many checked in the last minute (20 new ones at
+    nothing to search (no indexers). 429: many checked in the last minute (40 new ones at
     most): ask again later."""
     ready: Ready = request.app.state.ready
     if kind == "music" and not (artist.strip() and album.strip()):
