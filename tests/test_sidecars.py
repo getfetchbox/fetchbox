@@ -135,3 +135,39 @@ async def test_removing_a_sidecar_and_refusing_bad_ones(
     await until(logged, within=10)
     assert not await library.remove_sidecar(f["id"], "nfo")
     assert (settings.downloads_dir / "Movies" / EXPECTED).exists()  # the movie is untouched
+
+
+async def test_a_subtitle_nobody_recorded_moves_with_its_file_on_a_rename(
+    c: httpx.AsyncClient,
+    fakes: Fakes,
+    server: Running,
+    made: Made,  # noqa: F811
+    seed: BuiltinClient,  # noqa: F811
+    settings: Any,
+) -> None:
+    """A subtitle named after the file that Fetchbox has no record of (found on disk, from
+    before a reset) is renamed and moved with it: the old folder doesn't stay behind."""
+    library: Any = server.app.state.library
+    movie = await _acquire(c, fakes, server, made, seed)
+    [f] = (await c.get(f"/titles/{movie['id']}/files")).json()
+    root = settings.downloads_dir / "Movies"
+    srt = root / sidecar_rel(EXPECTED, "en.srt")
+    srt.write_bytes(SRT)
+    assert await library.sidecars(f["id"]) == []
+
+    simple = {"movie_folder": "{Title} ({Year}) x", "movie_file": "{Title} ({Year})"}
+    assert (await c.put("/library/naming/movie", json={"patterns": simple})).status_code == 200
+    assert (await c.patch("/system/config", json={"storage": {"rename_existing": True}})).is_success
+    r = await c.post("/library/rename/movie", json={})
+    assert r.status_code == 200 and r.json()["failed"] == [], r.text
+    assert (root / "Dune (2021) x/Dune (2021).en.srt").read_bytes() == SRT
+    assert not srt.exists() and not srt.parent.exists()
+
+
+def test_named_subtitles_leave_a_longer_named_videos_alone(tmp_path: Path) -> None:
+    from fetchbox.modules.library.service import _named_subtitles
+
+    for n in ["Movie.mkv", "Movie.en.srt", "Movie.Part2.mkv", "Movie.Part2.en.srt", "Movie.nfo"]:
+        (tmp_path / n).write_bytes(b"x")
+    assert _named_subtitles(tmp_path / "Movie.mkv") == ["en.srt"]
+    assert _named_subtitles(tmp_path / "Movie.Part2.mkv") == ["en.srt"]
