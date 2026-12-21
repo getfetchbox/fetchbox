@@ -3917,6 +3917,8 @@ export interface paths {
          *     grabs, the blocklist, activity and jobs go; indexers, clients, library folders,
          *     profiles, naming, notifications, users and keys stay. A backup is made first.
          *     Downloads are stopped (unfinished data deleted); media files stay unless asked.
+         *     With ``reset_settings`` the settings go too and Fetchbox restarts as a new install
+         *     would, keeping the admin login (and this sign-in), backups and config.toml.
          */
         post: operations["reset_data_api_v1_system_reset_data_post"];
         delete?: never;
@@ -10861,6 +10863,12 @@ export interface components {
              * @default false
              */
             delete_files: boolean;
+            /**
+             * Reset Settings
+             * @description Also reset every setting (indexers, clients, library folders, profiles, naming, notifications, media servers, friends' accounts, API keys, plugins' settings): Fetchbox restarts as a new install would. The admin login, its sign-ins, backups and config.toml (address, port) stay
+             * @default false
+             */
+            reset_settings: boolean;
         };
         /** ResetOut */
         ResetOut: {
@@ -10883,6 +10891,12 @@ export interface components {
              * @description Downloads a client couldn't stop (offline?)
              */
             not_stopped: string[];
+            /**
+             * Restarting
+             * @description The settings were reset: Fetchbox restarts to start as new
+             * @default false
+             */
+            restarting: boolean;
         };
         /** ResolvedOut */
         ResolvedOut: {

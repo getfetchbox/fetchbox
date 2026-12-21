@@ -5,6 +5,12 @@ and tracks, the wanted list, history, the queue, grabs, the blocklist, the activ
 jobs. Settings stay: indexers, download clients, library folders, quality profiles and
 custom formats, naming, notifications, media servers, users and API keys, the app config.
 
+With ``reset_settings`` the settings go too: every other row but the admins' accounts and
+their sign-ins (whoever does it stays signed in) and a job running now. Fetchbox then
+restarts, starts as a new install would (its defaults seeded again, the setup opening),
+and keeps only its admin login, its backups and how it starts (config.toml: the address
+and port, so a remote admin isn't locked out).
+
 A backup is made first (a reset can be undone by restoring it). Torrents and direct
 downloads are stopped the usual way: an unfinished download's data is deleted, a library
 file never is. The media files themselves stay unless asked (then they are deleted like
@@ -21,6 +27,7 @@ from typing import TYPE_CHECKING
 
 import structlog
 from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from fetchbox.core.db import Base, Database
 from fetchbox.core.events import Actor, Event, EventBus
@@ -47,6 +54,8 @@ DATA_TABLES = frozenset(
 )  # fmt: skip
 # Jobs too, except one running right now (its runner owns that row).
 JOB_TABLE = "job"
+# Resetting the settings too: every table goes but these (the admins' rows only).
+KEEP_ON_SETTINGS_RESET = frozenset({"app_user", "auth_session", JOB_TABLE})
 
 
 class ResetError(Exception):
@@ -62,6 +71,7 @@ class ResetResult:
     files_deleted: int = 0
     not_stopped: list[str] = field(default_factory=list)  # downloads a client refused
     not_deleted: list[str] = field(default_factory=list)  # files that couldn't be deleted
+    settings_reset: bool = False  # (Fetchbox restarts to start as new)
 
 
 class DataReset:
@@ -83,13 +93,15 @@ class DataReset:
         self.activity = activity
         self._lock = asyncio.Lock()
 
-    async def run(self, *, delete_files: bool, actor: Actor) -> ResetResult:
+    async def run(
+        self, *, delete_files: bool, actor: Actor, reset_settings: bool = False
+    ) -> ResetResult:
         if self._lock.locked():
             raise ResetError("a reset is already running")
         async with self._lock:
-            return await self._run(delete_files, actor)
+            return await self._run(delete_files, actor, reset_settings)
 
-    async def _run(self, delete_files: bool, actor: Actor) -> ResetResult:
+    async def _run(self, delete_files: bool, actor: Actor, reset_settings: bool) -> ResetResult:
         from fetchbox.modules.system.backups import BackupError
 
         try:
@@ -148,6 +160,9 @@ class DataReset:
                 if table.name in DATA_TABLES:
                     await s.execute(delete(table))
             await s.execute(delete(Job).where(Job.status != "running"))
+            if reset_settings:
+                await _reset_settings(s)
+                result.settings_reset = True
             # The log starts afresh with the reset itself, written here rather than left to
             # the background writer: in the same transaction, it can't be lost or wiped.
             event = Event(
@@ -158,6 +173,7 @@ class DataReset:
                     "downloads": result.downloads_stopped,
                     "files": result.files_deleted,
                     "kept_files": "no" if delete_files else "yes",
+                    "settings": "reset" if reset_settings else "kept",
                 },
             )
             if (entry := entry_for(event)) is not None:
@@ -174,6 +190,20 @@ class DataReset:
             files=result.files_deleted,
         )
         return result
+
+
+async def _reset_settings(s: AsyncSession) -> None:
+    """Every row but the admins' accounts and sign-ins and a running job: Fetchbox's next
+    start seeds its defaults again (folders, profiles, naming, the built-in client,
+    schedules, indexer definitions) as for a new install."""
+    from fetchbox.modules.auth.models import AppUser, AuthSession
+
+    admins = select(AppUser.id).where(AppUser.role == "admin")
+    await s.execute(delete(AuthSession).where(AuthSession.user_id.not_in(admins)))
+    for table in reversed(Base.metadata.sorted_tables):
+        if table.name not in KEEP_ON_SETTINGS_RESET and table.name not in DATA_TABLES:
+            await s.execute(delete(table))
+    await s.execute(delete(AppUser).where(AppUser.role != "admin"))
 
 
 def _prune(folder: Path, root: Path) -> None:

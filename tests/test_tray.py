@@ -283,3 +283,29 @@ def test_applescript_strings_are_quoted() -> None:
     from fetchbox.tray import _applescript
 
     assert _applescript('a "b" \\c') == '"a \\"b\\" \\\\c"'
+
+
+def test_a_server_that_stopped_to_restart_is_started_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A restore or a settings reset stops the server with RESTART_EXIT: the tray starts
+    it again (any other exit is shown as stopped)."""
+    from fetchbox.cli import RESTART_EXIT
+
+    sup = Supervisor(load_settings(tmp_path))
+    started: list[bool] = []
+    monkeypatch.setattr(sup, "start", lambda: started.append(True))
+
+    class Gone:
+        def __init__(self, code: int) -> None:
+            self.returncode = code
+
+        def poll(self) -> int:
+            return self.returncode
+
+    sup.proc = Gone(RESTART_EXIT)  # type: ignore[assignment]
+    sup.poll()
+    assert started == [True]
+    sup.proc = Gone(1)  # type: ignore[assignment]
+    sup.poll()
+    assert started == [True] and sup.status.startswith("Server stopped unexpectedly")

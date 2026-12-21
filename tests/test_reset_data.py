@@ -124,3 +124,40 @@ async def test_delete_all_data_stops_unfinished_downloads(
     assert await _engine(server).status() == []  # the engine has nothing left
     assert (await c.get("/downloads")).json() == []
     assert not (settings.downloads_dir / "Movies" / ".incomplete" / t.name).exists()
+
+
+async def test_reset_settings_too_keeps_only_the_admin_login_and_restarts(
+    server: Running, fakes: Fakes
+) -> None:
+    """With "reset all settings": indexers, clients, folders, keys, friends' accounts go;
+    the admin login and this sign-in stay, a backup comes first, and Fetchbox restarts
+    (its next start seeds the defaults, as for a new install)."""
+    await server.app.state.auth.set_password("correct-horse")
+    restarts: list[bool] = []
+    server.app.state.request_restart = lambda: restarts.append(True)
+    async with server.client() as c, server.client("") as ui:
+        await _indexer(c, fakes, "one", [])
+        assert (await c.get("/indexers")).json()
+        r = await ui.post("/auth/login", json={"username": "admin", "password": "correct-horse"})
+        assert r.status_code == 200, r.text
+        ui.headers["X-CSRF-Token"] = r.json()["csrf_token"]
+        backups = len((await c.get("/backups")).json())
+
+        r = await ui.post("/system/reset-data", json={**CONFIRM, "reset_settings": True})
+        assert r.status_code == 200, r.text
+        assert r.json()["restarting"] is True
+
+        async def restarted() -> bool:
+            return bool(restarts)
+
+        await until(restarted, within=5)
+
+        # still signed in, as the same admin
+        me = (await ui.get("/auth/me")).json()
+        assert me["name"] == "admin"
+        # every setting gone: the indexer, the library folders, the API keys (the root key too)
+        assert (await ui.get("/indexers")).json() == []
+        assert (await ui.get("/destinations")).json() == []
+        assert (await c.get("/indexers")).status_code == 401
+        # the backup made first is there to undo it
+        assert len((await ui.get("/backups")).json()) == backups + 1

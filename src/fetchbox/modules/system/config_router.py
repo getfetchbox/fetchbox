@@ -68,7 +68,9 @@ async def import_config(body: ImportIn, request: Request, p: CurrentPrincipal) -
     restarting = False
     if body.apply:
         await request.app.state.fb.bus.emit("system.config_imported", actor=p.actor())
-        stop = getattr(request.app.state, "request_shutdown", None)
+        stop = getattr(request.app.state, "request_restart", None) or getattr(
+            request.app.state, "request_shutdown", None
+        )
         if stop is not None:
             asyncio.get_running_loop().call_later(0.5, stop)
             request.app.state.restarting = True  # (open pages say so)

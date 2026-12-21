@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ApiError, get, post, type S } from './api.ts';
+	import { expectRestart } from './serverWatch.svelte.ts';
 
 	// Move settings between installs: export to a JSON file, import with a preview first.
 	let password = $state('');
@@ -75,6 +76,7 @@
 			plan = null;
 			doc = null;
 			message = r.restarting ? tx.imported_restarting : tx.imported_restart;
+			if (r.restarting) expectRestart();
 		});
 	const changes = (p: S['ConfigImportOut']) =>
 		Object.values(p.plan).reduce((n, x) => n + x.create.length + x.update.length, 0);

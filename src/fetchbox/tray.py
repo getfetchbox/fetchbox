@@ -270,6 +270,11 @@ class Supervisor:
         if self.proc is not None and self.proc.poll() is not None:
             self.exit_code = self.proc.returncode
             self.proc = None
+            from fetchbox.cli import RESTART_EXIT
+
+            if self.exit_code == RESTART_EXIT:  # it stopped to be started again
+                self.start()
+                return
             self.status, self.healthy = (
                 f"Server stopped unexpectedly (exit {self.exit_code}): see the logs folder",
                 False,
