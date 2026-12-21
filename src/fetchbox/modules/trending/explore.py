@@ -21,11 +21,14 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
+import os
 import time
 import zlib
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from functools import partial
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import parse_qs, urlsplit
 
@@ -54,6 +57,7 @@ OPEN_TILES = 10
 WARM_AFTER = 20.0  # seconds after start
 RETRY_AFTER = 5.0  # seconds before one failed list is asked for again
 RETRY_EMPTY = 300.0  # seconds: a read that found nothing is tried again after
+SETTLE_WAIT = 180.0  # s: the most a poster's check waits for the keyless lists' read
 # The big streaming services as people name them, found by their names (TMDB's or TVmaze's)
 # in the country ("Paramount Plus Premium", "HBO Max"); add-on channels and stores that
 # only rent or sell are left out
@@ -213,6 +217,7 @@ class _Kept:
     out: ExploreOut
     pool: dict[int, list[ExploreItem]] = field(default_factory=dict)  # keyless genres' titles
     moods: dict[str, list[ExploreItem]] = field(default_factory=dict)  # keyless moods' titles
+    partial: bool = False  # some of the lists, while the rest are read
 
 
 class Explore:
@@ -225,6 +230,11 @@ class Explore:
         self._marking: set[asyncio.Task[None]] = set()  # the banners' trailers, looked up
         self.today: Any = date.today  # tests: a fixed day
         self.personal: Personal | None = None  # (the rows for you; tests: none, or a fake)
+        # where the lists are saved, so a restart shows them at once (read again in the
+        # background when they're old) rather than asking Wikidata or TMDB first; None: not
+        self.data_dir: Path | None = None
+        self._loaded: set[tuple[str, ...]] = set()
+        self._shown: dict[tuple[str, ...], asyncio.Event] = {}  # (some lists read: shown)
 
     # ---- what's read, kept and refreshed ------------------------------------------------------
 
@@ -241,6 +251,10 @@ class Explore:
         """The kept lists (read now the first time; old ones are given and read again in the
         background)."""
         key = self._key(kind)
+        if key not in self._kept and key not in self._loaded:
+            self._loaded.add(key)
+            if (saved := self._load(key)) is not None:
+                self._kept[key] = saved
         hit = self._kept.get(key)
         if hit is not None and time.monotonic() - hit.at < self._keep(key):
             return hit
@@ -251,6 +265,15 @@ class Explore:
             task.add_done_callback(partial(self._store, key))
         if hit is not None:
             return hit  # (old: this time, while the new one is read)
+        # nothing yet: the first lists as soon as they're read (the rest follow), else all
+        shown = self._shown.setdefault(key, asyncio.Event())
+        waiting = asyncio.ensure_future(shown.wait())
+        try:
+            await asyncio.wait({task, waiting}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            waiting.cancel()
+        if not task.done() and (part := self._kept.get(key)) is not None:
+            return part
         return await asyncio.shield(task)
 
     def _store(self, key: tuple[str, ...], task: asyncio.Task[_Kept]) -> None:
@@ -262,10 +285,72 @@ class Explore:
         if got.out.rows:
             self._kept = {k: v for k, v in self._kept.items() if k[:3] != key[:3]}
             self._kept[key] = got
+            self._save(key, got)
         elif key not in self._kept:  # nothing read (offline): tried again in a few minutes
             got.at = time.monotonic() - self._keep(key) + RETRY_EMPTY
             self._kept[key] = got
         # (an empty read doesn't replace one that had something)
+
+    def _partial(self, key: tuple[str, ...], got: _Kept) -> None:
+        """Lists read so far (the rest still being read): shown meanwhile, when there's
+        nothing better (kept as old, so they're never mistaken for a finished read)."""
+        hit = self._kept.get(key)
+        if hit is None or not hit.out.rows or hit.partial:
+            got.at, got.partial = time.monotonic() - self._keep(key), True
+            self._kept[key] = got
+            if (shown := self._shown.pop(key, None)) is not None:
+                shown.set()
+
+    async def settled(self, kind: Video) -> None:
+        """Without a key, wait while the type's lists are being read (Wikidata's query time
+        goes to them first; the posters' checks look titles up there too), a while at most."""
+        key = self._key(kind)
+        task = self._reading.get(key)
+        if key[1] != "open" or task is None or task.done():
+            return
+        with contextlib.suppress(Exception):
+            await asyncio.wait_for(asyncio.shield(task), SETTLE_WAIT)
+
+    def _file(self, key: tuple[str, ...]) -> Path | None:
+        if self.data_dir is None:
+            return None
+        safe = "-".join("".join(c for c in k if c.isalnum() or c in "_") for k in key)
+        return self.data_dir / "explore" / f"{safe}.json"
+
+    def _save(self, key: tuple[str, ...], got: _Kept) -> None:
+        if (path := self._file(key)) is None:
+            return
+        data = {"saved": time.time() - (time.monotonic() - got.at),
+                "out": got.out.model_dump(mode="json"),
+                "pool": {str(g): [i.model_dump(mode="json") for i in items]
+                         for g, items in got.pool.items()},
+                "moods": {m: [i.model_dump(mode="json") for i in items]
+                          for m, items in got.moods.items()}}  # fmt: skip
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data), encoding="utf-8")
+            os.replace(tmp, path)
+        except OSError as exc:  # (not saved: read again after a restart, as before)
+            log.info("explore.save_failed", error=repr(exc))
+
+    def _load(self, key: tuple[str, ...]) -> _Kept | None:
+        if (path := self._file(key)) is None or not path.is_file():
+            return None
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            out = ExploreOut.model_validate(data["out"])
+            pool = {int(g): [ExploreItem.model_validate(i) for i in items]
+                    for g, items in (data.get("pool") or {}).items()}  # fmt: skip
+            moods = {m: [ExploreItem.model_validate(i) for i in items]
+                     for m, items in (data.get("moods") or {}).items()}  # fmt: skip
+            age = max(0.0, time.time() - float(data["saved"]))
+        except Exception as exc:  # (an older or damaged file: read again)
+            log.info("explore.load_failed", error=repr(exc))
+            return None
+        if not out.rows:
+            return None
+        return _Kept(time.monotonic() - age, out, pool, moods)
 
     def warm(self) -> None:
         """Read both types' lists in the background (at start), so the first visit is quick."""
@@ -460,49 +545,66 @@ class Explore:
         region = region_of(self.discovery.config.current.tmdb.language)
         today = self.today()
         if kind == "movie":
-            # (the three at once: each takes Wikidata ~13 s, together no longer than one;
-            # one after another, a fresh install's first visit waited ~40 s)
-            new, soon, year = await asyncio.gather(
-                _films(p, today - timedelta(days=120), today),
-                _films(p, today + timedelta(days=1), today + timedelta(days=150)),
-                _films(p, today - timedelta(days=480), today - timedelta(days=121)),
-            )
-            rows = [
-                ExploreRow(key="new_releases", items=new),
-                ExploreRow(key="upcoming", items=soon),
-                ExploreRow(key="past_year", items=year),
-            ]
-            # genre tiles: each with a poster (films have no wide pictures here)
-            films: dict[int, list[ExploreItem]] = {}
-            for i in [*new, *year, *soon]:
-                for g in i.genre_ids:
-                    if all(x.tmdb_id != i.tmdb_id for x in films.get(g, [])):
-                        films.setdefault(g, []).append(i)
-            names = {genre_id(n): n for _, n in GENRES}
-            used: set[int] = set()
-            genres: list[ExploreGenre] = []
-            for g in sorted(films, key=lambda g: -len(films[g])):
-                if len(films[g]) < MIN_ROW or g not in names:
-                    continue
-                clash = clash_ids(kind, g, names[g])
-                pic = min((i for i in films[g] if i.tmdb_id not in used),
-                          key=lambda i: tile_fit(g, i.genre_ids, clash), default=None)  # fmt: skip
-                if pic is None:
-                    continue
-                used.add(pic.tmdb_id)
-                genres.append(ExploreGenre(id=g, name=names[g], backdrop_url=pic.poster_url))
-            every = list({i.tmdb_id: i for i in [*new, *year, *soon]}.values())
-            by_mood = {m: [i for i in every
-                           if in_mood(m, [names[g] for g in i.genre_ids if g in names])]
-                       for m in MOODS}  # fmt: skip
-            taken: set[str | None] = {g.backdrop_url for g in genres}
-            # the banner: films with a wide picture (their trailer's), out lately then coming;
-            # posters only when none has one
-            wide = [i for i in [*new, *soon] if i.backdrop_url][:HERO_ITEMS]
-            out = ExploreOut(source="open", region=region, hero=wide or new[:HERO_ITEMS], rows=rows,
-                             genres=genres[:OPEN_TILES],
-                             moods=_mood_tiles(kind, by_mood, taken, poster=True))  # fmt: skip
-            return _Kept(time.monotonic(), out, films, by_mood)
+            # One after another (Wikidata gives each address a minute of query time a minute;
+            # the three at once, with the shows' and the posters' lookups, ran out of it and
+            # all failed together), each shown as soon as it's read: out lately first
+            key = self._key(kind)
+            got: dict[str, list[ExploreItem]] = {"new": [], "soon": [], "year": []}
+            day = timedelta(days=1)
+            spans = {"new": (today - 120 * day, today),
+                     "soon": (today + day, today + 150 * day),
+                     "year": (today - 480 * day, today - 121 * day)}  # fmt: skip
+            for name, (start, end) in spans.items():
+                got[name] = await _films(p, start, end)
+                if name != "year" and got[name]:
+                    self._partial(key, self._films_kept(kind, region, **got))
+            return self._films_kept(kind, region, **got)
+        return await self._shows_kept(p, kind, region, today)
+
+    def _films_kept(
+        self, kind: Video, region: str, new: list[ExploreItem], soon: list[ExploreItem],
+        year: list[ExploreItem],
+    ) -> _Kept:  # fmt: skip
+        """Without a key: the films' rows, genre and mood tiles and banner, from the three lists."""
+        rows = [
+            ExploreRow(key="new_releases", items=new),
+            ExploreRow(key="upcoming", items=soon),
+            ExploreRow(key="past_year", items=year),
+        ]
+        # genre tiles: each with a poster (films have no wide pictures here)
+        films: dict[int, list[ExploreItem]] = {}
+        for i in [*new, *year, *soon]:
+            for g in i.genre_ids:
+                if all(x.tmdb_id != i.tmdb_id for x in films.get(g, [])):
+                    films.setdefault(g, []).append(i)
+        names = {genre_id(n): n for _, n in GENRES}
+        used: set[int] = set()
+        genres: list[ExploreGenre] = []
+        for g in sorted(films, key=lambda g: -len(films[g])):
+            if len(films[g]) < MIN_ROW or g not in names:
+                continue
+            clash = clash_ids(kind, g, names[g])
+            pic = min((i for i in films[g] if i.tmdb_id not in used),
+                      key=lambda i: tile_fit(g, i.genre_ids, clash), default=None)  # fmt: skip
+            if pic is None:
+                continue
+            used.add(pic.tmdb_id)
+            genres.append(ExploreGenre(id=g, name=names[g], backdrop_url=pic.poster_url))
+        every = list({i.tmdb_id: i for i in [*new, *year, *soon]}.values())
+        by_mood = {m: [i for i in every
+                       if in_mood(m, [names[g] for g in i.genre_ids if g in names])]
+                   for m in MOODS}  # fmt: skip
+        taken: set[str | None] = {g.backdrop_url for g in genres}
+        # the banner: films with a wide picture (their trailer's), out lately then coming;
+        # posters only when none has one
+        wide = [i for i in [*new, *soon] if i.backdrop_url][:HERO_ITEMS]
+        out = ExploreOut(source="open", region=region, hero=wide or new[:HERO_ITEMS], rows=rows,
+                         genres=genres[:OPEN_TILES],
+                         moods=_mood_tiles(kind, by_mood, taken, poster=True))  # fmt: skip
+        return _Kept(time.monotonic(), out, films, by_mood)
+
+    async def _shows_kept(self, p: OpenProvider, kind: Video, region: str, today: date) -> _Kept:
+        """Without a key: the shows' rows, from TVmaze's schedule (TMDB ids from Wikidata)."""
         week = [today - timedelta(days=n) for n in range(7)]
         web = await p.schedule_shows(week, web=True)
         tv = await p.schedule_shows(week, web=False, country=region)

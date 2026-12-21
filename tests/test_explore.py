@@ -174,10 +174,13 @@ async def test_without_a_key_films_from_wikidata(monkeypatch: pytest.MonkeyPatch
     p = FakeOpen()
     p.film_fails = 1  # (the first ask fails: asked again)
     e = explore(p)
+    first = await e.get("movie")  # (shown once the first list is read; the rest follow)
+    assert first.rows and first.rows[0].key == "new_releases"
+    await e.settled("movie")
     out = await e.get("movie")
     assert [r.key for r in out.rows] == ["new_releases", "upcoming", "past_year"]
     assert all(i.poster_url for r in out.rows for i in r.items)  # (none without a poster)
-    # (the three lists asked at once; the one that failed, asked again)
+    # (the three lists asked one after another; the one that failed, asked again)
     assert p.asked.count((date(2026, 8, 14), date(2026, 12, 12))) == 2 and len(p.asked) == 4
     # the banner: films with a wide picture only, their trailer's (and so: with a trailer)
     assert out.hero and all(
@@ -417,3 +420,103 @@ async def test_without_a_key_popular_is_explores_first_row(monkeypatch: pytest.M
         none.note.startswith("Couldn't reach TVmaze and Wikidata just now")
         and "TMDB key" in none.note
     )
+
+
+async def test_without_a_key_films_one_list_at_a_time_each_shown_when_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Wikidata gives an address a minute of query time a minute: the films' three lists
+    are asked one after another (never at once), and the page has the first as soon as
+    it's read; a poster's check waits for them (its lookups use Wikidata too)."""
+    monkeypatch.setattr(ex, "RETRY_AFTER", 0)
+    gate = asyncio.Event()
+    busy = {"now": 0, "most": 0}
+
+    class Slow(FakeOpen):
+        async def films_between(self, start: date, end: date, limit: int = 30) -> Any:
+            busy["now"] += 1
+            busy["most"] = max(busy["most"], busy["now"])
+            try:
+                if self.asked:  # (the second and third wait)
+                    await gate.wait()
+                return await super().films_between(start, end, limit)
+            finally:
+                busy["now"] -= 1
+
+    p = Slow()
+    e = explore(p)
+    first = await asyncio.wait_for(e.get("movie"), 2)
+    assert [r.key for r in first.rows] == ["new_releases"] and first.available
+    settling = asyncio.create_task(e.settled("movie"))
+    await asyncio.sleep(0.05)
+    assert not settling.done()  # (a poster's check waits while they're read)
+    assert [r.key for r in (await e.get("movie")).rows] == ["new_releases"]  # (still)
+    gate.set()
+    await asyncio.wait_for(settling, 2)
+    out = await e.get("movie")
+    assert [r.key for r in out.rows] == ["new_releases", "upcoming", "past_year"]
+    assert busy["most"] == 1
+    await e.settled("series")  # (nothing being read: at once)
+
+
+async def test_lists_are_saved_for_a_restart(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A restart shows the lists read before at once (not asking Wikidata first, which may
+    be busy just then); old ones are shown and read again behind them."""
+    monkeypatch.setattr(ex, "RETRY_AFTER", 0)
+    e = explore(FakeOpen())
+    e.data_dir = tmp_path
+    await e.get("movie")
+    await e.settled("movie")
+    assert list((tmp_path / "explore").glob("*.json"))
+    # restarted: the same lists, nothing asked
+    p2 = FakeOpen()
+    e2 = explore(p2)
+    e2.data_dir = tmp_path
+    out = await e2.get("movie")
+    assert [r.key for r in out.rows] == ["new_releases", "upcoming", "past_year"]
+    assert p2.asked == []
+    # restarted later, when they're old: shown at once, and read again behind them
+    monkeypatch.setitem(ex.KEEP_OPEN, "movie", 0.0)
+    p3 = FakeOpen()
+    e3 = explore(p3)
+    e3.data_dir = tmp_path
+    assert (await e3.get("movie")).rows
+    await e3.settled("movie")
+    assert len(p3.asked) == 3
+    # a damaged file: read again, as on a first start
+    for f in (tmp_path / "explore").glob("*.json"):
+        f.write_text("{", encoding="utf-8")
+    monkeypatch.setitem(ex.KEEP_OPEN, "movie", 3600.0)
+    p4 = FakeOpen()
+    e4 = explore(p4)
+    e4.data_dir = tmp_path
+    assert (await e4.get("movie")).rows and p4.asked
+
+
+async def test_wikidatas_heavy_queries_one_at_a_time_and_a_429_waited_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+
+    from fetchbox.providers.metadata import open as op
+
+    monkeypatch.setattr(op, "BROWSE_WAIT_MAX", 0.01)
+    busy = {"now": 0, "most": 0, "asked": 0}
+
+    async def answer(request: httpx.Request) -> httpx.Response:
+        busy["asked"] += 1
+        if busy["asked"] <= 3:  # (too much lately: wait, it says)
+            return httpx.Response(429, headers={"Retry-After": "0"})
+        busy["now"] += 1
+        busy["most"] = max(busy["most"], busy["now"])
+        await asyncio.sleep(0.02)
+        busy["now"] -= 1
+        return httpx.Response(200, json={"results": {"bindings": [{"x": {"value": "1"}}]}})
+
+    p = OpenProvider(transport=httpx.MockTransport(answer))
+    a, b = await asyncio.gather(p._sparql("q1", slow=True), p._sparql("q2", slow=True))
+    assert a == b == [{"x": "1"}]
+    assert busy["most"] == 1
+    await p.aclose()

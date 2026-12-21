@@ -22,6 +22,7 @@ from typing import Any, ClassVar
 from urllib.parse import quote, unquote
 
 import httpx
+import structlog
 from pydantic import BaseModel
 
 from fetchbox.core.providers import TestResult, registry
@@ -44,6 +45,7 @@ from fetchbox.providers.metadata import (
 
 TVMAZE = "https://api.tvmaze.com"
 WIKIDATA_API = "https://www.wikidata.org/w/api.php"
+log = structlog.get_logger(__name__)
 WIKIDATA_SPARQL = "https://query.wikidata.org/sparql"
 WIKIPEDIA_SUMMARY = "https://en.wikipedia.org/api/rest_v1/page/summary/"
 WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
@@ -54,6 +56,10 @@ TIMEOUT = httpx.Timeout(20.0, connect=8.0)
 USER_AGENT = "Fetchbox (https://github.com/getfetchbox/fetchbox; self-hosted media manager)"
 MAX_CAST = 12
 BROWSE_TIMEOUT = 60.0  # seconds: browsing's slower Wikidata queries (in the background)
+# Wikidata's query service gives each address a minute of query time a minute (more: 429,
+# saying how long to wait): browsing's heavy queries go one at a time, and a 429 is waited out
+BROWSE_TRIES = 3
+BROWSE_WAIT_MAX = 60.0  # s: the longest a 429's Retry-After is waited for
 TVMAZE_GAP = 0.5  # seconds between TVmaze requests (its limit: 20 in 10 seconds)
 
 # Wikidata properties
@@ -193,6 +199,7 @@ class OpenProvider(MetadataProvider):
         )  # fmt: skip
         self._tvmaze_lock = asyncio.Lock()
         self._tvmaze_last = 0.0
+        self._browse_lock = asyncio.Lock()  # (Wikidata: browsing's heavy queries, one at a time)
         self._ids: dict[tuple[str, str], str | None] = {}  # (property, value) -> Wikidata item
 
     async def aclose(self) -> None:
@@ -207,6 +214,7 @@ class OpenProvider(MetadataProvider):
         *,
         _headers: dict[str, str] | None = None,
         _timeout: float | None = None,
+        _wait_max: float = 10.0,
         **params: Any,
     ) -> Any:
         for attempt in range(2):
@@ -226,7 +234,7 @@ class OpenProvider(MetadataProvider):
                     wait = float(r.headers.get("Retry-After", "2"))
                 except ValueError:
                     wait = 2.0
-                await asyncio.sleep(min(max(wait, 0.5), 10.0))
+                await asyncio.sleep(min(max(wait, 0.5), _wait_max))
                 continue
             break
         if r.status_code == 404:
@@ -253,8 +261,20 @@ class OpenProvider(MetadataProvider):
     async def _sparql(self, query: str, *, slow: bool = False) -> list[dict[str, Any]]:
         """A Wikidata query's rows (``slow``: one that may take a while, browsing's, in the
         background: up to a minute)."""
-        data = await self._get(WIKIDATA_SPARQL, "Wikidata", query=query, format="json",
-                               _timeout=BROWSE_TIMEOUT if slow else None)  # fmt: skip
+        if not slow:
+            data = await self._get(WIKIDATA_SPARQL, "Wikidata", query=query, format="json")
+        else:
+            async with self._browse_lock:
+                for attempt in range(BROWSE_TRIES):
+                    try:
+                        data = await self._get(WIKIDATA_SPARQL, "Wikidata", query=query,
+                                               format="json", _timeout=BROWSE_TIMEOUT,
+                                               _wait_max=BROWSE_WAIT_MAX)  # fmt: skip
+                        break
+                    except MetadataError as exc:
+                        if exc.kind != "rate_limited" or attempt == BROWSE_TRIES - 1:
+                            raise
+                        log.info("open.wikidata_busy", attempt=attempt + 1)
         return [{k: v.get("value") for k, v in b.items()}
                 for b in (data.get("results") or {}).get("bindings") or []]  # fmt: skip
 
