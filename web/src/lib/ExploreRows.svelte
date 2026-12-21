@@ -1733,6 +1733,12 @@
 	.screen iframe.shown {
 		opacity: 1;
 	}
+	/* the still picture, once the trailer has faded in over it: hidden (the player is drawn
+	   a fraction of a pixel short of the box, and the picture's edge showed as a line) */
+	.screen:has(iframe.shown) img {
+		visibility: hidden;
+		transition: visibility 0s 0.3s;
+	}
 	.sound {
 		position: absolute;
 		right: 0.5rem;
