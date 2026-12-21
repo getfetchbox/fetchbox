@@ -308,6 +308,39 @@ async def test_the_first_indexer_with_it_answers() -> None:
                             lambda found: rd._best(found, target, _ctx()))  # fmt: skip
 
 
+async def test_prowlarrs_indexers_each_on_their_own() -> None:
+    """A slow indexer behind Prowlarr doesn't hold up (or, timed out, throw away) a fast
+    one's copy; and one that didn't answer leaves it unknown, not "not downloadable"."""
+    from types import SimpleNamespace
+
+    from fetchbox.providers.indexers import SearchQuery
+
+    target = Target("movie", ("Dune",), year=2021)
+    good = ReleaseCandidate(title="Dune.2021.1080p.WEB-DL.x264-GRP", seeders=40, size=12 * GB)
+    slow, fast = _Source("slow", [], after=30), _Source("fast", [good])
+
+    async def listing() -> list[Any]:
+        return [SimpleNamespace(id=1, name="slow", provider=slow),
+                SimpleNamespace(id=2, name="fast", provider=fast)]  # fmt: skip
+
+    prowlarr = SimpleNamespace(id="p", name="Prowlarr", priority=25,
+                               provider=SimpleNamespace(indexers=listing))  # fmt: skip
+    archive = _Source("Internet Archive", [])
+    sources = await rd.each_indexer([prowlarr, archive])
+    assert [s.name for s in sources] == ["Prowlarr: slow", "Prowlarr: fast", "Internet Archive"]
+    t0 = time.monotonic()
+    best = await rd.first_good(sources, SearchQuery("movie", ("Dune",)),
+                               lambda found: rd._best(found, target, _ctx()), wait=2)  # fmt: skip
+    assert best is not None and best.candidate.title == good.title
+    assert time.monotonic() - t0 < 2
+    # nothing found, one didn't answer: its name said (the check: asked again soon)
+    fast.found, missed = [], []
+    none = await rd.first_good(sources, SearchQuery("movie", ("Dune",)),
+                               lambda found: rd._best(found, target, _ctx()), wait=0.2,
+                               missed=missed)  # fmt: skip
+    assert none is None and missed == ["Prowlarr: slow"]
+
+
 async def test_a_genres_page_is_checked_ahead_for_an_admin(
     c: httpx.AsyncClient, fakes: Fakes, server: Running
 ) -> None:

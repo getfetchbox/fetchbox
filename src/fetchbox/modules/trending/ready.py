@@ -349,21 +349,62 @@ class Ready:
             query = SearchQuery("series", (sd.name,), year=sd.year, season=last.season,
                                 episode=last.number, ids=ids)  # fmt: skip
             episode = f"S{last.season:02d}E{last.number:02d}"
-        sources = await self.releases.sources.release_sources()
+        sources = await each_indexer(await self.releases.sources.release_sources())
         if not sources:
             return None
-        best = await first_good(sources, query, lambda found: _best(found, target, ctx))
+        missed: list[str] = []
+        best = await first_good(sources, query, lambda found: _best(found, target, ctx),
+                                missed=missed)  # fmt: skip
+        if best is None and missed:
+            # (not all of them answered: not known either way, asked again in a few minutes
+            # rather than said to be not downloadable for hours)
+            raise RuntimeError(f"no answer from {', '.join(missed)}")
         return _mark(best, utcnow(), episode=episode) if best is not None else None
+
+
+class _Part:
+    """One of Prowlarr's indexers, searched on its own: a slow one doesn't hold up (or,
+    timed out, throw away) the others' answers."""
+
+    def __init__(self, src: Any, child: Any) -> None:
+        self.id = f"{src.id}:{child.id}"
+        self.name = f"{src.name}: {child.name}"
+        self.priority = src.priority
+        self._provider = child.provider
+
+    async def search(self, query: SearchQuery) -> list[ReleaseCandidate]:
+        found: list[ReleaseCandidate] = await self._provider.search(query)
+        return found
+
+
+async def each_indexer(sources: Sequence[Any]) -> list[Any]:
+    """The indexers to search, Prowlarr's each on its own (Prowlarr itself, when its list
+    can't be read)."""
+    out: list[Any] = []
+    for s in sources:
+        listing = getattr(getattr(s, "provider", None), "indexers", None)
+        if listing is None:
+            out.append(s)
+            continue
+        try:
+            children = await listing()
+        except Exception as exc:
+            log.info("ready.prowlarr_list_failed", source=s.name, error=repr(exc))
+            out.append(s)
+            continue
+        out.extend(_Part(s, c) for c in children)
+    return out
 
 
 async def first_good(
     sources: Sequence[Any], query: SearchQuery,
     judge: Callable[[list[ReleaseCandidate]], Decision | None],
-    *, wait: float | None = None,
+    *, wait: float | None = None, missed: list[str] | None = None,
 ) -> Decision | None:  # fmt: skip
     """The indexers searched together; the answer as soon as one has a release that counts
     (the rest stopped: one is all a mark needs), else once they've all answered (each
-    waited for CHECK_TIMEOUT at most). None: nothing that counts; raises when none answered."""
+    waited for CHECK_TIMEOUT at most). None: nothing that counts; raises when none answered.
+    ``missed``: the names of the ones that didn't answer, added to it."""
     each = CHECK_TIMEOUT if wait is None else wait
     tasks = [asyncio.create_task(search_source(s, query, source_timeout=each)) for s in sources]
     found: list[ReleaseCandidate] = []
@@ -373,6 +414,8 @@ async def first_good(
             got = await done
             if isinstance(got, SourceFailure):
                 failed += 1
+                if missed is not None:
+                    missed.append(got.source_name)
                 continue
             answered += 1
             found.extend(got)
