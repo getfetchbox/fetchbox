@@ -1457,6 +1457,7 @@ export const messages: Messages = {
 	explore_past_year: 'この1年の作品',
 	explore_credit_tmdb: 'TMDB より。',
 	explore_credit_tvmaze: '番組情報：TVmaze（CC BY-SA）。',
+	explore_slow: '新着を探しています…初回は 30 秒ほどかかることがあります。',
 	explore_credit_films: '映画：Wikidata、ポスターと説明は Wikipedia より。',
 	explore_moods: '気分で選ぶ',
 	explore_most_listened: '今週よく聴かれたアルバム',
@@ -2005,6 +2006,7 @@ export const messages: Messages = {
 // Keep each English text exactly as the server writes it: tests/test_server_text.py checks.
 
 export const server: [string, string][] = [
+	["Couldn't reach {where} just now: tried again in a few minutes. Or add a TMDB key (Settings > Posters & info) or a Trakt Client ID (Settings > Media servers > Watchlists).", '{where} に今は接続できませんでした。数分後にもう一度試します。または TMDB キー（設定 > ポスターと情報）か Trakt の Client ID（設定 > メディアサーバー > ウォッチリスト）を追加してください。'],
 	['waiting for space: needs {need}, {free} free on the drive of {folder}', '空き容量待ち：{need} 必要、{folder} のドライブの空きは {free}'],
 	["the download folder {folder} isn't there (offline or missing)", 'ダウンロードフォルダー {folder} が見つかりません（オフラインか存在しません）'],
 	['download folder: {why}', 'ダウンロードフォルダー：{why}'],

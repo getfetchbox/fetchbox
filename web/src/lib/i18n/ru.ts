@@ -1455,6 +1455,7 @@ export const messages: Messages = {
 	explore_past_year: 'За последний год',
 	explore_credit_tmdb: 'Данные TMDB.',
 	explore_credit_tvmaze: 'Телепрограмма: TVmaze (CC BY-SA).',
+	explore_slow: 'Ищем новинки… в первый раз это может занять полминуты.',
 	explore_credit_films: 'Фильмы: Wikidata, постеры и описания из Википедии.',
 	explore_moods: 'Под настроение',
 	explore_most_listened: 'Самое слушаемое за неделю',
@@ -2003,6 +2004,7 @@ export const messages: Messages = {
 // Keep each English text exactly as the server writes it: tests/test_server_text.py checks.
 
 export const server: [string, string][] = [
+	["Couldn't reach {where} just now: tried again in a few minutes. Or add a TMDB key (Settings > Posters & info) or a Trakt Client ID (Settings > Media servers > Watchlists).", 'Не удалось связаться с {where}: попробуем снова через несколько минут. Или добавьте ключ TMDB (Настройки > Постеры и сведения) или Client ID Trakt (Настройки > Медиасерверы > Списки просмотра).'],
 	['waiting for space: needs {need}, {free} free on the drive of {folder}', 'ждёт места: нужно {need}, свободно {free} на диске {folder}'],
 	["the download folder {folder} isn't there (offline or missing)", 'папки загрузок {folder} нет (недоступна или отсутствует)'],
 	['download folder: {why}', 'папка загрузок: {why}'],

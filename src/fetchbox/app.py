@@ -256,6 +256,8 @@ def create_app(
 
         app.state.popular = PopularLists(config, discovery, media)
         app.state.explore = Explore(discovery, media)
+        # (no TMDB key or Trakt: Popular is Explore's own first row, TVmaze's or Wikidata's)
+        app.state.popular.explore = app.state.explore
         from fetchbox.modules.discovery.related import Related
 
         app.state.related = Related(discovery, media)  # (a title's series, sequels, spin-offs)

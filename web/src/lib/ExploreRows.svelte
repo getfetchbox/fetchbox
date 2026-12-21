@@ -160,6 +160,15 @@
 		};
 	});
 	let error = $state('');
+	// still reading after a few seconds (a first visit without a TMDB key: Wikidata takes a
+	// while): said so under the placeholder, so it doesn't look stuck
+	let slow = $state(false);
+	$effect(() => {
+		if (data || error) return;
+		slow = false;
+		const t = setTimeout(() => (slow = true), 4000);
+		return () => clearTimeout(t);
+	});
 	let genre = $state<Tile | null>(null);
 	let genreItems = $state<Item[] | null>(null);
 	$effect(() => {
@@ -1033,6 +1042,7 @@
 {#if error}
 	<p class="notice error small">{error}</p>
 {:else if !data}
+	{#if slow}<p class="muted small slow" role="status">{tx.explore_slow}</p>{/if}
 	<div class="hero ghost" aria-hidden="true"></div>
 	<div class="ghost-row" aria-hidden="true">{#each Array(7) as _, n (n)}<span></span>{/each}</div>
 {:else}
@@ -1176,6 +1186,9 @@
 	}
 	.hero.ghost {
 		animation: pulse 1.4s ease-in-out infinite;
+	}
+	.slow {
+		margin: 0 0 0.5rem;
 	}
 	.backdrop {
 		position: absolute;
