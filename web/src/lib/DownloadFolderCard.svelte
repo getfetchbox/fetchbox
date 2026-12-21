@@ -93,11 +93,12 @@
 	</form>
 {/if}
 
-{#if leftovers}
+<!-- only when there's something to clean up (or it was just cleaned): no card otherwise -->
+{#if leftovers?.length || cleaned || cleanError}
 	<div class="card stack" id="leftovers">
 		<h3>{tx.leftover_downloads}</h3>
 		<p class="small muted">{tx.leftovers_intro}</p>
-		{#if leftovers.length}
+		{#if leftovers?.length}
 			<ul class="left">
 				{#each showAll ? leftovers : leftovers.slice(0, SHOWN) as l (l.path)}
 					<li><Path path={l.path} /> <span class="muted small">{bytes(l.size)}</span></li>
@@ -110,8 +111,6 @@
 				<button class="danger" type="button" onclick={clean} disabled={!!busy}>{tx.clean_up}</button>
 				<span class="small muted">{tx.leftovers_total(leftovers.length, bytes(total))}</span>
 			</div>
-		{:else}
-			<p class="small">{tx.no_leftovers}</p>
 		{/if}
 		{#if cleaned}<p class="small muted" role="status">{cleaned}</p>{/if}
 		{#if cleanError}<p class="notice error">{srv(cleanError)}</p>{/if}

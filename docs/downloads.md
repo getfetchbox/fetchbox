@@ -103,14 +103,15 @@ Keep the download folder on a mapped volume. Inside the container it would fill 
 container's disk, and downloads would be lost when the container is recreated; Health
 warns if that's the case.
 
-## Cleaning up after older versions
+## Leftover download files
 
-Before 0.21.0, downloads went into a hidden `.incomplete` folder inside each library
-folder, and what a torrent brought besides the file (samples, `.nfo` files, pictures,
-unfinished pieces) could stay there.
+What a download that's over can leave behind (samples, `.nfo` files, pictures, unfinished
+pieces): in the download folder, or in the hidden `.incomplete` folder an install from
+before 0.21.0 used inside each library folder.
 
-Health tells you when there are such leftovers, and Settings > Downloads > **Leftover
-download files** lists them with their sizes. **Clean up** deletes them, after you
+Health tells you when there are any, and Settings > Downloads then shows **Leftover
+download files** with their sizes (the card is only there when there's something to
+clean up). **Clean up** deletes them, after you
 confirm. They're deleted for good, not recycled.
 
 Only real leftovers are listed. Never:

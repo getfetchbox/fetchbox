@@ -6,7 +6,7 @@ These pages go further.
 ## Using Fetchbox
 
 - [Where downloads go](downloads.md): the download folder, hard links or copies into
-  your library, seeding, NAS and Docker, and cleaning up after older versions.
+  your library, seeding, NAS and Docker, and cleaning up leftover download files.
 - [Where Fetchbox keeps things, and uninstalling](uninstall.md): its data and downloads
   folders on each system, the small files in your library folders, and uninstalling
   cleanly from Windows, macOS, Linux and Docker.
