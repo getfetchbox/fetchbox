@@ -36,6 +36,7 @@
 	import StatusIcon, { type StatusTone } from './StatusIcon.svelte';
 	import TrailerViewer, { youtubeId } from './TrailerViewer.svelte';
 	import ReadyMark from './ReadyMark.svelte';
+	import PersonHead from './PersonHead.svelte';
 	import { albumMark, artistMark, checkReady, loadReady, readyDetail, readyWatch, videoMark, type Mark, type Target } from './ready.svelte.ts';
 	import StatusMark from './StatusMark.svelte';
 	import { albumStatus } from './albumStatus.svelte.ts';
@@ -53,6 +54,7 @@
 	type Data = { video: boolean; square: boolean; credit: string; hero: Item[]; rows: Row[]; genres: Tile[]; moods: Tile[]; genreNames: Map<number, string> };
 	let {
 		kind,
+		person = undefined,
 		requesting = false,
 		statusOf = () => undefined,
 		inServer = () => false,
@@ -61,18 +63,21 @@
 		onunavailable
 	}: {
 		kind: string;
+		// someone's page (their TMDB id): their rows, movies and shows together
+		person?: number;
 		requesting?: boolean;
 		// a library title's status; null: not in the library now (removed since the rows were
 		// read); undefined: the page can't tell (the rows' word stands)
 		statusOf?: (titleId: string) => { label: string; tone: string } | null | undefined;
-		inServer?: (tmdbId: number) => boolean;
+		inServer?: (tmdbId: number, kind?: string) => boolean;
 		serverApp?: string;
 		onpick: (p: Pick) => void;
 		onunavailable: () => void;
 	} = $props();
 	const isVideo = $derived(kind === 'movie' || kind === 'series');
 
-	const fromVideo = (i: Video): Item => ({ key: `${i.tmdb_id}`, video: i, shelf: null });
+	// (a person's rows have movies and shows together: a show and a movie may share a number)
+	const fromVideo = (i: Video): Item => ({ key: `${i.kind}:${i.tmdb_id}`, video: i, shelf: null });
 	const fromShelf = (i: Shelf): Item => ({ key: i.key, video: null, shelf: i });
 	function videoRowName(r: S['ExploreRow'], source: string): string {
 		switch (r.key) {
@@ -98,6 +103,14 @@
 				return tx.explore_upcoming;
 			case 'top_rated':
 				return tx.explore_top_rated;
+			case 'person_library':
+				return tx.person_in_library;
+			case 'person_acting':
+				return tx.person_acting;
+			case 'person_directing':
+				return tx.person_directing;
+			case 'person_creator':
+				return tx.person_created;
 		}
 		return r.key;
 	}
@@ -129,7 +142,8 @@
 	});
 	const moodName = (m: string, name = '') => MOOD_NAMES()[m] ?? srv(name || m);
 
-	let raw = $state<{ video: S['ExploreOut'] } | { shelves: S['ShelvesOut'] } | null>(null);
+	let raw = $state<{ video: S['ExploreOut'] | S['PersonOut'] } | { shelves: S['ShelvesOut'] } | null>(null);
+	const who = $derived(raw && 'video' in raw && 'person' in raw.video ? (raw.video.person ?? null) : null);
 	const data = $derived.by((): Data | null => {
 		if (!raw) return null;
 		if ('video' in raw) {
@@ -138,7 +152,7 @@
 			return {
 				video: true,
 				square: false,
-				credit: d.source === 'open' ? (kind === 'movie' ? tx.explore_credit_films : tx.explore_credit_tvmaze) : `${tx.explore_credit_tmdb}${d.rows.some((r) => r.key === 'service') ? ` ${tx.explore_justwatch}` : ''}`,
+				credit: person ? tx.explore_credit_tmdb : d.source === 'open' ? (kind === 'movie' ? tx.explore_credit_films : tx.explore_credit_tvmaze) : `${tx.explore_credit_tmdb}${d.rows.some((r) => r.key === 'service') ? ` ${tx.explore_justwatch}` : ''}`,
 				hero: d.hero.map(fromVideo),
 				rows: d.rows.map((r) => ({ key: r.key, name: videoRowName(r, d.source), logo: r.service_logo ?? null, items: r.items.map(fromVideo) })),
 				genres: d.genres.map(vtile),
@@ -173,6 +187,7 @@
 	let genreItems = $state<Item[] | null>(null);
 	$effect(() => {
 		const k = kind;
+		const pid = person;
 		untrack(() => {
 			raw = null;
 			error = '';
@@ -180,17 +195,26 @@
 			at = 0;
 		});
 		const video = k === 'movie' || k === 'series';
-		const kept = rowsKept.get(`${k}:${untrack(() => i18n.lang)}`);
+		const kept = rowsKept.get(`${pid ? `person-${pid}` : k}:${untrack(() => i18n.lang)}`);
 		if (kept && Date.now() - kept.at < ROWS_KEEP_MS) {
 			untrack(() => {
 				raw = kept.raw as typeof raw;
-				at = placeOf(k)?.at ?? 0;
+				at = placeOf()?.at ?? 0;
 			});
 			if (video) void loadFound([...((kept.raw as { video: S['ExploreOut'] }).video.hero ?? [])]);
 			return;
 		}
-		const keep = (r: typeof raw) => rowsKept.set(`${k}:${untrack(() => i18n.lang)}`, { raw: r, at: Date.now() });
-		(video
+		const keep = (r: typeof raw) => rowsKept.set(`${pid ? `person-${pid}` : k}:${untrack(() => i18n.lang)}`, { raw: r, at: Date.now() });
+		(pid
+			? get<S['PersonOut']>(`/trending/explore/person/${pid}`).then((d) => {
+					if (pid !== person) return;
+					// (no TMDB key now: said so, not a page that never fills)
+					if (!d.available && !d.person) return void (error = tx.person_needs_key);
+					raw = { video: d };
+					keep(raw);
+					void loadFound([...d.hero, ...d.rows.flatMap((r) => r.items)]);
+				})
+			: video
 			? get<S['ExploreOut']>('/trending/explore', { kind: k }).then((d) => {
 					if (k !== kind) return;
 					if (!d.available) return onunavailable();
@@ -205,7 +229,7 @@
 					keep(raw);
 				})
 		).catch((e) => {
-			if (k !== kind) return;
+			if (k !== kind || pid !== person) return;
 			// an older server (no shelves for this type): Trending's list, as before
 			if (!video && e instanceof ApiError && e.status === 404) return onunavailable();
 			error = e instanceof ApiError ? e.message : String(e);
@@ -237,13 +261,15 @@
 	$effect(() => {
 		if (!nav.state.place) untrack(() => replaceState('', { ...nav.state, place: `${Date.now()}-${Math.random()}` }));
 	});
-	const placeOf = (k = kind) => placeKept.get(`${k}:${nav.state.place}`);
+	// (where the rows were kept: a person's page its own)
+	const placeKind = $derived(person ? `person-${person}` : kind);
+	const placeOf = (k = placeKind) => placeKept.get(`${k}:${nav.state.place}`);
 	function keepPlace() {
 		if (root && genre) tileDown.set(`${kind}:${genre.key}`, -root.getBoundingClientRect().top);
 		if (!root || genre || !nav.state.place) return;
 		const left: Record<string, number> = {};
 		for (const s of root.querySelectorAll<HTMLElement>('.scroller[data-place]')) left[s.dataset.place!] = s.scrollLeft;
-		placeKept.set(`${kind}:${nav.state.place}`, { y: -root.getBoundingClientRect().top, left, at });
+		placeKept.set(`${placeKind}:${nav.state.place}`, { y: -root.getBoundingClientRect().top, left, at });
 	}
 	// leaving for a title's page (or anywhere): kept; back here, as it was
 	beforeNavigate(() => keepPlace());
@@ -377,7 +403,7 @@
 		const id = titleId(i);
 		const s = id ? (statusOf(id) ?? { label: tx.chip_in_library, tone: 'acquired' }) : null;
 		if (s) return s;
-		if (i.video && inServer(i.video.tmdb_id)) return { label: tx.in_app(serverApp), tone: 'inplex' };
+		if (i.video && inServer(i.video.tmdb_id, i.video.kind)) return { label: tx.in_app(serverApp), tone: 'inplex' };
 		// an album of an artist in the library: the album's own (an admin's: its albums read)
 		const al = i.shelf?.album;
 		return al && !requesting ? albumStatus(i.shelf?.title_id, al.name, al.mbid) : null;
@@ -387,7 +413,7 @@
 	loadReady();
 	function readyOf(i: Item): Mark | null {
 		if (status(i)) return null; // (here already, or on its way: its status says so)
-		if (i.video) return videoMark(kind, i.video.tmdb_id);
+		if (i.video) return videoMark(i.video.kind, i.video.tmdb_id);
 		const sh = i.shelf;
 		if (kind !== 'music' || !sh) return null;
 		const artist = sh.artist?.name ?? sh.byline;
@@ -401,8 +427,8 @@
 	}
 	// what an admin's screen checks (ready.svelte.ts): a movie, show or album not here
 	function watchOf(i: Item): Target | null {
-		if (titleId(i) || (i.video && inServer(i.video.tmdb_id))) return null;
-		if (i.video && (kind === 'movie' || kind === 'series')) return { kind, tmdbId: i.video.tmdb_id };
+		if (titleId(i) || (i.video && inServer(i.video.tmdb_id, i.video.kind))) return null;
+		if (i.video) return { kind: i.video.kind, tmdbId: i.video.tmdb_id };
 		const sh = i.shelf;
 		if (kind === 'music' && sh?.album) return { kind: 'music', artist: sh.artist?.name ?? sh.byline, album: sh.album.name, mbid: sh.album.mbid };
 		return null;
@@ -505,6 +531,8 @@
 	// rating; music's, books' and comics' who made it and the year. A movie shows its year
 	// until its dates are read (then its date: one change)
 	const GAP = '\u2002';
+	// a person's page: who they played in it
+	const partOf = (i: Item): string => (i.video && 'part' in i.video ? ((i.video as S['PersonItem']).part ?? '') : '');
 	const meta = (i: Item): string => {
 		if (!i.video) return [i.shelf?.byline, i.shelf?.year].filter(Boolean).join(GAP);
 		const rating = i.video.rating ? `★ ${i.video.rating.toFixed(1)}` : null;
@@ -626,7 +654,7 @@
 			lift = at.top - top;
 			preview = { item: i, left, top, width, video: null, from: 0, playing: false, muted: true };
 			// (an admin's: downloadable now? checked as its card opens)
-			if (i.video && readyOf(i) === null && !titleId(i) && (kind === 'movie' || kind === 'series')) checkReady(kind, { tmdbId: i.video.tmdb_id });
+			if (i.video && readyOf(i) === null && !titleId(i)) checkReady(i.video.kind, { tmdbId: i.video.tmdb_id });
 			lastState = null;
 			// (the card as kept: $state hands back a proxy, never the object put in, so it's
 			// told by what it is, not by being i; null or another poster's: closed meanwhile)
@@ -1068,6 +1096,7 @@
 			<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>
 		</button>
 	{:else}
+	{#if who}<PersonHead person={who} />{/if}
 	{#if hero}
 		{@const w = wide(hero)}
 		<section class="hero" class:tall={!w} class:square-hero={!w && data.square} aria-label={data.rows[0]?.name} bind:this={heroEl} use:swipe={go} onpointerenter={() => (resting = true)} onpointerleave={() => (resting = false)}>
@@ -1142,6 +1171,7 @@
 		<div class="p-body">
 			<strong>{name(i)}</strong>
 			{#if meta(i) || hasStatus(i)}<div class="facts-line">{#if meta(i)}<span class="muted small">{meta(i)}</span>{/if}{@render statusLine(i, true)}</div>{/if}
+			{#if partOf(i)}<p class="small p-part">{tx.person_as(partOf(i))}</p>{/if}
 			{#if about(i)}<p class="small p-about">{about(i)}</p>{/if}
 			{#if i.video && !preview.playing && (hasTrailer[trailerKey(i)] || offYouTube[trailerKey(i)])}
 				<div class="buttons">

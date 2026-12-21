@@ -8,7 +8,7 @@ import re
 from datetime import datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from fetchbox.core.errors import ProblemError
@@ -16,7 +16,7 @@ from fetchbox.modules.auth.deps import CurrentPrincipal, require
 from fetchbox.modules.auth.service import Principal
 from fetchbox.modules.releases.offered import OfferedOut, offered
 from fetchbox.modules.releases.service import ReleasesService
-from fetchbox.modules.trending.explore import MOODS, Explore, ExploreItem, ExploreOut
+from fetchbox.modules.trending.explore import MOODS, Explore, ExploreItem, ExploreOut, PersonOut
 from fetchbox.modules.trending.names import search_text
 from fetchbox.modules.trending.personal import Who
 from fetchbox.modules.trending.popular import PopularLists
@@ -25,7 +25,7 @@ from fetchbox.modules.trending.schemas import TrendingAlbum, TrendingArtist, Tre
 from fetchbox.modules.trending.service import MATCH_TOP, TRENDING_JOB, TrendingService, best
 from fetchbox.modules.trending.shelves import ShelfItem, Shelves, ShelvesOut
 from fetchbox.providers.indexers import ReleaseCandidate
-from fetchbox.providers.metadata import TitleSummary, summary_of
+from fetchbox.providers.metadata import MetadataError, TitleSummary, summary_of
 
 router = APIRouter(prefix="/trending", tags=["trending"])
 _read = [Depends(require("discovery:read"))]
@@ -474,6 +474,30 @@ async def explore(
     list is the one)."""
     ex: Explore = request.app.state.explore
     return await ex.get(kind, await _who(request, p))
+
+
+@router.get("/explore/person/{person_id}", response_model=PersonOut, dependencies=_read)
+async def explore_person(
+    request: Request, p: CurrentPrincipal, person_id: int = Path(ge=1)
+) -> PersonOut:
+    """Someone from a title's cast or crew (their TMDB id): who they are, a banner of what
+    they're best known for, and rows: in the library, acted in, directed, created (movies
+    and shows together, newest first; playing themselves, talk and reality shows left out).
+    Needs a TMDB key: without one, ``available`` is false."""
+    ex: Explore = request.app.state.explore
+    try:
+        out = await ex.person(person_id)
+    except MetadataError as exc:
+        if exc.kind == "not_found":
+            raise ProblemError(404, "Not Found", f"TMDB has no person {person_id}") from None
+        raise ProblemError(502, "Bad Gateway", exc.message) from None
+    if p.has("releases:read"):  # (an admin's: its posters' Downloadable marks checked ahead)
+        ready: Ready | None = getattr(request.app.state, "ready", None)
+        if ready is not None:
+            for kind in ("movie", "series"):
+                ready.warm(kind, [i.tmdb_id for r in out.rows for i in r.items
+                                  if i.kind == kind and not i.title_id][:40])  # fmt: skip
+    return out
 
 
 @router.get("/explore/genre", response_model=list[ExploreItem], dependencies=_read)

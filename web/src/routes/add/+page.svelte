@@ -48,6 +48,7 @@
 	import OtherDownload, { type OtherPick } from '#lib/OtherDownload.svelte';
 	import ChooseTitle, { type ChoosePick } from '#lib/ChooseTitle.svelte';
 	import CastList from '#lib/CastList.svelte';
+	import ExploreRows from '#lib/ExploreRows.svelte';
 	import ReleaseDates from '#lib/ReleaseDates.svelte';
 	import { CORE_KINDS, defaultProfileId, kindOf, ownProfiles, type CoreKind } from '#lib/kinds.ts';
 
@@ -112,6 +113,17 @@
 		replaceState('/add', {}); // (once: back here is Add itself)
 	});
 	const pluginKind = $derived(pluginKinds.find((k) => k.id === plugin) ?? null);
+	// ?person=<TMDB id> (a title's cast or crew): that person's page, their movies and shows
+	// to add from, in Trending's place
+	const personId = $derived(embedded ? null : Number(page.url.searchParams.get('person')) || null);
+	$effect(() => {
+		if (!personId) return;
+		// (a face in Add's dialog's cast: the dialog closes)
+		untrack(() => {
+			if (dialog?.open) dialog.close();
+			pending = null;
+		});
+	});
 	$effect(() => {
 		get<S['MediaKindOut'][]>('/plugins/kinds')
 			.then((k) => (pluginKinds = k.map(localKind)))
@@ -964,7 +976,7 @@
 			{#if cast.length}
 				<div class="cast-row">
 					<span class="small muted">{tx.cast}</span>
-					<CastList {cast} />
+					<CastList {cast} onopen={(href) => void mh.leave(href)} />
 				</div>
 			{/if}
 
@@ -1143,6 +1155,20 @@
 	{@render addDialog()}
 {:else}
 <main>
+	{#if personId}
+		<!-- someone's page (from a cast): their header and rows; a card opens Add's dialog -->
+		{#key personId}
+			<ExploreRows
+				kind="movie"
+				person={personId}
+				statusOf={statusHere}
+				serverApp={server.app}
+				inServer={(id, k) => inServer(k ?? 'movie', id)}
+				onpick={pickTitle}
+				onunavailable={() => {}}
+			/>
+		{/key}
+	{:else}
 	<h1>{pluginKind ? tx.add_to_kind(pluginKind.name) : kind === 'music' ? tx.add_music : tx.add_a_noun(noun)}</h1>
 	<div class="tabs" role="tablist">
 		{#each CORE_KINDS as { key: k, tab: label } (k)}
@@ -1419,6 +1445,8 @@
 	<ChooseTitle pick={choosing} onclose={() => (choosing = null)} onchosen={() => findIndexers(searched)} />
 	{@render addDialog()}
 	{/if}
+	{/if}
+	{#if personId}{@render addDialog()}{/if}
 </main>
 {/if}
 

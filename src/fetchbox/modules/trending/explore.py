@@ -36,7 +36,7 @@ import structlog
 from pydantic import BaseModel, Field
 
 from fetchbox.modules.trending.personal import Personal, Who
-from fetchbox.providers.metadata import MetadataError, TitleSummary
+from fetchbox.providers.metadata import MetadataError, PersonCredit, PersonDetail, TitleSummary
 from fetchbox.providers.metadata.open import GENRES, OpenProvider
 from fetchbox.providers.metadata.tmdb import TmdbProvider
 
@@ -50,6 +50,9 @@ KEEP_OPEN = {"series": 3 * 3600.0, "movie": 12 * 3600.0}
 ROW_ITEMS = 20
 MIN_ROW = 4  # a row with fewer isn't shown
 HERO_ITEMS = 5
+KEEP_PERSON = 6 * 3600.0  # s: a person's page, kept
+MAX_PEOPLE = 200
+PERSON_ROW_ITEMS = 80
 TRAILER_WAIT = 20.0  # s: the banner's trailers looked up (when kept lists are read)
 MAX_SERVICES = 7
 OPEN_SHOWS = 150  # without a key: the most popular shows of the week looked up on Wikidata
@@ -179,6 +182,10 @@ class ExploreItem(TitleSummary):
     )
 
 
+class PersonItem(ExploreItem):
+    part: str | None = Field(None, description="Acting: who they played")
+
+
 class ExploreRow(BaseModel):
     key: str = Field(
         description="trending, because (more like a title watched or added lately), complete "
@@ -192,6 +199,10 @@ class ExploreRow(BaseModel):
     because: str = Field("", description="because: the title it's like")
     watched: bool = Field(False, description="because: a title watched lately (else: added)")
     items: list[ExploreItem]
+
+
+class PersonRow(ExploreRow):
+    items: list[PersonItem]  # type: ignore[assignment]
 
 
 class ExploreGenre(BaseModel):
@@ -209,6 +220,28 @@ class ExploreOut(BaseModel):
     rows: list[ExploreRow] = []
     genres: list[ExploreGenre] = []
     moods: list[ExploreGenre] = Field([], description="Mood tiles (cozy, funny, ...)")
+
+
+class PersonInfo(BaseModel):
+    tmdb_id: int
+    name: str
+    photo_url: str | None = None
+    biography: str = ""
+    birthday: date | None = None
+    deathday: date | None = None
+    place_of_birth: str | None = None
+    known_for: str | None = Field(None, description="TMDB's department: Acting, Directing…")
+    imdb_id: str | None = None
+
+
+class PersonOut(ExploreOut):
+    """Someone's page: who they are; a banner of what they're best known for; rows of what's
+    in the library with them, then what they acted in, directed, created (movies and shows
+    together, newest first: the coming ones included)."""
+
+    person: PersonInfo | None = None
+    rows: list[PersonRow] = []  # type: ignore[assignment]
+    hero: list[PersonItem] = []  # type: ignore[assignment]
 
 
 @dataclass
@@ -229,6 +262,7 @@ class Explore:
         self._warming: asyncio.Task[None] | None = None
         self._marking: set[asyncio.Task[None]] = set()  # the banners' trailers, looked up
         self.today: Any = date.today  # tests: a fixed day
+        self._people: dict[tuple[int, str], tuple[float, PersonOut]] = {}
         self.personal: Personal | None = None  # (the rows for you; tests: none, or a fake)
         # where the lists are saved, so a restart shows them at once (read again in the
         # background when they're old) rather than asking Wikidata or TMDB first; None: not
@@ -402,6 +436,29 @@ class Explore:
         for item in [*out.hero, *(i for r in out.rows for i in r.items)]:
             item.title_id = owned.get(item.tmdb_id)
         out.available = bool(out.rows)
+        return out
+
+    async def person(self, person_id: int) -> PersonOut:
+        """Someone's page (kept a few hours). Without a TMDB key: none (available false)."""
+        p = self.discovery.provider()
+        if not isinstance(p, TmdbProvider):
+            return PersonOut(available=False)
+        key = (person_id, self.discovery.config.current.tmdb.language)
+        kept = self._people.get(key)
+        if kept is None or time.monotonic() - kept[0] > KEEP_PERSON:
+            out = _person_out(await p.person(person_id))
+            if len(self._people) >= MAX_PEOPLE:
+                self._people.pop(next(iter(self._people)))
+            kept = self._people[key] = (time.monotonic(), out)
+        out = kept[1].model_copy(deep=True)
+        owned = {"movie": await self._owned("movie"), "series": await self._owned("series")}
+        items = [*out.hero, *(i for r in out.rows for i in r.items)]
+        for i in items:
+            i.title_id = owned[i.kind].get(i.tmdb_id)
+        mine = {(i.kind, i.tmdb_id): i for i in items if i.title_id}
+        if mine:
+            had = sorted(mine.values(), key=_newest)
+            out.rows.insert(0, PersonRow(key="person_library", items=had))
         return out
 
     async def genre(
@@ -700,6 +757,39 @@ class Explore:
             moods=_mood_tiles(kind, by_mood, taken),
         )
         return _Kept(time.monotonic(), out, pool, by_mood)
+
+
+def _newest(i: ExploreItem) -> tuple[bool, int]:
+    """Newest first (the coming ones first of all); one with no date at all, last."""
+    when = i.released or (date(i.year, 1, 1) if i.year else None)
+    return (when is None, -(when or date.min).toordinal())
+
+
+def _person_out(d: PersonDetail) -> PersonOut:
+    def item(c: PersonCredit) -> PersonItem:
+        return PersonItem(**c.summary.model_dump(), backdrop_url=c.backdrop_url,
+                          genre_ids=c.genre_ids, part=c.character)  # fmt: skip
+
+    shown = [c for c in d.credits if c.summary.poster_url]
+    rows = []
+    # what they're known for first: a director's films before the parts they played
+    first = {"Directing": "directing", "Writing": "creator", "Creator": "creator"}.get(
+        d.known_for or "", "acting"
+    )
+    for role in sorted(("acting", "directing", "creator"), key=lambda r: r != first):
+        got = sorted((item(c) for c in shown if c.role == role), key=_newest)
+        if got:
+            rows.append(PersonRow(key=f"person_{role}", items=got[:PERSON_ROW_ITEMS]))
+    # the banner: what they're best known for (TMDB's most popular), with a wide picture
+    best: dict[tuple[str, int], PersonCredit] = {}
+    for c in sorted(shown, key=lambda c: -c.popularity):
+        guest = c.role == "acting" and c.summary.kind == "series" and (c.episodes or 0) < 5
+        if c.backdrop_url and not guest and (c.summary.kind, c.summary.tmdb_id) not in best:
+            best[(c.summary.kind, c.summary.tmdb_id)] = c
+    info = PersonInfo(**d.model_dump(exclude={"credits"}))
+    return PersonOut(source="tmdb", person=info, rows=rows,
+                     hero=[item(c) for c in list(best.values())[:HERO_ITEMS]],
+                     available=bool(rows))  # fmt: skip
 
 
 def youtube_id(url: str | None) -> str | None:

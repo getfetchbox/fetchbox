@@ -71,6 +71,35 @@ class CastMember(BaseModel):
     photo_url: str | None = None
     tmdb_id: int | None = None
     imdb_id: str | None = None  # nm…: their IMDb page
+    job: str | None = None  # crew, listed first: "director" (a movie's), "creator" (a show's)
+
+
+class PersonCredit(BaseModel):
+    """A title someone worked on, and what they did: acted ("character": their part),
+    directed, or created it (a show)."""
+
+    summary: TitleSummary
+    backdrop_url: str | None = None
+    genre_ids: list[int] = []
+    role: Literal["acting", "directing", "creator"]
+    character: str | None = None
+    popularity: float = 0.0
+    episodes: int | None = None  # a show's: in how many of its episodes
+
+
+class PersonDetail(BaseModel):
+    """Someone from a title's cast or crew: who they are, and what they've worked on."""
+
+    tmdb_id: int
+    name: str
+    photo_url: str | None = None
+    biography: str = ""
+    birthday: date | None = None
+    deathday: date | None = None
+    place_of_birth: str | None = None
+    known_for: str | None = None  # TMDB's department: Acting, Directing, Writing…
+    imdb_id: str | None = None
+    credits: list[PersonCredit] = []
 
 
 class Credit(BaseModel):

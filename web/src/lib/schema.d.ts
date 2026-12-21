@@ -4754,6 +4754,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/trending/explore/person/{person_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Explore Person
+         * @description Someone from a title's cast or crew (their TMDB id): who they are, a banner of what
+         *     they're best known for, and rows: in the library, acted in, directed, created (movies
+         *     and shows together, newest first; playing themselves, talk and reality shows left out).
+         *     Needs a TMDB key: without one, ``available`` is false.
+         */
+        get: operations["explore_person_api_v1_trending_explore_person__person_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/trending/kinds": {
         parameters: {
             query?: never;
@@ -6041,6 +6064,8 @@ export interface components {
             character?: string | null;
             /** Imdb Id */
             imdb_id?: string | null;
+            /** Job */
+            job?: string | null;
             /** Name */
             name: string;
             /** Photo Url */
@@ -9528,6 +9553,166 @@ export interface components {
             id: string;
             /** Words */
             words: string;
+        };
+        /** PersonInfo */
+        PersonInfo: {
+            /**
+             * Biography
+             * @default
+             */
+            biography: string;
+            /** Birthday */
+            birthday?: string | null;
+            /** Deathday */
+            deathday?: string | null;
+            /** Imdb Id */
+            imdb_id?: string | null;
+            /**
+             * Known For
+             * @description TMDB's department: Acting, Directing…
+             */
+            known_for?: string | null;
+            /** Name */
+            name: string;
+            /** Photo Url */
+            photo_url?: string | null;
+            /** Place Of Birth */
+            place_of_birth?: string | null;
+            /** Tmdb Id */
+            tmdb_id: number;
+        };
+        /** PersonItem */
+        PersonItem: {
+            /** Animation */
+            animation?: boolean | null;
+            /**
+             * Backdrop Url
+             * @description Its wide picture, when there's one
+             */
+            backdrop_url?: string | null;
+            /** Genre Ids */
+            genre_ids?: number[];
+            /**
+             * Has Trailer
+             * @description The banner's titles (and the same titles in the rows): whether it has a trailer to play (YouTube); null: not looked up, or the lookup failed
+             */
+            has_trailer?: boolean | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "movie" | "series";
+            /** Name */
+            name: string;
+            /** Original Language */
+            original_language?: string | null;
+            /** Original Name */
+            original_name?: string | null;
+            /**
+             * Overview
+             * @default
+             */
+            overview: string;
+            /**
+             * Part
+             * @description Acting: who they played
+             */
+            part?: string | null;
+            /** Poster Url */
+            poster_url?: string | null;
+            /** Rating */
+            rating?: number | null;
+            /** Released */
+            released?: string | null;
+            /**
+             * Title Id
+             * @description In the library already: its title
+             */
+            title_id?: string | null;
+            /** Tmdb Id */
+            tmdb_id: number;
+            /** Votes */
+            votes?: number | null;
+            /** Year */
+            year?: number | null;
+        };
+        /**
+         * PersonOut
+         * @description Someone's page: who they are; a banner of what they're best known for; rows of what's
+         *     in the library with them, then what they acted in, directed, created (movies and shows
+         *     together, newest first: the coming ones included).
+         */
+        PersonOut: {
+            /**
+             * Available
+             * @description False: nothing to browse (none could be read)
+             * @default true
+             */
+            available: boolean;
+            /**
+             * Genres
+             * @default []
+             */
+            genres: components["schemas"]["ExploreGenre"][];
+            /**
+             * Hero
+             * @default []
+             */
+            hero: components["schemas"]["PersonItem"][];
+            /**
+             * Moods
+             * @description Mood tiles (cozy, funny, ...)
+             * @default []
+             */
+            moods: components["schemas"]["ExploreGenre"][];
+            person?: components["schemas"]["PersonInfo"] | null;
+            /**
+             * Region
+             * @description The country the services' and TV rows are for (US)
+             * @default
+             */
+            region: string;
+            /**
+             * Rows
+             * @default []
+             */
+            rows: components["schemas"]["PersonRow"][];
+            /**
+             * Source
+             * @description tmdb, or open (TVmaze for shows, Wikidata for films)
+             * @default
+             */
+            source: string;
+        };
+        /** PersonRow */
+        PersonRow: {
+            /**
+             * Because
+             * @description because: the title it's like
+             * @default
+             */
+            because: string;
+            /** Items */
+            items: components["schemas"]["PersonItem"][];
+            /**
+             * Key
+             * @description trending, because (more like a title watched or added lately), complete (missing from the film series, or the shows' sequels and spin-offs, in the library), service (on a streaming service), now_playing, on_the_air, upcoming, top_rated, popular_week (without a key: shows with new episodes this week), new_releases (without a key: films out lately)
+             */
+            key: string;
+            /**
+             * Service
+             * @description service: its name (Netflix)
+             * @default
+             */
+            service: string;
+            /** Service Logo */
+            service_logo?: string | null;
+            /**
+             * Watched
+             * @description because: a title watched lately (else: added)
+             * @default false
+             */
+            watched: boolean;
         };
         /** PickIn */
         PickIn: {
@@ -25214,6 +25399,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExploreItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    explore_person_api_v1_trending_explore_person__person_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonOut"];
                 };
             };
             /** @description Validation Error */
