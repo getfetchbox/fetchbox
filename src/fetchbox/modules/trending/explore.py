@@ -545,11 +545,16 @@ class Explore:
         region = region_of(self.discovery.config.current.tmdb.language)
         today = self.today()
         if kind == "movie":
-            # One after another (Wikidata gives each address a minute of query time a minute;
-            # the three at once, with the shows' and the posters' lookups, ran out of it and
-            # all failed together), each shown as soon as it's read: out lately first
+            # First what people are reading about (Wikipedia's most read: quick, needing only
+            # Wikipedia's and Wikidata's own APIs), shown at once; then, one after another, the
+            # films out lately, coming and of the past year (Wikidata's query service: heavy
+            # queries it gives an address a minute of a minute, and some places reach too
+            # slowly; any it doesn't answer leaves those rows to the most read ones)
             key = self._key(kind)
-            got: dict[str, list[ExploreItem]] = {"new": [], "soon": [], "year": []}
+            got: dict[str, list[ExploreItem]] = {"read": [], "new": [], "soon": [], "year": []}
+            got["read"] = await _most_read(p, today)
+            if got["read"]:
+                self._partial(key, self._films_kept(kind, region, today, **got))
             day = timedelta(days=1)
             spans = {"new": (today - 120 * day, today),
                      "soon": (today + day, today + 150 * day),
@@ -557,23 +562,30 @@ class Explore:
             for name, (start, end) in spans.items():
                 got[name] = await _films(p, start, end)
                 if name != "year" and got[name]:
-                    self._partial(key, self._films_kept(kind, region, **got))
-            return self._films_kept(kind, region, **got)
+                    self._partial(key, self._films_kept(kind, region, today, **got))
+            return self._films_kept(kind, region, today, **got)
         return await self._shows_kept(p, kind, region, today)
 
     def _films_kept(
-        self, kind: Video, region: str, new: list[ExploreItem], soon: list[ExploreItem],
-        year: list[ExploreItem],
+        self, kind: Video, region: str, today: date, read: list[ExploreItem],
+        new: list[ExploreItem], soon: list[ExploreItem], year: list[ExploreItem],
     ) -> _Kept:  # fmt: skip
-        """Without a key: the films' rows, genre and mood tiles and banner, from the three lists."""
+        """Without a key: the films' rows, genre and mood tiles and banner, from the lists."""
+        # (the query service's lists not read: the most read ones out lately, and coming)
+        if not new:
+            new = [i for i in read if i.released and today - timedelta(days=120)
+                   <= i.released <= today]  # fmt: skip
+        if not soon:
+            soon = [i for i in read if i.released and i.released > today]
         rows = [
+            ExploreRow(key="trending", items=read[:ROW_ITEMS]),
             ExploreRow(key="new_releases", items=new),
             ExploreRow(key="upcoming", items=soon),
             ExploreRow(key="past_year", items=year),
         ]
         # genre tiles: each with a poster (films have no wide pictures here)
         films: dict[int, list[ExploreItem]] = {}
-        for i in [*new, *year, *soon]:
+        for i in [*read, *new, *year, *soon]:
             for g in i.genre_ids:
                 if all(x.tmdb_id != i.tmdb_id for x in films.get(g, [])):
                     films.setdefault(g, []).append(i)
@@ -590,15 +602,16 @@ class Explore:
                 continue
             used.add(pic.tmdb_id)
             genres.append(ExploreGenre(id=g, name=names[g], backdrop_url=pic.poster_url))
-        every = list({i.tmdb_id: i for i in [*new, *year, *soon]}.values())
+        every = list({i.tmdb_id: i for i in [*read, *new, *year, *soon]}.values())
         by_mood = {m: [i for i in every
                        if in_mood(m, [names[g] for g in i.genre_ids if g in names])]
                    for m in MOODS}  # fmt: skip
         taken: set[str | None] = {g.backdrop_url for g in genres}
         # the banner: films with a wide picture (their trailer's), out lately then coming;
         # posters only when none has one
-        wide = [i for i in [*new, *soon] if i.backdrop_url][:HERO_ITEMS]
-        out = ExploreOut(source="open", region=region, hero=wide or new[:HERO_ITEMS], rows=rows,
+        wide = [i for i in [*read, *new, *soon] if i.backdrop_url][:HERO_ITEMS]
+        out = ExploreOut(source="open", region=region, hero=wide or (read or new)[:HERO_ITEMS],
+                         rows=rows,
                          genres=genres[:OPEN_TILES],
                          moods=_mood_tiles(kind, by_mood, taken, poster=True))  # fmt: skip
         return _Kept(time.monotonic(), out, films, by_mood)
@@ -710,6 +723,18 @@ def trailer_still(video_id: str) -> str:
     return f"https://i.ytimg.com/vi/{video_id}/maxres2.jpg"
 
 
+async def _most_read(p: OpenProvider, today: date) -> list[ExploreItem]:
+    got: list[tuple[TitleSummary, list[str], str | None]] = []
+    for attempt in range(2):
+        try:
+            got = await p.popular_films(today)
+            break
+        except MetadataError as exc:
+            log.warning("explore.most_read_failed", error=exc.message, attempt=attempt + 1)
+            await asyncio.sleep(RETRY_AFTER)
+    return _film_items(got)
+
+
 async def _films(p: OpenProvider, start: date, end: date) -> list[ExploreItem]:
     got: list[tuple[TitleSummary, list[str], str | None]] = []
     for attempt in range(2):  # (Wikidata's query service sometimes gives up on one)
@@ -719,6 +744,10 @@ async def _films(p: OpenProvider, start: date, end: date) -> list[ExploreItem]:
         except MetadataError as exc:
             log.warning("explore.films_failed", error=exc.message, attempt=attempt + 1)
             await asyncio.sleep(RETRY_AFTER)
+    return _film_items(got)
+
+
+def _film_items(got: list[tuple[TitleSummary, list[str], str | None]]) -> list[ExploreItem]:
     # (Wikidata has films' posters, no wide pictures: a film's trailer gives one, for the
     # banner — and says it has a trailer)
     return [

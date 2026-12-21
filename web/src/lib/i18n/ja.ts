@@ -1458,7 +1458,7 @@ export const messages: Messages = {
 	explore_credit_tmdb: 'TMDB より。',
 	explore_credit_tvmaze: '番組情報：TVmaze（CC BY-SA）。',
 	explore_slow: '新着を探しています…初回は 30 秒ほどかかることがあります。',
-	explore_credit_films: '映画：Wikidata、ポスターと説明は Wikipedia より。',
+	explore_credit_films: '映画：Wikipedia（よく読まれている記事）と Wikidata、ポスターと説明は Wikipedia より。',
 	explore_moods: '気分で選ぶ',
 	explore_most_listened: '今週よく聴かれたアルバム',
 	explore_top_albums: '今のトップアルバム',

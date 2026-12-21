@@ -115,7 +115,7 @@ class PopularLists:
         client_id = self.config.current.watchlist.trakt_client_id
         if client_id is None and self.explore is not None:
             # no key at all: what Explore shows first (TVmaze's most watched shows this
-            # week, Wikidata's films out lately), the same lists the rows come from
+            # week, the films most read about on Wikipedia), the same lists the rows come from
             try:
                 out = await self.explore.get(video)
             except Exception as exc:
@@ -123,7 +123,7 @@ class PopularLists:
                 out = None
             first = out.rows[0].items if out is not None and out.rows else []
             if first:
-                source = "TVmaze" if video == "series" else "Wikidata"
+                source = "TVmaze" if video == "series" else "Wikipedia"
                 fields = set(TitleSummary.model_fields)
                 return Popular(source, items=[
                     {"summary": TitleSummary(**i.model_dump(include=fields)), "stat": None}
@@ -131,7 +131,7 @@ class PopularLists:
                 ])  # fmt: skip
         if client_id is None and self.explore is not None:
             # (the sources needing no key didn't answer this time: said so, not "add a key")
-            where = "TVmaze and Wikidata" if video == "series" else "Wikidata"
+            where = "TVmaze and Wikidata" if video == "series" else "Wikipedia and Wikidata"
             return Popular("", f"Couldn't reach {where} just now: tried again in a few minutes. "
                            "Or add a TMDB key (Settings > Posters & info) or a Trakt Client ID "
                            "(Settings > Media servers > Watchlists).")  # fmt: skip
