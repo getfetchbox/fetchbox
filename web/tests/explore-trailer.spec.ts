@@ -84,6 +84,8 @@ test('a resting mouse plays the trailer, without the Trailer button, with a soun
 	const player = card(page).locator('iframe');
 	await expect(player).toHaveAttribute('src', /\/embed\/first-trailer\?.*start=0/);
 	await expect(player).toHaveClass(/shown/); // (playing: shown over the still picture)
+	// (and the picture under it hidden: its edge showed as a thin line below the video)
+	await expect(card(page).locator('.screen img').first()).toBeHidden();
 	await expect(card(page).getByRole('button', { name: '▶ Trailer', exact: true })).toHaveCount(0);
 	const sound = card(page).locator('.sound');
 	await expect(sound).toBeVisible();
