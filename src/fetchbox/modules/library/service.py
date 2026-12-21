@@ -192,8 +192,14 @@ def _named_subtitles(video: Path) -> list[str]:
         names = [p.name for p in video.parent.iterdir() if p.is_file()]
     except OSError:
         return []
+    # another video whose name starts with this one's ("Movie.Part2.mkv" beside
+    # "Movie.mkv") keeps its own subtitles ("Movie.Part2.en.srt")
+    longer = [Path(n).stem + "." for n in names
+              if n != video.name and Path(n).suffix[1:].lower() in VIDEO_EXTS
+              and n.startswith(stem)]  # fmt: skip
     return [n[len(stem):] for n in names
-            if n.startswith(stem) and Path(n).suffix.lower() in SUBTITLE_EXTS]  # fmt: skip
+            if n.startswith(stem) and Path(n).suffix.lower() in SUBTITLE_EXTS
+            and not any(n.startswith(o) for o in longer)]  # fmt: skip
 
 
 def _season_on_disk(show: Path, season: int) -> str | None:
@@ -2283,6 +2289,9 @@ class LibraryService:
                     {"file_id": p["file_id"], "current": p["current"], "error": exc.message}
                 )
                 continue
+            # subtitles named after it go along too, recorded or not ("Movie.en.srt" a
+            # library scan found beside "Movie.mkv"): looked for before it moves
+            named = await asyncio.to_thread(_named_subtitles, src)
             try:
                 # a file the torrent still seeds from moves through the engine
                 if not await self.downloads.move_seeding_file(str(src), str(dst)):
@@ -2298,7 +2307,9 @@ class LibraryService:
                 if mf is not None:
                     mf.relative_path = p["new"]
                     await s.commit()
-            if suffixes := (await self._sidecar_suffixes([p["file_id"]])).get(p["file_id"]):
+            suffixes = (await self._sidecar_suffixes([p["file_id"]])).get(p["file_id"], [])
+            suffixes += [x for x in named if x not in suffixes]
+            if suffixes:
                 await self._move_sidecar_files(root, p["current"], p["new"], suffixes)
             renamed.append(p)
             await self.bus.emit(  # one per file (Activity skips it: library.renamed sums up)
