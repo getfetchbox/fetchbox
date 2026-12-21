@@ -241,3 +241,26 @@ test("Add's search results: the status as an icon alone, its words the hover tex
 	const box = await mark.boundingBox();
 	expect(Math.abs(box!.width - box!.height)).toBeLessThan(2); // (a circle, no words)
 });
+
+test("search results (Trending's list too: the same card): Downloadable beside the name, as a status is, never on the poster", async ({ page }) => {
+	const checks: string[] = [];
+	await serve(page, {
+		...api(checks),
+		'discovery/search': [{ ...movie(201, 'Ready Film'), title_id: null }, { ...movie(202, 'Owned Film'), title_id: 't-owned' }],
+		titles: { items: [{ id: 't-owned', kind: 'movie', tmdb_id: 202, name: 'Owned Film', wanted: [{ state: 'acquired', monitored: true }], episodes: null, albums: null, items: null, available_from: null }], next_cursor: null }
+	});
+	await page.goto('/add');
+	await page.getByPlaceholder(/Movie title/).fill('Film');
+	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	const ready = page.locator('.result', { hasText: 'Ready Film' });
+	const mark = ready.locator('.status-at .smark.ready');
+	await expect(mark).toBeVisible();
+	await expect(mark).toHaveAttribute('title', /^Downloadable · 120 seeders · seen/);
+	await expect(ready.locator('.art .ready')).toHaveCount(0);
+	const box = await mark.boundingBox();
+	expect(Math.abs(box!.width - box!.height)).toBeLessThan(2); // (the icon alone, as the others)
+	// one that's here: its own status in that place, and no arrow anywhere on it
+	const owned = page.locator('.result', { hasText: 'Owned Film' });
+	await expect(owned.locator('.status-at .smark.acquired')).toBeVisible();
+	await expect(owned.locator('.ready')).toHaveCount(0);
+});
