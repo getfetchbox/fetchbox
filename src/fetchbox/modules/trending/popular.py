@@ -46,6 +46,7 @@ class PopularLists:
         self.media = media
         self.transport: Any = None  # tests: fake Trakt / ListenBrainz
         self.plugins: Any = None  # plugin kinds' titles (their popular(); set when plugins are on)
+        self.explore: Any = None  # Explore: without TMDB or Trakt, its first row (no key needed)
         self._kept: dict[tuple[str, str], tuple[float, Popular]] = {}
 
     async def owned(self, kind: str) -> dict[str, str]:
@@ -112,6 +113,28 @@ class PopularLists:
                 return Popular("TMDB", f"TMDB: {exc}")
             return Popular("TMDB", items=[{"summary": s, "stat": None} for s in found])
         client_id = self.config.current.watchlist.trakt_client_id
+        if client_id is None and self.explore is not None:
+            # no key at all: what Explore shows first (TVmaze's most watched shows this
+            # week, Wikidata's films out lately), the same lists the rows come from
+            try:
+                out = await self.explore.get(video)
+            except Exception as exc:
+                log.warning("trending.open_popular_failed", kind=kind, error=repr(exc))
+                out = None
+            first = out.rows[0].items if out is not None and out.rows else []
+            if first:
+                source = "TVmaze" if video == "series" else "Wikidata"
+                fields = set(TitleSummary.model_fields)
+                return Popular(source, items=[
+                    {"summary": TitleSummary(**i.model_dump(include=fields)), "stat": None}
+                    for i in first
+                ])  # fmt: skip
+        if client_id is None and self.explore is not None:
+            # (the sources needing no key didn't answer this time: said so, not "add a key")
+            where = "TVmaze and Wikidata" if video == "series" else "Wikidata"
+            return Popular("", f"Couldn't reach {where} just now: tried again in a few minutes. "
+                           "Or add a TMDB key (Settings > Posters & info) or a Trakt Client ID "
+                           "(Settings > Media servers > Watchlists).")  # fmt: skip
         if client_id is None:
             return Popular(
                 "", "Add a TMDB key (Settings > Posters & info) or a Trakt "

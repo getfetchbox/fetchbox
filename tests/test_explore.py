@@ -61,6 +61,7 @@ class FakeOpen(OpenProvider):
     def __init__(self) -> None:
         super().__init__()
         self.film_fails = 0
+        self.show_fails = 0
         self.asked: list[tuple[date, date]] = []
         self.trailers = True  # (every other film has a trailer on YouTube)
 
@@ -75,6 +76,9 @@ class FakeOpen(OpenProvider):
         ]
 
     async def shows_tmdb(self, shows: list[dict[str, Any]]) -> dict[int, int]:
+        if self.show_fails:
+            self.show_fails -= 1
+            raise MetadataError("unavailable", "Wikidata unreachable: ReadTimeout")
         return {s["id"]: 5000 + s["id"] for s in shows if s["id"] != 41}
 
     async def show_background(self, maze_id: int) -> str | None:
@@ -173,7 +177,8 @@ async def test_without_a_key_films_from_wikidata(monkeypatch: pytest.MonkeyPatch
     out = await e.get("movie")
     assert [r.key for r in out.rows] == ["new_releases", "upcoming", "past_year"]
     assert all(i.poster_url for r in out.rows for i in r.items)  # (none without a poster)
-    assert p.asked[0] == p.asked[1] == (date(2026, 8, 14), date(2026, 12, 12))
+    # (the three lists asked at once; the one that failed, asked again)
+    assert p.asked.count((date(2026, 8, 14), date(2026, 12, 12))) == 2 and len(p.asked) == 4
     # the banner: films with a wide picture only, their trailer's (and so: with a trailer)
     assert out.hero and all(
         h.backdrop_url == f"https://i.ytimg.com/vi/yt{h.tmdb_id}/maxres2.jpg" and h.has_trailer
@@ -368,3 +373,47 @@ def test_genre_tiles_show_their_genre_best() -> None:
     )
     # a genre known by its name only (TVmaze's): its clashes by name
     assert ex.genre_id("Horror") in ex.clash_ids("series", ex.genre_id("Children"), "Children")
+
+
+async def test_without_a_key_shows_are_asked_again_when_wikidata_gives_up_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """TV without a key needs Wikidata (TVmaze's shows -> TMDB ids); busy with the films'
+    lists it may give up once: asked again, so the rows aren't empty (and Add doesn't fall
+    back to "add a TMDB key")."""
+    monkeypatch.setattr(ex, "RETRY_AFTER", 0)
+    p = FakeOpen()
+    p.show_fails = 1
+    out = await explore(p).get("series")
+    assert out.available and out.rows[0].key == "popular_week" and out.rows[0].items
+
+
+async def test_without_a_key_popular_is_explores_first_row(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No TMDB key, no Trakt: Trending's Popular list is TVmaze's / Wikidata's (Explore's own
+    first row); when they don't answer, it says so (and what a key would add)."""
+    from fetchbox.modules.trending.popular import PopularLists
+
+    monkeypatch.setattr(ex, "RETRY_AFTER", 0)
+    p = FakeOpen()
+    e = explore(p)
+    config = SimpleNamespace(
+        current=SimpleNamespace(watchlist=SimpleNamespace(trakt_client_id=None))
+    )
+    lists = PopularLists(config, e.discovery, e.media)  # type: ignore[arg-type]
+    lists.explore = e
+    tv = await lists.get("series", "week")
+    assert tv.source == "TVmaze" and tv.items and tv.items[0]["summary"].name == "S0"
+    films = await lists.get("movie", "week")
+    assert films.source == "Wikidata" and films.items
+    # nothing read (offline): said so, with what a key would add
+    p2 = FakeOpen()
+    p2.show_fails = 9
+    e2 = explore(p2)
+    lists2 = PopularLists(config, e2.discovery, e2.media)  # type: ignore[arg-type]
+    lists2.explore = e2
+    none = await lists2.get("series", "week")
+    assert none.source == "" and none.items == []
+    assert (
+        none.note.startswith("Couldn't reach TVmaze and Wikidata just now")
+        and "TMDB key" in none.note
+    )

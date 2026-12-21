@@ -460,10 +460,13 @@ class Explore:
         region = region_of(self.discovery.config.current.tmdb.language)
         today = self.today()
         if kind == "movie":
-            # (one after another: Wikidata answers each better alone)
-            new = await _films(p, today - timedelta(days=120), today)
-            soon = await _films(p, today + timedelta(days=1), today + timedelta(days=150))
-            year = await _films(p, today - timedelta(days=480), today - timedelta(days=121))
+            # (the three at once: each takes Wikidata ~13 s, together no longer than one;
+            # one after another, a fresh install's first visit waited ~40 s)
+            new, soon, year = await asyncio.gather(
+                _films(p, today - timedelta(days=120), today),
+                _films(p, today + timedelta(days=1), today + timedelta(days=150)),
+                _films(p, today - timedelta(days=480), today - timedelta(days=121)),
+            )
             rows = [
                 ExploreRow(key="new_releases", items=new),
                 ExploreRow(key="upcoming", items=soon),
@@ -515,10 +518,14 @@ class Explore:
                 if service:
                     per_service[service] = per_service.get(service, 0) + 1
         popular = chosen
-        try:
-            tmdb_ids = await p.shows_tmdb(popular)
-        except MetadataError:
-            tmdb_ids = {}
+        tmdb_ids: dict[int, int] = {}
+        for attempt in range(2):  # (Wikidata, busy with the films' lists, may give up once)
+            try:
+                tmdb_ids = await p.shows_tmdb(popular)
+                break
+            except MetadataError as exc:
+                log.warning("explore.shows_failed", error=exc.message, attempt=attempt + 1)
+                await asyncio.sleep(RETRY_AFTER)
         known = [s for s in popular if s["id"] in tmdb_ids and s.get("image")]
 
         def item(s: dict[str, Any]) -> ExploreItem:
@@ -539,9 +546,12 @@ class Explore:
             if fits:
                 tiles[g] = min(fits, key=lambda s: tile_fit(
                     gid, [genre_id(x) for x in s.get("genres") or []], clash))  # fmt: skip
-        for s in [*known[:HERO_ITEMS], *tiles.values()]:
-            if items[s["id"]].backdrop_url is None:
-                items[s["id"]].backdrop_url = await p.show_background(s["id"])
+        # (all at once: about a dozen of TVmaze's quick answers, well within its limits)
+        need = list({s["id"]: s for s in [*known[:HERO_ITEMS], *tiles.values()]
+                     if items[s["id"]].backdrop_url is None})  # fmt: skip
+        for sid, picture in zip(need, await asyncio.gather(*(p.show_background(i) for i in need)),
+                                strict=True):  # fmt: skip
+            items[sid].backdrop_url = picture
         hero = [items[s["id"]] for s in known if items[s["id"]].backdrop_url][:HERO_ITEMS]
         rows = [ExploreRow(key="popular_week", items=[items[s["id"]] for s in known][:ROW_ITEMS])]
         by_service: dict[str, list[ExploreItem]] = {}
