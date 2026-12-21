@@ -256,6 +256,7 @@ def create_app(
 
         app.state.popular = PopularLists(config, discovery, media)
         app.state.explore = Explore(discovery, media)
+        app.state.explore.data_dir = settings.data_dir  # (the lists, saved for a restart)
         # (no TMDB key or Trakt: Popular is Explore's own first row, TVmaze's or Wikidata's)
         app.state.popular.explore = app.state.explore
         from fetchbox.modules.discovery.related import Related
@@ -271,6 +272,7 @@ def create_app(
 
         # (Downloadable marks on posters: the feeds Trending reads, and titles checked)
         app.state.ready = Ready(db, trending, releases, discovery)
+        app.state.ready.explore = app.state.explore  # (without a key: its lists read first)
         downloads = DownloadsService(
             db,
             bus,

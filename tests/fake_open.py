@@ -85,6 +85,11 @@ JA_LABELS = {"Q1": "デューン 砂の惑星PART2", "Q10": "SF映画", "Q50": "
 JA_SITELINKS = {"Q1": {"jawiki": {"title": "デューン 砂の惑星PART2"}}}
 
 
+# items by an id they have (Wikidata's search: haswbstatement)
+ITEMS_BY = {("P4947", "693134"): "Q1", ("P4983", "95396"): "Q50", ("P4947", "438631"): "Q3",
+            ("P345", "tt15239678"): "Q1", ("P345", "tt11280740"): "Q50"}  # fmt: skip
+
+
 class FakeOpen:
     def __init__(self, japanese: bool = False) -> None:
         self.requests: list[httpx.Request] = []
@@ -107,6 +112,10 @@ class FakeOpen:
                 hits = [{"id": k, "label": "x"} for k in ("Q2", "Q1")
                         if q["search"].lower() in "dune: part two"]  # fmt: skip
                 return ok({"search": hits})
+            if action == "query" and q["srsearch"].startswith("haswbstatement:"):
+                prop, _, value = q["srsearch"].removeprefix("haswbstatement:").partition("=")
+                qid = ITEMS_BY.get((prop, value))
+                return ok({"query": {"search": [{"title": qid}] if qid else []}})
             if action == "query":
                 return ok(
                     {
@@ -139,9 +148,7 @@ class FakeOpen:
                 )
                 return ok({"results": {"bindings": rows}})
             m = re.search(r'wdt:(P\d+) "([^"]+)"', query)
-            found = {("P4947", "693134"): "Q1", ("P4983", "95396"): "Q50", ("P4947", "438631"): "Q3",
-                     ("P345", "tt15239678"): "Q1", ("P345", "tt11280740"): "Q50"}  # fmt: skip
-            qid = found.get((m.group(1), m.group(2))) if m else None
+            qid = ITEMS_BY.get((m.group(1), m.group(2))) if m else None
             rows = [{"item": {"value": f"http://www.wikidata.org/entity/{qid}"}}] if qid else []
             return ok({"results": {"bindings": rows}})
         if host == "ja.wikipedia.org" and path.startswith("/api/rest_v1/page/summary/"):

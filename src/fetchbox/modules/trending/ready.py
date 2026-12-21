@@ -131,6 +131,7 @@ class Ready:
         self._warm_gate = asyncio.Semaphore(WARM_AT_ONCE)
         self._started: list[float] = []  # when the last minute's new checks started
         self.today: Any = date.today  # tests: a fixed day
+        self.explore: Any = None  # Explore: without a key, its lists are read first
 
     # ---- what's known -------------------------------------------------------------------------
 
@@ -315,6 +316,10 @@ class Ready:
         if ctx is None:
             return None
         episode = ""
+        if kind != "music" and self.explore is not None:
+            # (without a key the title's details come from Wikidata, which the lists Add
+            # shows are being read from: they go first)
+            await self.explore.settled(kind)
         if kind == "music":
             artist, album = key[1], key[2]
             target = Target("music", (artist,), album=album)

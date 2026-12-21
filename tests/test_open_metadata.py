@@ -275,3 +275,73 @@ async def test_a_film_in_several_series_gets_its_own_the_smallest() -> None:
         assert await p.movie_series(10193) == ("Toy Story", [862, 863, 10193, 301528])
     finally:
         await p.aclose()
+
+
+async def test_the_films_people_are_reading_about() -> None:
+    """Without a key, Trending this week: Wikipedia's most read of the last days that are
+    films TMDB knows (by their short descriptions, then their TMDB ids), the most read
+    first; the newest day's list may not be out yet. Never Wikidata's query service."""
+    from datetime import date
+
+    from tests.fake_open import _time, _val
+
+    def top(day: str, articles: list[tuple[str, int]]) -> dict[str, Any]:
+        return {"items": [{"articles": [{"article": a, "views": v} for a, v in articles]}]}
+
+    days = {
+        "2026/12/19": top("19", [("Main_Page", 9_000_000), ("Home_Alone", 300_000),
+                                 ("Taylor_Swift", 250_000), ("Special:Search", 99_000),
+                                 ("Zootopia_2", 200_000), ("Chris_Columbus_(filmmaker)", 80_000)]),
+        "2026/12/18": top("18", [("Zootopia_2", 250_000), ("Home_Alone", 100_000),
+                                 ("The_Novel", 50_000)]),
+    }  # fmt: skip
+    pages = {
+        "Home Alone": ("Q105031", "1990 film by Chris Columbus"),
+        "Zootopia 2": ("Q116764712", "2025 film by Jared Bush and Byron Howard"),
+        "Taylor Swift": ("Q26876", "American singer-songwriter (born 1989)"),
+        "Chris Columbus (filmmaker)": ("Q75079", "American film director"),
+        "The Novel": ("Q999", "2026 film"),  # (a film TMDB doesn't know: left out)
+    }
+    entities = {
+        "Q105031": {"labels": {"en": {"value": "Home Alone"}}, "claims": {
+            "P4947": [_val("771")], "P577": [_val(_time("1990-11-10"))]}},
+        "Q116764712": {"labels": {"en": {"value": "Zootopia 2"}}, "claims": {
+            "P4947": [_val("1084242")], "P577": [_val(_time("2025-11-13"))],
+            "P1651": [_val("zoo2")]}},
+        "Q999": {"labels": {"en": {"value": "The Novel"}}, "claims": {}},
+    }  # fmt: skip
+    hosts: list[str] = []
+
+    def handle(req: httpx.Request) -> httpx.Response:
+        hosts.append(req.url.host)
+        q = req.url.params
+        if req.url.host == "wikimedia.org":
+            day = req.url.path.rsplit("all-access/", 1)[-1]
+            return httpx.Response(200, json=days[day]) if day in days else httpx.Response(404)
+        if req.url.host == "en.wikipedia.org" and q.get("prop") == "pageprops":
+            asked = q["titles"].split("|")
+            assert "Main Page" not in asked and not any(":" in t for t in asked)
+            out = {str(n): {"title": t, "pageprops": {"wikibase_item": pages[t][0],
+                                                      "wikibase-shortdesc": pages[t][1]}}
+                   for n, t in enumerate(asked) if t in pages}  # fmt: skip
+            return httpx.Response(200, json={"query": {"pages": out}})
+        if req.url.host == "en.wikipedia.org":  # (posters and first lines)
+            out = {str(n): {"title": t, "extract": f"{t} is a film.",
+                            "thumbnail": {"source": f"https://upload/{n}.jpg"}}
+                   for n, t in enumerate(q["titles"].split("|"))}  # fmt: skip
+            return httpx.Response(200, json={"query": {"pages": out}})
+        if req.url.host == "www.wikidata.org":
+            ids = q["ids"].split("|")
+            return httpx.Response(200, json={"entities": {i: entities.get(i, {"claims": {}})
+                                                          for i in ids}})  # fmt: skip
+        return httpx.Response(404)
+
+    p = OpenProvider(transport=httpx.MockTransport(handle))
+    got = await p.popular_films(date(2026, 12, 21))
+    await p.aclose()
+    # (Zootopia 2: 450,000 views over the two days; Home Alone 400,000)
+    assert [(s.name, s.tmdb_id) for s, _, _ in got] == [("Zootopia 2", 1084242),
+                                                        ("Home Alone", 771)]  # fmt: skip
+    zoo = got[0]
+    assert zoo[0].released == date(2025, 11, 13) and zoo[0].poster_url and zoo[2] == "zoo2"
+    assert "query.wikidata.org" not in hosts

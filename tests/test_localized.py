@@ -208,6 +208,9 @@ async def test_a_language_with_a_region(monkeypatch: pytest.MonkeyPatch) -> None
         if req.url.host == "query.wikidata.org":
             return httpx.Response(200, json={"results": {"bindings": [
                 {"item": {"value": "http://www.wikidata.org/entity/Q83495"}}]}})  # fmt: skip
+        if req.url.host == "www.wikidata.org" and q.get("list") == "search":  # (by its TMDB id)
+            assert q["srsearch"] == "haswbstatement:P4947=603"
+            return httpx.Response(200, json={"query": {"search": [{"title": "Q83495"}]}})
         if req.url.host == "www.wikidata.org":
             assert q["languages"] == "pt-br|pt" and q.get("sitefilter", "ptwiki") == "ptwiki"
             return httpx.Response(200, json={"entities": {"Q83495": {

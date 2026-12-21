@@ -1456,7 +1456,7 @@ export const messages: Messages = {
 	explore_credit_tmdb: 'Данные TMDB.',
 	explore_credit_tvmaze: 'Телепрограмма: TVmaze (CC BY-SA).',
 	explore_slow: 'Ищем новинки… в первый раз это может занять полминуты.',
-	explore_credit_films: 'Фильмы: Wikidata, постеры и описания из Википедии.',
+	explore_credit_films: 'Фильмы: Википедия (что читают чаще всего) и Wikidata, постеры и описания из Википедии.',
 	explore_moods: 'Под настроение',
 	explore_most_listened: 'Самое слушаемое за неделю',
 	explore_top_albums: 'Топ альбомов сейчас',

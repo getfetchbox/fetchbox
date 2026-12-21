@@ -17,11 +17,12 @@ import asyncio
 import html
 import re
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, ClassVar
 from urllib.parse import quote, unquote
 
 import httpx
+import structlog
 from pydantic import BaseModel
 
 from fetchbox.core.providers import TestResult, registry
@@ -44,6 +45,7 @@ from fetchbox.providers.metadata import (
 
 TVMAZE = "https://api.tvmaze.com"
 WIKIDATA_API = "https://www.wikidata.org/w/api.php"
+log = structlog.get_logger(__name__)
 WIKIDATA_SPARQL = "https://query.wikidata.org/sparql"
 WIKIPEDIA_SUMMARY = "https://en.wikipedia.org/api/rest_v1/page/summary/"
 WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
@@ -54,6 +56,22 @@ TIMEOUT = httpx.Timeout(20.0, connect=8.0)
 USER_AGENT = "Fetchbox (https://github.com/getfetchbox/fetchbox; self-hosted media manager)"
 MAX_CAST = 12
 BROWSE_TIMEOUT = 60.0  # seconds: browsing's slower Wikidata queries (in the background)
+# Wikidata's query service gives each address a minute of query time a minute (more: 429,
+# saying how long to wait): browsing's heavy queries go one at a time, and a 429 is waited out
+BROWSE_TRIES = 3
+BROWSE_WAIT_MAX = 60.0  # s: the longest a 429's Retry-After is waited for
+# Without a key, the films people are reading about: Wikipedia's most read (the last few
+# days' lists), the ones that are films by their short descriptions
+PAGEVIEWS_TOP = "https://wikimedia.org/api/rest_v1/metrics/pageviews/top/en.wikipedia/all-access/"
+POPULAR_DAYS = 7  # (a week: "Trending this week")
+POPULAR_ARTICLES = 500  # the most read looked at (of each day's 1000)
+_FILM = re.compile(r"\bfilm\b", re.I)
+_NOT_FILM = re.compile(
+    r"\b(director|actor|actress|producer|series|festival|studio|company|character|franchise|"
+    r"soundtrack|awards?|critic|screenwriter|composer|editor|filmmaker|cinematographer|"
+    r"season|episode|distributor|magazine|genre|movement|format|camera)\b",
+    re.I,
+)
 TVMAZE_GAP = 0.5  # seconds between TVmaze requests (its limit: 20 in 10 seconds)
 
 # Wikidata properties
@@ -193,6 +211,7 @@ class OpenProvider(MetadataProvider):
         )  # fmt: skip
         self._tvmaze_lock = asyncio.Lock()
         self._tvmaze_last = 0.0
+        self._browse_lock = asyncio.Lock()  # (Wikidata: browsing's heavy queries, one at a time)
         self._ids: dict[tuple[str, str], str | None] = {}  # (property, value) -> Wikidata item
 
     async def aclose(self) -> None:
@@ -207,6 +226,7 @@ class OpenProvider(MetadataProvider):
         *,
         _headers: dict[str, str] | None = None,
         _timeout: float | None = None,
+        _wait_max: float = 10.0,
         **params: Any,
     ) -> Any:
         for attempt in range(2):
@@ -226,7 +246,7 @@ class OpenProvider(MetadataProvider):
                     wait = float(r.headers.get("Retry-After", "2"))
                 except ValueError:
                     wait = 2.0
-                await asyncio.sleep(min(max(wait, 0.5), 10.0))
+                await asyncio.sleep(min(max(wait, 0.5), _wait_max))
                 continue
             break
         if r.status_code == 404:
@@ -253,8 +273,20 @@ class OpenProvider(MetadataProvider):
     async def _sparql(self, query: str, *, slow: bool = False) -> list[dict[str, Any]]:
         """A Wikidata query's rows (``slow``: one that may take a while, browsing's, in the
         background: up to a minute)."""
-        data = await self._get(WIKIDATA_SPARQL, "Wikidata", query=query, format="json",
-                               _timeout=BROWSE_TIMEOUT if slow else None)  # fmt: skip
+        if not slow:
+            data = await self._get(WIKIDATA_SPARQL, "Wikidata", query=query, format="json")
+        else:
+            async with self._browse_lock:
+                for attempt in range(BROWSE_TRIES):
+                    try:
+                        data = await self._get(WIKIDATA_SPARQL, "Wikidata", query=query,
+                                               format="json", _timeout=BROWSE_TIMEOUT,
+                                               _wait_max=BROWSE_WAIT_MAX)  # fmt: skip
+                        break
+                    except MetadataError as exc:
+                        if exc.kind != "rate_limited" or attempt == BROWSE_TRIES - 1:
+                            raise
+                        log.info("open.wikidata_busy", attempt=attempt + 1)
         return [{k: v.get("value") for k, v in b.items()}
                 for b in (data.get("results") or {}).get("bindings") or []]  # fmt: skip
 
@@ -273,12 +305,17 @@ class OpenProvider(MetadataProvider):
         return out
 
     async def _item_by(self, prop: str, value: str) -> str | None:
-        """The Wikidata item with this id (e.g. P4947 "693134"), or None."""
+        """The Wikidata item with this id (e.g. P4947 "693134"), or None: by Wikidata's own
+        search (quick everywhere; the query service can be slow to reach)."""
         key = (prop, value)
         if key not in self._ids:
-            safe = value.replace('"', "")
-            rows = await self._sparql(f'SELECT ?item WHERE {{ ?item wdt:{prop} "{safe}" }} LIMIT 1')
-            self._ids[key] = rows[0]["item"].rsplit("/", 1)[-1] if rows else None
+            safe = value.replace('"', "").strip()
+            data = await self._get(WIKIDATA_API, "Wikidata", action="query", list="search",
+                                   srsearch=f"haswbstatement:{prop}={safe}", srnamespace=0,
+                                   srlimit=1, format="json")  # fmt: skip
+            hits = (data.get("query") or {}).get("search") or []
+            title = str(hits[0].get("title") or "") if hits else ""
+            self._ids[key] = title if re.fullmatch(r"Q\d+", title) else None
         return self._ids[key]
 
     async def test(self) -> TestResult:
@@ -456,8 +493,79 @@ class OpenProvider(MetadataProvider):
           ?item rdfs:label ?name. FILTER(LANG(?name) = "en")
           ?article schema:about ?item; schema:isPartOf <https://en.wikipedia.org/>.
         }} GROUP BY ?item ?tmdb ?links ?name ?article ORDER BY DESC(?links) LIMIT {limit}"""
-        rows = [r for r in await self._sparql(query, slow=True) if (r.get("tmdb") or "").isdigit()]
-        pages = {unquote(r["article"].rsplit("/", 1)[-1]).replace("_", " "): r for r in rows}
+        rows = [{**r, "page": unquote(r["article"].rsplit("/", 1)[-1]).replace("_", " ")}
+                for r in await self._sparql(query, slow=True)
+                if (r.get("tmdb") or "").isdigit()]  # fmt: skip
+        return await self._films_out(rows)
+
+    async def popular_films(
+        self, today: date, limit: int = 40
+    ) -> list[tuple[TitleSummary, list[str], str | None]]:
+        """The films people are reading about: the English Wikipedia's most read articles of
+        the last few days (Wikimedia's daily list) that are films TMDB knows, the most read
+        first. Only Wikipedia's and Wikidata's quick APIs, never the query service (which
+        some places reach too slowly for its heavy queries). As ``films_between``."""
+        views: dict[str, int] = {}
+        days = 0
+        for back in range(1, 8):  # (a day's list comes out the day after, or later)
+            if days >= POPULAR_DAYS:
+                break
+            day = today - timedelta(days=back)
+            try:
+                data = await self._get(f"{PAGEVIEWS_TOP}{day:%Y/%m/%d}", "Wikipedia")
+            except MetadataError as exc:
+                if exc.kind == "not_found":
+                    continue
+                raise
+            days += 1
+            for a in (data.get("items") or [{}])[0].get("articles") or []:
+                name = str(a.get("article") or "").replace("_", " ")
+                if name and ":" not in name and name != "Main Page":
+                    views[name] = views.get(name, 0) + int(a.get("views") or 0)
+        if not days:
+            raise MetadataError("unavailable", "Wikipedia's most read lists: none lately")
+        top = sorted(views, key=lambda n: -views[n])[:POPULAR_ARTICLES]
+        # which are films (by their short descriptions: "1990 film by Chris Columbus")
+        films: dict[str, tuple[str, int]] = {}  # Wikidata item -> (Wikipedia page, views)
+        for i in range(0, len(top), 50):
+            data = await self._get(
+                WIKIPEDIA_API, "Wikipedia", action="query", format="json", redirects=1,
+                prop="pageprops", ppprop="wikibase_item|wikibase-shortdesc",
+                titles="|".join(top[i:i + 50]),
+            )  # fmt: skip
+            q = data.get("query") or {}
+            moved = {m.get("to"): m.get("from")
+                     for m in (q.get("redirects") or []) + (q.get("normalized") or [])}  # fmt: skip
+            for page in (q.get("pages") or {}).values():
+                pp = page.get("pageprops") or {}
+                desc, qid = pp.get("wikibase-shortdesc") or "", pp.get("wikibase_item")
+                if qid and _FILM.search(desc) and not _NOT_FILM.search(desc):
+                    title = page.get("title") or ""
+                    seen = views.get(title) or views.get(moved.get(title) or "", 0)
+                    if qid not in films or films[qid][1] < seen:
+                        films[qid] = (title, seen)
+        order = sorted(films, key=lambda q: -films[q][1])
+        found = await self._entities(order, "labels|claims")
+        rows: list[dict[str, Any]] = []
+        for qid in order:
+            e = found.get(qid) or {}
+            tmdb = _first(e, P_TMDB_MOVIE)
+            if not (isinstance(tmdb, str) and tmdb.isdigit()):
+                continue  # (not one TMDB knows: it couldn't be added)
+            days_out = [d for v in _values(e, P_DATE) if (d := _wd_date(v))]
+            rows.append({"item": qid, "tmdb": tmdb, "page": films[qid][0],
+                         "name": _label(e.get("labels")) or films[qid][0],
+                         "date": min(days_out).isoformat() if days_out else None})  # fmt: skip
+            if len(rows) >= limit:
+                break
+        return await self._films_out(rows, found)
+
+    async def _films_out(
+        self, rows: list[dict[str, Any]], entities: dict[str, Any] | None = None
+    ) -> list[tuple[TitleSummary, list[str], str | None]]:
+        """Films (their Wikidata item, TMDB id, name, first day out and English Wikipedia
+        page) with their posters and first lines from Wikipedia, genres and trailers."""
+        pages = {r["page"]: r for r in rows}
         about: dict[str, dict[str, Any]] = {}
         names = list(pages)
         for i in range(0, len(names), 20):  # (Wikipedia: 20 first lines at a time)
@@ -478,7 +586,8 @@ class OpenProvider(MetadataProvider):
             for page in (q.get("pages") or {}).values():
                 title = page.get("title") or ""
                 about[moved.get(title, title)] = page
-        genres, trailers = await self._film_facts([r["item"].rsplit("/", 1)[-1] for r in rows])
+        genres, trailers = await self._film_facts([r["item"].rsplit("/", 1)[-1] for r in rows],
+                                                  entities)  # fmt: skip
         out: list[tuple[TitleSummary, list[str], str | None]] = []
         for name, r in pages.items():
             page = about.get(name) or {}
@@ -492,11 +601,14 @@ class OpenProvider(MetadataProvider):
                 trailers.get(r["item"].rsplit("/", 1)[-1])))  # fmt: skip
         return out
 
-    async def _film_facts(self, qids: list[str]) -> tuple[dict[str, list[str]], dict[str, str]]:
+    async def _film_facts(
+        self, qids: list[str], entities: dict[str, Any] | None = None
+    ) -> tuple[dict[str, list[str]], dict[str, str]]:
         """Films' genres in plain words ("superhero film": Action), and their trailers' YouTube
-        ids, by Wikidata item (one read of their claims for both)."""
+        ids, by Wikidata item (one read of their claims for both; ``entities``: read already)."""
         try:
-            films = await self._entities(qids, "claims")
+            films = ({q: entities[q] for q in qids if q in entities} if entities is not None
+                     else await self._entities(qids, "claims"))  # fmt: skip
             kinds = {qid: [g for v in _values(e, P_GENRE) if (g := _qid(v))]
                      for qid, e in films.items()}  # fmt: skip
             trailers = {qid: t for qid, e in films.items()

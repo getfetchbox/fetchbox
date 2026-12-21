@@ -1444,7 +1444,7 @@ export const en = {
 	explore_credit_tmdb: 'From TMDB.',
 	explore_credit_tvmaze: 'TV listings from TVmaze (CC BY-SA).',
 	explore_slow: 'Finding what\'s new… the first time can take half a minute.',
-	explore_credit_films: 'Films from Wikidata, with posters and descriptions from Wikipedia.',
+	explore_credit_films: 'Films from Wikipedia (what people are reading about) and Wikidata, with posters and descriptions from Wikipedia.',
 	explore_moods: 'Moods',
 	explore_most_listened: 'Most listened this week',
 	explore_top_albums: 'Top albums now',

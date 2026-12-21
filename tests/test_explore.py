@@ -64,6 +64,8 @@ class FakeOpen(OpenProvider):
         self.show_fails = 0
         self.asked: list[tuple[date, date]] = []
         self.trailers = True  # (every other film has a trailer on YouTube)
+        self.read_fails = 0
+        self.read_asked = 0
 
     async def schedule_shows(self, days: list[date], *, web: bool, country: str = "US") -> Any:
         if not web:
@@ -83,6 +85,18 @@ class FakeOpen(OpenProvider):
 
     async def show_background(self, maze_id: int) -> str | None:
         return f"https://maze/wide/{maze_id}.jpg"
+
+    async def popular_films(self, today: date, limit: int = 40) -> Any:
+        """Wikipedia's most read films: two out lately, two coming, two older."""
+        self.read_asked += 1
+        if self.read_fails:
+            self.read_fails -= 1
+            raise MetadataError("unavailable", "Wikipedia unreachable: ReadTimeout")
+        when = [today - timedelta(days=9), today - timedelta(days=30), today + timedelta(days=5),
+                today + timedelta(days=40), date(1990, 11, 10), date(2003, 11, 7)]  # fmt: skip
+        return [(summary(900 + i, overview="Read about.", released=d), ["Comedy", "Family"],
+                 f"yt{900 + i}" if i == 0 and self.trailers else None)
+                for i, d in enumerate(when)]  # fmt: skip
 
     async def films_between(self, start: date, end: date, limit: int = 30) -> Any:
         self.asked.append((start, end))
@@ -174,10 +188,14 @@ async def test_without_a_key_films_from_wikidata(monkeypatch: pytest.MonkeyPatch
     p = FakeOpen()
     p.film_fails = 1  # (the first ask fails: asked again)
     e = explore(p)
+    first = await e.get("movie")  # (shown once the first list is read; the rest follow)
+    assert first.rows and first.rows[0].key == "trending"
+    await e.settled("movie")
     out = await e.get("movie")
-    assert [r.key for r in out.rows] == ["new_releases", "upcoming", "past_year"]
+    assert [r.key for r in out.rows] == ["trending", "new_releases", "upcoming", "past_year"]
+    assert [i.tmdb_id for i in out.rows[0].items][:2] == [900, 901]  # (the most read first)
     assert all(i.poster_url for r in out.rows for i in r.items)  # (none without a poster)
-    # (the three lists asked at once; the one that failed, asked again)
+    # (the three lists asked one after another; the one that failed, asked again)
     assert p.asked.count((date(2026, 8, 14), date(2026, 12, 12))) == 2 and len(p.asked) == 4
     # the banner: films with a wide picture only, their trailer's (and so: with a trailer)
     assert out.hero and all(
@@ -186,7 +204,7 @@ async def test_without_a_key_films_from_wikidata(monkeypatch: pytest.MonkeyPatch
     )
     films = [i for r in out.rows for i in r.items]
     assert any(i.backdrop_url is None and i.has_trailer is None for i in films)  # (no trailer)
-    assert [g.name for g in out.genres] == ["Action", "Drama"]
+    assert {"Action", "Drama"} <= {g.name for g in out.genres}
     assert len(await e.genre("movie", genre_id("Action"))) >= ex.MIN_ROW
 
 
@@ -284,7 +302,9 @@ async def test_moods_without_a_key() -> None:
     assert next(i for i in funny if i.name == "S90").title_id == "s1"
     films = explore(FakeOpen())
     got = await films.get("movie")
-    assert [m.mood for m in got.moods] == ["thrilling"] and got.moods[0].backdrop_url
+    # (the action films: thrilling; the most read ones, family comedies: cozy and funny)
+    assert [m.mood for m in got.moods] == ["cozy", "funny", "thrilling"]
+    assert all(m.backdrop_url for m in got.moods)
     assert len(await films.genre("movie", None, "thrilling")) >= ex.MIN_ROW
     assert await films.genre("movie", None, "thrilling", page=9) == []  # (past its end)
     assert await films.genre("movie", None, "spooky") == []
@@ -404,7 +424,7 @@ async def test_without_a_key_popular_is_explores_first_row(monkeypatch: pytest.M
     tv = await lists.get("series", "week")
     assert tv.source == "TVmaze" and tv.items and tv.items[0]["summary"].name == "S0"
     films = await lists.get("movie", "week")
-    assert films.source == "Wikidata" and films.items
+    assert films.source == "Wikipedia" and films.items and films.items[0]["summary"].tmdb_id == 900
     # nothing read (offline): said so, with what a key would add
     p2 = FakeOpen()
     p2.show_fails = 9
@@ -417,3 +437,123 @@ async def test_without_a_key_popular_is_explores_first_row(monkeypatch: pytest.M
         none.note.startswith("Couldn't reach TVmaze and Wikidata just now")
         and "TMDB key" in none.note
     )
+
+
+async def test_without_a_key_films_one_list_at_a_time_each_shown_when_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Wikidata gives an address a minute of query time a minute: the films' three lists
+    are asked one after another (never at once), and the page has the first as soon as
+    it's read; a poster's check waits for them (its lookups use Wikidata too)."""
+    monkeypatch.setattr(ex, "RETRY_AFTER", 0)
+    gate = asyncio.Event()
+    busy = {"now": 0, "most": 0}
+
+    class Slow(FakeOpen):
+        async def films_between(self, start: date, end: date, limit: int = 30) -> Any:
+            busy["now"] += 1
+            busy["most"] = max(busy["most"], busy["now"])
+            try:
+                if self.asked:  # (the second and third wait)
+                    await gate.wait()
+                return await super().films_between(start, end, limit)
+            finally:
+                busy["now"] -= 1
+
+    p = Slow()
+    e = explore(p)
+    first = await asyncio.wait_for(e.get("movie"), 2)
+    assert first.available and first.rows[0].key == "trending"
+    assert "past_year" not in [r.key for r in first.rows]
+    settling = asyncio.create_task(e.settled("movie"))
+    await asyncio.sleep(0.05)
+    assert not settling.done()  # (a poster's check waits while they're read)
+    assert "past_year" not in [r.key for r in (await e.get("movie")).rows]  # (still)
+    gate.set()
+    await asyncio.wait_for(settling, 2)
+    out = await e.get("movie")
+    assert [r.key for r in out.rows] == ["trending", "new_releases", "upcoming", "past_year"]
+    assert busy["most"] == 1
+    await e.settled("series")  # (nothing being read: at once)
+
+
+async def test_lists_are_saved_for_a_restart(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A restart shows the lists read before at once (not asking Wikidata first, which may
+    be busy just then); old ones are shown and read again behind them."""
+    monkeypatch.setattr(ex, "RETRY_AFTER", 0)
+    e = explore(FakeOpen())
+    e.data_dir = tmp_path
+    await e.get("movie")
+    await e.settled("movie")
+    assert list((tmp_path / "explore").glob("*.json"))
+    # restarted: the same lists, nothing asked
+    p2 = FakeOpen()
+    e2 = explore(p2)
+    e2.data_dir = tmp_path
+    out = await e2.get("movie")
+    assert [r.key for r in out.rows] == ["trending", "new_releases", "upcoming", "past_year"]
+    assert p2.asked == [] and p2.read_asked == 0
+    # restarted later, when they're old: shown at once, and read again behind them
+    monkeypatch.setitem(ex.KEEP_OPEN, "movie", 0.0)
+    p3 = FakeOpen()
+    e3 = explore(p3)
+    e3.data_dir = tmp_path
+    assert (await e3.get("movie")).rows
+    await e3.settled("movie")
+    assert len(p3.asked) == 3
+    # a damaged file: read again, as on a first start
+    for f in (tmp_path / "explore").glob("*.json"):
+        f.write_text("{", encoding="utf-8")
+    monkeypatch.setitem(ex.KEEP_OPEN, "movie", 3600.0)
+    p4 = FakeOpen()
+    e4 = explore(p4)
+    e4.data_dir = tmp_path
+    assert (await e4.get("movie")).rows and p4.asked
+
+
+async def test_wikidatas_heavy_queries_one_at_a_time_and_a_429_waited_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+
+    from fetchbox.providers.metadata import open as op
+
+    monkeypatch.setattr(op, "BROWSE_WAIT_MAX", 0.01)
+    busy = {"now": 0, "most": 0, "asked": 0}
+
+    async def answer(request: httpx.Request) -> httpx.Response:
+        busy["asked"] += 1
+        if busy["asked"] <= 3:  # (too much lately: wait, it says)
+            return httpx.Response(429, headers={"Retry-After": "0"})
+        busy["now"] += 1
+        busy["most"] = max(busy["most"], busy["now"])
+        await asyncio.sleep(0.02)
+        busy["now"] -= 1
+        return httpx.Response(200, json={"results": {"bindings": [{"x": {"value": "1"}}]}})
+
+    p = OpenProvider(transport=httpx.MockTransport(answer))
+    a, b = await asyncio.gather(p._sparql("q1", slow=True), p._sparql("q2", slow=True))
+    assert a == b == [{"x": "1"}]
+    assert busy["most"] == 1
+    await p.aclose()
+
+
+async def test_without_a_key_films_without_the_query_service(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Some places reach Wikidata's query service too slowly for its heavy queries (every
+    one timing out): the films still come, from what's most read on Wikipedia (its own and
+    Wikidata's quick APIs), out lately and coming among them."""
+    monkeypatch.setattr(ex, "RETRY_AFTER", 0)
+    p = FakeOpen()
+    p.film_fails = 99
+    e = explore(p)
+    await e.get("movie")
+    await e.settled("movie")
+    out = await e.get("movie")
+    assert out.available
+    keys = [r.key for r in out.rows]
+    assert keys[0] == "trending" and "past_year" not in keys
+    assert out.hero and out.hero[0].tmdb_id == 900  # (the one with a trailer: a wide picture)
