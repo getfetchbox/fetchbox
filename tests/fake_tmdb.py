@@ -96,6 +96,7 @@ class FakeTmdb:
         self.ja_characters: dict[str, str] = {}  # English character -> in Japanese
         self.ja_people: dict[str, str] = {}  # a person's name -> in its cast in Japanese
         self.aka: dict[int, list[str]] = {}  # person id -> the names they're also known by
+        self.person_pages: dict[int, dict[str, Any]] = {}  # person id -> more of /person/{id}
         # TMDB's videos (append_to_response=videos): a show's, and each season's; TMDB
         # gives the ones in the language asked for (iso_639_1)
         self.tv_videos: dict[int, list[dict[str, Any]]] = {}
@@ -196,7 +197,8 @@ class FakeTmdb:
             })  # fmt: skip
         if path.startswith("/person/") and path.count("/") == 2:
             pid = int(path.split("/")[2])
-            return httpx.Response(200, json={"id": pid, "also_known_as": self.aka.get(pid, [])})
+            return httpx.Response(200, json={"id": pid, "also_known_as": self.aka.get(pid, []),
+                                             **self.person_pages.get(pid, {})})  # fmt: skip
         if path.startswith("/person/") and path.endswith("/external_ids"):
             imdb = self.people.get(int(path.split("/")[2]))
             return (

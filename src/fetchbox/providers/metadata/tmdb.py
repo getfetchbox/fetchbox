@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import re
 from datetime import date, datetime
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
 import httpx
 from pydantic import BaseModel, Field, SecretStr
@@ -25,6 +25,8 @@ from fetchbox.providers.metadata import (
     MetadataError,
     MetadataProvider,
     MovieDetail,
+    PersonCredit,
+    PersonDetail,
     SeasonDetail,
     SeriesDetail,
     TitleSummary,
@@ -107,17 +109,45 @@ def _release_dates(block: Any) -> dict[int, date]:
 
 
 PROFILE_URL = "https://image.tmdb.org/t/p/w185"
+MAX_CREW = 3  # a title's directors or creators shown with its cast
+# a person's page: the crew jobs it lists, and the parts and shows that aren't acting
+CREW_ROLES: dict[Any, Literal["directing", "creator"]] = {
+    "Director": "directing",
+    "Creator": "creator",
+}
+SELF = re.compile(r"\b(self|himself|herself|themselves|themself)\b", re.IGNORECASE)
+NOT_ACTING_GENRES = frozenset({10763, 10764, 10767})  # TMDB's News, Reality, Talk
+DOCUMENTARY = 99
 
 
 def _extras(r: dict[str, Any], certification: str | None) -> dict[str, Any]:
     """Tagline, rating, certification, the first-billed cast, and the trailer."""
-    cast = []
+
+    def person(c: dict[str, Any], **more: Any) -> dict[str, Any]:
+        photo = c.get("profile_path")
+        return {"name": c["name"], "photo_url": f"{PROFILE_URL}{photo}" if photo else None,
+                "tmdb_id": c["id"] if isinstance(c.get("id"), int) else None, **more}  # fmt: skip
+
+    # who made it first (a movie's directors, a show's creators), then the first-billed cast;
+    # one who's both is listed once, as the crew, with their part
+    crew = [
+        person(c, job="director")
+        for c in (r.get("credits") or {}).get("crew") or []
+        if isinstance(c, dict) and c.get("name") and c.get("job") == "Director"
+    ]
+    crew += [person(c, job="creator") for c in r.get("created_by") or []
+             if isinstance(c, dict) and c.get("name")]  # fmt: skip
+    crew = list({(c["tmdb_id"] or c["name"]): c for c in crew}.values())[:MAX_CREW]
+    ids = {c["tmdb_id"] for c in crew if c["tmdb_id"] is not None}
+    cast = list(crew)
     for c in ((r.get("credits") or {}).get("cast") or [])[:12]:
         if isinstance(c, dict) and c.get("name"):
-            photo = c.get("profile_path")
-            cast.append({"name": c["name"], "character": c.get("character") or None,
-                         "photo_url": f"{PROFILE_URL}{photo}" if photo else None,
-                         "tmdb_id": c["id"] if isinstance(c.get("id"), int) else None})  # fmt: skip
+            if c.get("id") in ids:
+                next(x for x in crew if x["tmdb_id"] == c["id"])["character"] = (
+                    c.get("character") or None
+                )
+                continue
+            cast.append(person(c, character=c.get("character") or None))
     trailers = _videos(r.get("videos"))
     votes = r.get("vote_count")
     return {
@@ -473,6 +503,65 @@ class TmdbProvider(MetadataProvider):
             **await self._with_imdb(
                 _show(_extras(r, _tv_certification(r.get("content_ratings"))), list(seasons))
             ),
+        )
+
+    async def person(self, person_id: int) -> PersonDetail:
+        """Someone, and the movies and shows they acted in, directed or created (playing
+        themselves, and talk, news and reality shows, left out)."""
+        r = await self._get(
+            f"/person/{int(person_id)}", append_to_response="combined_credits,external_ids"
+        )
+        if not r.get("name"):
+            raise MetadataError("not_found", f"TMDB has no person {person_id}")
+        credits: dict[tuple[str, str, int], PersonCredit] = {}
+        block = r.get("combined_credits") or {}
+        rows = [(c, "acting") for c in block.get("cast") or []]
+        rows += [(c, CREW_ROLES[c.get("job")]) for c in block.get("crew") or []
+                 if c.get("job") in CREW_ROLES]  # fmt: skip
+        for c, role in rows:
+            what = c.get("media_type")
+            if what not in ("movie", "tv") or not isinstance(c.get("id"), int):
+                continue
+            genres = [g for g in c.get("genre_ids") or [] if isinstance(g, int)]
+            part = (c.get("character") or "").strip() or None
+            if role == "acting" and (
+                (part and SELF.search(part))
+                or NOT_ACTING_GENRES.intersection(genres)
+                or (not part and DOCUMENTARY in genres)  # (one about them)
+            ):
+                continue
+            if role == "creator" and what != "tv":
+                continue
+            kind: MediaKind = "movie" if what == "movie" else "series"
+            key = (role, kind, c["id"])
+            if key in credits:  # (another part in the same title)
+                had = credits[key]
+                if part and had.character and part not in had.character:
+                    had.character = f"{had.character} / {part}"
+                continue
+            backdrop = c.get("backdrop_path")
+            credits[key] = PersonCredit(
+                summary=self._summary(kind, c),
+                backdrop_url=f"{BACKDROP_URL}{backdrop}" if isinstance(backdrop, str) else None,
+                genre_ids=genres,
+                role=role,
+                character=part,
+                popularity=float(c.get("popularity") or 0.0),
+                episodes=c["episode_count"] if isinstance(c.get("episode_count"), int) else None,
+            )
+        photo = r.get("profile_path")
+        imdb = (r.get("external_ids") or {}).get("imdb_id") or r.get("imdb_id")
+        return PersonDetail(
+            tmdb_id=int(r.get("id") or person_id),
+            name=r.get("name") or "",
+            photo_url=f"{IMAGE_URL}{photo}" if isinstance(photo, str) and photo else None,
+            biography=(r.get("biography") or "").strip(),
+            birthday=_date(r.get("birthday")),
+            deathday=_date(r.get("deathday")),
+            place_of_birth=r.get("place_of_birth") or None,
+            known_for=r.get("known_for_department") or None,
+            imdb_id=imdb if isinstance(imdb, str) and imdb.startswith("nm") else None,
+            credits=list(credits.values()),
         )
 
     async def _with_imdb(self, extras: dict[str, Any]) -> dict[str, Any]:

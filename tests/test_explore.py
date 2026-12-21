@@ -557,3 +557,71 @@ async def test_without_a_key_films_without_the_query_service(
     keys = [r.key for r in out.rows]
     assert keys[0] == "trending" and "past_year" not in keys
     assert out.hero and out.hero[0].tmdb_id == 900  # (the one with a trailer: a wide picture)
+
+
+def credit(n: int, role: str, kind: str = "movie", year: int | None = 2020, **kw: Any) -> Any:
+    from fetchbox.providers.metadata import PersonCredit
+
+    when = date(year, 6, 1) if year else None
+    s = TitleSummary(kind=kind, tmdb_id=n, name=f"T{n}", year=year, released=when,  # type: ignore[arg-type]
+                     poster_url=kw.pop("poster", f"https://img/{n}.jpg"))  # fmt: skip
+    return PersonCredit(summary=s, role=role, backdrop_url=f"https://wide/{n}.jpg", **kw)  # type: ignore[arg-type]
+
+
+class PeopleTmdb(FakeTmdb):
+    def __init__(self, known_for: str = "Acting") -> None:
+        super().__init__()
+        self.asked: list[int] = []
+        self.known_for = known_for
+
+    async def person(self, person_id: int) -> Any:
+        from fetchbox.providers.metadata import PersonDetail
+
+        self.asked.append(person_id)
+        return PersonDetail(tmdb_id=person_id, name="Somebody", known_for=self.known_for, credits=[
+            credit(1, "acting", year=2010, character="Hero", popularity=5),
+            credit(2, "acting", year=2027, popularity=1),  # coming: first
+            credit(3, "acting", year=None, popularity=0),  # no date at all: last
+            credit(1, "acting", kind="series", year=2015, episodes=1, popularity=99),  # a guest
+            credit(4, "acting", kind="series", year=2018, episodes=30, popularity=50),
+            credit(5, "acting", poster=None, popularity=80),  # no poster: not shown
+            credit(6, "directing", year=2024, popularity=20),
+            credit(7, "creator", kind="series", year=2021, popularity=10),
+        ])  # fmt: skip
+
+
+async def test_a_persons_page() -> None:
+    """Someone's rows: in the library first (when anything is), then what they're known for,
+    movies and shows together, newest first; the banner their best known (not a guest part);
+    kept a while; the library marked each time."""
+    tmdb = PeopleTmdb()
+    e = explore(tmdb, [title("t1", 1), title("s4", 4, kind="series")])
+    out = await e.person(42)
+    assert out.available and out.person and out.person.name == "Somebody"
+    rows = {r.key: r for r in out.rows}
+    assert [r.key for r in out.rows] == [
+        "person_library", "person_acting", "person_directing", "person_creator"]  # fmt: skip
+    acting = [(i.kind, i.tmdb_id) for i in rows["person_acting"].items]
+    assert acting == [("movie", 2), ("series", 4), ("series", 1), ("movie", 1), ("movie", 3)]
+    assert rows["person_acting"].items[3].part == "Hero"
+    # the movie 1 and the show 1 aren't the same title: only the movie is yours
+    assert [(i.kind, i.tmdb_id, i.title_id) for i in rows["person_library"].items] == [
+        ("series", 4, "s4"), ("movie", 1, "t1")]  # fmt: skip
+    marked = {(i.kind, i.tmdb_id): i.title_id for r in out.rows for i in r.items}
+    assert marked[("series", 1)] is None and marked[("movie", 1)] == "t1"
+    # the banner: most popular first, never a guest part, never without a poster
+    assert [(h.kind, h.tmdb_id) for h in out.hero] == [
+        ("series", 4), ("movie", 6), ("series", 7), ("movie", 1), ("movie", 2)]  # fmt: skip
+    # kept: asked once; the library marked again (added meanwhile)
+    e.media.titles.append(title("t6", 6))
+    again = await e.person(42)
+    assert tmdb.asked == [42]
+    assert {i.tmdb_id for i in again.rows[0].items} == {1, 4, 6}
+    # a director: what they directed first
+    d = await explore(PeopleTmdb("Directing")).person(1)
+    assert [r.key for r in d.rows] == ["person_directing", "person_acting", "person_creator"]
+
+
+async def test_a_persons_page_needs_a_tmdb_key() -> None:
+    out = await explore(FakeOpen()).person(42)
+    assert not out.available and out.person is None and out.rows == []

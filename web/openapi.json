@@ -1609,6 +1609,17 @@
       ],
       "title": "Imdb Id"
      },
+     "job": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Job"
+     },
      "name": {
       "title": "Name",
       "type": "string"
@@ -9926,6 +9937,393 @@
      "words"
     ],
     "title": "PermissionOut",
+    "type": "object"
+   },
+   "PersonInfo": {
+    "properties": {
+     "biography": {
+      "default": "",
+      "title": "Biography",
+      "type": "string"
+     },
+     "birthday": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Birthday"
+     },
+     "deathday": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deathday"
+     },
+     "imdb_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Imdb Id"
+     },
+     "known_for": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "TMDB's department: Acting, Directing\u2026",
+      "title": "Known For"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "photo_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Photo Url"
+     },
+     "place_of_birth": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Place Of Birth"
+     },
+     "tmdb_id": {
+      "title": "Tmdb Id",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "tmdb_id",
+     "name"
+    ],
+    "title": "PersonInfo",
+    "type": "object"
+   },
+   "PersonItem": {
+    "properties": {
+     "animation": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Animation"
+     },
+     "backdrop_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Its wide picture, when there's one",
+      "title": "Backdrop Url"
+     },
+     "genre_ids": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Genre Ids",
+      "type": "array"
+     },
+     "has_trailer": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The banner's titles (and the same titles in the rows): whether it has a trailer to play (YouTube); null: not looked up, or the lookup failed",
+      "title": "Has Trailer"
+     },
+     "kind": {
+      "enum": [
+       "movie",
+       "series"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "original_language": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Original Language"
+     },
+     "original_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Original Name"
+     },
+     "overview": {
+      "default": "",
+      "title": "Overview",
+      "type": "string"
+     },
+     "part": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Acting: who they played",
+      "title": "Part"
+     },
+     "poster_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Poster Url"
+     },
+     "rating": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rating"
+     },
+     "released": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Released"
+     },
+     "title_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "In the library already: its title",
+      "title": "Title Id"
+     },
+     "tmdb_id": {
+      "title": "Tmdb Id",
+      "type": "integer"
+     },
+     "votes": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Votes"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     }
+    },
+    "required": [
+     "kind",
+     "tmdb_id",
+     "name"
+    ],
+    "title": "PersonItem",
+    "type": "object"
+   },
+   "PersonOut": {
+    "description": "Someone's page: who they are; a banner of what they're best known for; rows of what's\nin the library with them, then what they acted in, directed, created (movies and shows\ntogether, newest first: the coming ones included).",
+    "properties": {
+     "available": {
+      "default": true,
+      "description": "False: nothing to browse (none could be read)",
+      "title": "Available",
+      "type": "boolean"
+     },
+     "genres": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/ExploreGenre"
+      },
+      "title": "Genres",
+      "type": "array"
+     },
+     "hero": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/PersonItem"
+      },
+      "title": "Hero",
+      "type": "array"
+     },
+     "moods": {
+      "default": [],
+      "description": "Mood tiles (cozy, funny, ...)",
+      "items": {
+       "$ref": "#/components/schemas/ExploreGenre"
+      },
+      "title": "Moods",
+      "type": "array"
+     },
+     "person": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PersonInfo"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "region": {
+      "default": "",
+      "description": "The country the services' and TV rows are for (US)",
+      "title": "Region",
+      "type": "string"
+     },
+     "rows": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/PersonRow"
+      },
+      "title": "Rows",
+      "type": "array"
+     },
+     "source": {
+      "default": "",
+      "description": "tmdb, or open (TVmaze for shows, Wikidata for films)",
+      "title": "Source",
+      "type": "string"
+     }
+    },
+    "title": "PersonOut",
+    "type": "object"
+   },
+   "PersonRow": {
+    "properties": {
+     "because": {
+      "default": "",
+      "description": "because: the title it's like",
+      "title": "Because",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/PersonItem"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "key": {
+      "description": "trending, because (more like a title watched or added lately), complete (missing from the film series, or the shows' sequels and spin-offs, in the library), service (on a streaming service), now_playing, on_the_air, upcoming, top_rated, popular_week (without a key: shows with new episodes this week), new_releases (without a key: films out lately)",
+      "title": "Key",
+      "type": "string"
+     },
+     "service": {
+      "default": "",
+      "description": "service: its name (Netflix)",
+      "title": "Service",
+      "type": "string"
+     },
+     "service_logo": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Service Logo"
+     },
+     "watched": {
+      "default": false,
+      "description": "because: a title watched lately (else: added)",
+      "title": "Watched",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "key",
+     "items"
+    ],
+    "title": "PersonRow",
     "type": "object"
    },
    "PickIn": {
@@ -39686,6 +40084,61 @@
      }
     ],
     "summary": "Explore Genre",
+    "tags": [
+     "trending"
+    ]
+   }
+  },
+  "/api/v1/trending/explore/person/{person_id}": {
+   "get": {
+    "description": "Someone from a title's cast or crew (their TMDB id): who they are, a banner of what\nthey're best known for, and rows: in the library, acted in, directed, created (movies\nand shows together, newest first; playing themselves, talk and reality shows left out).\nNeeds a TMDB key: without one, ``available`` is false.",
+    "operationId": "explore_person_api_v1_trending_explore_person__person_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "person_id",
+      "required": true,
+      "schema": {
+       "minimum": 1,
+       "title": "Person Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PersonOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Explore Person",
     "tags": [
      "trending"
     ]

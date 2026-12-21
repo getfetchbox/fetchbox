@@ -291,3 +291,92 @@ def test_one_trailer_without_a_list_is_its_list() -> None:
     m = MovieDetail(tmdb_id=1, name="x", trailer_url="https://www.youtube.com/watch?v=one")
     assert [(v.url, v.name) for v in m.trailers] == [("https://www.youtube.com/watch?v=one", None)]
     assert MovieDetail(tmdb_id=1, name="x").trailers == []
+
+
+def test_who_made_it_comes_first_in_the_cast() -> None:
+    """A movie's directors and a show's creators lead its cast, labelled; one who also acts
+    in it is listed once, with their part; the other crew isn't listed."""
+    from fetchbox.providers.metadata.tmdb import MAX_CREW, _extras
+
+    movie = {"credits": {
+        "crew": [{"id": 9, "name": "Clint Eastwood", "job": "Director"},
+                 {"id": 9, "name": "Clint Eastwood", "job": "Director"},  # (twice: once)
+                 {"id": 8, "name": "A Producer", "job": "Producer"},
+                 {"id": 7, "name": "Co Director", "job": "Director", "profile_path": "/c.jpg"}],
+        "cast": [{"id": 1, "name": "Gene Hackman", "character": "Little Bill"},
+                 {"id": 9, "name": "Clint Eastwood", "character": "William Munny"}],
+    }}  # fmt: skip
+    cast = _extras(movie, None)["cast"]
+    assert [(c["name"], c.get("job"), c.get("character")) for c in cast] == [
+        ("Clint Eastwood", "director", "William Munny"), ("Co Director", "director", None),
+        ("Gene Hackman", None, "Little Bill")]  # fmt: skip
+    assert cast[1]["photo_url"].endswith("/w185/c.jpg") and cast[0]["tmdb_id"] == 9
+    show = {"created_by": [{"id": 5, "name": "Dan Erickson"}, {"name": "No Id"}],
+            "credits": {"cast": [{"id": 2, "name": "Adam Scott",
+                                  "character": "Mark"}]}}  # fmt: skip
+    assert [(c["name"], c.get("job")) for c in _extras(show, None)["cast"]] == [
+        ("Dan Erickson", "creator"), ("No Id", "creator"), ("Adam Scott", None)]  # fmt: skip
+    many = {"credits": {"crew": [{"id": n, "name": f"D{n}", "job": "Director"}
+                                 for n in range(10)]}}  # fmt: skip
+    assert len(_extras(many, None)["cast"]) == MAX_CREW
+
+
+async def test_a_persons_movies_and_shows() -> None:
+    """Someone's page from TMDB: who they are, and what they acted in, directed or created;
+    playing themselves, talk, news and reality shows, and documentaries about them, left out."""
+    fake = FakeTmdb()
+
+    def movie(n: int, **kw: object) -> dict[str, object]:
+        return {"media_type": "movie", "id": n, "title": f"M{n}", "release_date": "2020-05-01",
+                "poster_path": f"/{n}.jpg", "genre_ids": [18], "popularity": n, **kw}  # fmt: skip
+
+    def tv(n: int, **kw: object) -> dict[str, object]:
+        return {"media_type": "tv", "id": n, "name": f"S{n}", "first_air_date": "2019-01-01",
+                "poster_path": f"/s{n}.jpg", "genre_ids": [18], **kw}  # fmt: skip
+
+    fake.person_pages[7] = {
+        "name": "Somebody", "profile_path": "/p.jpg", "biography": " Born somewhere. ",
+        "birthday": "1970-01-02", "deathday": None, "place_of_birth": "Paris",
+        "known_for_department": "Acting", "external_ids": {"imdb_id": "nm0000007"},
+        "combined_credits": {
+            "cast": [
+                movie(1, character="Hero"), movie(1, character="Villain"),  # two parts: one
+                movie(2, character="Himself"), movie(3, character="Self - Host"),
+                movie(4, genre_ids=[99]),  # a documentary about them
+                movie(5, genre_ids=[99], character="Narrator"),  # one they're in: kept
+                tv(10, character="Mark", episode_count=40),
+                tv(11, character="Guest", genre_ids=[10767]),  # a talk show
+                tv(12, character="Contestant", genre_ids=[10764]),
+                {"media_type": "person", "id": 3}, {"media_type": "movie", "title": "no id"},
+            ],
+            "crew": [
+                movie(20, job="Director"), movie(20, job="Director"), movie(21, job="Producer"),
+                tv(30, job="Creator"), movie(31, job="Creator"),  # (a movie: not "created")
+                tv(32, job="Director"),
+            ],
+        },
+    }  # fmt: skip
+    p = provider(fake)
+    d = await p.person(7)
+    assert (d.tmdb_id, d.name, d.biography, d.birthday, d.place_of_birth, d.imdb_id) == (
+        7, "Somebody", "Born somewhere.", date(1970, 1, 2), "Paris", "nm0000007")  # fmt: skip
+    assert d.photo_url and d.photo_url.endswith("/p.jpg") and d.deathday is None
+    got = {(c.role, c.summary.kind, c.summary.tmdb_id): c for c in d.credits}
+    assert set(got) == {
+        ("acting", "movie", 1), ("acting", "movie", 5), ("acting", "series", 10),
+        ("directing", "movie", 20), ("directing", "series", 32), ("creator", "series", 30),
+    }  # fmt: skip
+    assert got[("acting", "movie", 1)].character == "Hero / Villain"
+    assert got[("acting", "series", 10)].episodes == 40
+    assert got[("acting", "series", 10)].summary.name == "S10"
+    assert got[("acting", "movie", 1)].summary.name == "M1"
+    # someone with nothing listed: just who they are
+    fake.person_pages[8] = {"name": "Bare"}
+    bare = await p.person(8)
+    assert bare.tmdb_id == 8 and bare.credits == [] and bare.photo_url is None
+    assert bare.imdb_id is None and bare.birthday is None
+    # no one by that id (no name): not found
+    with pytest.raises(MetadataError) as no:
+        await p.person(9)
+    assert no.value.kind == "not_found"
+    await p.aclose()
