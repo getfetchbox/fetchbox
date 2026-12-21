@@ -8,8 +8,7 @@
 	import { goto } from '$app/navigation';
 	import Cover from './Cover.svelte';
 	import StatusMark from './StatusMark.svelte';
-	import ReadyMark from './ReadyMark.svelte';
-	import { readyWatch, type Mark, type Target } from './ready.svelte.ts';
+	import { readyDetail, readyWatch, type Mark, type Target } from './ready.svelte.ts';
 	import type { StatusTone } from './StatusIcon.svelte';
 
 	let {
@@ -58,7 +57,7 @@
 		chosen?: boolean;
 		label: string; // what a screen reader says it does
 		action?: { label: string; run: () => void } | null; // a small second thing to do ("Not this?")
-		ready?: Mark | null; // downloadable now (ready.svelte.ts): its poster's mark
+		ready?: Mark | null; // downloadable now (ready.svelte.ts): beside its name, as a status is (none when it has one)
 		watch?: Target | null; // what's checked once it's been on an admin's screen a moment (null: nothing)
 	} = $props();
 
@@ -88,8 +87,6 @@
 	<div class="art" class:square use:readyWatch={watch}>
 		<Cover src={poster} name={name} width="100%" ratio={square ? '1' : '2 / 3'} radius="6px" />
 		{#if rank}<span class="rank" aria-hidden="true">{rank}</span>{/if}
-		<!-- (top right: the rank is top left; a card's status is in its words, not on it) -->
-		<ReadyMark mark={ready} size="1.25rem" inset="4px" />
 	</div>
 	<div class="body">
 		<div class="top">
@@ -107,7 +104,8 @@
 				{/if}
 			</div>
 			{#if status && STATUS_TONES.includes(status.tone)}<span class="status-at small"><StatusMark tone={status.tone as StatusTone} label={status.label} detail={status.detail} icon /></span>
-			{:else if status}<span class="status small {status.tone}">{status.label}</span>{/if}
+			{:else if status}<span class="status small {status.tone}">{status.label}</span>
+			{:else if ready}<span class="status-at small"><StatusMark tone="ready" label={tx.ready_downloadable} detail={readyDetail(ready)} icon /></span>{/if}
 		</div>
 		{#if original && original !== name}<div class="sub">{original}</div>{/if}
 		{#if detail}<div class="sub">{detail}</div>{/if}

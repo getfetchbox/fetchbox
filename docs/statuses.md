@@ -88,7 +88,9 @@ These describe copies you already have elsewhere; they aren't statuses.
 
 A small violet arrow in a poster's top right corner <img src="img/status/downloadable-phone.svg" alt="Downloadable" height="20">
 means that title can actually be downloaded right now. It's the status icon's corner: a
-title you have shows its status there instead, never both. Being out isn't enough: a film can
+title you have shows its status there instead, never both. On search results, Trending's
+list and friends' Explore page, where a status sits beside the title's name, the arrow sits
+there too. Being out isn't enough: a film can
 be out on digital with no good copies anywhere yet. Violet, because no status uses it (the
 green of *In library* would look like you already have it).
 
