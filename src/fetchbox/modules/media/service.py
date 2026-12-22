@@ -19,6 +19,7 @@ from fetchbox.core.events import Actor, EventBus, Subject
 from fetchbox.core.jobs import JobContext, JobRunner
 from fetchbox.core.schedules import ScheduleDef, Scheduler
 from fetchbox.modules.discovery.service import DiscoveryService
+from fetchbox.modules.media.availability import AVAILABILITY, out_on
 from fetchbox.modules.media.models import (
     Episode,
     HistoryEvent,
@@ -72,7 +73,6 @@ def _movie_meta(m: MovieDetail) -> dict[str, Any]:
     }
 
 
-AVAILABILITY = ("announced", "in_cinemas", "released")
 RELEASE_FALLBACK = timedelta(days=90)  # no digital/physical date: cinema date + 90 days
 
 
@@ -89,13 +89,13 @@ def available_from(title: Title) -> date | None:
 
     cinema = day("theatrical_date") or day("release_date")
     mode = title.minimum_availability
-    if mode == "announced":
-        return None
+    known = out_on(mode, cinema=cinema, digital=day("digital_date"), physical=day("physical_date"))
+    if known is not None:
+        return None if known == date.min else known
     if mode == "in_cinemas":
-        return cinema
-    home = [d for d in (day("digital_date"), day("physical_date")) if d]
-    if home:
-        return min(home)
+        return None
+    # (no digital or disc date: searched for from 90 days after cinemas. Only automatic
+    # search goes by this; what's shown says no digital or disc is out yet)
     return cinema + RELEASE_FALLBACK if cinema else None
 
 

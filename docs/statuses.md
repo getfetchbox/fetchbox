@@ -46,7 +46,7 @@ Monitored is a setting, not a status: the statuses below say where things stand.
 
 | Status | What it means |
 |---|---|
-| **Not out yet** | Monitored, not released yet. Fetchbox waits for the day it counts as out, then searches. Title pages add the date: *Not out yet (2027-03-16)*. For a movie, that day follows **Start searching** (in cinemas, digital or disc), so a passed cinema date is still *Not out yet* when you wait for digital. |
+| **Not out yet** | Monitored, not released yet. Fetchbox waits for the day it counts as out, then searches. Title pages add the date: *Not out yet (2027-03-16)*. For a movie, that day follows **Start searching** (in cinemas, digital or disc), so a passed cinema date is still *Not out yet* when you wait for digital. When TMDB has no digital or disc date for it yet, the title page says *No digital or disc out yet*: Fetchbox never shows a guessed date. Automatic search still starts 90 days after cinemas then (it says so beside **Start searching**), so a film nobody recorded dates for isn't left waiting forever. |
 | **Missing** | Monitored and out, but no file yet. Fetchbox searches for it. |
 | **Searching** | Fetchbox is looking through your indexers right now. |
 | **Grabbed** | A release was picked and sent to the download client. |
@@ -110,7 +110,7 @@ show, the album for an artist.
 
 | What | Marked when |
 |---|---|
-| A movie | a copy of it is downloadable |
+| A movie | a copy of it is downloadable, and it's out: on digital or disc by a date TMDB has (or in cinemas, if that's when you start searching). A film still in cinemas isn't marked, whatever's about: a "1080p WEB-DL" then is a fake or a recording. With no digital or disc date known (and without a TMDB key, none are), no mark |
 | A show | its **newest episode** is (or a season pack with it) |
 | An album | it is |
 | An artist | an album of theirs from the last year is ("is the new one out?") |

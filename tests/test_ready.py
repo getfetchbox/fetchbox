@@ -26,6 +26,20 @@ from tests.test_trending import _mb
 DUNE, SEVERANCE = "438631", "95396"
 
 
+def _dates(fakes: Fakes, cinema: str | None, digital: str | None = None) -> None:
+    """Dune's dates on TMDB (in cinemas, out digitally)."""
+    rows = [{"type": t, "release_date": f"{d}T00:00:00.000Z"}
+            for t, d in ((3, cinema), (4, digital)) if d]  # fmt: skip
+    fakes.tmdb.movies[int(DUNE)]["release_dates"] = {"results": [
+        {"iso_3166_1": "US", "release_dates": rows}]}  # fmt: skip
+
+
+@pytest.fixture(autouse=True)
+def _dune_is_out(fakes: Fakes) -> None:
+    """(a movie's marked once it's out on digital or disc: Dune is, as it really is)"""
+    _dates(fakes, "2021-09-15", "2021-10-22")
+
+
 def _ago(hours: float) -> str:
     return format_datetime(datetime.now(UTC) - timedelta(hours=hours))
 
@@ -372,3 +386,54 @@ async def test_a_genres_page_is_checked_ahead_for_an_admin(
     # asked again: known, not checked again
     ready.warm("movie", [int(DUNE)])
     assert not ready._checking
+
+
+async def test_a_movie_not_out_on_digital_or_disc_isnt_marked(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    """In cinemas, a "1080p WEB-DL" about already: a fake or a recording, never marked
+    (Start searching: once released, digital or disc). No digital or disc date known: not
+    marked either (automatic search's estimate isn't a date). "In cinemas": by that date."""
+    today = date.today()
+    _dates(fakes, (today - timedelta(days=6)).isoformat(), (today + timedelta(days=60)).isoformat())
+    ready = server.app.state.ready
+    await _indexer(c, fakes, "one", [
+        Item("Dune.2021.1080p.WEB-DL.x264-GRP", size=12 * GB, seeders=70, peers=80,
+             published=_ago(2)),
+    ])  # fmt: skip
+    await server.app.state.trending.sync()
+    assert DUNE not in (await c.get("/trending/downloadable")).json()["movie"]
+    n = len(fakes.torznab["one"].requests)
+    r = await c.get("/trending/downloadable/check", params={"kind": "movie", "tmdb_id": DUNE})
+    assert r.status_code == 200 and r.json() is None
+    assert len(fakes.torznab["one"].requests) == n  # (not out: the indexers aren't asked)
+
+    async def again() -> dict[str, Any]:
+        ready._checked.clear()
+        ready._known = None
+        ready.discovery._cache.clear()
+        return (await c.get("/trending/downloadable")).json()["movie"]  # type: ignore[no-any-return]
+
+    _dates(fakes, (today - timedelta(days=200)).isoformat())  # (no digital or disc date)
+    assert DUNE not in await again()
+    ago = lambda n: (today - timedelta(days=n)).isoformat()  # noqa: E731
+    _dates(fakes, ago(200), ago(1))
+    assert DUNE in await again()  # (out digitally since yesterday)
+    _dates(fakes, (today - timedelta(days=6)).isoformat())
+    rules = (await c.get("/system/config")).json()["config"]["rules"]
+    rules["movie"]["minimum_availability"] = "in_cinemas"
+    assert (await c.patch("/system/config", json={"rules": rules})).status_code == 200
+    assert DUNE in await again()  # (Start searching: in cinemas)
+
+
+def test_out_by_real_dates_only() -> None:
+    from fetchbox.modules.media.availability import is_out
+
+    d = date(2026, 12, 22)
+    out = {"cinema": date(2026, 12, 16), "digital": None, "physical": None}
+    assert not is_out("released", d, **out)  # (no digital or disc date: not known)
+    assert is_out("in_cinemas", d, **out) and is_out("announced", d, **out)
+    assert not is_out("released", d, **{**out, "physical": date(2027, 2, 1)})
+    both = {**out, "digital": date(2026, 12, 22), "physical": date(2027, 2, 1)}
+    assert is_out("released", d, **both)  # (the first of them)
+    assert not is_out("in_cinemas", d, cinema=None, digital=None, physical=None)
