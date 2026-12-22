@@ -1,23 +1,30 @@
 # Fetchbox
 
-Self-hosted media manager for movies, TV and music: the Sonarr, Radarr and Lidarr workflow
-in one app. Find a title, pick a quality, and Fetchbox searches your indexers, downloads it,
-names and files it in your library, and tells Plex, Jellyfin or Emby to pick it up. It
-upgrades what it has when a better copy turns up, and plugins add more: subtitles, comics,
-or a kind of media of your own.
+Explore, discover, get and watch movies, TV and music, all in one self-hosted app: the
+companion to Plex, Jellyfin and Emby. Browse what's trending, in cinemas and coming soon,
+wander by genre or mood, and follow an actor or director through everything they've made.
+When something catches your eye, one click gets it: Fetchbox finds it, downloads it, files
+it in your library and hands it to your media server, ready to watch. Plugins add more:
+subtitles, comics, or a kind of media of your own.
 
 <img width="1920" height="960" alt="Screenshot 2026-12-08 201949" src="https://github.com/user-attachments/assets/e07809de-0e50-4123-a8f5-2c999fb6995e" />
 
-**One app, from search to Plex.** Fetchbox has its own torrent engine, so there's no
-download client to install, connect or keep running beside it. Add a title and it's
-found, downloaded and filed in your library folder; with Plex connected, it's showing there
-a minute later, as Plex is asked to rescan just that folder. The usual setup does the same
-with Sonarr, Radarr and Lidarr plus a separate qBittorrent or SABnzbd, all wired to one
-another; here it's Fetchbox and your indexers (Prowlarr, say). It works with those clients
-too, if you already run one.
+**From discovery to your couch.** Fetchbox has its own torrent engine, so there's nothing
+else to install, connect or keep running beside it. Pick a title and it's found,
+downloaded and filed in your library folder; with Plex connected, it's showing there a
+minute later, as Plex is asked to rescan just that folder. Already run qBittorrent or
+SABnzbd? It works with those too.
 
 What it does:
 
+- **Explore:** the Add page opens on a banner of what's big right now and rows to browse:
+  trending, popular on each streaming service, in cinemas, coming soon, top rated, more like
+  what you watched lately, and what's missing from a film series you've started. Genre and
+  mood tiles (cozy, funny, ...) go on as far as you scroll, music has its charts, genres
+  and moods, and a poster's trailer plays right there.
+- **Discover people:** search finds actors, directors and writers as well as titles. Each
+  one's page, also a click away from any cast, shows what's in your library with them and
+  everything they acted in, directed or created, ready to add.
 - **No keys to start:** install it and it works. Shows come from TVmaze, movies from
   Wikidata and Wikipedia, music from MusicBrainz, and the built-in torrent engine downloads,
   all without an account or a key. For the full experience add two things: a free **TMDB**
@@ -31,8 +38,8 @@ What it does:
   with only that track's file downloaded (torrents skip the rest). An album adds just
   that album; an artist, what you choose of theirs. Music is filed as
   `Artist/Album (Year)/01 - Track.flac`; Settings → Library can add a folder per type
-  (`Artist/Single/Song 2 (1997)/…`: Album, EP, Single, Broadcast, Other, as Lidarr names them).
-- **Straight into Plex:** downloads go into the library folder itself and are filed in
+  (`Artist/Single/Song 2 (1997)/…`: Album, EP, Single, Broadcast, Other).
+- **Watch it, straight from Plex:** downloads go into the library folder itself and are filed in
   place, named the way Plex, Jellyfin and Emby match best, and the media server rescans just
   the folder that changed: no waiting for its next scheduled scan. Title pages open the movie,
   show, season or episode in Plex, Jellyfin or Emby, and a file whose name doesn't say which
@@ -83,7 +90,7 @@ What it does:
   set. *Redownload* swaps a bad copy for another release, *Delete* removes a file, and the
   daily library check reports files that went missing from disk.
 - **Your existing library:** *Import what's already here* adopts the media you have without
-  moving it, and *Move from Radarr / Sonarr / Lidarr* brings over your titles and their files.
+  moving it.
 - **Easy to start:** a first-run setup walks through folders, Prowlarr, downloads and Plex,
   every step optional; a TMDB key is offered there too, and needed for nothing.
 - **Around it:** the Queue and Activity show what's happening, and notifications go to
@@ -300,12 +307,6 @@ and they watch in your Plex, Jellyfin or Emby. People you share Plex with sign i
 Plex (their Plex watchlist becomes requests); anyone else gets an invite link. What they
 ask for can be kept until they've watched it, for some days, or for good. See
 [docs/requests.md](docs/requests.md) for both sides.
-
-## Sonarr and Radarr apps
-
-Tools and apps made for Sonarr and Radarr (Bazarr, nzb360, LunaSea, Home Assistant) work
-with Fetchbox: give them its address with the base URL `/sonarr` or `/radarr` and a
-Fetchbox API key. See [docs/compatibility.md](docs/compatibility.md).
 
 ## Plugins
 
