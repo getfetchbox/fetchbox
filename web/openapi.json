@@ -9939,6 +9939,60 @@
     "title": "PermissionOut",
     "type": "object"
    },
+   "PersonHit": {
+    "description": "Someone found by name (Add's search: actors, directors, writers): who, and the\ntitles they're best known for.",
+    "properties": {
+     "known_for": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Known For"
+     },
+     "known_titles": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Known Titles",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "photo_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Photo Url"
+     },
+     "popularity": {
+      "default": 0.0,
+      "title": "Popularity",
+      "type": "number"
+     },
+     "tmdb_id": {
+      "title": "Tmdb Id",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "tmdb_id",
+     "name"
+    ],
+    "title": "PersonHit",
+    "type": "object"
+   },
    "PersonInfo": {
     "properties": {
      "biography": {
@@ -19852,7 +19906,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.21.37"
+  "version": "0.21.38"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -23272,6 +23326,66 @@
      }
     ],
     "summary": "Movie",
+    "tags": [
+     "discovery"
+    ]
+   }
+  },
+  "/api/v1/discovery/people": {
+   "get": {
+    "description": "People by name, for Add's search of movies and shows: actors, directors, writers\n(known for at least one title; each word searched for starts a word of their name; the\nwell known, or anyone whose whole name was typed),\nup to 8, the most known first. Each opens their page (``/trending/explore/person``).\nNeeds a TMDB key: none without one, or when TMDB can't be reached.",
+    "operationId": "people_api_v1_discovery_people_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "minLength": 1,
+       "title": "Q",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/PersonHit"
+         },
+         "title": "Response People Api V1 Discovery People Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "People",
     "tags": [
      "discovery"
     ]

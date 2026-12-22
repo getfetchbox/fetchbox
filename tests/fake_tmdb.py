@@ -97,6 +97,7 @@ class FakeTmdb:
         self.ja_people: dict[str, str] = {}  # a person's name -> in its cast in Japanese
         self.aka: dict[int, list[str]] = {}  # person id -> the names they're also known by
         self.person_pages: dict[int, dict[str, Any]] = {}  # person id -> more of /person/{id}
+        self.found_people: list[dict[str, Any]] = []  # what /search/person finds, any query
         # TMDB's videos (append_to_response=videos): a show's, and each season's; TMDB
         # gives the ones in the language asked for (iso_639_1)
         self.tv_videos: dict[int, list[dict[str, Any]]] = {}
@@ -141,6 +142,8 @@ class FakeTmdb:
             if "year" in q:
                 hits = [m for m in hits if m["release_date"].startswith(q["year"])]
             return httpx.Response(200, json={"results": hits, "total_pages": 1})
+        if path == "/search/person":
+            return httpx.Response(200, json={"results": self.found_people})
         if path == "/search/tv":
             hits = [SEVERANCE] if q["query"].lower() in "severance" else []
             return httpx.Response(200, json={"results": hits})

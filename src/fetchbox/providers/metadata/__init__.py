@@ -74,6 +74,18 @@ class CastMember(BaseModel):
     job: str | None = None  # crew, listed first: "director" (a movie's), "creator" (a show's)
 
 
+class PersonHit(BaseModel):
+    """Someone found by name (Add's search: actors, directors, writers): who, and the
+    titles they're best known for."""
+
+    tmdb_id: int
+    name: str
+    photo_url: str | None = None
+    known_for: str | None = None  # TMDB's department: Acting, Directing, Writing…
+    known_titles: list[str] = []
+    popularity: float = 0.0  # TMDB's: well known about 1 and up
+
+
 class PersonCredit(BaseModel):
     """A title someone worked on, and what they did: acted ("character": their part),
     directed, or created it (a show)."""

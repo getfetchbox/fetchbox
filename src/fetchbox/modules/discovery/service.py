@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+import unicodedata
 from collections import OrderedDict
 from collections.abc import Awaitable
 from typing import Any
@@ -21,6 +22,7 @@ from fetchbox.providers.metadata import (
     MetadataError,
     MetadataProvider,
     MovieDetail,
+    PersonHit,
     SeriesDetail,
     TitleSummary,
     episode_name,
@@ -32,6 +34,31 @@ from fetchbox.providers.metadata.tvdb import TvdbClient, TvdbError
 DETAIL_TTL = 3600.0
 log = structlog.get_logger(__name__)
 SEARCH_TTL = 300.0
+MAX_PEOPLE = 8  # (Add's row of faces)
+# TMDB's popularity for someone shown by part of their name: "nolan" finds Christopher Nolan,
+# "dune" or "matrix" no one (people named so, but hardly known); a whole name always does
+WELL_KNOWN = 1.0
+
+
+def _words(text: str) -> list[str]:
+    """Lowercase words without accents: "Ren\u00e9e" -> "renee"."""
+    plain = unicodedata.normalize("NFKD", text.casefold())
+    return "".join(c for c in plain if not unicodedata.combining(c)).replace("-", " ").split()
+
+
+def _whole(name: str, words: list[str]) -> bool:
+    """Someone's whole name typed, first and last at least ("kelly reichardt"; not just
+    "greta", which a hardly known Greta's whole name is too)."""
+    return len(words) > 1 and sorted(_words(name)) == sorted(words)
+
+
+def _has_words(name: str, words: list[str]) -> bool:
+    """Each word searched for starts a word of the name: "villen" finds Denis Villeneuve;
+    someone TMDB matched by another name they're known by is left out."""
+    have = _words(name)
+    return all(any(h.startswith(w) for h in have) for w in words)
+
+
 CACHE_SIZE = 512
 FIX_URL = "/settings/metadata#tmdb"
 
@@ -176,6 +203,34 @@ class DiscoveryService:
             out = await self.provider().search(q, kind, year)
         except MetadataError as exc:
             raise problem(exc) from None
+        self._cache.put(key, out, SEARCH_TTL)
+        return out
+
+    async def people(self, q: str) -> list[PersonHit]:
+        """People whose name has the words searched for, for Add's search: actors,
+        directors, writers known for something (the well known, or anyone whose whole name
+        it is). None without a TMDB key, or when TMDB fails (the titles' search is the one
+        that matters: it says so itself)."""
+        provider = self.provider()
+        words = _words(q)
+        if not isinstance(provider, TmdbProvider) or not words:
+            return []
+        key = ("people", " ".join(words))
+        if (hit := self._cache.get(key)) is not None:
+            return list(hit)
+        try:
+            found = await provider.search_people(q)
+        except MetadataError as exc:
+            log.warning("people_search.failed", error=exc.message)
+            return []
+        out = [
+            p
+            for p in found
+            if p.known_titles
+            and _has_words(p.name, words)
+            and (p.popularity >= WELL_KNOWN or _whole(p.name, words))
+        ]
+        out = out[:MAX_PEOPLE]
         self._cache.put(key, out, SEARCH_TTL)
         return out
 
