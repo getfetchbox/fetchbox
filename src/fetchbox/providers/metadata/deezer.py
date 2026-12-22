@@ -105,6 +105,22 @@ class Deezer:
     async def _search(self, what: str, query: str, limit: int) -> list[dict[str, Any]]:
         return await self._list(f"/search/{what}", {"q": query, "limit": limit})
 
+    async def _one(self, path: str) -> dict[str, Any]:
+        """One thing (an artist by its id)."""
+        try:
+            r = await self._http.get(path)
+        except httpx.HTTPError as exc:
+            raise DeezerError(f"Deezer unreachable: {type(exc).__name__}") from None
+        if r.status_code >= 400:
+            raise DeezerError(f"Deezer returned HTTP {r.status_code}")
+        try:
+            body = r.json()
+        except ValueError:
+            raise DeezerError("Deezer sent something unexpected") from None
+        if not isinstance(body, dict) or body.get("error"):
+            raise DeezerError("Deezer doesn't have it")
+        return body
+
     async def _list(
         self, path: str, params: dict[str, Any], language: str | None = None
     ) -> list[dict[str, Any]]:
@@ -232,37 +248,20 @@ class Deezer:
                 for x in rows
                 if isinstance(x.get("id"), int) and x["id"] and x.get("name")]  # fmt: skip
 
-    async def artist_pictures(self, names: list[str]) -> dict[str, str]:
-        """A photo for each artist name (the best match Deezer has of that exact name)."""
-
-        async def one(name: str) -> tuple[str, str | None]:
+    async def linked_photo(self, ids: list[int], *, big: bool = True) -> str | None:
+        """The photo of the Deezer artist MusicBrainz links them to, by its id (never one
+        found by name: a namesake's could be taken); of several, the one most listened to.
+        None when none has one."""
+        best: tuple[int, str] | None = None
+        for i in ids[:5]:
             try:
-                rows = await self._search("artist", name, 3)
+                d = await self._one(f"/artist/{int(i)}")
             except DeezerError:
-                return name, None
-            want = _key(name)
-            return name, next((_picture(x, "picture_medium") for x in rows
-                               if _key(str(x.get("name") or "")) == want), None)  # fmt: skip
-
-        got = await asyncio.gather(*(one(n) for n in dict.fromkeys(names)))
-        return {n: p for n, p in got if p}
-
-    async def artist_photo(self, name: str, albums: list[str]) -> str | None:
-        """The artist's photo: of a Deezer artist of exactly that name who has one of
-        ``albums`` (MusicBrainz's titles of theirs), so a namesake's isn't taken; else None."""
-        want = _key(name)
-        titles = {_key(plain(a)) for a in albums if a}
-        try:
-            rows = await self._search("artist", name, 5)
-        except DeezerError:
-            return None
-        for x in rows:
-            if _key(str(x.get("name") or "")) != want or not x.get("id"):
                 continue
-            try:
-                theirs = await self._list(f"/artist/{int(x['id'])}/albums", {"limit": 100})
-            except (DeezerError, ValueError):
-                continue
-            if any(_key(plain(str(a.get("title") or ""))) in titles for a in theirs):
-                return _picture(x, "picture_xl") or _picture(x, "picture_big")
-        return None
+            pic = (_picture(d, "picture_xl") or _picture(d, "picture_big")) if big else (
+                _picture(d, "picture_medium"))  # fmt: skip
+            n = d.get("nb_fan")
+            fans = n if isinstance(n, int) else 0
+            if pic and (best is None or fans > best[0]):
+                best = (fans, pic)
+        return best[1] if best else None

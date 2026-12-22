@@ -56,6 +56,27 @@ def commons_image(e: dict[str, Any]) -> str | None:
     return None
 
 
+def deezer_artists(e: dict[str, Any]) -> list[int]:
+    """The Deezer artists MusicBrainz links an artist to (by id: its own say, so never a
+    namesake's)."""
+    ids = []
+    for r in e.get("relations") or []:
+        url = str((r.get("url") or {}).get("resource") or "")
+        if m := re.search(r"deezer\.com/(?:[a-z]{2}(?:-[a-z]{2})?/)?artist/(\d+)", url):
+            ids.append(int(m.group(1)))
+    return list(dict.fromkeys(ids))
+
+
+@dataclass
+class ArtistLinks:
+    """What MusicBrainz links an artist to: their Wikidata item, picture on Wikimedia
+    Commons and Deezer artists."""
+
+    wikidata: str | None = None
+    commons: str | None = None
+    deezer: list[int] = field(default_factory=list)
+
+
 BUSY = "MusicBrainz is busy right now: try again in a minute"
 MAX_WAIT = 10.0  # seconds waited between tries at most, whatever it asks
 
@@ -237,10 +258,11 @@ class MusicBrainzClient:
     async def artist(self, artist_id: str) -> ArtistResult:
         return self._artist(await self._get(f"/artist/{artist_id}"))
 
-    async def artist_links(self, artist_id: str) -> tuple[str | None, str | None]:
-        """The artist's Wikidata item and picture on Wikimedia Commons, where linked."""
+    async def artist_links(self, artist_id: str) -> ArtistLinks:
+        """The artist's Wikidata item, picture on Wikimedia Commons and Deezer artists,
+        where linked."""
         d = await self._get(f"/artist/{artist_id}", inc="url-rels")
-        return wikidata_of(d), commons_image(d)
+        return ArtistLinks(wikidata_of(d), commons_image(d), deezer_artists(d))
 
     async def album_wikidata(self, album_id: str) -> str | None:
         """An album's (release group's) Wikidata item, where linked."""

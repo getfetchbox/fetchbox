@@ -134,7 +134,9 @@ async def test_an_artists_name_puts_the_artist_first(c: httpx.AsyncClient, serve
     music = server.app.state.music
     blur = {"artists": [{"id": BLUR, "name": "Blur", "sort-name": "Blur", "type": "Group",
                          "country": "GB", "score": 100, "life-span": {"begin": "1988"},
-                         "disambiguation": "UK alternative rock band"}]}  # fmt: skip
+                         "disambiguation": "UK alternative rock band"},
+                        {"id": "b1", "name": "Blur", "sort-name": "Blur", "type": "Person",
+                         "score": 90, "disambiguation": "a namesake"}]}  # fmt: skip
 
     def mb(req: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=blur)
@@ -142,7 +144,14 @@ async def test_an_artists_name_puts_the_artist_first(c: httpx.AsyncClient, serve
     def deezer(req: httpx.Request) -> httpx.Response:
         if req.url.path.endswith("/artist"):
             body = _json(DEEZER / "artists_blur.json")
-            body["data"].append({**body["data"][0], "id": 1, "nb_fan": 3})  # a namesake
+            body["data"].append(
+                {
+                    **body["data"][0],
+                    "id": 1,
+                    "nb_fan": 3,  # a namesake
+                    "picture_medium": "https://e-cdns-images.dzcdn.net/images/artist/namesake/250x250.jpg",
+                }
+            )
             return httpx.Response(200, json=body)
         return fake_deezer().handle_request(req)
 
@@ -150,7 +159,10 @@ async def test_an_artists_name_puts_the_artist_first(c: httpx.AsyncClient, serve
     music.deezer_transport = httpx.MockTransport(deezer)
     got = (await c.get("/music/find", params={"q": "blur"})).json()
     assert got["first"] == "artists"
-    assert got["artists"][0]["name"] == "Blur" and got["artists"][0]["picture"]
+    assert got["artists"][0]["name"] == "Blur"
+    # no photo by name (a namesake's could be taken, as another U2's once was): each one's
+    # from /music/artist-photo, by what MusicBrainz links them to
+    assert [a["picture"] for a in got["artists"]] == [None, None]
 
 
 # ---- which files ---------------------------------------------------------------------------

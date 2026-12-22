@@ -1,7 +1,8 @@
 """Artists' and albums' words and pictures: Wikipedia's summaries (by the Wikidata items
-MusicBrainz links them to), the artist's photo (Deezer's, when that Deezer artist has one
-of their albums; else Wikimedia Commons'), never an album's cover unless added for that
-album; and a picture chosen for any title (Change picture)."""
+MusicBrainz links them to), the artist's photo (only from what MusicBrainz links them to:
+their Deezer artist, else Wikimedia Commons'; never a photo found by name), never an
+album's cover unless added for that album; and a picture chosen for any title (Change
+picture)."""
 
 from __future__ import annotations
 
@@ -24,16 +25,21 @@ from tests.test_musicbrainz import ARTIST, DUMMY, _load, fake_mb
 
 THIRD = "163339ab-813b-3d29-bba8-e1d5acf63cab"
 PHOTO = "https://cdn-images.dzcdn.net/images/artist/abc123/1000x1000-000000-80-0-0.jpg"
+SMALL = "https://cdn-images.dzcdn.net/images/artist/abc123/250x250-000000-80-0-0.jpg"
 NAMESAKE = "https://cdn-images.dzcdn.net/images/artist/zzz/1000x1000.jpg"
+OLDER = "https://cdn-images.dzcdn.net/images/artist/old/1000x1000.jpg"
 
 
 def _rel(kind: str, url: str) -> dict[str, Any]:
     return {"type": kind, "url": {"resource": url}}
 
 
-def mb_with_links(seen: list[httpx.Request] | None = None) -> httpx.MockTransport:
-    """Recorded Portishead, with the links MusicBrainz has: the band's Wikidata item and
-    Commons photo, and Dummy's Wikidata item."""
+def mb_with_links(
+    seen: list[httpx.Request] | None = None, *, deezer: bool = True, commons: bool = True
+) -> httpx.MockTransport:
+    """Recorded Portishead, with the links MusicBrainz has: the band's Wikidata item,
+    Commons photo and Deezer artists (8, and an older page of theirs, 9), and Dummy's
+    Wikidata item."""
     base = fake_mb()
 
     def handle(req: httpx.Request) -> httpx.Response:
@@ -45,9 +51,12 @@ def mb_with_links(seen: list[httpx.Request] | None = None) -> httpx.MockTranspor
             d = copy.deepcopy(_load("artist"))
             d["relations"] = [  # type: ignore[index]
                 _rel("wikidata", "https://www.wikidata.org/wiki/Q191352"),
-                _rel("image", "https://commons.wikimedia.org/wiki/File:Portishead_live_2008.jpg"),
+                *([_rel("image", "https://commons.wikimedia.org/wiki/File:Portishead_live_2008.jpg")]
+                  if commons else []),
                 _rel("official homepage", "https://portishead.co.uk/"),
-            ]
+                *([_rel("free streaming", "https://www.deezer.com/artist/9"),
+                   _rel("free streaming", "https://www.deezer.com/en/artist/8")] if deezer else []),
+            ]  # fmt: skip
             return httpx.Response(200, json=d)
         if links and p == "/release-group" and req.url.params.get("artist"):
             d = copy.deepcopy(_load("rgs"))
@@ -109,19 +118,25 @@ class FakeWiki:
         return httpx.Response(404)
 
 
-def fake_deezer(albums: list[str]) -> httpx.MockTransport:
-    """Deezer knows a Portishead (with these albums) and a namesake of the same name."""
+def fake_deezer(albums: list[str] | None = None) -> httpx.MockTransport:
+    """Deezer knows the band (8: the most listened to; 9: an older page of theirs) and a
+    namesake (7), found first by name, with the band's albums too: only MusicBrainz's link
+    tells them apart."""
+    rows = {
+        7: {"id": 7, "name": "Portishead", "picture_xl": NAMESAKE, "nb_fan": 9_000_000},
+        8: {"id": 8, "name": "Portishead", "picture_xl": PHOTO, "picture_medium": SMALL,
+            "nb_fan": 900_000},
+        9: {"id": 9, "name": "Portishead", "picture_xl": OLDER, "nb_fan": 12},
+    }  # fmt: skip
 
     def handle(req: httpx.Request) -> httpx.Response:
         if req.url.path == "/search/artist":
-            return httpx.Response(200, json={"data": [
-                {"id": 7, "name": "Portishead", "picture_xl": NAMESAKE},
-                {"id": 8, "name": "Portishead", "picture_xl": PHOTO},
-            ]})  # fmt: skip
-        if req.url.path == "/artist/7/albums":
-            return httpx.Response(200, json={"data": [{"title": "Songs of the Sea"}]})
-        if req.url.path == "/artist/8/albums":
-            return httpx.Response(200, json={"data": [{"title": t} for t in albums]})
+            return httpx.Response(200, json={"data": list(rows.values())})
+        if req.url.path.endswith("/albums"):
+            return httpx.Response(200, json={"data": [{"title": t} for t in albums or ["Dummy"]]})
+        if req.url.path.startswith("/artist/"):
+            got = rows.get(int(req.url.path.split("/")[2]))
+            return httpx.Response(200, json=got or {"error": {"message": "no data"}})
         return httpx.Response(404)
 
     return httpx.MockTransport(handle)
@@ -146,7 +161,9 @@ async def test_albums_come_with_their_wikidata_items() -> None:
     albums = {a.id: a for a in await mb.albums(ARTIST)}
     assert albums[DUMMY].wikidata == "Q1236517" and albums[THIRD].wikidata is None
     assert seen[0].url.params["inc"] == "url-rels"  # (in the same requests: none more)
-    assert await mb.artist_links(ARTIST) == ("Q191352", "Portishead live 2008.jpg")
+    links = await mb.artist_links(ARTIST)
+    assert (links.wikidata, links.commons) == ("Q191352", "Portishead live 2008.jpg")
+    assert links.deezer == [9, 8]  # (deezer.com/en/artist/8 too)
     assert await mb.album_wikidata(DUMMY) == "Q1236517"
 
 
@@ -169,12 +186,13 @@ async def test_wikipedias_summaries_by_language() -> None:
     assert sum(r.url.host == "en.wikipedia.org" for r in fake.requests) == 1
 
 
-async def test_a_deezer_photo_only_of_the_artist_with_their_albums() -> None:
-    dz = Deezer(transport=fake_deezer(["Dummy (Remastered)", "Third"]))
-    assert await dz.artist_photo("Portishead", ["Dummy", "Portishead", "Third"]) == PHOTO
-    # a namesake, never: none of theirs is one of these
-    dz = Deezer(transport=fake_deezer(["Something Else"]))
-    assert await dz.artist_photo("Portishead", ["Dummy", "Third"]) is None
+async def test_a_deezer_photo_only_of_the_artist_musicbrainz_links() -> None:
+    dz = Deezer(transport=fake_deezer())
+    assert await dz.linked_photo([9, 8]) == PHOTO  # of the two linked, the most listened to
+    assert await dz.linked_photo([9, 8], big=False) == SMALL
+    assert await dz.linked_photo([9]) == OLDER
+    assert await dz.linked_photo([]) is None  # none linked: none (never one by name)
+    assert await dz.linked_photo([404]) is None  # (Deezer hasn't it now)
 
 
 # ---- in the library -------------------------------------------------------------------------
@@ -186,10 +204,10 @@ async def _profile(c: httpx.AsyncClient) -> str:
     )
 
 
-def _fakes(server: Running, albums: list[str] | None = None) -> FakeWiki:
+def _fakes(server: Running, deezer: bool = True, commons: bool = True) -> FakeWiki:
     music = server.app.state.music
-    music.transport, music.interval = mb_with_links(), 0
-    music.deezer_transport = fake_deezer(albums if albums is not None else ["Dummy"])
+    music.transport, music.interval = mb_with_links(deezer=deezer, commons=commons), 0
+    music.deezer_transport = fake_deezer()
     wiki = FakeWiki()
     music.wiki_transport = wiki.transport
     return wiki
@@ -224,7 +242,7 @@ async def test_an_artist_gets_their_words_and_photo(c: httpx.AsyncClient, server
 
 
 async def test_no_deezer_photo_the_commons_one(c: httpx.AsyncClient, server: Running) -> None:
-    _fakes(server, albums=[])  # (Deezer's Portisheads have none of theirs)
+    _fakes(server, deezer=False)  # (MusicBrainz links no Deezer artist)
     r = await c.post("/music/artists", json={"mbid": ARTIST, "profile_id": await _profile(c)})
     await server.app.state.music.describe(r.json()["id"])
     t = (await c.get(f"/titles/{r.json()['id']}")).json()
@@ -287,7 +305,59 @@ async def test_the_add_dialogs_words(c: httpx.AsyncClient, server: Running) -> N
     got = r.json()
     assert got["artist"]["en"]["text"].startswith("Portishead are")
     assert got["album"]["en"]["text"].startswith("Dummy is the debut")
-    assert "Portishead_live_2008.jpg" in got["photo"]
+    assert got["photo"] == PHOTO  # (their linked Deezer artist's, as in the library)
+
+
+async def test_a_lists_photos_only_by_musicbrainz_links(
+    c: httpx.AsyncClient, server: Running
+) -> None:
+    """Search's artists: each one's photo from what MusicBrainz links to them (the Deezer
+    artist, else Commons), never the namesake Deezer finds first by name (U2's once was
+    another U2's); none when there's no link."""
+    music = server.app.state.music
+    _fakes(server)
+    got = (await c.get("/music/artist-photo", params={"artist": ARTIST})).json()
+    assert got == {"photo": SMALL}
+    big = await c.get("/music/artist-photo", params={"artist": ARTIST, "big": True})
+    assert big.json()["photo"] == PHOTO
+    for deezer, commons, want in ((False, True, "Portishead_live_2008.jpg"), (False, False, None)):
+        music._links.clear()
+        music._photos.clear()
+        _fakes(server, deezer=deezer, commons=commons)
+        got = (await c.get("/music/artist-photo", params={"artist": ARTIST})).json()
+        assert (want in got["photo"]) if want else got["photo"] is None
+    assert NAMESAKE not in str(got)
+    r = await c.get("/music/artist-photo", params={"artist": "x"})
+    assert r.status_code == 422
+
+
+async def test_photos_found_the_old_way_are_found_again(
+    c: httpx.AsyncClient, server: Running
+) -> None:
+    """An artist whose photo was found before 0.21.39 (a Deezer artist of the name with one
+    of their albums: possibly a namesake's) is described again, not after 30 days."""
+    from fetchbox.modules.media.models import Title
+
+    music = server.app.state.music
+    _fakes(server)
+    r = await c.post("/music/artists", json={"mbid": ARTIST, "profile_id": await _profile(c)})
+    tid = r.json()["id"]
+    await music.describe(tid)
+    assert (await music.describe_stale())["artists"] == 0  # (just described: not again)
+    for _ in range(5):
+        try:
+            async with music.db.sessionmaker() as s:
+                row = await s.get(Title, tid)
+                assert row is not None
+                meta = dict(row.meta or {})
+                meta.pop("photos_by")
+                row.meta = {**meta, "poster_url": NAMESAKE, "photos": {"deezer": NAMESAKE}}
+                await s.commit()
+            break
+        except StaleDataError:
+            continue
+    assert (await music.describe_stale())["artists"] == 1
+    assert (await c.get(f"/titles/{tid}")).json()["poster_url"] == PHOTO
 
 
 # ---- Change picture (every title) -----------------------------------------------------------

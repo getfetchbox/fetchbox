@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { artistPhoto } from '#lib/artistPhotos.svelte.ts';
 	import Related, { type RelatedPick } from '#lib/Related.svelte';
 	import { modalHistory } from '#lib/modalHistory.svelte.ts';
 	import { loadFound, local } from '#lib/i18n/found.svelte.ts';
@@ -470,12 +471,12 @@
 						{@const st = cardState('music', a.mbid)}
 						<ResultCard
 							name={a.name}
-							poster={a.picture}
+							poster={artistPhoto(a.mbid)}
 							square
 							status={st}
 							detail={[a.type, a.country, a.begin_year, a.disambiguation].filter(Boolean).join(' · ')}
 							link={[`https://musicbrainz.org/artist/${a.mbid}`, 'MusicBrainz']}
-							onopen={() => ask({ kind: 'music', mbid: a.mbid, name: a.name, year: a.begin_year, poster: a.picture, link: `https://musicbrainz.org/artist/${a.mbid}` })}
+							onopen={() => ask({ kind: 'music', mbid: a.mbid, name: a.name, year: a.begin_year, poster: artistPhoto(a.mbid), link: `https://musicbrainz.org/artist/${a.mbid}` })}
 							label={tx.request_name(a.name)}
 							ready={owns('music', a.mbid) ? null : artistMark(a.name, a.mbid)}
 						/>

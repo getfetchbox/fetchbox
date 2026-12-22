@@ -28,7 +28,7 @@
         "type": "null"
        }
       ],
-      "description": "The artist's picture on Wikimedia Commons",
+      "description": "The artist's photo: only from what MusicBrainz links to them (their Deezer artist, else Wikimedia Commons')",
       "title": "Photo"
      }
     },
@@ -852,7 +852,8 @@
         "type": "null"
        }
       ],
-      "description": "A photo (Deezer's), when there is one",
+      "deprecated": true,
+      "description": "Always empty now: each artist's photo is /music/artist-photo's (only what MusicBrainz links to them, never a photo found by name)",
       "title": "Picture"
      },
      "sort_name": {
@@ -10378,6 +10379,27 @@
      "items"
     ],
     "title": "PersonRow",
+    "type": "object"
+   },
+   "PhotoOut": {
+    "properties": {
+     "photo": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "None: MusicBrainz links them to no photo",
+      "title": "Photo"
+     }
+    },
+    "required": [
+     "photo"
+    ],
+    "title": "PhotoOut",
     "type": "object"
    },
    "PickIn": {
@@ -29477,6 +29499,76 @@
     ]
    }
   },
+  "/api/v1/music/artist-photo": {
+   "get": {
+    "description": "An artist's photo, for a search's list of artists: only from what MusicBrainz links\nto them (their Deezer artist, else their picture on Wikimedia Commons), so never a\nnamesake's. Kept a day. None when there's none, or MusicBrainz can't be reached.",
+    "operationId": "artist_photo_api_v1_music_artist_photo_get",
+    "parameters": [
+     {
+      "description": "MusicBrainz artist id",
+      "in": "query",
+      "name": "artist",
+      "required": true,
+      "schema": {
+       "description": "MusicBrainz artist id",
+       "maxLength": 36,
+       "minLength": 36,
+       "title": "Artist",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Large (Add's dialog); else small (a list's)",
+      "in": "query",
+      "name": "big",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "Large (Add's dialog); else small (a list's)",
+       "title": "Big",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PhotoOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Artist Photo",
+    "tags": [
+     "music"
+    ]
+   }
+  },
   "/api/v1/music/artists": {
    "post": {
     "description": "Add an artist with all their albums; the chosen kinds are wanted per the mode.",
@@ -29587,7 +29679,7 @@
   },
   "/api/v1/music/find": {
    "get": {
-    "description": "Songs, albums and artists: songs and albums from Deezer (popular first, with\ncovers), artists from MusicBrainz with photos.",
+    "description": "Songs, albums and artists: songs and albums from Deezer (popular first, with\ncovers), artists from MusicBrainz (their photos: /music/artist-photo, one each).",
     "operationId": "find_music_api_v1_music_find_get",
     "parameters": [
      {
