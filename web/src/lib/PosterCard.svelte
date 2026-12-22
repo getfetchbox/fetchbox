@@ -27,6 +27,12 @@
 		return t.available_from && t.available_from > today() ? 'upcoming' : 'missing';
 	}
 
+	/** A movie waiting for its digital or disc release with no date known for either: when
+	 *  it's out isn't known (automatic search's estimate is never shown as a date). */
+	export function noHomeDate(t: Pick<Title, 'kind' | 'minimum_availability' | 'digital_date' | 'physical_date'>): boolean {
+		return t.kind === 'movie' && t.minimum_availability === 'released' && !t.digital_date && !t.physical_date;
+	}
+
 	/** A show's, artist's or plugin title's counts (a movie has none). */
 	export function counts(t: Title): { acquired: number; monitored: number; missing: number; total: number; noun: string } | null {
 		if (t.kind === 'series' && t.episodes) return { ...t.episodes, total: t.episodes.episodes, noun: tx.noun_episodes };
@@ -57,7 +63,9 @@
 			(stage === 'missing' || stage === 'acquired') && c && c.total > 0
 				? tx.of_in_your_library(c.acquired, c.total, c.noun)
 				: stage === 'upcoming' && t.available_from
-					? dayText(t.available_from)
+					? noHomeDate(t)
+						? tx.no_digital_or_disc_yet
+						: dayText(t.available_from)
 					: '';
 		return { label, tone: stage, detail };
 	}

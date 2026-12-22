@@ -34,6 +34,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from fetchbox.core.db import Database, utcnow
+from fetchbox.modules.media.availability import is_out
 from fetchbox.modules.releases.decision import (
     Decision,
     DecisionContext,
@@ -189,7 +190,40 @@ class Ready:
                     self._feed_marks(kind, hit, its, ctx, book)
                 except Exception as exc:  # (one title's odd data: the others still)
                     log.info("ready.title_failed", kind=kind, key=key, error=repr(exc))
+        await self._only_out(out.movie)
         return out
+
+    def _mode(self) -> str:
+        """Movies' Start searching for a new title (Download rules): when one counts as out."""
+        return self.releases.config.current.rules.of("movie").minimum_availability
+
+    def _out(self, d: Any) -> bool:
+        """A movie's out by its real dates (a release in cinemas weeks before any digital
+        copy is a fake or a recording, whatever its name says)."""
+        return is_out(self._mode(), self.today(), cinema=d.theatrical_date or d.release_date,
+                      digital=d.digital_date, physical=d.physical_date)  # fmt: skip
+
+    async def _only_out(self, book: dict[str, Mark]) -> None:
+        """The feeds' movies kept only once they're out (their details, as Add shows them)."""
+        if not book or self._mode() == "announced":
+            return
+        if self._mode() == "released" and not self.discovery.tmdb_key:
+            book.clear()  # (no digital or disc dates without TMDB: none known to be out)
+            return
+        gate = asyncio.Semaphore(AT_ONCE)
+
+        async def out(tmdb_id: str) -> bool:
+            async with gate:
+                try:
+                    return self._out(await self.discovery.movie(int(tmdb_id)))
+                except Exception as exc:  # (its details didn't come: not known to be out)
+                    log.info("ready.no_dates", tmdb_id=tmdb_id, error=repr(exc))
+                    return False
+
+        ids = list(book)
+        for tmdb_id, ok in zip(ids, await asyncio.gather(*(out(i) for i in ids)), strict=True):
+            if not ok:
+                book.pop(tmdb_id, None)
 
     def _feed_marks(
         self, kind: str, hit: dict[str, Any], rows: list[TrendingRelease],
@@ -326,6 +360,8 @@ class Ready:
             query = SearchQuery("music", (f"{artist} {album}",))
         elif kind == "movie":
             d = await self.discovery.movie(int(key[1]))
+            if not self._out(d):
+                return None  # (not out on digital or disc yet, or no date known: not searched)
             names = tuple(dict.fromkeys(n for n in (d.name, d.original_name, *d.alt_titles) if n))
             target = Target("movie", names, year=d.year, original_language=d.original_language,
                             runtime_minutes=d.runtime)  # fmt: skip

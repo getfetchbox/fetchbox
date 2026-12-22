@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { dayText } from '#lib/days.ts';
 	import StatusIcon, { type StatusTone } from '#lib/StatusIcon.svelte';
+	import { noHomeDate } from '#lib/PosterCard.svelte';
 	import { sceneOrder } from '#lib/sceneOrder.ts';
 	import { daysUntil, localDay } from '#lib/days.ts';
 	import { localUrl } from '#lib/i18n/links.ts';
@@ -947,6 +948,7 @@
 	const notOut = (date?: string | null) => {
 		if (!date) return tx.not_out_yet_plain;
 		const t = title;
+		if (t && date === t.available_from && noHomeDate(t)) return tx.no_digital_or_disc_yet; // (its date: only an estimate)
 		const how = !t ? tx.how_out : date === t.digital_date ? tx.how_digitally : date === t.physical_date ? tx.how_on_disc : date === t.theatrical_date ? tx.how_in_cinemas : tx.how_out;
 		return tx.not_out_yet(how, dayText(date));
 	};
@@ -1505,7 +1507,7 @@
 									{#each AVAIL as [v, l] (v)}<option value={v} selected={v === title.minimum_availability}>{l}</option>{/each}
 								</select>
 								{#if title.available_from && wanted.state !== 'acquired'}
-									<span class="muted small">{tx.automatic_search_waits_until(dayText(title.available_from))}</span>
+									<span class="muted small">{noHomeDate(title) ? tx.automatic_search_starts_no_date(dayText(title.available_from)) : tx.automatic_search_waits_until(dayText(title.available_from))}</span>
 								{/if}
 							</div>
 						</div>
