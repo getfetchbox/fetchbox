@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	// the last search's answer (movies, shows, music), so coming back to Add (Back from a
 	// title's page) shows it again at once, where it was, without asking again
-	type Found = { kind: string; q: string; results: unknown; artists: unknown; songs: unknown; records: unknown; first: unknown; problem: unknown };
+	type Found = { kind: string; q: string; results: unknown; people: unknown; artists: unknown; songs: unknown; records: unknown; first: unknown; problem: unknown };
 	let lastFound: Found | null = null;
 	// the Add dialog on another page (a title's page, its related row): just the dialog
 	export type AddEmbed = {
@@ -54,6 +54,9 @@
 
 	let q = $state('');
 	let results = $state<S['TitleSummary'][] | null>(null);
+	// people whose name was searched for (actors, directors: a TMDB key's), above the titles;
+	// each opens their page
+	let persons = $state<S['PersonHit'][]>([]);
 	// movies' digital dates, for their cards (in the background)
 	$effect(() => {
 		const ids = [...(results ?? []), ...((fromIndexers?.items ?? []).map((i) => i.summary).filter((s) => !!s) as S['TitleSummary'][])]
@@ -168,6 +171,15 @@
 		['announced', tx.right_away]
 	]);
 	const info = $derived(kindOf(kind));
+	// what someone found is known for: their line of work, then a title of theirs
+	const DEPTS: Record<string, () => string> = {
+		Acting: () => tx.dept_acting,
+		Directing: () => tx.dept_directing,
+		Writing: () => tx.dept_writing,
+		Production: () => tx.dept_production,
+		Creator: () => tx.cast_creator
+	};
+	const personRole = (p: S['PersonHit']) => [DEPTS[p.known_for ?? '']?.() ?? '', p.known_titles[0] ?? ''].filter(Boolean).join(' · ');
 	const noun = $derived(info.noun);
 	let error = $state<ApiError | null>(null);
 	let busy = $state(false);
@@ -591,6 +603,7 @@
 			const f = lastFound;
 			if (f && f.kind === st.kind && f.q === st.q) {
 				results = f.results as typeof results;
+				persons = (f.people as typeof persons) ?? [];
 				artists = f.artists as typeof artists;
 				songs = f.songs as typeof songs;
 				records = f.records as typeof records;
@@ -619,6 +632,7 @@
 		busy = true;
 		error = null;
 		forgetFound();
+		persons = [];
 		try {
 			if (k === 'music') {
 				const f = await get<S['MusicFound']>('/music/find', { q: query });
@@ -630,13 +644,17 @@
 					musicProblem = f.problem;
 				}
 			} else {
+				// (people alongside: never in the titles' way, nothing said if they can't be had)
+				const found = get<S['PersonHit'][]>('/discovery/people', { q: query }).catch(() => []);
 				const r = await get<S['TitleSummary'][]>('/discovery/search', { q: query, kind: k });
 				if (mine === seq) results = r;
+				const who = await found;
+				if (mine === seq) persons = who;
 				if (mine === seq) void loadFound(r);
 			}
 			if (mine === seq) {
 				searched = query;
-				lastFound = { kind: k, q: query, results, artists, songs, records, first: musicFirst, problem: musicProblem };
+				lastFound = { kind: k, q: query, results, people: persons, artists, songs, records, first: musicFirst, problem: musicProblem };
 				remember();
 			}
 		} catch (err) {
@@ -701,6 +719,7 @@
 		if (q.trim()) return;
 		seq++;
 		results = null;
+		persons = [];
 		artists = null;
 		songs = [];
 		records = [];
@@ -1180,6 +1199,7 @@
 					plugin = null;
 					kind = k;
 					results = null;
+					persons = [];
 					artists = null;
 					searched = '';
 					seq++; // a search still on its way is for the other kind
@@ -1357,6 +1377,11 @@
 		/>
 	{/if}
 
+	{#if results !== null && persons.length}
+		<h2 class="group">{tx.people_found}</h2>
+		<CastList cast={persons.map((p) => ({ name: p.name, photo_url: p.photo_url, tmdb_id: p.tmdb_id, character: personRole(p) }))} />
+		<h2 class="group">{info.tab}</h2>
+	{/if}
 	{#if results !== null}
 		{#if results.length === 0}
 			<p class="empty">{tx.no_found_for(info.plural, searched)}</p>

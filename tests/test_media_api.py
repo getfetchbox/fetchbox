@@ -152,6 +152,48 @@ async def test_discovery(c: httpx.AsyncClient, tmdb: FakeTmdb) -> None:
     assert r.status_code == 404 and r.json()["type"].endswith("metadata-not-found")
 
 
+async def test_people_by_name(c: httpx.AsyncClient, tmdb: FakeTmdb, server: Running) -> None:
+    """Add's search finds people too: the ones known for something whose name has each
+    word searched for (accents aside), most known first: the well known, or anyone by their
+    whole name; none without a TMDB key."""
+    known = [{"media_type": "movie", "title": "Dune"}, {"media_type": "tv", "name": "Show"}]
+    tmdb.found_people = [
+        {"id": 137427, "name": "Denis Villeneuve", "known_for_department": "Directing",
+         "profile_path": "/dv.jpg", "known_for": known, "popularity": 7.7},
+        {"id": 5, "name": "Hardly Villeneuve", "known_for": known, "popularity": 0.3},
+        {"id": 6, "name": "Villeneuve", "known_for": known, "popularity": 0.1},  # (one name)
+        {"id": 1, "name": "Someone Villeneuve", "known_for_department": "Acting",
+         "known_for": []},  # (known for nothing: left out)
+        {"id": 2, "name": "Other Name", "known_for": known, "popularity": 9},  # (another name)
+        {"id": 3, "name": "Adult Villeneuve", "adult": True, "known_for": known, "popularity": 9},
+        {"id": 4, "name": "Renée Villeneuve", "known_for": [{"title": "Film"}], "popularity": 1},
+    ]  # fmt: skip
+    r = await c.get("/discovery/people", params={"q": "villen"})
+    assert r.status_code == 200
+    assert r.json()[0] == {
+        "tmdb_id": 137427, "name": "Denis Villeneuve", "known_for": "Directing",
+        "photo_url": "https://image.tmdb.org/t/p/w185/dv.jpg", "known_titles": ["Dune", "Show"],
+        "popularity": 7.7,
+    }  # fmt: skip
+    assert [p["tmdb_id"] for p in r.json()] == [137427, 4]  # (one hardly known: by name only)
+    whole = await c.get("/discovery/people", params={"q": "villeneuve hardly"})
+    assert 5 in [p["tmdb_id"] for p in whole.json()]
+    alone = await c.get("/discovery/people", params={"q": "villeneuve"})
+    assert 6 not in [p["tmdb_id"] for p in alone.json()]  # (a whole name: two words at least)
+    sent = tmdb.requests[-1].url
+    assert sent.path.endswith("/search/person") and sent.params["include_adult"] == "false"
+    found = await c.get("/discovery/people", params={"q": "renee  VILLE"})
+    assert [p["tmdb_id"] for p in found.json()] == [4]
+    n = len(tmdb.requests)
+    await c.get("/discovery/people", params={"q": "Renee Ville"})
+    assert len(tmdb.requests) == n  # cached
+    tmdb.fail_next = [500, 500]  # TMDB down: no people (the titles' search says so)
+    assert (await c.get("/discovery/people", params={"q": "nobody"})).json() == []
+    await c.patch("/system/config", json={"tmdb": {"api_key": None}})
+    assert (await c.get("/discovery/people", params={"q": "villen"})).json() == []
+    assert (await c.get("/discovery/people", params={"q": ""})).status_code == 422
+
+
 async def test_discovery_bad_key_and_cache_reset(c: httpx.AsyncClient, tmdb: FakeTmdb) -> None:
     await c.patch("/system/config", json={"tmdb": {"api_key": "wrong"}})
     r = await c.get("/discovery/movies/438631")

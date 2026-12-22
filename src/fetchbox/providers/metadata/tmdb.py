@@ -27,6 +27,7 @@ from fetchbox.providers.metadata import (
     MovieDetail,
     PersonCredit,
     PersonDetail,
+    PersonHit,
     SeasonDetail,
     SeriesDetail,
     TitleSummary,
@@ -370,6 +371,27 @@ class TmdbProvider(MetadataProvider):
                 include_adult=str(self.cfg.include_adult).lower(),
             )
         return [self._summary(kind, r) for r in data.get("results", []) if r.get("id")]
+
+    async def search_people(self, query: str) -> list[PersonHit]:
+        """People by name (actors, directors, writers), TMDB's most known first."""
+        adult = self.cfg.include_adult
+        data = await self._get("/search/person", query=query, include_adult=str(adult).lower())
+        out = []
+        for r in data.get("results") or []:
+            if not isinstance(r, dict) or not isinstance(r.get("id"), int) or not r.get("name"):
+                continue
+            if r.get("adult") and not adult:
+                continue
+            titles = [t for k in r.get("known_for") or [] if isinstance(k, dict)
+                      if isinstance(t := k.get("title") or k.get("name"), str) and t]  # fmt: skip
+            photo = r.get("profile_path")
+            out.append(PersonHit(
+                tmdb_id=r["id"], name=r["name"],
+                photo_url=f"{PROFILE_URL}{photo}" if isinstance(photo, str) and photo else None,
+                known_for=r.get("known_for_department") or None, known_titles=titles,
+                popularity=r["popularity"] if isinstance(r.get("popularity"), int | float) else 0,
+            ))  # fmt: skip
+        return out
 
     async def trending(self, kind: MediaKind, window: str = "week") -> list[TitleSummary]:
         """TMDB's trending movies or shows, today or this week (its own popularity)."""

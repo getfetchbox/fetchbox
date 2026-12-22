@@ -12,7 +12,13 @@ from fetchbox.core.errors import problem_responses as pr
 from fetchbox.modules.auth.deps import require
 from fetchbox.modules.discovery.related import Related, RelatedArtist, RelatedOut
 from fetchbox.modules.discovery.service import DiscoveryService
-from fetchbox.providers.metadata import MediaKind, MovieDetail, SeriesDetail, TitleSummary
+from fetchbox.providers.metadata import (
+    MediaKind,
+    MovieDetail,
+    PersonHit,
+    SeriesDetail,
+    TitleSummary,
+)
 
 router = APIRouter(prefix="/discovery", tags=["discovery"])
 _read = [Depends(require("discovery:read"))]
@@ -34,6 +40,16 @@ async def search(
     """Search for movies or shows: TMDB with a key, else TVmaze (shows) and Wikidata
     (movies), no key needed."""
     return await _svc(request).search(q, kind, year)
+
+
+@router.get("/people", response_model=list[PersonHit], dependencies=_read)
+async def people(request: Request, q: str = Query(min_length=1, max_length=200)) -> list[PersonHit]:
+    """People by name, for Add's search of movies and shows: actors, directors, writers
+    (known for at least one title; each word searched for starts a word of their name; the
+    well known, or anyone whose whole name was typed),
+    up to 8, the most known first. Each opens their page (``/trending/explore/person``).
+    Needs a TMDB key: none without one, or when TMDB can't be reached."""
+    return await _svc(request).people(q)
 
 
 _LANG = Query(None, pattern=r"^[a-z]{2}(-[A-Z]{2})?$",

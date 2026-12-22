@@ -695,6 +695,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/discovery/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * People
+         * @description People by name, for Add's search of movies and shows: actors, directors, writers
+         *     (known for at least one title; each word searched for starts a word of their name; the
+         *     well known, or anyone whose whole name was typed),
+         *     up to 8, the most known first. Each opens their page (``/trending/explore/person``).
+         *     Needs a TMDB key: none without one, or when TMDB can't be reached.
+         */
+        get: operations["people_api_v1_discovery_people_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/discovery/related": {
         parameters: {
             query?: never;
@@ -9554,6 +9578,31 @@ export interface components {
             /** Words */
             words: string;
         };
+        /**
+         * PersonHit
+         * @description Someone found by name (Add's search: actors, directors, writers): who, and the
+         *     titles they're best known for.
+         */
+        PersonHit: {
+            /** Known For */
+            known_for?: string | null;
+            /**
+             * Known Titles
+             * @default []
+             */
+            known_titles: string[];
+            /** Name */
+            name: string;
+            /** Photo Url */
+            photo_url?: string | null;
+            /**
+             * Popularity
+             * @default 0
+             */
+            popularity: number;
+            /** Tmdb Id */
+            tmdb_id: number;
+        };
         /** PersonInfo */
         PersonInfo: {
             /**
@@ -15737,6 +15786,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    people_api_v1_discovery_people_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonHit"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
