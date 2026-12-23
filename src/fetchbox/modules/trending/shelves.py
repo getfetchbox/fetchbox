@@ -116,6 +116,7 @@ class Shelves:
         self._genre_names: dict[str, tuple[float, dict[str, str]]] = {}  # music's, by language
         self._charts: dict[str, tuple[float, list[ShelfItem]]] = {}  # music tiles' charts
         self._chart_artists: dict[int, list[tuple[int, str]]] = {}  # each genre chart's artists
+        self._genre_artists: dict[int, tuple[float, list[tuple[int, str]]]] = {}  # radios', more
         self._artist_kept: dict[_ArtistKey, tuple[float, list[ShelfItem]]] = {}  # their albums
 
     # ---- kept and read again ------------------------------------------------------------------
@@ -406,12 +407,21 @@ class Shelves:
         self._charts[ref] = (time.monotonic(), got)
         return got
 
-    @staticmethod
-    async def _artists(dz: Deezer, genre: int) -> list[tuple[int, str]]:
-        try:
-            return await dz.genre_artists(genre)
-        except DeezerError:
-            return []
+    async def _artists(self, dz: Deezer, genre: int) -> list[tuple[int, str]]:
+        """Artists for a genre's page after its chart's: those its radios play (chosen for
+        the genre: from Japan its chart is a few albums), then Deezer's popular ones (the
+        same for every genre: only those mostly of it are taken); kept a while."""
+        hit = self._genre_artists.get(genre)
+        if hit is not None and time.monotonic() - hit[0] < self._keep("music"):
+            return hit[1]
+        got: list[tuple[int, str]] = []
+        for ask in (dz.radio_artists, dz.genre_artists):
+            with contextlib.suppress(DeezerError):
+                got += await ask(genre)
+        got = list(dict.fromkeys(got))
+        if got:
+            self._genre_artists[genre] = (time.monotonic(), got)
+        return got
 
     async def _albums_in(
         self, dz: Deezer, artist: tuple[int, str], genres: set[int], *, mostly: bool = False
