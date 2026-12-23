@@ -6,7 +6,9 @@ picture)."""
 
 from __future__ import annotations
 
+import asyncio
 import copy
+import time
 from typing import Any
 
 import httpx
@@ -227,6 +229,7 @@ def _fakes(
     music = server.app.state.music
     music._links.clear()
     music._photos.clear()
+    music._linkings.clear()
     mb = mb_with_links(deezer=deezer, commons=commons, shared=shared)
     music.transport, music.interval = mb, 0
     music.deezer_transport = fake_deezer()
@@ -388,6 +391,7 @@ async def test_a_searchs_photos_at_once(c: httpx.AsyncClient, server: Running) -
     r = await c.get("/music/artist-photos", params={"q": "portishead", "artists": ARTIST})
     assert r.json() == {"photos": {}}
     # MusicBrainz or Deezer down: none (each then asked for alone)
+    music._linkings.clear()
     music.transport = httpx.MockTransport(lambda req: httpx.Response(503))
     r = await c.get("/music/artist-photos", params={"q": "portishead", "artists": ARTIST})
     assert r.status_code == 200 and r.json() == {"photos": {}}
@@ -398,6 +402,67 @@ async def test_a_searchs_photos_at_once(c: httpx.AsyncClient, server: Running) -
     for bad in ("x", ",".join([ARTIST] * 26)):
         r = await c.get("/music/artist-photos", params={"q": "p", "artists": bad})
         assert r.status_code == 422
+
+
+async def test_a_search_brings_its_artists_photos(c: httpx.AsyncClient, server: Running) -> None:
+    """Music's search answers with its artists' photos (looked for while MusicBrainz
+    searches, not asked for after): only the Deezer artist MusicBrainz links to each,
+    never the namesake Deezer finds first; MusicBrainz unable to say: none, and said so,
+    so the list asks for them itself."""
+    music = server.app.state.music
+    _fakes(server)
+    got = (await c.get("/music/find", params={"q": "portishead"})).json()
+    assert [(a["mbid"], a["picture"]) for a in got["artists"]] == [(ARTIST, SMALL)]
+    assert got["photos"] is True and NAMESAKE not in str(got)
+    # kept for the dialog and lists after
+    kept = await c.get("/music/artist-photos", params={"q": "x", "artists": ARTIST})
+    assert kept.json() == {"photos": {ARTIST: SMALL}}
+    # linked to none: no photo, and nothing left to ask
+    _fakes(server, deezer=False)
+    got = (await c.get("/music/find", params={"q": "portishead"})).json()
+    assert got["artists"][0]["picture"] is None and got["photos"] is True
+    # MusicBrainz can't say whose Deezer pages they are: none, never a guess
+    _fakes(server)
+    base = music.transport
+
+    def no_url(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/ws/2/url":
+            return httpx.Response(503, headers={"Retry-After": "0"})
+        return base.handle_request(req)
+
+    music.transport = httpx.MockTransport(no_url)
+    got = (await c.get("/music/find", params={"q": "portishead"})).json()
+    assert got["artists"][0]["mbid"] == ARTIST and got["artists"][0]["picture"] is None
+    assert got["photos"] is False
+
+
+async def test_photos_slower_than_the_search_follow_it(
+    c: httpx.AsyncClient, server: Running
+) -> None:
+    """The search's answer doesn't wait long for its photos: later than that, it comes
+    without them (said so), and the list's request for them waits for the same lookup,
+    not another (MusicBrainz asked once)."""
+    from fetchbox.modules.media import music as music_module
+
+    music = server.app.state.music
+    _fakes(server)
+    base = music.transport
+    urls: list[httpx.Request] = []
+
+    async def slow_url(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/ws/2/url":
+            urls.append(req)
+            await asyncio.sleep(music_module.PHOTOS_GRACE + 0.7)
+        return base.handle_request(req)
+
+    music.transport = httpx.MockTransport(slow_url)
+    t = time.monotonic()
+    got = (await c.get("/music/find", params={"q": "portishead"})).json()
+    assert time.monotonic() - t < music_module.PHOTOS_GRACE + 0.6
+    assert got["photos"] is False and got["artists"][0]["picture"] is None
+    r = await c.get("/music/artist-photos", params={"q": "Portishead ", "artists": ARTIST})
+    assert r.json() == {"photos": {ARTIST: SMALL}}
+    assert len(urls) == 1
 
 
 async def test_someone_who_asks_sees_the_photos_too(c: httpx.AsyncClient, server: Running) -> None:

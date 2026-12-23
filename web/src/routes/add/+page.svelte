@@ -48,7 +48,7 @@
 	import OtherDownload, { type OtherPick } from '#lib/OtherDownload.svelte';
 	import ChooseTitle, { type ChoosePick } from '#lib/ChooseTitle.svelte';
 	import CastList from '#lib/CastList.svelte';
-	import { artistPhoto, loadArtistPhotos } from '#lib/artistPhotos.svelte.ts';
+	import { artistPhoto, loadArtistPhotos, takeArtistPhotos } from '#lib/artistPhotos.svelte.ts';
 	import { sameSearch } from '#lib/sameSearch.ts';
 	import ExploreRows from '#lib/ExploreRows.svelte';
 	import ReleaseDates from '#lib/ReleaseDates.svelte';
@@ -648,7 +648,7 @@
 			if (k === 'music') {
 				const f = await get<S['MusicFound']>('/music/find', { q: query });
 				if (mine === seq) {
-					loadArtistPhotos(query, f.artists.map((a) => a.mbid));
+					takeArtistPhotos(query, f);
 					artists = f.artists;
 					songs = f.songs;
 					records = f.albums;

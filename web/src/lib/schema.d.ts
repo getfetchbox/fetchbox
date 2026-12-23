@@ -2234,7 +2234,7 @@ export interface paths {
         /**
          * Find Music
          * @description Songs, albums and artists: songs and albums from Deezer (popular first, with
-         *     covers), artists from MusicBrainz (their photos: /music/artist-photo, one each).
+         *     covers), artists from MusicBrainz, with the photos MusicBrainz links them to.
          */
         get: operations["find_music_api_v1_music_find_get"];
         put?: never;
@@ -5918,8 +5918,7 @@ export interface components {
             name: string;
             /**
              * Picture
-             * @deprecated
-             * @description Always empty now: each artist's photo is /music/artist-photo's (only what MusicBrainz links to them, never a photo found by name)
+             * @description The artist's photo: only the Deezer artist MusicBrainz links to them (never a photo found by name); empty when none is linked
              */
             picture: string | null;
             /** Sort Name */
@@ -9130,6 +9129,12 @@ export interface components {
              * @enum {string}
              */
             first: "songs" | "albums" | "artists";
+            /**
+             * Photos
+             * @description Whether the artists' photos were looked for (their picture); false when that couldn't be asked, so /music/artist-photos may be
+             * @default true
+             */
+            photos: boolean;
             /**
              * Problem
              * @description A source that didn't answer (the rest still did)

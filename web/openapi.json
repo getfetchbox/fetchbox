@@ -852,8 +852,7 @@
         "type": "null"
        }
       ],
-      "deprecated": true,
-      "description": "Always empty now: each artist's photo is /music/artist-photo's (only what MusicBrainz links to them, never a photo found by name)",
+      "description": "The artist's photo: only the Deezer artist MusicBrainz links to them (never a photo found by name); empty when none is linked",
       "title": "Picture"
      },
      "sort_name": {
@@ -8755,6 +8754,12 @@
       ],
       "title": "First",
       "type": "string"
+     },
+     "photos": {
+      "default": true,
+      "description": "Whether the artists' photos were looked for (their picture); false when that couldn't be asked, so /music/artist-photos may be",
+      "title": "Photos",
+      "type": "boolean"
      },
      "problem": {
       "anyOf": [
@@ -19945,7 +19950,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.21.43"
+  "version": "0.21.44"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -29777,7 +29782,7 @@
   },
   "/api/v1/music/find": {
    "get": {
-    "description": "Songs, albums and artists: songs and albums from Deezer (popular first, with\ncovers), artists from MusicBrainz (their photos: /music/artist-photo, one each).",
+    "description": "Songs, albums and artists: songs and albums from Deezer (popular first, with\ncovers), artists from MusicBrainz, with the photos MusicBrainz links them to.",
     "operationId": "find_music_api_v1_music_find_get",
     "parameters": [
      {

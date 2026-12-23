@@ -374,9 +374,8 @@ class RecordHit(BaseModel):
 
 class ArtistFound(ArtistHit):
     picture: str | None = Field(
-        description="Always empty now: each artist's photo is /music/artist-photo's (only "
-        "what MusicBrainz links to them, never a photo found by name)",
-        deprecated=True,
+        description="The artist's photo: only the Deezer artist MusicBrainz links to them "
+        "(never a photo found by name); empty when none is linked"
     )
 
 
@@ -388,12 +387,17 @@ class MusicFound(BaseModel):
         description="Which group answers the search best (shown first)"
     )
     problem: str | None = Field(description="A source that didn't answer (the rest still did)")
+    photos: bool = Field(
+        True,
+        description="Whether the artists' photos were looked for (their picture); false "
+        "when that couldn't be asked, so /music/artist-photos may be",
+    )
 
 
 @router.get("/music/find", response_model=MusicFound, dependencies=_read)
 async def find_music(request: Request, q: str = Query(min_length=1, max_length=200)) -> MusicFound:
     """Songs, albums and artists: songs and albums from Deezer (popular first, with
-    covers), artists from MusicBrainz (their photos: /music/artist-photo, one each)."""
+    covers), artists from MusicBrainz, with the photos MusicBrainz links them to."""
     music = _music(request)
     got = await music.find(q)
     have = {t.mbid: t.id for t in await music.artists()}
@@ -416,6 +420,7 @@ async def find_music(request: Request, q: str = Query(min_length=1, max_length=2
         ],
         first=got["first"],
         problem=got["problem"],
+        photos=got["photos"],
     )
 
 
