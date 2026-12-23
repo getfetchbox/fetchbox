@@ -225,6 +225,21 @@ class Deezer:
                                       artist_id=aid if isinstance(aid, int) else 0))  # fmt: skip
         return out
 
+    async def radio_artists(self, genre: int, radios: int = 4) -> list[tuple[int, str]]:
+        """The artists a genre's radios play (Deezer's own, chosen for the genre; not a
+        country's chart): each (id, name), each radio's in turn."""
+        found = await self._list(f"/genre/{int(genre)}/radios", {})
+        plays = await asyncio.gather(*(
+            self._list(f"/radio/{int(r['id'])}/tracks", {"limit": 100})
+            for r in found[:radios] if isinstance(r.get("id"), int)
+        ), return_exceptions=True)  # fmt: skip
+        lists = [[(int(a["id"]), str(a["name"])) for t in p
+                  if isinstance(a := t.get("artist") or {}, dict)
+                  and isinstance(a.get("id"), int) and a.get("name")]
+                 for p in plays if isinstance(p, list)]  # fmt: skip
+        turns = range(max((len(x) for x in lists), default=0))
+        return list(dict.fromkeys(x[n] for n in turns for x in lists if n < len(x)))
+
     async def genre_artists(self, genre: int) -> list[tuple[int, str]]:
         """Popular artists (id, name), the most popular first. (Asked for a genre's, Deezer
         gives the same list for every genre: their albums need their genre checked.)"""

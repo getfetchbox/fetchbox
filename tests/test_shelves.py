@@ -39,6 +39,14 @@ class Fakes:
                 {"id": 464, "name": "Metal",
                  "picture_xl": "https://dz/misc/metal.jpg"}]})  # fmt: skip
         parts = r.url.path.split("/")
+        if parts[1] == "genre" and parts[3] == "radios":  # its radios: one, playing 3 artists
+            g = int(parts[2])
+            return httpx.Response(200, json={"data": [{"id": g * 10}]})
+        if parts[1] == "radio":  # (radio g*10: genre g's) its artists: "Radio g-n"
+            g = int(parts[2]) // 10
+            return httpx.Response(200, json={"data": [
+                {"artist": {"id": g * 1000 + 300 + n, "name": f"Radio {g}-{n}"}}
+                for n in range(3)]})  # fmt: skip
         if parts[1] == "genre":  # its artists: 10 each
             g = int(parts[2])
             return httpx.Response(200, json={"data": [
@@ -125,8 +133,11 @@ async def test_music_rows_genres_and_moods(fakes: Fakes) -> None:
     assert {i.key for i in more}.isdisjoint({i.key for i in chill})
     page3 = await s.tile("music", "mood:chill", 3)
     assert page3 and {i.key for i in page3}.isdisjoint({i.key for i in more})
-    # then popular artists (Deezer's, the same for every genre): only ones mostly of it
-    rest = [i for p in range(3, 9) for i in await s.tile("music", "mood:chill", p)]
+    # then the artists its genres' radios play (chosen for the genre), then popular ones
+    # (Deezer's, the same for every genre): only ones mostly of it
+    rest = [i for p in range(3, 12) for i in await s.tile("music", "mood:chill", p)]
+    order = list(dict.fromkeys(i.byline.split(" ")[0] for i in rest))
+    assert order.index("Radio") < order.index("Fan")
     fans = {i.byline for i in rest if i.byline.startswith("Fan")}
     assert fans and not any(b.endswith("-9") for b in fans)
     assert await s.tile("music", "mood:chill", 9) == []  # (no more artists: the end)
