@@ -251,7 +251,7 @@
 	</h2>
 	{#if showDone}
 		<div class="card table-wrap">
-			<table>
+			<table class="finished">
 				<thead><tr><th>{tx.name}</th><th>{tx.status}</th><th>{tx.size}</th><th>{tx.ratio}</th><th>{tx.finished_2}</th><th></th></tr></thead>
 				<tbody>
 					{#each done as d (d.id)}
@@ -273,11 +273,11 @@
 								{/if}
 								{#if d.error}<div class="small err">{d.error}</div>{/if}
 							</td>
-							<td><span class="badge {tone(d)}">{label(d)}</span></td>
-							<td>{bytes(d.size)}</td>
-							<td>{usenet.has(d.client_id ?? '') ? '—' : (d.ratio?.toFixed(2) ?? '—')}</td>
-							<td class="muted small">{ago(d.completed_at ?? d.removed_at)}</td>
-							<td>
+							<td class="status"><span class="badge {tone(d)}">{label(d)}</span></td>
+							<td class="size">{bytes(d.size)}</td>
+							<td class="ratio" data-label={tx.ratio}>{usenet.has(d.client_id ?? '') ? '—' : (d.ratio?.toFixed(2) ?? '—')}</td>
+							<td class="when muted small">{ago(d.completed_at ?? d.removed_at)}</td>
+							<td class="actions">
 								<div class="row">
 									{#if seeding(d)}
 										<button class="small" onclick={() => remove(d)} disabled={!!busy}>{tx.stop_seeding}</button>
@@ -340,6 +340,49 @@
 	}
 	.err {
 		color: var(--error);
+	}
+	/* a phone: each finished download a card, its name across the width, then its status,
+	   size, ratio and when on one line, then its buttons (a table's narrow columns made
+	   the name a letter or two wide) */
+	@media (max-width: 640px) {
+		.finished,
+		.finished tbody,
+		.finished tr,
+		.finished td {
+			display: block;
+		}
+		.finished thead {
+			display: none;
+		}
+		.finished tr {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 0.35rem 0.75rem;
+			padding: 0.75rem 0;
+			border-bottom: 1px solid var(--border);
+		}
+		.finished tr:last-child {
+			border-bottom: 0;
+		}
+		.finished td {
+			padding: 0;
+			border: 0;
+		}
+		.finished td.name {
+			flex: 1 1 100%;
+		}
+		.finished td.ratio::before {
+			content: attr(data-label) ' ';
+			color: var(--muted);
+		}
+		.finished td.actions {
+			flex: 1 1 100%;
+		}
+		.finished td.actions:empty,
+		.finished td.actions .row:empty {
+			display: none;
+		}
 	}
 	.link {
 		border: 0;

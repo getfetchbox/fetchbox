@@ -100,3 +100,37 @@ test('Finished: the newest first', async ({ page }) => {
 	expect(order).toEqual(['Newest.Film', 'Same.Second.Earlier', 'Failed.Film', 'Older.Film']);
 });
 
+test('a phone: each finished download a card, its name across the width, never wider than the screen', async ({ page }) => {
+	const long = 'Ray Gunn (2026) [1080p] [WEBRip] [5.1] [YTS.MX] Some.Very.Long.Release.Name.Without.Spaces.x265';
+	await serve(page, {
+		downloads: [
+			dl('a1', 'Dune.Part.Two.2024.2160p.UHD.BluRay.x265.10bit.HDR.DTS-HD.MA.7.1', 'downloading', 't-1'),
+			dl('f1', long, 'completed', 't-2', { save_path: '/Users/someone/Downloads/Fetchbox/Torrents/Movies/Ray Gunn (2026) [1080p] [WEBRip] [5.1] [YTS.MX]', imported_to: '/Volumes/Media/Movies/Ray Gunn (2026)/Ray Gunn (2026) WEBRip-1080p.mp4', imported_as: 'hardlink', ratio: 0.03 }),
+			dl('f2', 'Short', 'failed', null, { completed_at: null, error: 'No space left on device' })
+		],
+		imports: [],
+		'download-clients': [{ id: 'c1', kind: 'builtin', name: 'Built-in', policy: { seed: true } }]
+	});
+	for (const width of [320, 360]) {
+		await page.setViewportSize({ width, height: 800 });
+		await page.goto('/queue');
+		await page.getByRole('button', { name: /Finished \(/ }).click();
+		const row = page.locator('table.finished tbody tr').first();
+		const name = row.locator('td.name');
+		await expect(name).toBeVisible();
+		// the name takes the card's width (not a letter-wide column)
+		const [r, n] = [await row.boundingBox(), await name.boundingBox()];
+		expect(n!.width).toBeGreaterThan(r!.width * 0.9);
+		await expect(page.locator('table.finished thead')).toBeHidden();
+		await expect(row.locator('td.ratio')).toHaveText('0.03');
+		expect(await row.locator('td.ratio').evaluate((el) => getComputedStyle(el, '::before').content)).toContain('Ratio'); // (said before it)
+		// never wider than the screen (scrollbars shown, as a phone's page)
+		const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		expect(wide).toBeLessThanOrEqual(0);
+		await page.screenshot({ path: `test-results/queue-phone-${width}.png`, fullPage: true });
+	}
+	// a wide screen: still the table
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await expect(page.locator('table.finished thead')).toBeVisible();
+});
+
