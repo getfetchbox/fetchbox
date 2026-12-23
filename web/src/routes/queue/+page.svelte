@@ -146,6 +146,12 @@
 	}
 </script>
 
+<!-- a download's name: its title's page in the library, when it's for one (Other downloads,
+     with no title: just the name) -->
+{#snippet named(name: string, titleId: string | null | undefined)}
+	{#if titleId}<a class="to-title" href="/title/{titleId}" title={tx.open_title_page(name)}>{name}</a>{:else}{name}{/if}
+{/snippet}
+
 <main>
 	<div class="spread">
 		<h1>{tx.queue}</h1>
@@ -159,7 +165,7 @@
 
 	{#each attention as i (i.download_id)}
 		<div class="notice warn spread">
-			<span><strong>{tx.import_needs_attention}</strong> {i.name} — {srv(i.error)} {i.retry_at ? tx.retrying_in(ago(i.retry_at)) : ''}</span>
+			<span><strong>{tx.import_needs_attention}</strong> {@render named(i.name, downloads?.find((d) => d.id === i.download_id)?.title_id)} — {srv(i.error)} {i.retry_at ? tx.retrying_in(ago(i.retry_at)) : ''}</span>
 			<button onclick={() => act(i.download_id, () => post(`/imports/${i.download_id}/retry`))} disabled={!!busy}>{tx.retry_now}</button>
 		</div>
 	{/each}
@@ -199,7 +205,7 @@
 								onchange={(e) => pick(d.id, e.currentTarget.checked)}
 								disabled={!!busy}
 							/>
-							<strong>{d.name}</strong>
+							<strong>{@render named(d.name, d.title_id)}</strong>
 							{#if !d.in_library}<span class="badge">{tx.not_in_your_library}</span>{/if}
 						</label>
 						<div class="row">
@@ -246,7 +252,7 @@
 					{#each done as d (d.id)}
 						<tr>
 							<td class="name">
-								{d.name}
+								{@render named(d.name, d.title_id)}
 								{#if !d.in_library}<span class="badge">{tx.not_in_your_library}</span>{/if}
 								{#if d.save_path && d.imported_as !== 'in_place'}<div class="small muted">{tx.downloaded_to} <Path path={d.save_path} /></div>{/if}
 								{#if d.copying != null}<div class="small" role="status">{tx.copying_to_library(Math.floor(d.copying * 100))}</div>{/if}
@@ -286,6 +292,15 @@
 </main>
 
 <style>
+	.to-title {
+		color: inherit;
+		text-decoration: none;
+	}
+	.to-title:hover,
+	.to-title:focus-visible {
+		color: var(--accent);
+		text-decoration: underline;
+	}
 	.warn-text {
 		color: var(--warn, #d9a441);
 	}

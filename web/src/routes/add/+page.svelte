@@ -49,6 +49,7 @@
 	import ChooseTitle, { type ChoosePick } from '#lib/ChooseTitle.svelte';
 	import CastList from '#lib/CastList.svelte';
 	import { artistPhoto, loadArtistPhotos } from '#lib/artistPhotos.svelte.ts';
+	import { sameSearch } from '#lib/sameSearch.ts';
 	import ExploreRows from '#lib/ExploreRows.svelte';
 	import ReleaseDates from '#lib/ReleaseDates.svelte';
 	import { CORE_KINDS, defaultProfileId, kindOf, ownProfiles, type CoreKind } from '#lib/kinds.ts';
@@ -634,7 +635,15 @@
 		busy = true;
 		error = null;
 		forgetFound();
-		persons = [];
+		// other words: the last search's results go at once (the same words: they stay)
+		if (!sameSearch(query, searched)) {
+			results = null;
+			persons = [];
+			artists = null;
+			songs = [];
+			records = [];
+			searched = '';
+		}
 		try {
 			if (k === 'music') {
 				const f = await get<S['MusicFound']>('/music/find', { q: query });
@@ -1363,7 +1372,9 @@
 		{/if}
 	{/if}
 
-	{#if results === null && artists === null}
+	{#if results === null && artists === null && busy && q.trim()}
+		<p class="muted searching">{tx.searching_ellipsis}</p>
+	{:else if results === null && artists === null}
 		<!-- before a search: what's popular, what's downloaded most; a card opens the same dialog -->
 		<Trending
 			{kind}
@@ -1694,6 +1705,9 @@
 		gap: 0.5rem;
 		flex: 1;
 		min-width: 0;
+	}
+	.searching {
+		margin-top: 1rem;
 	}
 	.results {
 		display: grid;

@@ -51,7 +51,7 @@ export async function serve(page: Page, api: Api = {}): Promise<void> {
 			if (url.pathname.startsWith('/api/v1/')) {
 				const path = url.pathname.slice('/api/v1/'.length);
 				const a = answers[path];
-				const body = typeof a === 'function' ? a(url) : a;
+				const body = await (typeof a === 'function' ? a(url) : a); // (a promise: answered when it settles)
 				return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body ?? {}) });
 			}
 			if (url.pathname.startsWith('/api/')) return route.fulfill({ status: 404, body: '' }); // (the live events)

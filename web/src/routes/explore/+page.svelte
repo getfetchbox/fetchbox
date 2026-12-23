@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { artistPhoto, loadArtistPhotos } from '#lib/artistPhotos.svelte.ts';
+	import { sameSearch } from '#lib/sameSearch.ts';
 	import Related, { type RelatedPick } from '#lib/Related.svelte';
 	import { modalHistory } from '#lib/modalHistory.svelte.ts';
 	import { loadFound, local } from '#lib/i18n/found.svelte.ts';
@@ -114,14 +115,23 @@
 	// ---- searching (as Add) -------------------------------------------------------------
 	let seq = 0;
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	let searched = ''; // the words the results on screen are for
 	async function run(query: string, k: Kind) {
 		const n = ++seq;
 		busy = true;
 		error = '';
+		// other words: the last search's results go at once (the same words: they stay)
+		if (!sameSearch(query, searched)) {
+			results = artists = null;
+			hits = null;
+			songs = [];
+			records = [];
+			searched = '';
+		}
 		try {
 			if (isPlugin(k)) {
 				const got = await get<S['PluginHit'][]>('/requests/plugin-search', { kind: k, q: query });
-				if (n === seq) hits = got;
+				if (n === seq) (hits = got), (searched = query);
 			} else if (k === 'music') {
 				const f = await get<S['MusicFound']>('/requests/music-find', { q: query });
 				if (n === seq) {
@@ -130,10 +140,11 @@
 					songs = f.songs;
 					records = f.albums;
 					musicFirst = f.first;
+					searched = query;
 				}
 			} else {
 				const r = await get<S['TitleSummary'][]>('/discovery/search', { q: query, kind: k });
-				if (n === seq) results = r;
+				if (n === seq) (results = r), (searched = query);
 				if (n === seq) void loadFound(r);
 			}
 		} catch (e) {
@@ -148,6 +159,7 @@
 		clearTimeout(timer);
 		if (!query) {
 			seq++;
+			searched = '';
 			results = artists = null;
 			hits = null;
 			songs = [];
@@ -524,6 +536,8 @@
 				run(text, kind);
 			}}
 		/>
+	{:else if busy}
+		<p class="muted searching">{tx.searching_ellipsis}</p>
 	{/if}
 </main>
 
@@ -609,6 +623,9 @@
 </dialog>
 
 <style>
+	.searching {
+		margin-top: 1rem;
+	}
 	fieldset.versions {
 		display: flex;
 		flex-wrap: wrap;

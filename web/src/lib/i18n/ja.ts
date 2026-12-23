@@ -1177,6 +1177,7 @@ export const messages: Messages = {
 	not_matched_click_to_search: 'タイトルに一致しません：クリックして検索してください。',
 	in_your_library_lower: 'ライブラリにあり',
 	card_open_title: (name: unknown, status: string) => `${name}：${status}`,
+	open_title_page: (name: unknown) => `${name} をライブラリで開く`,
 	card_request: (what: unknown) => `${what} をリクエスト`,
 	card_add: (what: unknown) => `${what} を追加`,
 	// Other downloads: a release downloaded as it is, with no title (Fetchbox couldn't identify it)
