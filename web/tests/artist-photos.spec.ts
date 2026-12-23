@@ -40,7 +40,7 @@ test('a search brings its photos: nothing more asked for them', async ({ page })
 	await page.getByRole('tab', { name: 'Music' }).click();
 	await page.getByRole('textbox', { name: 'Search' }).fill('u2');
 	await page.getByRole('button', { name: 'Search', exact: true }).click();
-	await expect(page.locator('.result', { hasText: 'U2' }).first().locator('img.avatar')).toHaveAttribute('src', LINKED);
+	await expect(page.locator('.result', { hasText: 'U2' }).first().locator('.avatar img')).toHaveAttribute('src', LINKED);
 	const other = page.locator('.result', { hasText: 'U2 NL' });
 	await expect(other.locator('div.avatar')).toHaveText('U');
 	await expect(other.locator('img')).toHaveCount(0);
@@ -73,7 +73,7 @@ test("photos that couldn't be looked for: asked for together; none linked: their
 	await page.getByRole('textbox', { name: 'Search' }).fill('u2');
 	await page.getByRole('button', { name: 'Search', exact: true }).click();
 	const u2 = page.locator('.result', { hasText: 'U2' }).first();
-	await expect(u2.locator('img.avatar')).toHaveAttribute('src', LINKED);
+	await expect(u2.locator('.avatar img')).toHaveAttribute('src', LINKED);
 	const other = page.locator('.result', { hasText: 'U2 NL' });
 	await expect(other.locator('div.avatar')).toHaveText('U');
 	await expect(other.locator('img')).toHaveCount(0);

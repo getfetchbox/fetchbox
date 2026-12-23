@@ -74,7 +74,7 @@
 </script>
 
 <script lang="ts">
-	import { titleName, titlePoster } from '#lib/i18n/titles.svelte.ts';
+	import { titleName, shownPoster, titlePoster } from '#lib/i18n/titles.svelte.ts';
 	import Cover from './Cover.svelte';
 	import StatusIcon from './StatusIcon.svelte';
 
@@ -106,7 +106,7 @@
 <a class="card-poster" href="/title/{title.id}" title={titleName(title)}>
 	<!-- the title on its colour first; the poster fades in over it (see Cover) -->
 	<div class="art">
-		<Cover src={titlePoster(title)} name={titleName(title)} fill radius="0" />
+		<Cover src={shownPoster(title)} fallback={titlePoster(title)} name={titleName(title)} fill radius="0" />
 		<span class="chip {stage}" title={chipLabel} aria-label={chipLabel}>
 			{#if stage === 'downloading'}
 				<svg viewBox="0 0 20 20" aria-hidden="true">

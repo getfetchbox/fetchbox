@@ -13,6 +13,7 @@
 </script>
 
 <script lang="ts">
+	import { kept } from './imageSizes.ts';
 	// Every poster and cover, for every kind of media (plugin kinds too): the name on its
 	// colour first; the picture fades in over it once it has loaded; one that never does
 	// (none, or it won't load) leaves the name.
@@ -24,7 +25,8 @@
 		radius = 'var(--radius)',
 		fill = false,
 		eager = false,
-		alt = ''
+		alt = '',
+		fallback = null
 	}: {
 		src?: string | null;
 		name: string;
@@ -34,19 +36,27 @@
 		fill?: boolean; // fill a sized, positioned parent instead
 		eager?: boolean;
 		alt?: string;
+		fallback?: string | null; // another address for it, tried when src won't load
 	} = $props();
 
 	let loaded = $state(false);
 	let broken = $state(false);
+	let second = $state(false); // (src wouldn't load: the fallback's)
 	let lastSrc = '';
 	$effect(() => {
 		if (src !== lastSrc) {
 			lastSrc = src ?? '';
 			loaded = false;
 			broken = false;
+			second = false;
 		}
 	});
-	const showImage = $derived(!!src && !broken);
+	const shown = $derived(second ? fallback : src);
+	const showImage = $derived(!!shown && !broken);
+	function failed() {
+		if (!second && fallback && fallback !== src) second = true;
+		else broken = true;
+	}
 	// The name's size, in % of the cover's width: as big as reads well, smaller for a long
 	// word (so it fits whole, not broken mid-word) and for a long name (so it fits in lines)
 	const longWord = $derived(name.split(/\s+/).some((w) => w.length > 18));
@@ -71,7 +81,7 @@
 >
 	{#if !(showImage && loaded)}<span class="name" aria-hidden={!!src}><span class:break={longWord} style:--size={size}>{name}</span></span>{/if}
 	{#if showImage}
-		<img {src} {alt} loading={eager ? 'eager' : 'lazy'} class:shown={loaded} onload={() => (loaded = true)} onerror={() => (broken = true)} />
+		<img src={kept(shown ?? '')} {alt} decoding="async" loading={eager ? 'eager' : 'lazy'} class:shown={loaded} onload={() => (loaded = true)} onerror={failed} />
 	{/if}
 </span>
 

@@ -28,6 +28,7 @@
 	import Slides, { type Slide } from '#lib/Slides.svelte';
 	import TrailerViewer, { youtubeId } from '#lib/TrailerViewer.svelte';
 	import { small as smallPicture } from '#lib/imageSizes.ts';
+	import { loads } from '#lib/loads.ts';
 	import KeepField, { keepBody, type KeepChoice } from '#lib/KeepField.svelte';
 	import VersionDialog, { type VersionAsk } from '#lib/VersionDialog.svelte';
 	import Blurb from '#lib/Blurb.svelte';
@@ -1009,7 +1010,7 @@
 				<div class="shots">
 					{#each shots as url, i (url)}
 						<button type="button" class="shot" onclick={() => (viewing = Math.max(0, sceneSlide(i)))} aria-label={tx.show_scene_of_larger(i + 1, shots.length)}>
-							<img src={smallPicture(url)} alt="" loading="lazy" />
+							<img use:loads src={smallPicture(url)} alt="" loading="lazy" />
 						</button>
 					{/each}
 				</div>
@@ -1336,11 +1337,11 @@
 						onclick={() => pickIf(ready, open)}
 						onkeydown={(e: KeyboardEvent) => pickKey(e, ready, open)}
 					>
-						{#if artistPhoto(a.mbid)}
-							<img class="avatar" src={artistPhoto(a.mbid)} alt="" loading="lazy" />
-						{:else}
-							<div class="avatar" aria-hidden="true">{a.name.slice(0, 1)}</div>
-						{/if}
+						<!-- their initial until their photo has loaded (or for good: none, or it won't) -->
+						<div class="avatar" aria-hidden="true">
+							{a.name.slice(0, 1)}
+							{#if artistPhoto(a.mbid)}<img use:loads src={artistPhoto(a.mbid)} alt="" loading="lazy" />{/if}
+						</div>
 						<div class="body">
 							<div class="spread">
 								<span class="a-title">
@@ -1583,7 +1584,7 @@
 	.shot {
 		padding: 0;
 		border: 0;
-		background: none;
+		background: var(--surface-2); /* (until its picture has loaded) */
 		cursor: zoom-in;
 		border-radius: 6px;
 		overflow: hidden;
@@ -1812,16 +1813,24 @@
 		color: var(--muted);
 	}
 	.avatar {
+		position: relative;
 		width: 56px;
 		height: 56px;
 		border-radius: 50%;
-		object-fit: cover;
+		overflow: hidden;
 		background: var(--surface-2);
 		display: grid;
 		place-items: center;
 		font-size: 1.4rem;
 		font-weight: 600;
 		flex: none;
+	}
+	.avatar img {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
 	}
 	.kinds {
 		border: none;

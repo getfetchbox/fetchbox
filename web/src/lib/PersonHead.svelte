@@ -2,6 +2,7 @@
 	// A person's page, its top: their picture, name, when and where they were born, their
 	// biography (a few lines, More for the rest), and their pages on TMDB and IMDb.
 	import type { S } from './api.ts';
+	import { loads } from './loads.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { localUrl } from '#lib/i18n/links.ts';
 	import { dayText } from './days.ts';
@@ -32,7 +33,8 @@
 </script>
 
 <header class="person">
-	{#if person.photo_url}<img src={person.photo_url} alt="" />{:else}<span class="face" aria-hidden="true">{initials}</span>{/if}
+	<!-- their initials until their photo has loaded (or for good: none, or it won't) -->
+	<span class="face" aria-hidden="true">{initials}{#if person.photo_url}<img use:loads src={person.photo_url} alt="" />{/if}</span>
 	<div class="text">
 		<h1>{person.name}</h1>
 		{#if facts.length}<p class="muted small facts">{facts.join(' · ')}</p>{/if}
@@ -54,15 +56,22 @@
 		align-items: flex-start;
 		margin: 0.5rem 0 1.5rem;
 	}
-	img,
 	.face {
+		position: relative;
+		overflow: hidden;
 		flex: 0 0 auto;
 		width: 140px;
 		aspect-ratio: 2 / 3;
-		object-fit: cover;
 		border-radius: 10px;
 		background: var(--surface-2);
 		border: 1px solid var(--border);
+	}
+	.face img {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
 	}
 	.face {
 		display: grid;
@@ -120,7 +129,6 @@
 		color: var(--accent);
 	}
 	@media (max-width: 560px) {
-		img,
 		.face {
 			width: 96px;
 		}

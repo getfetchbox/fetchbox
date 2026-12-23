@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime, timedelta
 from typing import Annotated, Any, Literal, get_args
@@ -13,9 +14,10 @@ from fetchbox.core.db import utcnow
 from fetchbox.core.errors import FieldError, ProblemError
 from fetchbox.core.errors import problem_responses as pr
 from fetchbox.core.pagination import Page, Sort, paginate
-from fetchbox.modules.auth.deps import CurrentPrincipal, require
+from fetchbox.modules.auth.deps import CurrentPrincipal, authenticated, require
 from fetchbox.modules.library.naming import safe_component
 from fetchbox.modules.media.adding import BACKGROUND, NAME, QUEUED_RESPONSE, queued
+from fetchbox.modules.media.covers import image_type, picture_key
 from fetchbox.modules.media.keeping import TitleKeepIn
 from fetchbox.modules.media.models import (
     HELD_UNTIL,
@@ -132,6 +134,11 @@ class TitleOut(_Versioned):
     runtime: int | None = None
     overview: str = ""
     poster_url: str | None = None
+    picture_copy: str | None = Field(
+        default=None,
+        description="The picture chosen for it (Change picture), from Fetchbox's copy (comes "
+        "at once): a path on this server; poster_url is the picture's own address",
+    )
     genres: list[str] = []
     rating: float | None = Field(
         None, description="0-10, its viewers' (none with too few votes; kept on refresh)"
@@ -213,6 +220,7 @@ def title_out(
         runtime=meta.get("runtime"),
         overview=meta.get("overview") or "",
         poster_url=poster_of(meta),
+        picture_copy=_copy_of(t.id, meta),
         genres=meta.get("genres") or [],
         rating=meta.get("rating") if isinstance(meta.get("rating"), int | float) else None,
         alt_titles=meta.get("alt_titles") or [],
@@ -605,6 +613,32 @@ async def title_pictures(title_id: str, request: Request) -> PicturesOut:
                        options=await _picture_options(request, t))  # fmt: skip
 
 
+def _copy_of(title_id: str, meta: dict[str, Any]) -> str | None:
+    chosen = meta.get(POSTER_CHOICE)
+    if not isinstance(chosen, str) or not chosen:
+        return None
+    return f"/api/v1/titles/{title_id}/picture?v={picture_key(chosen)}"
+
+
+@router.get(
+    "/titles/{title_id}/picture",
+    dependencies=[Depends(authenticated())],  # (anyone signed in: their posters show too)
+    response_class=Response,
+    responses={200: {"content": {"image/jpeg": {}}}, **pr(404)},
+)
+async def title_picture(title_id: str, request: Request) -> Response:
+    """The picture chosen for the title (Change picture), from Fetchbox's copy: fetched
+    once from its address, then at once (the browser keeps it too: a new choice is a new
+    address). 404: none chosen, or it can't be fetched (its own address still may be)."""
+    chosen = ((await _svc(request).get_title(title_id)).meta or {}).get(POSTER_CHOICE)
+    path = await request.app.state.pictures.get(chosen) if isinstance(chosen, str) else None
+    if path is None:
+        raise ProblemError(404, "Not Found", "No copy of a chosen picture", slug="not-found")
+    body = await asyncio.to_thread(path.read_bytes)
+    return Response(body, media_type=image_type(body[:16]) or "image/jpeg",
+                    headers={"Cache-Control": "private, max-age=31536000, immutable"})  # fmt: skip
+
+
 @router.put(
     "/titles/{title_id}/picture", response_model=TitleOut, dependencies=_write,
     responses=pr(404, 422),
@@ -616,6 +650,8 @@ async def set_title_picture(
     its sources' picture again."""
     svc = _svc(request)
     t = await svc.set_picture(title_id, body.url, actor=p.actor())
+    if body.url:
+        request.app.state.pictures.warm(body.url)  # (its copy fetched meanwhile)
     return await _one(svc, t, response)
 
 

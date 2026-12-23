@@ -5,6 +5,7 @@
 	// with TMDB's data; without it (a cast from Wikidata or TVmaze: no TMDB key) their IMDb
 	// page. The title page and Add's dialog alike.
 	import type { S } from './api.ts';
+	import { loads } from './loads.ts';
 
 	// (in a window, like Add's: it goes to a person's page its own way: its Back entry off)
 	let { cast, onopen }: { cast: S['CastMember'][]; onopen?: (href: string) => void } = $props();
@@ -22,7 +23,8 @@
 		{@const inside = !!m.tmdb_id}
 		{@const href = m.tmdb_id ? `/add?person=${m.tmdb_id}` : m.imdb_id ? `https://www.imdb.com/name/${m.imdb_id}/` : null}
 		<svelte:element this={href ? 'a' : 'div'} role={href ? 'link' : undefined} class="person" {href} target={href && !inside ? '_blank' : null} rel={href && !inside ? 'noreferrer' : null} title={!href ? null : inside ? tx.person_works(m.name) : `${m.name} on IMDb`} onclick={inside && href ? (e: MouseEvent) => open(e, href) : null}>
-			{#if m.photo_url}<img src={m.photo_url} alt="" loading="lazy" />{:else}<span class="face">{m.name.split(' ').map((w) => w[0]).slice(0, 2).join('')}</span>{/if}
+			<!-- their initials until their photo has loaded (or for good: none, or it won't) -->
+			<span class="face">{m.name.split(' ').map((w) => w[0]).slice(0, 2).join('')}{#if m.photo_url}<img use:loads src={m.photo_url} alt="" loading="lazy" />{/if}</span>
 			<span class="who">{m.name}</span>
 			{#if roleOf(m)}<span class="muted small role" class:job={!!m.job}>{roleOf(m)}</span>{/if}
 		</svelte:element>
@@ -73,9 +75,8 @@
 	a.person:hover .who {
 		color: var(--accent);
 	}
-	a.person:hover img,
-	a.person:focus-visible img,
-	a.person:hover .face {
+	a.person:hover .face,
+	a.person:focus-visible .face {
 		outline: 2px solid var(--accent);
 		outline-offset: 2px;
 	}
@@ -86,14 +87,21 @@
 		text-align: center;
 		gap: 0.15rem;
 	}
-	.person img,
 	.person .face {
+		position: relative;
+		overflow: hidden;
 		width: 76px;
 		height: 76px;
 		border-radius: 50%;
-		object-fit: cover;
 		background: var(--surface-2);
 		border: 1px solid var(--border);
+	}
+	.person .face img {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
 	}
 	.person .face {
 		display: grid;

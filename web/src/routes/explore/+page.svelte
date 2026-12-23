@@ -207,9 +207,24 @@
 			});
 	}
 	let pending = $state<Pending | null>(null);
-	// its picture: an artist's, the photo MusicBrainz links them to, once it's here (the
-	// search's photos may come after the dialog opened); else what it opened with
-	const posterOf = (p: Pending) => (p.kind === 'music' && !p.release ? artistPhoto(p.mbid) : null) ?? p.poster ?? null;
+	// its picture: an artist's, the photo MusicBrainz links them to (large, asked for as the
+	// dialog opens: at once when their search found it; meanwhile the search's small one);
+	// else what it opened with
+	let bigPhoto = $state<{ mbid: string; photo: string | null } | null>(null);
+	const artistOf = (p: Pending | null) => (p?.kind === 'music' && !p.release ? (p.mbid ?? '') : '');
+	$effect(() => {
+		const mbid = artistOf(pending);
+		bigPhoto = null;
+		if (!mbid) return;
+		get<S['PhotoOut']>('/requests/artist-photo', { artist: mbid, big: true })
+			.then((r) => artistOf(pending) === mbid && (bigPhoto = { mbid, photo: r.photo }))
+			.catch(() => {});
+	});
+	const posterOf = (p: Pending) => {
+		const mbid = artistOf(p);
+		if (!mbid) return p.poster ?? null;
+		return (bigPhoto?.mbid === mbid ? bigPhoto.photo : null) ?? artistPhoto(mbid) ?? p.poster ?? null;
+	};
 	// when to expect it (movies, shows): read when the dialog opens; it never waits for it
 	let detail = $state<S['MovieDetail'] | S['SeriesDetail'] | null>(null);
 	$effect(() => {

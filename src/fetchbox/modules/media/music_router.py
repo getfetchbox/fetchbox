@@ -6,17 +6,19 @@ same /titles and /wanted endpoints as movies and series. Each album is one wante
 
 from __future__ import annotations
 
+import asyncio
 from datetime import date, timedelta
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from fetchbox.core.db import utcnow
 from fetchbox.core.errors import ProblemError
 from fetchbox.core.errors import problem_responses as pr
-from fetchbox.modules.auth.deps import CurrentPrincipal, require
+from fetchbox.modules.auth.deps import CurrentPrincipal, authenticated, require
 from fetchbox.modules.media.adding import BACKGROUND, NAME, QUEUED_RESPONSE, queued
+from fetchbox.modules.media.covers import MBID, SIZES, image_type
 from fetchbox.modules.media.keeping import TitleKeepIn
 from fetchbox.modules.media.music import MusicService
 from fetchbox.modules.media.router import (
@@ -392,6 +394,30 @@ class MusicFound(BaseModel):
         description="Whether the artists' photos were looked for (their picture); false "
         "when that couldn't be asked, so /music/artist-photos may be",
     )
+
+
+@router.get(
+    "/covers/{album}/{size}",
+    dependencies=[Depends(authenticated())],  # (anyone signed in: Discover shows them too)
+    response_class=Response,
+    responses={200: {"content": {"image/jpeg": {}}}, **pr(404)},
+)
+async def album_cover(
+    request: Request,
+    album: str = Path(pattern=MBID.pattern, description="MusicBrainz release group id"),
+    size: int = Path(description="Its width, in pixels: 250, 500 or 1200"),
+) -> Response:
+    """An album's front cover (the Cover Art Archive's), kept by Fetchbox once fetched, so
+    it comes at once after (and the browser keeps it). 404: the archive has none (or
+    can't be reached now)."""
+    if size not in SIZES:
+        raise ProblemError(422, "Unprocessable Entity", "size: 250, 500 or 1200", slug="invalid")
+    path = await request.app.state.covers.get(album, size)
+    if path is None:
+        raise ProblemError(404, "Not Found", "No cover for this album", slug="not-found")
+    body = await asyncio.to_thread(path.read_bytes)
+    return Response(body, media_type=image_type(body[:16]) or "image/jpeg",
+                    headers={"Cache-Control": "private, max-age=2592000"})  # fmt: skip
 
 
 @router.get("/music/find", response_model=MusicFound, dependencies=_read)

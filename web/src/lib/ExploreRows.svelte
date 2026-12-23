@@ -17,6 +17,7 @@
 </script>
 
 <script lang="ts">
+	import { loads } from './loads.ts';
 	import { afterNavigate, beforeNavigate, goto, pushState, replaceState } from '$app/navigation';
 	import { page as nav } from '$app/state';
 	// Titles to browse, like a streaming app (Add's and Explore's Popular), for every media
@@ -1057,7 +1058,7 @@
 			<div class="scroller tiles" use:dragScroll data-place="tiles:{moods ? 'moods' : 'genres'}" use:placed={`tiles:${moods ? 'moods' : 'genres'}`}>
 				{#each list as g (g.key)}
 					<button type="button" class="tile" class:mood={moods} data-mood={g.mood || null} onclick={() => openTile(g)}>
-						{#if g.picture}<img src={g.picture} alt="" loading="lazy" />{/if}
+						{#if g.picture}<img use:loads src={g.picture} alt="" loading="lazy" />{/if}
 						<span>{g.name}</span>
 					</button>
 				{/each}
@@ -1101,12 +1102,12 @@
 		{@const w = wide(hero)}
 		<section class="hero" class:tall={!w} class:square-hero={!w && data.square} aria-label={data.rows[0]?.name} bind:this={heroEl} use:swipe={go} onpointerenter={() => (resting = true)} onpointerleave={() => (resting = false)}>
 			{#key hero.key}
-				{#if w}<img class="backdrop" src={w} alt="" crossorigin={w.startsWith('https://i.ytimg.com/') ? 'anonymous' : undefined} onload={trim} onerror={smaller} />
+				{#if w}<img use:loads class="backdrop" src={w} alt="" crossorigin={w.startsWith('https://i.ytimg.com/') ? 'anonymous' : undefined} onload={trim} onerror={smaller} />
 				{:else}
 					<!-- no wide picture (films without a TMDB key, albums, books): its poster (or
 					     cover), over a blurred copy -->
-					<img class="backdrop blurred" src={big(hero)} alt="" />
-					<img class="hero-poster" src={big(hero)} alt="" />
+					<img use:loads class="backdrop blurred" src={big(hero)} alt="" />
+					<img use:loads class="hero-poster" src={big(hero)} alt="" />
 				{/if}
 			{/key}
 			<div class="shade"></div>
@@ -1134,7 +1135,7 @@
 	{#each data.rows as r, n (`${r.key}:${r.name}:${n}`)}
 		<section class="row-wrap" aria-label={r.name}>
 			<h3 class="row-name">
-				{#if r.logo}<img class="logo" src={r.logo} alt="" />{/if}{r.name}
+				{#if r.logo}<img use:loads class="logo" src={r.logo} alt="" />{/if}{r.name}
 			</h3>
 			<div class="track" use:ends>
 				<div class="scroller" use:dragScroll data-place="row:{r.key}:{r.name}" use:placed={`row:${r.key}:${r.name}`}>{#each r.items as i (i.key)}{@render card(i)}{/each}</div>
@@ -1155,8 +1156,8 @@
 	{@const w = wide(i)}
 	<div class="preview" class:square={data?.square} style:left="{preview.left}px" style:top="{preview.top}px" style:width="{preview.width}px" role="dialog" aria-label={name(i)} tabindex="-1" onpointerleave={leave}>
 		<div class="screen">
-			{#if w}<img src={w} alt="" crossorigin={w.startsWith('https://i.ytimg.com/') ? 'anonymous' : undefined} onload={trim} onerror={smaller} />
-			{:else if poster(i)}<img class="blurred" src={poster(i)} alt="" /><img class="mini" src={poster(i)} alt="" />{/if}
+			{#if w}<img use:loads src={w} alt="" crossorigin={w.startsWith('https://i.ytimg.com/') ? 'anonymous' : undefined} onload={trim} onerror={smaller} />
+			{:else if poster(i)}<img use:loads class="blurred" src={poster(i)} alt="" /><img use:loads class="mini" src={poster(i)} alt="" />{/if}
 			{#if preview.video}
 				<iframe bind:this={player} class:shown={preview.playing} src={embed(preview.video, preview.from)} title={tx.trailer} allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" onload={listen}></iframe>
 			{/if}

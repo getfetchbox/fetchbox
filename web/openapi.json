@@ -16809,6 +16809,18 @@
       ],
       "title": "Physical Date"
      },
+     "picture_copy": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The picture chosen for it (Change picture), from Fetchbox's copy (comes at once): a path on this server; poster_url is the picture's own address",
+      "title": "Picture Copy"
+     },
      "poster_url": {
       "anyOf": [
        {
@@ -22306,6 +22318,81 @@
     "summary": "Import Config",
     "tags": [
      "system"
+    ]
+   }
+  },
+  "/api/v1/covers/{album}/{size}": {
+   "get": {
+    "description": "An album's front cover (the Cover Art Archive's), kept by Fetchbox once fetched, so\nit comes at once after (and the browser keeps it). 404: the archive has none (or\ncan't be reached now).",
+    "operationId": "album_cover_api_v1_covers__album___size__get",
+    "parameters": [
+     {
+      "description": "MusicBrainz release group id",
+      "in": "path",
+      "name": "album",
+      "required": true,
+      "schema": {
+       "description": "MusicBrainz release group id",
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+       "title": "Album",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Its width, in pixels: 250, 500 or 1200",
+      "in": "path",
+      "name": "size",
+      "required": true,
+      "schema": {
+       "description": "Its width, in pixels: 250, 500 or 1200",
+       "title": "Size",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "image/jpeg": {}
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Album Cover",
+    "tags": [
+     "music"
     ]
    }
   },
@@ -38925,6 +39012,65 @@
    }
   },
   "/api/v1/titles/{title_id}/picture": {
+   "get": {
+    "description": "The picture chosen for the title (Change picture), from Fetchbox's copy: fetched\nonce from its address, then at once (the browser keeps it too: a new choice is a new\naddress). 404: none chosen, or it can't be fetched (its own address still may be).",
+    "operationId": "title_picture_api_v1_titles__title_id__picture_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "title_id",
+      "required": true,
+      "schema": {
+       "title": "Title Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "image/jpeg": {}
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Title Picture",
+    "tags": [
+     "media"
+    ]
+   },
    "put": {
     "description": "Show this picture for the title, kept when its details are refreshed; ``url`` null:\nits sources' picture again.",
     "operationId": "set_title_picture_api_v1_titles__title_id__picture_put",

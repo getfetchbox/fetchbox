@@ -225,6 +225,10 @@ def create_app(
         music = MusicService(db, bus, jobs, media)
         music.register_jobs(state.scheduler)
         app.state.music = music
+        from fetchbox.modules.media.covers import Covers, Pictures
+
+        app.state.covers = music.covers = Covers(settings.data_dir / "covers")  # (kept)
+        app.state.pictures = Pictures(settings.data_dir / "pictures")  # (chosen ones, kept)
         from fetchbox.modules.media.adding import Adds
 
         adds = Adds(jobs, media, music)  # adding any kind of title in the background
