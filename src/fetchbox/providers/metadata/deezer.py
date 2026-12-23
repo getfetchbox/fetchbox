@@ -271,6 +271,25 @@ class Deezer:
                 break
         return list(out.values())
 
+    async def related_to(self, artist: int, limit: int = 20) -> list[tuple[int, str, str | None]]:
+        """Artists like this Deezer artist, each (id, name, picture), the most alike first."""
+        rows = await self._list(f"/artist/{int(artist)}/related", {"limit": limit})
+        return [(int(x["id"]), str(x["name"]), _picture(x, "picture_big")) for x in rows
+                if x.get("name") and isinstance(x.get("id"), int)]  # fmt: skip
+
+    async def fans_of(self, ids: list[int]) -> int | None:
+        """Of these Deezer artists, the most listened to; None when none answers."""
+        best: tuple[int, int] | None = None
+        for i in ids:
+            try:
+                x = await self._one(f"/artist/{int(i)}")
+            except DeezerError:
+                continue
+            n = int(x.get("nb_fan") or 0)
+            if best is None or n > best[0]:
+                best = (n, int(i))
+        return best[1] if best else None
+
     async def related_artists(self, name: str, limit: int = 20) -> list[tuple[str, str | None]]:
         """Artists like ``name`` (Deezer's: found by its name, its "related"), each (name,
         picture), the most alike first; none when Deezer doesn't know it."""

@@ -365,7 +365,7 @@
 		if (id) return void goto(`/title/${id}`);
 		// another: Add's dialog for it, here (closing it: still here; added: told, still here)
 		if (p.video) addEmbed = { open: { kind: p.video.kind === 'series' ? 'series' : 'movie', tmdbId: p.video.tmdb_id }, onclose: () => (addEmbed = null), onadded };
-		else if (p.artist) addEmbed = { open: { kind: 'music', artist: p.artist.name }, onclose: () => (addEmbed = null), onadded };
+		else if (p.artist) addEmbed = { open: { kind: 'music', artist: p.artist.name, mbid: p.artist.mbid }, onclose: () => (addEmbed = null), onadded };
 		else if (p.hit && pluginKind) pluginEmbed = { open: p.hit, onclose: () => (pluginEmbed = null), onadded };
 		else if (p.hit) void goto(`/add?plugin=${encodeURIComponent(t.kind)}&q=${encodeURIComponent(p.hit.name)}`);
 	}
@@ -2076,7 +2076,7 @@
 
 		{#if title.kind !== 'movie'}
 			<div class="related-wrap">
-				<Related kind={title.kind} tmdbId={title.kind === 'movie' || title.kind === 'series' ? title.tmdb_id : null} titleId={pluginTitle ? title.id : null} artist={title.kind === 'music' ? title.name : null} noun={kindWord} again={relatedAgain} onpick={pickRelated} />
+				<Related kind={title.kind} tmdbId={title.kind === 'movie' || title.kind === 'series' ? title.tmdb_id : null} titleId={pluginTitle ? title.id : null} artist={title.kind === 'music' ? title.name : null} artistMbid={title.kind === 'music' ? title.mbid : null} noun={kindWord} again={relatedAgain} onpick={pickRelated} />
 			</div>
 		{/if}
 

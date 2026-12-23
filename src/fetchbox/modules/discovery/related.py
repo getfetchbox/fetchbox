@@ -41,6 +41,10 @@ class RelatedArtist(BaseModel):
     name: str
     picture_url: str | None = None
     title_id: str | None = Field(None, description="In the library already: its title")
+    mbid: str | None = Field(
+        None, description="Its MusicBrainz artist id, where MusicBrainz links its Deezer page "
+        "to it alone (asked for by the artist's id)",
+    )  # fmt: skip
 
 
 class RelatedOut(BaseModel):
@@ -62,6 +66,9 @@ class Related:
         self._series_only: dict[tuple[str, int], tuple[float, str, list[TitleSummary]]] = {}
         self._artists: dict[str, tuple[float, list[tuple[str, str | None]]]] = {}
         self.deezer_transport: Any = None  # (tests: a fake Deezer)
+        self.music: Any = None  # (MusicService: what MusicBrainz links an artist to)
+        self.listenbrainz_transport: Any = None  # (tests: a fake ListenBrainz)
+        self._by_id: dict[str, tuple[float, list[tuple[str, str | None, str | None]]]] = {}
 
     def _wikidata(self) -> OpenProvider:
         p = self.discovery.provider()
@@ -125,9 +132,14 @@ class Related:
         more = [r for r in recs if r.tmdb_id not in seen and not seen.add(r.tmdb_id)]  # type: ignore[func-returns-value]
         return [*series, *more[:MORE]]
 
-    async def artists(self, name: str) -> list[RelatedArtist]:
-        """Artists like ``name`` (Deezer's), those in the library marked; none when Deezer
-        doesn't know it or is down."""
+    async def artists(self, name: str, mbid: str | None = None) -> list[RelatedArtist]:
+        """Artists like this one (Deezer's), those in the library marked. ``mbid``: by the
+        Deezer page MusicBrainz links to that artist alone (never a namesake's, as by name:
+        the 60s Nirvana's would be the grunge band's); none when it links none. Each
+        one's own MusicBrainz artist, where MusicBrainz links its Deezer page to one: marked
+        in the library by it, not by name. Without ``mbid``: by name (older pages)."""
+        if mbid and self.music is not None:
+            return await self._artists_of(mbid)
         key = name.strip().casefold()
         hit = self._artists.get(key)
         if hit is None or time.monotonic() - hit[0] > KEEP:
@@ -146,6 +158,76 @@ class Related:
         }
         return [RelatedArtist(name=n, picture_url=pic, title_id=owned.get(n.casefold()))
                 for n, pic in hit[1]]  # fmt: skip
+
+    async def _artists_of(self, mbid: str) -> list[RelatedArtist]:
+        from fetchbox.providers.metadata.deezer import DeezerError
+        from fetchbox.providers.metadata.musicbrainz import MusicBrainzError
+
+        hit = self._by_id.get(mbid)
+        if hit is None or time.monotonic() - hit[0] > KEEP:
+            music = self.music
+            dz = Deezer(transport=self.deezer_transport)
+            mb = music.client()
+            try:
+                own = await music.own_deezer(mbid, await music.links(mbid))
+                page = await dz.fans_of(own) if len(own) > 1 else (own[0] if own else None)
+                if not page:  # no Deezer page of theirs alone: ListenBrainz's, by their id
+                    return await self._similar(mbid)
+                found = await dz.related_to(page)
+                try:  # (whose each is: one MusicBrainz request for them all)
+                    owners: dict[int, list[str]] | None = await mb.deezer_owners(
+                        [i for i, _n, _p in found]
+                    )
+                except MusicBrainzError:
+                    owners = None  # (not known now: marked by name, as before)
+            except (DeezerError, MusicBrainzError) as exc:
+                log.info("related.artists_failed", mbid=mbid, error=repr(exc))
+                return []
+            finally:
+                await dz.aclose()
+                await mb.aclose()
+
+            def whose(i: int) -> str | None:
+                mine = (owners or {}).get(i, [])
+                return mine[0] if len(mine) == 1 else None
+
+            rows = [(n, pic, whose(i)) for i, n, pic in found]
+            hit = (time.monotonic(), rows)
+            if owners is not None:  # (kept only when whose each is was known)
+                self._by_id[mbid] = hit
+            known = owners is not None
+        else:
+            known = True
+        titles = [t for t in await self.media.all_titles() if t.kind == "music"]
+        by_mbid = {t.mbid: t.id for t in titles if t.mbid}
+        by_name = {t.name.casefold(): t.id for t in titles}
+        return [RelatedArtist(name=n, picture_url=pic, mbid=m,
+                              title_id=by_mbid.get(m) if m else (None if known
+                                                                 else by_name.get(n.casefold())))
+                for n, pic, m in hit[1]]  # fmt: skip
+
+    async def _similar(self, mbid: str) -> list[RelatedArtist]:
+        """Artists ListenBrainz's listeners of this one also listen to (by its MusicBrainz
+        id: never a namesake's), without pictures; none when it doesn't answer."""
+        from fetchbox.providers.metadata.listenbrainz import ListenBrainz, ListenBrainzError
+
+        key = f"lb:{mbid}"
+        hit = self._by_id.get(key)
+        if hit is None or time.monotonic() - hit[0] > KEEP:
+            lb = ListenBrainz(transport=self.listenbrainz_transport)
+            try:
+                found = await lb.similar_artists(mbid)
+            except ListenBrainzError as exc:
+                log.info("related.similar_failed", mbid=mbid, error=str(exc))
+                return []
+            finally:
+                await lb.aclose()
+            hit = (time.monotonic(), [(n, None, m) for m, n in found])
+            self._by_id[key] = hit
+        by_mbid = {t.mbid: t.id for t in await self.media.all_titles()
+                   if t.kind == "music" and t.mbid}  # fmt: skip
+        return [RelatedArtist(name=n, picture_url=None, mbid=m, title_id=by_mbid.get(m or ""))
+                for n, _p, m in hit[1]]  # fmt: skip
 
     async def _details(self, kind: Video, ids: list[int]) -> list[TitleSummary]:
         gate = asyncio.Semaphore(AT_ONCE)

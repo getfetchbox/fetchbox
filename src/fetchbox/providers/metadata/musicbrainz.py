@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import re
 import time
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -253,6 +254,21 @@ class MusicBrainzClient:
     async def search_artists(self, query: str, limit: int = 10) -> list[ArtistResult]:
         d = await self._get("/artist", query=query, limit=limit)
         return [self._artist(a) for a in d.get("artists") or []]
+
+    async def artist_by_alias(self, name: str) -> ArtistResult | None:
+        """The one artist MusicBrainz lists ``name`` as a name of: their own, or one of their
+        other names (ABBA's Japanese アバ); None when none, or more than one (no guessing)."""
+        quoted = '"' + name.replace("\\", " ").replace('"', " ").strip() + '"'
+        d = await self._get("/artist", query=f"alias:{quoted} OR artist:{quoted}", limit=10)
+
+        def same(a: str) -> bool:
+            return unicodedata.normalize("NFKC", a).casefold().strip() == want
+
+        want = unicodedata.normalize("NFKC", name).casefold().strip()
+        hits = [a for a in d.get("artists") or [] if a.get("id") and (
+            same(str(a.get("name") or ""))
+            or any(same(str(x.get("name") or "")) for x in a.get("aliases") or []))]  # fmt: skip
+        return self._artist(hits[0]) if len(hits) == 1 else None
 
     async def artist(self, artist_id: str) -> ArtistResult:
         return self._artist(await self._get(f"/artist/{artist_id}"))
