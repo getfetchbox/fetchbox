@@ -202,18 +202,17 @@ class MusicBrainzClient:
     async def _get(self, path: str, **params: Any) -> dict[str, Any]:
         params["fmt"] = "json"
         for attempt in range(RETRIES):
+            # their limit is on how often requests start, so one starts at most every
+            # interval; a slow answer (its search can take seconds) holds up none after it
             async with MusicBrainzClient._lock:
-                wait = MusicBrainzClient._last + self.interval - time.monotonic()
-                if wait > 0:
-                    await asyncio.sleep(wait)
-                try:
-                    r = await self._http.get(path, params=params)
-                except httpx.HTTPError as exc:
-                    raise MusicBrainzError(
-                        f"MusicBrainz unreachable: {type(exc).__name__}"
-                    ) from None
-                finally:
-                    MusicBrainzClient._last = time.monotonic()
+                start = max(time.monotonic(), MusicBrainzClient._last + self.interval)
+                MusicBrainzClient._last = start
+            if (wait := start - time.monotonic()) > 0:
+                await asyncio.sleep(wait)
+            try:
+                r = await self._http.get(path, params=params)
+            except httpx.HTTPError as exc:
+                raise MusicBrainzError(f"MusicBrainz unreachable: {type(exc).__name__}") from None
             if r.status_code == 503:  # too fast, or its servers busy: back off, as asked
                 if attempt == RETRIES - 1:
                     break

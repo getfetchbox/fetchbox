@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { artistPhoto, loadArtistPhotos } from '#lib/artistPhotos.svelte.ts';
+	import { artistPhoto, takeArtistPhotos } from '#lib/artistPhotos.svelte.ts';
 	import { sameSearch } from '#lib/sameSearch.ts';
 	import Related, { type RelatedPick } from '#lib/Related.svelte';
 	import { modalHistory } from '#lib/modalHistory.svelte.ts';
@@ -135,7 +135,7 @@
 			} else if (k === 'music') {
 				const f = await get<S['MusicFound']>('/requests/music-find', { q: query });
 				if (n === seq) {
-					loadArtistPhotos(query, f.artists.map((a) => a.mbid), '/requests');
+					takeArtistPhotos(query, f, '/requests');
 					artists = f.artists;
 					songs = f.songs;
 					records = f.albums;

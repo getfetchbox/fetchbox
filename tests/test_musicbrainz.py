@@ -3,6 +3,7 @@ their albums, and the editions of Dummy)."""
 
 from __future__ import annotations
 
+import asyncio
 import itertools
 import json
 import time
@@ -81,6 +82,26 @@ async def test_artist_albums_and_editions() -> None:
     assert std is not None and std.track_count == 11 and std.tracks[0].title == "Mysterons"
     assert std.tracks[0].length_ms and std.length_ms > 2_900_000
     await mb.aclose()
+
+
+async def test_a_slow_answer_holds_up_no_other_request() -> None:
+    """Their limit is on how often requests start: one asked while a slow one is still out
+    (a search can take seconds) starts an interval after it, not after its answer."""
+    started: list[float] = []
+
+    async def handle(req: httpx.Request) -> httpx.Response:
+        started.append(time.monotonic())
+        if len(started) == 1:
+            await asyncio.sleep(1.0)  # the slow one
+        return httpx.Response(200, json=_load("artist"))
+
+    mb = MusicBrainzClient(transport=httpx.MockTransport(handle), interval=0.2)
+    t = time.monotonic()
+    await asyncio.gather(mb.artist(ARTIST), mb.artist(ARTIST), mb.artist(ARTIST))
+    await mb.aclose()
+    gaps = [b - a for a, b in itertools.pairwise(started)]
+    assert len(started) == 3 and all(g >= 0.15 for g in gaps), gaps  # still spaced
+    assert started[1] - t < 0.6 and time.monotonic() - t < 1.5, started  # not queued behind
 
 
 async def test_one_request_a_second_and_busy_retries() -> None:

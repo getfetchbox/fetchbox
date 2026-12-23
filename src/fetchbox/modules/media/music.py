@@ -230,8 +230,17 @@ class MusicService:
             except MusicBrainzError as exc:
                 return exc
 
+        async def linked() -> Any:
+            # the artists' photos meanwhile, not after: Deezer's artists for the same words,
+            # then which MusicBrainz artist each is (asked while its search is still out)
+            try:
+                pics = [a for a in await dz.artists(query) if a.id and (a.picture or a.big)]
+                return pics, (await mb.deezer_owners([a.id for a in pics]) if pics else {})
+            except (DeezerError, MusicBrainzError) as exc:
+                return exc
+
         try:
-            found, people = await asyncio.gather(deezer(), artists())
+            found, people, pics = await asyncio.gather(deezer(), artists(), linked())
         finally:
             await dz.aclose()
             await mb.aclose()
@@ -255,12 +264,17 @@ class MusicService:
             first = "artists"
         elif records and _key(records[0].title) == q and not (songs and _key(songs[0].title) == q):
             first = "albums"
+        people = people[:8]
+        # (no photo by name: a namesake's could be taken, as another U2's once was; only
+        # what MusicBrainz links each to, as photos())
+        photos = {}
+        if not isinstance(pics, Exception):
+            photos = self._linked(pics[0], pics[1], {a.id for a in people})
         return {
             "songs": songs,
             "albums": records,
-            # (no photo by name: a namesake's could be taken, as another U2's once was;
-            # each artist's comes from what MusicBrainz links them to, see photo())
-            "artists": [(a, None) for a in people[:8]],
+            "artists": [(a, photos.get(a.id)) for a in people],
+            "photos": not isinstance(pics, Exception),
             "first": first,
             "problem": "; ".join(problems) or None,
         }
@@ -928,6 +942,15 @@ class MusicService:
             owners = await mb.deezer_owners([a.id for a in found])
         finally:
             await mb.aclose()
+        return out | self._linked(found, owners, rest, big=big)
+
+    def _linked(
+        self, found: list[Any], owners: dict[int, list[str]], mbids: set[str], *,
+        big: bool = False,
+    ) -> dict[str, str]:  # fmt: skip
+        """Of ``mbids``, the photos of the Deezer artists ``found`` that MusicBrainz links
+        to them (``owners``: deezer_owners'), kept: of several linked, the most listened to;
+        a page MusicBrainz links to more than one artist, for none."""
         best: dict[str, tuple[int, str]] = {}
         for a in found:
             pic = (a.big or a.picture) if big else (a.picture or a.big)
@@ -935,10 +958,13 @@ class MusicService:
             if len(mine) != 1:  # (a page Deezer shares between artists, as both Nirvanas': none)
                 continue
             m = mine[0]
-            if m in rest and pic and (m not in best or (a.fans or 0) > best[m][0]):
+            if m in mbids and pic and (m not in best or (a.fans or 0) > best[m][0]):
                 best[m] = (a.fans or 0, pic)
+        out: dict[str, str] = {}
         for m, (_, pic) in best.items():
             out[m] = pic
+            if len(self._photos) >= LINKS_CACHE:
+                self._photos.pop(next(iter(self._photos)))
             self._photos[(m, big)] = (time.monotonic(), pic)
         return out
 

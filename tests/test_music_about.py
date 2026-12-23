@@ -400,6 +400,38 @@ async def test_a_searchs_photos_at_once(c: httpx.AsyncClient, server: Running) -
         assert r.status_code == 422
 
 
+async def test_a_search_brings_its_artists_photos(c: httpx.AsyncClient, server: Running) -> None:
+    """Music's search answers with its artists' photos (looked for while MusicBrainz
+    searches, not asked for after): only the Deezer artist MusicBrainz links to each,
+    never the namesake Deezer finds first; MusicBrainz unable to say: none, and said so,
+    so the list asks for them itself."""
+    music = server.app.state.music
+    _fakes(server)
+    got = (await c.get("/music/find", params={"q": "portishead"})).json()
+    assert [(a["mbid"], a["picture"]) for a in got["artists"]] == [(ARTIST, SMALL)]
+    assert got["photos"] is True and NAMESAKE not in str(got)
+    # kept for the dialog and lists after
+    kept = await c.get("/music/artist-photos", params={"q": "x", "artists": ARTIST})
+    assert kept.json() == {"photos": {ARTIST: SMALL}}
+    # linked to none: no photo, and nothing left to ask
+    _fakes(server, deezer=False)
+    got = (await c.get("/music/find", params={"q": "portishead"})).json()
+    assert got["artists"][0]["picture"] is None and got["photos"] is True
+    # MusicBrainz can't say whose Deezer pages they are: none, never a guess
+    _fakes(server)
+    base = music.transport
+
+    def no_url(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/ws/2/url":
+            return httpx.Response(503, headers={"Retry-After": "0"})
+        return base.handle_request(req)
+
+    music.transport = httpx.MockTransport(no_url)
+    got = (await c.get("/music/find", params={"q": "portishead"})).json()
+    assert got["artists"][0]["mbid"] == ARTIST and got["artists"][0]["picture"] is None
+    assert got["photos"] is False
+
+
 async def test_someone_who_asks_sees_the_photos_too(c: httpx.AsyncClient, server: Running) -> None:
     """Discover's Music (someone who asks for things): the same photos, by its own routes;
     Add's stay an admin's."""
