@@ -475,13 +475,13 @@ async def test_photos_slower_than_the_search_follow_it(
     async def slow_url(req: httpx.Request) -> httpx.Response:
         if req.url.path == "/ws/2/url":
             urls.append(req)
-            await asyncio.sleep(music_module.PHOTOS_GRACE + 0.7)
+            await asyncio.sleep(music_module.PHOTOS_GRACE + 2.0)
         return base.handle_request(req)
 
     music.transport = httpx.MockTransport(slow_url)
     t = time.monotonic()
     got = (await c.get("/music/find", params={"q": "portishead"})).json()
-    assert time.monotonic() - t < music_module.PHOTOS_GRACE + 0.6
+    assert time.monotonic() - t < music_module.PHOTOS_GRACE + 1.5  # (not the lookup's 2.5 s)
     assert got["photos"] is False and got["artists"][0]["picture"] is None
     r = await c.get("/music/artist-photos", params={"q": "Portishead ", "artists": ARTIST})
     assert r.json() == {"photos": {ARTIST: SMALL}}

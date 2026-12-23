@@ -110,7 +110,12 @@
 	}
 	const shown = $derived(mine ?? result);
 	const accepted = $derived(shown ? shown.releases.filter((r) => r.accepted) : []);
-	const rejected = $derived(shown ? shown.releases.filter((r) => !r.accepted) : []);
+	// the rejected: the fewest reasons first (the nearest to being taken), then the most
+	// seeders (or grabs): what's worth downloading anyway at the top
+	const reach = (r: S['ReleaseOut']) => r.candidate.seeders ?? r.candidate.grabs ?? 0;
+	const rejected = $derived(
+		shown ? shown.releases.filter((r) => !r.accepted).sort((a, b) => a.rejections.length - b.rejections.length || reach(b) - reach(a)) : []
+	);
 	const best = $derived(mine ? null : (result?.picks?.[0] ?? accepted[0]?.release_id ?? null));
 
 	function covers(r: S['ReleaseOut']): string {

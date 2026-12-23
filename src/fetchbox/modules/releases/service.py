@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+import structlog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -193,6 +194,9 @@ class ReleasesService:
         self.protocols: Callable[[], Awaitable[frozenset[str]]] | None = None
         # live seeders from the trackers (the app sets it: through the torrent engine's VPN)
         self.seed_check: Recheck | None = None
+        # an album's track list when it has none yet (the app sets it: MusicService's
+        # choose_edition): its length judges releases' sizes and formats
+        self.album_tracks: Callable[[str], Awaitable[object]] | None = None
         self.uploads_dir = Path("uploads")  # Upload torrent's .torrent files (the app sets it)
 
     async def recent_names(self, kind: str, limit: int = 40) -> list[str]:
@@ -380,6 +384,19 @@ class ReleasesService:
                     await s.execute(select(Track.length_ms).where(Track.album_id == album.id))
                 ).scalars()
             )
+        if not lengths and self.album_tracks is not None:
+            # no track list yet (an album not wanted: none picked in the background): its
+            # standard edition's now, or a size can't be told (a 6 MB bonus track would pass
+            # for the album, a 320 kbps MP3 couldn't be told by its size)
+            try:
+                await self.album_tracks(album.id)
+            except Exception as exc:  # (MusicBrainz busy: judged without, as before)
+                structlog.get_logger(__name__).info(
+                    "releases.album_tracks_failed", album=album.id, error=str(exc)
+                )
+            async with self.db.sessionmaker() as s:
+                ask = select(Track.length_ms).where(Track.album_id == album.id)
+                lengths = list((await s.execute(ask)).scalars())
         existing = await self.existing(w.id) if w.state == "acquired" else None
         return Target(
             "music",

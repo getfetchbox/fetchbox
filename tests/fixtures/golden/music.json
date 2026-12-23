@@ -1273,7 +1273,7 @@
    "disc_image": false,
    "edition": [],
    "many_albums": false,
-   "quality": "Unknown-Audio",
+   "quality": "MP3-320",
    "source": null,
    "year": null,
    "years": []
@@ -3354,14 +3354,17 @@
  "Beatles Abbey Road | The Beatles - Abbey Road [MONO]": {
   "decisions": {
    "Any audio": {
-    "accepted": true,
+    "accepted": false,
     "quality": "Unknown-Audio",
-    "rejections": []
+    "rejections": [
+     "size_too_small"
+    ]
    },
    "High-quality lossy": {
     "accepted": false,
     "quality": "Unknown-Audio",
     "rejections": [
+     "size_too_small",
      "quality_not_allowed"
     ]
    },
@@ -3369,6 +3372,7 @@
     "accepted": false,
     "quality": "Unknown-Audio",
     "rejections": [
+     "size_too_small",
      "quality_not_allowed"
     ]
    }
@@ -3498,14 +3502,17 @@
  "Beatles Abbey Road | The Beatles - Something (Abbey Road)": {
   "decisions": {
    "Any audio": {
-    "accepted": true,
+    "accepted": false,
     "quality": "Unknown-Audio",
-    "rejections": []
+    "rejections": [
+     "size_too_small"
+    ]
    },
    "High-quality lossy": {
     "accepted": false,
     "quality": "Unknown-Audio",
     "rejections": [
+     "size_too_small",
      "quality_not_allowed"
     ]
    },
@@ -3513,6 +3520,7 @@
     "accepted": false,
     "quality": "Unknown-Audio",
     "rejections": [
+     "size_too_small",
      "quality_not_allowed"
     ]
    }
@@ -7791,7 +7799,8 @@
     "accepted": false,
     "quality": "Unknown-Audio",
     "rejections": [
-     "wrong_album"
+     "wrong_album",
+     "size_too_small"
     ]
    },
    "High-quality lossy": {
@@ -7799,6 +7808,7 @@
     "quality": "Unknown-Audio",
     "rejections": [
      "wrong_album",
+     "size_too_small",
      "quality_not_allowed"
     ]
    },
@@ -7807,6 +7817,7 @@
     "quality": "Unknown-Audio",
     "rejections": [
      "wrong_album",
+     "size_too_small",
      "quality_not_allowed"
     ]
    }
@@ -8713,14 +8724,17 @@
  "Daft Punk Random Access Memories | Daft Punk Random Access Memories 2013 Album": {
   "decisions": {
    "Any audio": {
-    "accepted": true,
+    "accepted": false,
     "quality": "Unknown-Audio",
-    "rejections": []
+    "rejections": [
+     "size_too_small"
+    ]
    },
    "High-quality lossy": {
     "accepted": false,
     "quality": "Unknown-Audio",
     "rejections": [
+     "size_too_small",
      "quality_not_allowed"
     ]
    },
@@ -8728,6 +8742,7 @@
     "accepted": false,
     "quality": "Unknown-Audio",
     "rejections": [
+     "size_too_small",
      "quality_not_allowed"
     ]
    }
@@ -8832,14 +8847,17 @@
  "Daft Punk Random Access Memories | Daft Punk Random Access Memories Japanese Edition Bonus Track Version": {
   "decisions": {
    "Any audio": {
-    "accepted": true,
+    "accepted": false,
     "quality": "Unknown-Audio",
-    "rejections": []
+    "rejections": [
+     "size_too_small"
+    ]
    },
    "High-quality lossy": {
     "accepted": false,
     "quality": "Unknown-Audio",
     "rejections": [
+     "size_too_small",
      "quality_not_allowed"
     ]
    },
@@ -8847,6 +8865,7 @@
     "accepted": false,
     "quality": "Unknown-Audio",
     "rejections": [
+     "size_too_small",
      "quality_not_allowed"
     ]
    }
@@ -16564,14 +16583,17 @@
  "Nirvana Nevermind | Essential Albums of the 90s - Nirvana - Nevermind (BBC 6 Music D": {
   "decisions": {
    "Any audio": {
-    "accepted": true,
+    "accepted": false,
     "quality": "Unknown-Audio",
-    "rejections": []
+    "rejections": [
+     "size_too_small"
+    ]
    },
    "High-quality lossy": {
     "accepted": false,
     "quality": "Unknown-Audio",
     "rejections": [
+     "size_too_small",
      "quality_not_allowed"
     ]
    },
@@ -16579,6 +16601,7 @@
     "accepted": false,
     "quality": "Unknown-Audio",
     "rejections": [
+     "size_too_small",
      "quality_not_allowed"
     ]
    }
@@ -28321,14 +28344,17 @@
  "Portishead Dummy | Essential Albums of the 90s - Portishead - Dummy (BBC 6 Music Do": {
   "decisions": {
    "Any audio": {
-    "accepted": true,
+    "accepted": false,
     "quality": "Unknown-Audio",
-    "rejections": []
+    "rejections": [
+     "size_too_small"
+    ]
    },
    "High-quality lossy": {
     "accepted": false,
     "quality": "Unknown-Audio",
     "rejections": [
+     "size_too_small",
      "quality_not_allowed"
     ]
    },
@@ -28336,6 +28362,7 @@
     "accepted": false,
     "quality": "Unknown-Audio",
     "rejections": [
+     "size_too_small",
      "quality_not_allowed"
     ]
    }

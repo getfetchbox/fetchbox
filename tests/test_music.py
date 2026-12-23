@@ -181,6 +181,41 @@ async def test_search_for_an_album(c: httpx.AsyncClient, server: Running, fakes:
     assert req.url.params["q"] == "Portishead Dummy"
 
 
+async def test_an_album_with_no_track_list_yet(
+    c: httpx.AsyncClient, server: Running, fakes: Fakes
+) -> None:
+    """Searched before the background has picked its edition (an album not wanted: none
+    is picked): its standard edition's track list fetched then, so sizes still tell a
+    release's format and a single track from the album."""
+    from sqlalchemy import delete, update
+
+    from fetchbox.modules.media.models import Album, Track
+
+    music = server.app.state.music
+    music.transport, music.interval = fake_mb(), 0
+    lossless = next(p["id"] for p in (await c.get("/quality-profiles")).json()
+                    if p["name"] == "Lossless")  # fmt: skip
+    artist = (await c.post("/music/artists", json={"mbid": ARTIST, "profile_id": lossless})).json()
+    dummy = next(a for a in (await c.get(f"/titles/{artist['id']}/albums")).json()
+                 if a["name"] == "Dummy")  # fmt: skip
+    async with music.db.sessionmaker() as s:  # (no edition picked yet)
+        await s.execute(delete(Track).where(Track.album_id == dummy["id"]))
+        await s.execute(update(Album).where(Album.id == dummy["id"]).values(edition_mbid=None))
+        await s.commit()
+    mb = 1_000_000
+    items = [Item(n, size=sz, category=3010, infohash=f"{i:040x}") for i, (n, sz) in enumerate([
+        ("Portishead - Dummy (Explicit) [MJN]", 118 * mb),  # 2.4 MB a minute: MP3 320
+        ("Portishead_-_Dummy-(JP_Bonus_Track)-1994-", 6 * mb),  # one song
+    ], 1)]  # fmt: skip
+    await _indexer(c, fakes, "musicidx", items)
+    r = await c.get("/releases", params={"wanted_item_id": dummy["wanted"]["id"]})
+    assert r.status_code == 200, r.text
+    got = {x["candidate"]["title"]: x for x in r.json()["releases"]}
+    assert got["Portishead - Dummy (Explicit) [MJN]"]["quality"] == "MP3-320"
+    codes = {j["code"] for j in got["Portishead_-_Dummy-(JP_Bonus_Track)-1994-"]["rejections"]}
+    assert "size_too_small" in codes
+
+
 def _album_torrent(root: Path, name: str, files: dict[str, bytes]) -> Made:
     """A torrent of real audio files (make_torrent writes random bytes)."""
     import libtorrent as lt
