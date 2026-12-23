@@ -86,3 +86,35 @@ test("photos that couldn't be looked for: asked for together; none linked: their
 	await expect(dialog).toContainText('Add U2');
 	await expect(dialog.locator(`img[src="${BIG}"]`).first()).toBeAttached();
 });
+
+test("the dialog's photo comes before its words", async ({ page }) => {
+	const order: string[] = [];
+	let words: () => void = () => {};
+	await serve(page, {
+		'trending/kinds': [{ id: 'music', name: 'Music', popular: '', popular_windows: true }],
+		'music/find': { artists: [artist(U2, 'U2')], songs: [], albums: [], first: 'artists', problem: null, photos: true },
+		'music/artist-photo': (u: URL) => {
+			order.push(`photo big=${u.searchParams.get('big')}`);
+			return { photo: BIG };
+		},
+		// Wikipedia slow: the photo doesn't wait for it
+		'music/about': () => {
+			order.push('about');
+			return new Promise((done) => (words = () => done({ artist: { en: { text: 'An Irish band.', url: null } }, album: {}, photo: BIG })));
+		},
+		destinations: [],
+		'discovery/related-artists': [],
+		'quality-profiles': [{ id: 'p1', name: 'Lossless', kind: 'music', media: 'music', ladder: [{ name: 'FLAC', qualities: ['FLAC'] }], cutoff: 'FLAC' }]
+	});
+	await page.goto('/add');
+	await page.getByRole('tab', { name: 'Music' }).click();
+	await page.getByRole('textbox', { name: 'Search' }).fill('u2');
+	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	await page.locator('.result', { hasText: 'U2' }).first().click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.locator(`img[src="${BIG}"]`).first()).toBeAttached();
+	await expect(dialog).not.toContainText('An Irish band.');
+	expect(order).toEqual(['photo big=true', 'about']);
+	words();
+	await expect(dialog).toContainText('An Irish band.');
+});

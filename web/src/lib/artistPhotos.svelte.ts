@@ -4,9 +4,9 @@
 // for while MusicBrainz searches: takeArtistPhotos); otherwise a list's artists are asked for
 // together: Deezer's artists for the same words, and one MusicBrainz request for which
 // MusicBrainz artist each is. One not found that way keeps its initial in the list; its
-// dialog's About brings its photo if MusicBrainz links one (Wikimedia Commons'). None asked
-// for one at a time, so nothing waits behind a list for MusicBrainz (about a request a
-// second). Never waited for; kept while Fetchbox is open.
+// dialog brings its photo if MusicBrainz links one (Wikimedia Commons'), asked for before
+// its words. A list's never asked for one at a time, so nothing waits behind a list for
+// MusicBrainz (about a request a second). Never waited for; kept while Fetchbox is open.
 import { get, type S } from './api.ts';
 
 const photos = $state<Record<string, string>>({});

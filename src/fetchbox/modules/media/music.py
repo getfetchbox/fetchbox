@@ -975,21 +975,26 @@ class MusicService:
         """Of ``mbids``, the photos of the Deezer artists ``found`` that MusicBrainz links
         to them (``owners``: deezer_owners'), kept: of several linked, the most listened to;
         a page MusicBrainz links to more than one artist, for none."""
-        best: dict[str, tuple[int, str]] = {}
+        best: dict[str, Any] = {}  # (the Deezer artist chosen for each)
         for a in found:
-            pic = (a.big or a.picture) if big else (a.picture or a.big)
             mine = owners.get(a.id, [])
             if len(mine) != 1:  # (a page Deezer shares between artists, as both Nirvanas': none)
                 continue
             m = mine[0]
-            if m in mbids and pic and (m not in best or (a.fans or 0) > best[m][0]):
-                best[m] = (a.fans or 0, pic)
+            if (
+                m in mbids
+                and (a.picture or a.big)
+                and (m not in best or (a.fans or 0) > (best[m].fans or 0))
+            ):
+                best[m] = a
         out: dict[str, str] = {}
-        for m, (_, pic) in best.items():
-            out[m] = pic
-            if len(self._photos) >= LINKS_CACHE:
-                self._photos.pop(next(iter(self._photos)))
-            self._photos[(m, big)] = (time.monotonic(), pic)
+        for m, a in best.items():
+            out[m] = (a.big or a.picture) if big else (a.picture or a.big)
+            # both sizes kept: the dialog it opens shows the large one at once
+            for size, pic in ((False, a.picture or a.big), (True, a.big or a.picture)):
+                if len(self._photos) >= LINKS_CACHE:
+                    self._photos.pop(next(iter(self._photos)))
+                self._photos[(m, size)] = (time.monotonic(), pic)
         return out
 
     async def refresh_artist(self, title_id: str) -> int:

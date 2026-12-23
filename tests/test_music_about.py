@@ -417,6 +417,10 @@ async def test_a_search_brings_its_artists_photos(c: httpx.AsyncClient, server: 
     # kept for the dialog and lists after
     kept = await c.get("/music/artist-photos", params={"q": "x", "artists": ARTIST})
     assert kept.json() == {"photos": {ARTIST: SMALL}}
+    # the dialog it opens: the large one at once, nothing asked of MusicBrainz
+    music.transport = httpx.MockTransport(lambda req: httpx.Response(503))
+    big = await c.get("/music/artist-photo", params={"artist": ARTIST, "big": True})
+    assert big.json() == {"photo": PHOTO}
     # linked to none: no photo, and nothing left to ask
     _fakes(server, deezer=False)
     got = (await c.get("/music/find", params={"q": "portishead"})).json()
