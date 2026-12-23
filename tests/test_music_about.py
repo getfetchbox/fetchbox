@@ -266,6 +266,25 @@ async def test_an_artist_gets_their_words_and_photo(c: httpx.AsyncClient, server
     assert {"Dummy", "Third"} <= set(labels)
 
 
+async def test_a_new_artists_photo_comes_first(c: httpx.AsyncClient, server: Running) -> None:
+    """Added after their search found their photo: their page shows it at once. Fetched
+    by the background job: saved before their albums' and Wikipedia's words, so a
+    Wikipedia that doesn't answer leaves the photo there all the same."""
+    music = server.app.state.music
+    _fakes(server)
+    await c.get("/music/find", params={"q": "portishead"})  # (found its photo)
+    r = await c.post("/music/artists", json={"mbid": ARTIST, "profile_id": await _profile(c)})
+    assert r.status_code == 201 and r.json()["poster_url"] == PHOTO
+    tid = r.json()["id"]
+    # not found before: the job's, though Wikipedia is down
+    _fakes(server)
+    await music._save_meta(tid, poster_url=None)
+    music.wiki_transport = httpx.MockTransport(lambda req: httpx.Response(503))
+    await music.describe(tid)
+    t = (await c.get(f"/titles/{tid}")).json()
+    assert t["poster_url"] == PHOTO
+
+
 async def test_no_deezer_photo_the_commons_one(c: httpx.AsyncClient, server: Running) -> None:
     _fakes(server, deezer=False)  # (MusicBrainz links no Deezer artist)
     r = await c.post("/music/artists", json={"mbid": ARTIST, "profile_id": await _profile(c)})
@@ -417,6 +436,10 @@ async def test_a_search_brings_its_artists_photos(c: httpx.AsyncClient, server: 
     # kept for the dialog and lists after
     kept = await c.get("/music/artist-photos", params={"q": "x", "artists": ARTIST})
     assert kept.json() == {"photos": {ARTIST: SMALL}}
+    # the dialog it opens: the large one at once, nothing asked of MusicBrainz
+    music.transport = httpx.MockTransport(lambda req: httpx.Response(503))
+    big = await c.get("/music/artist-photo", params={"artist": ARTIST, "big": True})
+    assert big.json() == {"photo": PHOTO}
     # linked to none: no photo, and nothing left to ask
     _fakes(server, deezer=False)
     got = (await c.get("/music/find", params={"q": "portishead"})).json()

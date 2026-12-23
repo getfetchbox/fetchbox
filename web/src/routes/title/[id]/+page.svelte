@@ -8,7 +8,7 @@
 	import { srv, localKind } from '#lib/i18n/serverText.ts';
 	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { ask, askChoice, askText } from '#lib/dialogs.svelte.ts';
-	import { titleName, titlePoster } from '#lib/i18n/titles.svelte.ts';
+	import { titleName, shownPoster, titlePoster } from '#lib/i18n/titles.svelte.ts';
 	import { afterNavigate, goto } from '$app/navigation';
 	import AddPage, { type AddEmbed } from '../../add/+page.svelte';
 	import PluginKindAdd, { type PluginAddEmbed } from '#lib/PluginKindAdd.svelte';
@@ -30,6 +30,7 @@
 	import Slides, { type Slide } from '#lib/Slides.svelte';
 	import TrailerViewer, { youtubeId } from '#lib/TrailerViewer.svelte';
 	import { fitting, small as smallPicture } from '#lib/imageSizes.ts';
+	import { loads } from '#lib/loads.ts';
 	import Section from '#lib/Section.svelte';
 	import PluginBits, { pluginActions, runAction, type Act } from '#lib/PluginBits.svelte';
 	import { ago, ApiError, bytes, del, duration, get, patch, post, postForm, put, type S, type Title } from '#lib/api.ts';
@@ -1392,10 +1393,10 @@
 			{#if posterHref}
 				{@const where = watchAt ? 'Plex' : 'TMDB'}
 				<a class="poster-link" href={posterHref} target="_blank" rel="noreferrer" title={tx.in_4(title.name, where)}>
-					<span class="poster" class:square={title.kind === 'music'} style:--info-height={posterHeight ? `${posterHeight}px` : null}><Cover src={local?.poster_url ?? titlePoster(title)} name={title.name} alt={tx.in_4(title.name, where)} fill eager /></span>
+					<span class="poster" class:square={title.kind === 'music'} style:--info-height={posterHeight ? `${posterHeight}px` : null}><Cover src={local?.poster_url ?? shownPoster(title)} fallback={titlePoster(title)} name={title.name} alt={tx.in_4(title.name, where)} fill eager /></span>
 				</a>
 			{:else}
-				<span class="poster" class:square={title.kind === 'music'} style:--info-height={posterHeight ? `${posterHeight}px` : null}><Cover src={local?.poster_url ?? titlePoster(title)} name={title.name} fill eager /></span>
+				<span class="poster" class:square={title.kind === 'music'} style:--info-height={posterHeight ? `${posterHeight}px` : null}><Cover src={local?.poster_url ?? shownPoster(title)} fallback={titlePoster(title)} name={title.name} fill eager /></span>
 			{/if}
 			<div class="stack info" bind:clientHeight={infoHeight}>
 				<div>
@@ -1740,7 +1741,7 @@
 			<div class="pics" class:wide={scenes.length > 0} class:square={title.kind === 'music' && !scenes.length}>
 				{#each pictureRow.slice(0, 4) as p, i (p.url)}
 					<button type="button" class="pic" onclick={() => (viewingPic = i)} aria-label={tx.show_picture_n_larger(i + 1, pictureRow.length)}>
-						<img src={scenes.length ? fitting(p.url, 800) : smallPicture(p.url)} alt="" loading="lazy" />
+						<img use:loads src={scenes.length ? fitting(p.url, 800) : smallPicture(p.url)} alt="" loading="lazy" />
 					</button>
 				{/each}
 			</div>
@@ -2011,8 +2012,8 @@
 											<td>
 												<span class="ep-name">
 													{#if stills[`${x.number}:${e.number}`]}
-														{#if plexEp(x.number, e)}<a class="still-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title={tx.watch_in(serverApp)}><img class="still" src={stills[`${x.number}:${e.number}`]} alt={tx.watch_in(serverApp)} loading="lazy" /></a>
-														{:else}<img class="still" src={stills[`${x.number}:${e.number}`]} alt="" loading="lazy" />{/if}
+														{#if plexEp(x.number, e)}<a class="still-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title={tx.watch_in(serverApp)}><span class="still"><img use:loads src={stills[`${x.number}:${e.number}`]} alt={tx.watch_in(serverApp)} loading="lazy" /></span></a>
+														{:else}<span class="still"><img use:loads src={stills[`${x.number}:${e.number}`]} alt="" loading="lazy" /></span>{/if}
 													{/if}
 													<span class="ep-text">{#if plexEp(x.number, e)}<a class="ep-link" href={plexEp(x.number, e)} target="_blank" rel="noreferrer" title={tx.watch_in(serverApp)}>{epName(x.number, e) ?? tx.episode_n(e.number)}</a>{:else}{epName(x.number, e) ?? tx.episode_n(e.number)}{/if}
 														<!-- what happens in it: its first lines, More for the rest -->
@@ -2757,13 +2758,21 @@
 	.item-about {
 		color: var(--muted);
 	}
+	/* its box: a tint until its picture has loaded (or for good, when it won't) */
 	.still {
+		display: block;
+		overflow: hidden;
 		width: 136px;
 		aspect-ratio: 16 / 9;
-		object-fit: cover;
 		border-radius: 4px;
 		flex: none;
 		background: var(--surface-2);
+	}
+	.still img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
 	}
 	@media (max-width: 560px) {
 		.still {
@@ -3203,7 +3212,7 @@
 	.pic {
 		padding: 0;
 		border: 0;
-		background: none;
+		background: var(--surface-2); /* (until its picture has loaded) */
 		cursor: zoom-in;
 		border-radius: 6px;
 		overflow: hidden;

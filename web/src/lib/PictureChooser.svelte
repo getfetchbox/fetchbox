@@ -7,6 +7,7 @@
 	import { ApiError, get, put } from './api.ts';
 	import type { S } from './api.ts';
 	import Cover from './Cover.svelte';
+	import { small } from './imageSizes.ts';
 
 	let {
 		title,
@@ -92,7 +93,7 @@
 					<!-- its sources' own picture first: what Automatic shows -->
 					<li>
 						<button type="button" class="pic" class:current={!pics.chosen} onclick={() => choose(null)} disabled={busy} aria-pressed={!pics.chosen}>
-							<span class="art"><Cover src={pics.automatic} name={title.name} fill radius="0" /></span>
+							<span class="art"><Cover src={pics.automatic && small(pics.automatic)} name={title.name} fill radius="0" /></span>
 							<span class="label small">{tx.picture_automatic}</span>
 						</button>
 					</li>
@@ -100,7 +101,7 @@
 						{@const on = pics.chosen && o.url === pics.current}
 						<li>
 							<button type="button" class="pic" class:current={on} onclick={() => choose(o.url)} disabled={busy} aria-pressed={on} title={o.label}>
-								<span class="art"><Cover src={o.url} name={o.label} fill radius="0" /></span>
+								<span class="art"><Cover src={small(o.url)} name={o.label} fill radius="0" /></span>
 								<span class="label small">{o.label}</span>
 							</button>
 						</li>
@@ -109,7 +110,7 @@
 						<!-- one from a link: shown as chosen -->
 						<li>
 							<button type="button" class="pic current" disabled aria-pressed="true">
-								<span class="art"><Cover src={pics.current} name={title.name} fill radius="0" /></span>
+								<span class="art"><Cover src={pics.current && small(pics.current)} name={title.name} fill radius="0" /></span>
 								<span class="label small">{tx.picture_current}</span>
 							</button>
 						</li>

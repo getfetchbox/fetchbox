@@ -531,6 +531,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/covers/{album}/{size}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Album Cover
+         * @description An album's front cover (the Cover Art Archive's), kept by Fetchbox once fetched, so
+         *     it comes at once after (and the browser keeps it). 404: the archive has none (or
+         *     can't be reached now).
+         */
+        get: operations["album_cover_api_v1_covers__album___size__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/custom-formats": {
         parameters: {
             query?: never;
@@ -4497,7 +4519,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Title Picture
+         * @description The picture chosen for the title (Change picture), from Fetchbox's copy: fetched
+         *     once from its address, then at once (the browser keeps it too: a new choice is a new
+         *     address). 404: none chosen, or it can't be fetched (its own address still may be).
+         */
+        get: operations["title_picture_api_v1_titles__title_id__picture_get"];
         /**
          * Set Title Picture
          * @description Show this picture for the title, kept when its details are refreshed; ``url`` null:
@@ -12639,6 +12667,11 @@ export interface components {
             overview: string;
             /** Physical Date */
             physical_date?: string | null;
+            /**
+             * Picture Copy
+             * @description The picture chosen for it (Change picture), from Fetchbox's copy (comes at once): a path on this server; poster_url is the picture's own address
+             */
+            picture_copy?: string | null;
             /** Poster Url */
             poster_url?: string | null;
             /** Profile Id */
@@ -15250,6 +15283,50 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    album_cover_api_v1_covers__album___size__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description MusicBrainz release group id */
+                album: string;
+                /** @description Its width, in pixels: 250, 500 or 1200 */
+                size: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -24915,6 +24992,47 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    title_picture_api_v1_titles__title_id__picture_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                title_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -27,3 +27,9 @@ export function titleName(t: { id?: string | null; name: string }): string {
 export function titlePoster<T extends string | null | undefined>(t: { id?: string | null; poster_url?: T }): T | string {
 	return (t.id && local[t.id]?.poster_url) || (t.poster_url as T);
 }
+
+/** A title's poster to show: as titlePoster, the picture chosen for it from Fetchbox's copy
+ *  (at once; Cover falls back to its own address, titlePoster's, if the copy won't load). */
+export function shownPoster(t: { id?: string | null; poster_url?: string | null; picture_copy?: string | null }): string | null {
+	return (t.id && local[t.id]?.poster_url) || t.picture_copy || t.poster_url || null;
+}

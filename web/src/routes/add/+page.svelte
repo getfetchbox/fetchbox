@@ -28,6 +28,7 @@
 	import Slides, { type Slide } from '#lib/Slides.svelte';
 	import TrailerViewer, { youtubeId } from '#lib/TrailerViewer.svelte';
 	import { small as smallPicture } from '#lib/imageSizes.ts';
+	import { loads } from '#lib/loads.ts';
 	import KeepField, { keepBody, type KeepChoice } from '#lib/KeepField.svelte';
 	import VersionDialog, { type VersionAsk } from '#lib/VersionDialog.svelte';
 	import Blurb from '#lib/Blurb.svelte';
@@ -379,6 +380,9 @@
 	// Music: what Wikipedia says about the artist and the album (or the song's release),
 	// once MusicBrainz has them; never waited for
 	let musicAbout = $state<S['AboutOut'] | null>(null);
+	// an artist's large photo, asked for before their words (the photo first: their About
+	// waits for Wikipedia too); at once when their search found it
+	let musicPhoto = $state<string | null>(null);
 	const aboutKey = $derived.by(() => {
 		const p = pending;
 		if (p?.kind !== 'music') return '';
@@ -388,11 +392,18 @@
 	$effect(() => {
 		const key = aboutKey;
 		musicAbout = null;
+		musicPhoto = null;
 		if (!key) return;
 		const [artist, album] = key.split('|');
-		get<S['AboutOut']>('/music/about', album ? { artist, album } : { artist })
-			.then((a) => aboutKey === key && (musicAbout = a))
-			.catch(() => {});
+		const about = () =>
+			get<S['AboutOut']>('/music/about', album ? { artist, album } : { artist })
+				.then((a) => aboutKey === key && (musicAbout = a))
+				.catch(() => {});
+		if (album) return void about(); // (an album's or song's: its cover is the release's)
+		get<S['PhotoOut']>('/music/artist-photo', { artist, big: true })
+			.then((p) => aboutKey === key && (musicPhoto = p.photo))
+			.catch(() => {})
+			.finally(() => aboutKey === key && about());
 	});
 	const inLang = (m: Record<string, S['AboutText']> | undefined | null) => m?.[i18n.lang] ?? m?.en ?? null;
 	// Its pictures large, as slides (Slides.svelte): its poster or cover first, then its
@@ -405,7 +416,7 @@
 	const headPicture = $derived.by((): string | null => {
 		if (!pending) return null;
 		if (pending.kind !== 'music') return local(pending.r)?.poster_url || pending.r.poster_url || null;
-		return rel ? (rel.cover ?? rel.pick?.cover ?? null) : musicAbout?.photo || artistPhoto(pending.a.mbid) || null;
+		return rel ? (rel.cover ?? rel.pick?.cover ?? null) : musicPhoto || musicAbout?.photo || artistPhoto(pending.a.mbid) || null;
 	});
 	const slides = $derived.by((): Slide[] => {
 		if (!pending) return [];
@@ -418,7 +429,7 @@
 		const scenes = sceneOrder(detail?.backdrop_urls);
 		scenes.forEach((u, i) => add(u, tx.scene_of(i + 1, scenes.length)));
 		add(headPicture, name);
-		if (pending.kind === 'music') add(musicAbout?.photo || artistPhoto(pending.a.mbid), pending.a.name);
+		if (pending.kind === 'music') add(musicPhoto || musicAbout?.photo || artistPhoto(pending.a.mbid), pending.a.name);
 		for (const u of detail?.poster_urls ?? []) add(u, name);
 		return out;
 	});
@@ -902,9 +913,9 @@
 					<button type="button" class="head-cover enlarge" onclick={() => (viewing = coverSlide())} disabled={!slides.length} aria-label={tx.show_picture_larger}><Cover src={local(pending.r)?.poster_url || pending.r.poster_url} name={local(pending.r)?.name || pending.r.name} width="var(--add-cover, 88px)" radius="6px" eager /></button>
 				{:else if rel}
 					<button type="button" class="head-cover enlarge" onclick={() => (viewing = coverSlide())} disabled={!slides.length} aria-label={tx.show_picture_larger}><Cover src={rel.cover ?? rel.pick?.cover ?? null} name={rel.name} width="var(--add-cover, 88px)" ratio="1" radius="6px" eager /></button>
-				{:else if musicAbout?.photo || artistPhoto(pending.a.mbid)}
+				{:else if musicPhoto || musicAbout?.photo || artistPhoto(pending.a.mbid)}
 					<!-- the artist: Deezer's photo from the search, else Wikimedia Commons' -->
-					<button type="button" class="head-cover enlarge" onclick={() => (viewing = coverSlide())} disabled={!slides.length} aria-label={tx.show_picture_larger}><Cover src={musicAbout?.photo || artistPhoto(pending.a.mbid)} name={pending.a.name} width="var(--add-cover, 88px)" ratio="1" radius="6px" eager /></button>
+					<button type="button" class="head-cover enlarge" onclick={() => (viewing = coverSlide())} disabled={!slides.length} aria-label={tx.show_picture_larger}><Cover src={musicPhoto || musicAbout?.photo || artistPhoto(pending.a.mbid)} name={pending.a.name} width="var(--add-cover, 88px)" ratio="1" radius="6px" eager /></button>
 				{/if}
 				<div class="head-text">
 					<h2 id="add-title">{tx.add(name)}</h2>
@@ -999,7 +1010,7 @@
 				<div class="shots">
 					{#each shots as url, i (url)}
 						<button type="button" class="shot" onclick={() => (viewing = Math.max(0, sceneSlide(i)))} aria-label={tx.show_scene_of_larger(i + 1, shots.length)}>
-							<img src={smallPicture(url)} alt="" loading="lazy" />
+							<img use:loads src={smallPicture(url)} alt="" loading="lazy" />
 						</button>
 					{/each}
 				</div>
@@ -1326,11 +1337,11 @@
 						onclick={() => pickIf(ready, open)}
 						onkeydown={(e: KeyboardEvent) => pickKey(e, ready, open)}
 					>
-						{#if artistPhoto(a.mbid)}
-							<img class="avatar" src={artistPhoto(a.mbid)} alt="" loading="lazy" />
-						{:else}
-							<div class="avatar" aria-hidden="true">{a.name.slice(0, 1)}</div>
-						{/if}
+						<!-- their initial until their photo has loaded (or for good: none, or it won't) -->
+						<div class="avatar" aria-hidden="true">
+							{a.name.slice(0, 1)}
+							{#if artistPhoto(a.mbid)}<img use:loads src={artistPhoto(a.mbid)} alt="" loading="lazy" />{/if}
+						</div>
 						<div class="body">
 							<div class="spread">
 								<span class="a-title">
@@ -1573,7 +1584,7 @@
 	.shot {
 		padding: 0;
 		border: 0;
-		background: none;
+		background: var(--surface-2); /* (until its picture has loaded) */
 		cursor: zoom-in;
 		border-radius: 6px;
 		overflow: hidden;
@@ -1802,16 +1813,24 @@
 		color: var(--muted);
 	}
 	.avatar {
+		position: relative;
 		width: 56px;
 		height: 56px;
 		border-radius: 50%;
-		object-fit: cover;
+		overflow: hidden;
 		background: var(--surface-2);
 		display: grid;
 		place-items: center;
 		font-size: 1.4rem;
 		font-weight: 600;
 		flex: none;
+	}
+	.avatar img {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
 	}
 	.kinds {
 		border: none;

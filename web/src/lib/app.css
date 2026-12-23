@@ -723,3 +723,20 @@ td.what {
 	flex: 1 1 14rem;
 	min-width: 0;
 }
+
+/* pictures (loads.ts): faded in once loaded, over their box's placeholder; one that won't
+   load hidden, so the placeholder stays */
+img.img-loading {
+	opacity: 0;
+}
+img.img-broken {
+	visibility: hidden;
+}
+img.img-fade {
+	transition: opacity 0.25s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+	img.img-fade {
+		transition: none;
+	}
+}

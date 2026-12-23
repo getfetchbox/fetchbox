@@ -145,6 +145,7 @@ class MusicService:
         self._links: dict[str, tuple[float, ArtistLinks]] = {}
         self._photos: dict[tuple[str, bool], tuple[float, str | None]] = {}
         self._linkings: dict[str, asyncio.Task[Any]] = {}  # (_linking's, by their words)
+        self.covers: Any = None  # (albums' covers, kept: the app's Covers)
         self.interval: float | None = None  # tests: no 1 s spacing
         self._locks: dict[str, asyncio.Lock] = {}
 
@@ -430,7 +431,9 @@ class MusicService:
             monitor_mode=monitor_mode,
             refreshed_at=utcnow(),
             meta={
-                "poster_url": None,  # its photo, fetched next (describe); never an album's cover
+                # its photo: the one already found for it (its search's, its dialog's), at
+                # once; else fetched next (describe); never an album's cover
+                "poster_url": self.kept_photo(mbid),
                 "album_kinds": kinds,
                 "type": artist.type,
                 "country": artist.country,
@@ -456,7 +459,13 @@ class MusicService:
         await self.jobs.enqueue(EDITIONS_JOB, {}, dedupe_key=EDITIONS_JOB)
         await self.jobs.enqueue(DESCRIBE_JOB, {"title_id": title.id},
                                 dedupe_key=f"{DESCRIBE_JOB}:{title.id}")  # fmt: skip
+        self._warm_covers([a.id for a in albums])
         return title
+
+    def _warm_covers(self, albums: list[str]) -> None:
+        """Their covers fetched meanwhile, for the artist's page (kept by Fetchbox)."""
+        if self.covers is not None:
+            self.covers.warm(albums)
 
     async def fill_catalogue(
         self, title_id: str, monitor_mode: str, kinds: list[str], search_after: datetime | None
@@ -489,6 +498,7 @@ class MusicService:
             t.refreshed_at = utcnow()
             await s.commit()
         await self.jobs.enqueue(EDITIONS_JOB, {}, dedupe_key=EDITIONS_JOB)
+        self._warm_covers([a.id for a in new])
         return len(new)
 
     async def want(
@@ -759,6 +769,15 @@ class MusicService:
             mbid, name = title.mbid, title.name
         links = await self.links(mbid, fresh=True)
         qid = links.wikidata
+        # the photo first, saved on its own: it doesn't wait for their albums and
+        # Wikipedia (a new artist's page shows it sooner), nor go unsaved when they fail
+        dz = self.deezer()
+        try:
+            photo = await dz.linked_photo(await self.own_deezer(mbid, links))
+        finally:
+            await dz.aclose()
+        if photo or links.commons:
+            await self._save_meta(title_id, poster_url=photo or _commons(links.commons))
         mb = self.client()
         try:
             groups = await mb.albums(mbid)
@@ -774,11 +793,6 @@ class MusicService:
             return  # (tried again at the next run)
         finally:
             await wiki.aclose()
-        dz = self.deezer()
-        try:
-            photo = await dz.linked_photo(await self.own_deezer(mbid, links))
-        finally:
-            await dz.aclose()
         mine = about.get(qid or "")
         photos = {k: v for k, v in {
             "deezer": photo,
@@ -810,6 +824,29 @@ class MusicService:
             except StaleDataError:  # changed meanwhile (a picture chosen): on the new version
                 if attempt == 2:
                     raise
+
+    async def _save_meta(self, title_id: str, **fields: Any) -> None:
+        """Set some of a title's details (on the newest version, when changed meanwhile)."""
+        for attempt in range(3):
+            try:
+                async with self.db.sessionmaker() as s:
+                    t = await s.get(Title, title_id)
+                    if t is None:
+                        return
+                    t.meta = {**(t.meta or {}), **fields}
+                    await s.commit()
+                return
+            except StaleDataError:
+                if attempt == 2:
+                    raise
+
+    def kept_photo(self, mbid: str) -> str | None:
+        """The artist's photo, when found lately (large, else small); never asked for."""
+        for big in (True, False):
+            kept = self._photos.get((mbid, big))
+            if kept is not None and kept[1] and time.monotonic() - kept[0] < LINKS_KEEP:
+                return kept[1]
+        return None
 
     async def describe_stale(self) -> dict[str, Any]:
         """Describe the artists never described, or not for a while (a batch a run)."""
@@ -975,21 +1012,26 @@ class MusicService:
         """Of ``mbids``, the photos of the Deezer artists ``found`` that MusicBrainz links
         to them (``owners``: deezer_owners'), kept: of several linked, the most listened to;
         a page MusicBrainz links to more than one artist, for none."""
-        best: dict[str, tuple[int, str]] = {}
+        best: dict[str, Any] = {}  # (the Deezer artist chosen for each)
         for a in found:
-            pic = (a.big or a.picture) if big else (a.picture or a.big)
             mine = owners.get(a.id, [])
             if len(mine) != 1:  # (a page Deezer shares between artists, as both Nirvanas': none)
                 continue
             m = mine[0]
-            if m in mbids and pic and (m not in best or (a.fans or 0) > best[m][0]):
-                best[m] = (a.fans or 0, pic)
+            if (
+                m in mbids
+                and (a.picture or a.big)
+                and (m not in best or (a.fans or 0) > (best[m].fans or 0))
+            ):
+                best[m] = a
         out: dict[str, str] = {}
-        for m, (_, pic) in best.items():
-            out[m] = pic
-            if len(self._photos) >= LINKS_CACHE:
-                self._photos.pop(next(iter(self._photos)))
-            self._photos[(m, big)] = (time.monotonic(), pic)
+        for m, a in best.items():
+            out[m] = (a.big or a.picture) if big else (a.picture or a.big)
+            # both sizes kept: the dialog it opens shows the large one at once
+            for size, pic in ((False, a.picture or a.big), (True, a.big or a.picture)):
+                if len(self._photos) >= LINKS_CACHE:
+                    self._photos.pop(next(iter(self._photos)))
+                self._photos[(m, size)] = (time.monotonic(), pic)
         return out
 
     async def refresh_artist(self, title_id: str) -> int:
