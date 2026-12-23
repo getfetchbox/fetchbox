@@ -343,6 +343,9 @@ def _upgrade_rejection(
     )
 
 
+SMALLEST_ALBUM = 0.6  # MB a minute: below MP3 at 96 kbps, nothing is the whole album
+
+
 def _decide_music(candidate: Candidate, target: Target, ctx: DecisionContext) -> Decision:
     """An album: the same checks as video where they apply (blocklist, grabbed, seeders,
     profile tier, size per minute, upgrades, rules, ranking); matching and format are
@@ -387,6 +390,13 @@ def _decide_music(candidate: Candidate, target: Target, ctx: DecisionContext) ->
             reject(
                 "size_too_small",
                 f"{mb_per_min:.1f} MB/min is below the {quality} minimum of {limit.min:g} "
+                "(a single track, or a different album?)",
+            )
+        elif quality == "Unknown-Audio" and mb_per_min < SMALLEST_ALBUM:
+            # (its name says no format, and it's smaller than any: one song, or a sample)
+            reject(
+                "size_too_small",
+                f"{mb_per_min:.1f} MB/min is smaller than any album format "
                 "(a single track, or a different album?)",
             )
         elif limit.max is not None and mb_per_min > limit.max:

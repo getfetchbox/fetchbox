@@ -42,6 +42,8 @@ WANT = {
     ("Fleetwood Mac - Rumours [Mp3 - 192 Kbps] TNT Village", "MP3-192"),
     ("Daft Punk - Random Access Memories [m4a AAC-256kbps] Proper", "AAC"),
     ("Daft Punk - Random Access Memories [iTunes Plus]", "AAC"),
+    ("Beastie Boys - Hot Sauce Committee Part Two @320 kpbs [PRIME]", "MP3-320"),  # (typos)
+    ("Beastie Boys Hot Sauce Committee Part Two (2011) 320kbs", "MP3-320"),
     ("Portishead  Dummy (1994)", "Unknown-Audio"),  # says nothing: judged by size
     ("Taylor Swift   1989 (Big Machine Radio Release Special)", "Unknown-Audio"),
 ])  # fmt: skip

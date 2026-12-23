@@ -241,6 +241,7 @@ def create_app(
         grabs = GrabsService(db, bus)
         app.state.grabs = grabs
         releases = ReleasesService(db, bus, grabs, media, profiles, config, sources)
+        releases.album_tracks = lambda album_id: music.choose_edition(album_id, only_if_unset=True)
         app.state.releases = releases
         autosearch = AutoSearch(
             db,
