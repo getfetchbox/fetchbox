@@ -15,6 +15,7 @@ pace, only for albums that are wanted.
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
@@ -35,6 +36,7 @@ from fetchbox.modules.media.service import MediaService, _invalid
 from fetchbox.providers.metadata import MetadataError
 from fetchbox.providers.metadata.musicbrainz import (
     AlbumResult,
+    ArtistLinks,
     ArtistResult,
     EditionResult,
     MusicBrainzClient,
@@ -60,6 +62,8 @@ def _problem(exc: MusicBrainzError) -> ConflictError:
 
 
 ABOUT_CACHE = 200  # Add's lookups kept
+LINKS_KEEP = 24 * 3600.0  # what MusicBrainz links an artist to (their photo), kept a day
+LINKS_CACHE = 1000
 
 
 def _key(text: str) -> str:
@@ -84,6 +88,9 @@ NO_ANSWER = (
     "{name} by {artist} wasn't added: MusicBrainz didn't answer for hours. Add it again later"
 )
 DESCRIBE_EVERY = timedelta(days=30)  # an artist's words and photos are fetched again after
+# how the photos were found: by what MusicBrainz links (0.21.39; before, a Deezer artist of
+# the name with one of their albums: a namesake's could be taken): ones found before, again
+PHOTOS_BY = "links"
 DESCRIBE_BATCH = 20  # artists a run (MusicBrainz: a request a second); the next run goes on
 
 
@@ -130,6 +137,8 @@ class MusicService:
         # a line in someone's bell: (user ids, kind, text) (set at startup)
         self.notify: Callable[[list[str], str, str], Awaitable[None]] | None = None
         self._about_cache: dict[tuple[str, str], dict[str, Any]] = {}
+        self._links: dict[str, tuple[float, ArtistLinks]] = {}
+        self._photos: dict[tuple[str, bool], tuple[float, str | None]] = {}
         self.interval: float | None = None  # tests: no 1 s spacing
         self._locks: dict[str, asyncio.Lock] = {}
 
@@ -233,7 +242,6 @@ class MusicService:
             problems.append("Deezer didn't answer, so no songs or albums")
         songs, records, dz_artists = ([], [], []) if isinstance(found, Exception) else found
         people = [] if isinstance(people, Exception) else people
-        photos = {_key(a.name): a.picture for a in dz_artists if a.picture}
         # MusicBrainz's matches, the Deezer-known (popular) ones and exact names first
         known: dict[str, int] = {}
         for i, a in enumerate(dz_artists):
@@ -250,7 +258,9 @@ class MusicService:
         return {
             "songs": songs,
             "albums": records,
-            "artists": [(a, photos.get(_key(a.name))) for a in people[:8]],
+            # (no photo by name: a namesake's could be taken, as another U2's once was;
+            # each artist's comes from what MusicBrainz links them to, see photo())
+            "artists": [(a, None) for a in people[:8]],
             "first": first,
             "problem": "; ".join(problems) or None,
         }
@@ -732,9 +742,10 @@ class MusicService:
             if title is None or title.kind != "music" or not title.mbid:
                 return
             mbid, name = title.mbid, title.name
+        links = await self.links(mbid, fresh=True)
+        qid = links.wikidata
         mb = self.client()
         try:
-            qid, commons = await mb.artist_links(mbid)
             groups = await mb.albums(mbid)
         finally:
             await mb.aclose()
@@ -750,13 +761,13 @@ class MusicService:
             await wiki.aclose()
         dz = self.deezer()
         try:
-            photo = await dz.artist_photo(name, [g.title for g in groups])
+            photo = await dz.linked_photo(await self.own_deezer(mbid, links))
         finally:
             await dz.aclose()
         mine = about.get(qid or "")
         photos = {k: v for k, v in {
             "deezer": photo,
-            "commons": _commons(commons) or (mine.image_url() if mine else None),
+            "commons": _commons(links.commons) or (mine.image_url() if mine else None),
         }.items() if v}  # fmt: skip
         words = _about(mine)
         for attempt in range(3):
@@ -766,7 +777,7 @@ class MusicService:
                     if t is None:
                         return
                     meta = dict(t.meta or {})
-                    meta.update(about=words, photos=photos, wikidata=qid,
+                    meta.update(about=words, photos=photos, wikidata=qid, photos_by=PHOTOS_BY,
                                 described_at=utcnow().isoformat())  # fmt: skip
                     meta["overview"] = (words.get("en") or {}).get("text") or ""
                     # the artist's own picture, however they were added (a song's, an
@@ -789,7 +800,8 @@ class MusicService:
         """Describe the artists never described, or not for a while (a batch a run)."""
         cutoff = (utcnow() - DESCRIBE_EVERY).isoformat()
         stale = [t for t in await self.artists()
-                 if str((t.meta or {}).get("described_at") or "") < cutoff]  # fmt: skip
+                 if str((t.meta or {}).get("described_at") or "") < cutoff
+                 or (t.meta or {}).get("photos_by") != PHOTOS_BY]  # fmt: skip
         done = 0
         for t in stale[:DESCRIBE_BATCH]:
             try:
@@ -808,9 +820,10 @@ class MusicService:
         key = (artist_mbid or "", album_mbid or "")
         if (hit := self._about_cache.get(key)) is not None:
             return hit
+        links = await self.links(artist_mbid) if artist_mbid else ArtistLinks()
+        qid = links.wikidata
         mb = self.client()
         try:
-            qid, commons = await mb.artist_links(artist_mbid) if artist_mbid else (None, None)
             album_qid = await mb.album_wikidata(album_mbid) if album_mbid else None
         finally:
             await mb.aclose()
@@ -823,11 +836,110 @@ class MusicService:
         out = {
             "artist": _about(mine),
             "album": _about(got.get(album_qid or "")),
-            "photo": _commons(commons) or (mine.image_url() if mine else None),
+            "photo": await self.photo(artist_mbid, links=links, wiki=mine) if artist_mbid else None,
         }
         if len(self._about_cache) >= ABOUT_CACHE:
             self._about_cache.pop(next(iter(self._about_cache)))
         self._about_cache[key] = out
+        return out
+
+    async def links(self, mbid: str, *, fresh: bool = False) -> ArtistLinks:
+        """What MusicBrainz links an artist to (kept a day)."""
+        kept = self._links.get(mbid)
+        if not fresh and kept is not None and time.monotonic() - kept[0] < LINKS_KEEP:
+            return kept[1]
+        mb = self.client()
+        try:
+            links = await mb.artist_links(mbid)
+        finally:
+            await mb.aclose()
+        if len(self._links) >= LINKS_CACHE:
+            self._links.pop(next(iter(self._links)))
+        self._links[mbid] = (time.monotonic(), links)
+        return links
+
+    async def photo(
+        self, mbid: str, *, big: bool = True, links: ArtistLinks | None = None,
+        wiki: Any = None,
+    ) -> str | None:  # fmt: skip
+        """The artist's photo, only from what MusicBrainz links to them, so never another
+        artist's (a namesake's: two U2s on Deezer): the Deezer artist it links to them alone
+        (the most listened to, of several), else their Wikimedia Commons picture, else the one on
+        their Wikidata item (``wiki``: it, when read already); else None. Kept a day."""
+        key = (mbid, big)
+        kept = self._photos.get(key)
+        if kept is not None and time.monotonic() - kept[0] < LINKS_KEEP and kept[1]:
+            return kept[1]
+        links = links or await self.links(mbid)
+        dz = self.deezer()
+        try:
+            got = await dz.linked_photo(await self.own_deezer(mbid, links), big=big)
+        finally:
+            await dz.aclose()
+        got = got or _commons(links.commons, 500 if big else 250)
+        got = got or (wiki.image_url() if wiki is not None else None)
+        if len(self._photos) >= LINKS_CACHE:
+            self._photos.pop(next(iter(self._photos)))
+        self._photos[key] = (time.monotonic(), got)
+        return got
+
+    async def own_deezer(self, mbid: str, links: ArtistLinks) -> list[int]:
+        """The Deezer artists MusicBrainz links to this artist and to no other: Deezer
+        sometimes has one page for two artists of a name (both Nirvanas: the US band's and
+        the 60s UK one's), whose photo is only one of them. None when that can't be asked."""
+        if not links.deezer:
+            return []
+        mb = self.client()
+        try:
+            owners = await mb.deezer_owners(links.deezer)
+        except MusicBrainzError:
+            return []
+        finally:
+            await mb.aclose()
+        return [i for i in links.deezer if owners.get(i) == [mbid]]
+
+    async def photos(self, q: str, mbids: list[str], *, big: bool = False) -> dict[str, str]:
+        """Photos for a search's artists all at once: Deezer's artists for the same words,
+        and in one request which MusicBrainz artists MusicBrainz links each to (the same
+        link photo() goes by, so never a namesake's); of several linked, the most listened
+        to; a page MusicBrainz links to more than one artist, for none. Only the ones found
+        (or kept): the rest keep their initial (their dialog's About: photo())."""
+        from fetchbox.providers.metadata.deezer import DeezerError
+
+        out: dict[str, str] = {}
+        for m in mbids:
+            kept = self._photos.get((m, big))
+            if kept is not None and kept[1] and time.monotonic() - kept[0] < LINKS_KEEP:
+                out[m] = kept[1]
+        rest = {m for m in mbids if m not in out}
+        if not rest or not q.strip():
+            return out
+        dz = self.deezer()
+        try:
+            found = [a for a in await dz.artists(q) if a.id and (a.picture or a.big)]
+        except DeezerError:
+            return out
+        finally:
+            await dz.aclose()
+        if not found:
+            return out
+        mb = self.client()
+        try:
+            owners = await mb.deezer_owners([a.id for a in found])
+        finally:
+            await mb.aclose()
+        best: dict[str, tuple[int, str]] = {}
+        for a in found:
+            pic = (a.big or a.picture) if big else (a.picture or a.big)
+            mine = owners.get(a.id, [])
+            if len(mine) != 1:  # (a page Deezer shares between artists, as both Nirvanas': none)
+                continue
+            m = mine[0]
+            if m in rest and pic and (m not in best or (a.fans or 0) > best[m][0]):
+                best[m] = (a.fans or 0, pic)
+        for m, (_, pic) in best.items():
+            out[m] = pic
+            self._photos[(m, big)] = (time.monotonic(), pic)
         return out
 
     async def refresh_artist(self, title_id: str) -> int:

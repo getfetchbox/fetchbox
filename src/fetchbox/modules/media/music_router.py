@@ -81,7 +81,10 @@ async def search_artists(
 class AboutOut(BaseModel):
     artist: dict[str, AboutText] = Field(description="The artist's, by language")
     album: dict[str, AboutText] = Field(description="The album's, by language")
-    photo: str | None = Field(description="The artist's picture on Wikimedia Commons")
+    photo: str | None = Field(
+        description="The artist's photo: only from what MusicBrainz links "
+        "to them (their Deezer artist, else Wikimedia Commons')"
+    )
 
 
 @router.get("/music/about", response_model=AboutOut, dependencies=_read, responses=pr(409))
@@ -100,6 +103,52 @@ async def music_about(
         raise ProblemError(409, "Conflict", exc.message) from None
     return AboutOut(artist=about_out(got["artist"]), album=about_out(got["album"]),
                     photo=got["photo"])  # fmt: skip
+
+
+class PhotoOut(BaseModel):
+    photo: str | None = Field(description="None: MusicBrainz links them to no photo")
+
+
+@router.get("/music/artist-photo", response_model=PhotoOut, dependencies=_read)
+async def artist_photo(
+    request: Request,
+    artist: str = Query(min_length=36, max_length=36, description="MusicBrainz artist id"),
+    big: bool = Query(False, description="Large (Add's dialog); else small (a list's)"),
+) -> PhotoOut:
+    """An artist's photo, for a search's list of artists: only from what MusicBrainz links
+    to them (their Deezer artist, else their picture on Wikimedia Commons), so never a
+    namesake's. Kept a day. None when there's none, or MusicBrainz can't be reached."""
+    try:
+        return PhotoOut(photo=await _music(request).photo(artist, big=big))
+    except (MusicBrainzError, MetadataError):
+        return PhotoOut(photo=None)
+
+
+class PhotosOut(BaseModel):
+    photos: dict[str, str] = Field(
+        description="MusicBrainz artist id -> photo; one left out: ask /music/artist-photo"
+    )
+
+
+@router.get("/music/artist-photos", response_model=PhotosOut, dependencies=_read,
+            responses=pr(422))  # fmt: skip
+async def artist_photos(
+    request: Request,
+    q: str = Query(min_length=1, max_length=200, description="The words searched for"),
+    artists: str = Query(max_length=25 * 37, description="MusicBrainz artist ids, comma-separated"),
+    big: bool = False,
+) -> PhotosOut:
+    """A search's artists' photos at once (a second or so: one MusicBrainz request for
+    them all): Deezer's artists for the same words, each one's photo given to the
+    MusicBrainz artist MusicBrainz links it to (never one by name). The ones not found
+    here: /music/artist-photo, one at a time."""
+    ids = [a.strip() for a in artists.split(",") if a.strip()]
+    if len(ids) > 25 or any(len(a) != 36 for a in ids):
+        raise ProblemError(422, "Validation Failed", "up to 25 MusicBrainz artist ids")
+    try:
+        return PhotosOut(photos=await _music(request).photos(q, ids, big=big))
+    except (MusicBrainzError, MetadataError):
+        return PhotosOut(photos={})
 
 
 class ArtistIn(BaseModel):
@@ -324,7 +373,11 @@ class RecordHit(BaseModel):
 
 
 class ArtistFound(ArtistHit):
-    picture: str | None = Field(description="A photo (Deezer's), when there is one")
+    picture: str | None = Field(
+        description="Always empty now: each artist's photo is /music/artist-photo's (only "
+        "what MusicBrainz links to them, never a photo found by name)",
+        deprecated=True,
+    )
 
 
 class MusicFound(BaseModel):
@@ -340,7 +393,7 @@ class MusicFound(BaseModel):
 @router.get("/music/find", response_model=MusicFound, dependencies=_read)
 async def find_music(request: Request, q: str = Query(min_length=1, max_length=200)) -> MusicFound:
     """Songs, albums and artists: songs and albums from Deezer (popular first, with
-    covers), artists from MusicBrainz with photos."""
+    covers), artists from MusicBrainz (their photos: /music/artist-photo, one each)."""
     music = _music(request)
     got = await music.find(q)
     have = {t.mbid: t.id for t in await music.artists()}

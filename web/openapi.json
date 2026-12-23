@@ -28,7 +28,7 @@
         "type": "null"
        }
       ],
-      "description": "The artist's picture on Wikimedia Commons",
+      "description": "The artist's photo: only from what MusicBrainz links to them (their Deezer artist, else Wikimedia Commons')",
       "title": "Photo"
      }
     },
@@ -852,7 +852,8 @@
         "type": "null"
        }
       ],
-      "description": "A photo (Deezer's), when there is one",
+      "deprecated": true,
+      "description": "Always empty now: each artist's photo is /music/artist-photo's (only what MusicBrainz links to them, never a photo found by name)",
       "title": "Picture"
      },
      "sort_name": {
@@ -10378,6 +10379,44 @@
      "items"
     ],
     "title": "PersonRow",
+    "type": "object"
+   },
+   "PhotoOut": {
+    "properties": {
+     "photo": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "None: MusicBrainz links them to no photo",
+      "title": "Photo"
+     }
+    },
+    "required": [
+     "photo"
+    ],
+    "title": "PhotoOut",
+    "type": "object"
+   },
+   "PhotosOut": {
+    "properties": {
+     "photos": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "description": "MusicBrainz artist id -> photo; one left out: ask /music/artist-photo",
+      "title": "Photos",
+      "type": "object"
+     }
+    },
+    "required": [
+     "photos"
+    ],
+    "title": "PhotosOut",
     "type": "object"
    },
    "PickIn": {
@@ -19906,7 +19945,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.21.38"
+  "version": "0.21.39"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -29477,6 +29516,157 @@
     ]
    }
   },
+  "/api/v1/music/artist-photo": {
+   "get": {
+    "description": "An artist's photo, for a search's list of artists: only from what MusicBrainz links\nto them (their Deezer artist, else their picture on Wikimedia Commons), so never a\nnamesake's. Kept a day. None when there's none, or MusicBrainz can't be reached.",
+    "operationId": "artist_photo_api_v1_music_artist_photo_get",
+    "parameters": [
+     {
+      "description": "MusicBrainz artist id",
+      "in": "query",
+      "name": "artist",
+      "required": true,
+      "schema": {
+       "description": "MusicBrainz artist id",
+       "maxLength": 36,
+       "minLength": 36,
+       "title": "Artist",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Large (Add's dialog); else small (a list's)",
+      "in": "query",
+      "name": "big",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "Large (Add's dialog); else small (a list's)",
+       "title": "Big",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PhotoOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Artist Photo",
+    "tags": [
+     "music"
+    ]
+   }
+  },
+  "/api/v1/music/artist-photos": {
+   "get": {
+    "description": "A search's artists' photos at once (a second or so: one MusicBrainz request for\nthem all): Deezer's artists for the same words, each one's photo given to the\nMusicBrainz artist MusicBrainz links it to (never one by name). The ones not found\nhere: /music/artist-photo, one at a time.",
+    "operationId": "artist_photos_api_v1_music_artist_photos_get",
+    "parameters": [
+     {
+      "description": "The words searched for",
+      "in": "query",
+      "name": "q",
+      "required": true,
+      "schema": {
+       "description": "The words searched for",
+       "maxLength": 200,
+       "minLength": 1,
+       "title": "Q",
+       "type": "string"
+      }
+     },
+     {
+      "description": "MusicBrainz artist ids, comma-separated",
+      "in": "query",
+      "name": "artists",
+      "required": true,
+      "schema": {
+       "description": "MusicBrainz artist ids, comma-separated",
+       "maxLength": 925,
+       "title": "Artists",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "big",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Big",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PhotosOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Artist Photos",
+    "tags": [
+     "music"
+    ]
+   }
+  },
   "/api/v1/music/artists": {
    "post": {
     "description": "Add an artist with all their albums; the chosen kinds are wanted per the mode.",
@@ -29587,7 +29777,7 @@
   },
   "/api/v1/music/find": {
    "get": {
-    "description": "Songs, albums and artists: songs and albums from Deezer (popular first, with\ncovers), artists from MusicBrainz with photos.",
+    "description": "Songs, albums and artists: songs and albums from Deezer (popular first, with\ncovers), artists from MusicBrainz (their photos: /music/artist-photo, one each).",
     "operationId": "find_music_api_v1_music_find_get",
     "parameters": [
      {
@@ -34588,6 +34778,149 @@
      }
     ],
     "summary": "Make Request",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/requests/artist-photo": {
+   "get": {
+    "description": "An artist's photo (Discover's Music: as Add's).",
+    "operationId": "requests_artist_photo_api_v1_requests_artist_photo_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "artist",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "title": "Artist",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "big",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Big",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PhotoOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Requests Artist Photo",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/requests/artist-photos": {
+   "get": {
+    "description": "A search's artists' photos at once (Discover's Music: as Add's).",
+    "operationId": "requests_artist_photos_api_v1_requests_artist_photos_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "minLength": 1,
+       "title": "Q",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "artists",
+      "required": true,
+      "schema": {
+       "maxLength": 925,
+       "title": "Artists",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "big",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Big",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PhotosOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Requests Artist Photos",
     "tags": [
      "requests"
     ]

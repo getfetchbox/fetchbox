@@ -29,8 +29,12 @@ from fetchbox.modules.auth.service import AuthService, unauthorized
 from fetchbox.modules.media.music_router import (
     ArtistHit,
     MusicFound,
+    PhotoOut,
+    PhotosOut,
     PickOut,
     SongIn,
+    artist_photo,
+    artist_photos,
     find_album,
     find_music,
     find_song,
@@ -1215,6 +1219,28 @@ async def music_search(
 async def music_find(request: Request, q: str = Query(min_length=1, max_length=200)) -> MusicFound:
     """Songs, albums and artists (Discover's Music: as Add's)."""
     return await find_music(request, q)
+
+
+@router.get("/requests/artist-photos", response_model=PhotosOut, dependencies=_mine,
+            responses=pr(422))  # fmt: skip
+async def requests_artist_photos(
+    request: Request,
+    q: str = Query(min_length=1, max_length=200),
+    artists: str = Query(max_length=25 * 37),
+    big: bool = False,
+) -> PhotosOut:
+    """A search's artists' photos at once (Discover's Music: as Add's)."""
+    return await artist_photos(request, q, artists, big)
+
+
+@router.get("/requests/artist-photo", response_model=PhotoOut, dependencies=_mine)
+async def requests_artist_photo(
+    request: Request,
+    artist: str = Query(min_length=36, max_length=36),
+    big: bool = False,
+) -> PhotoOut:
+    """An artist's photo (Discover's Music: as Add's)."""
+    return await artist_photo(request, artist, big)
 
 
 @router.get("/requests/music-song", response_model=PickOut, dependencies=_mine,

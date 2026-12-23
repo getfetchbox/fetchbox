@@ -48,6 +48,7 @@
 	import OtherDownload, { type OtherPick } from '#lib/OtherDownload.svelte';
 	import ChooseTitle, { type ChoosePick } from '#lib/ChooseTitle.svelte';
 	import CastList from '#lib/CastList.svelte';
+	import { artistPhoto, loadArtistPhotos } from '#lib/artistPhotos.svelte.ts';
 	import ExploreRows from '#lib/ExploreRows.svelte';
 	import ReleaseDates from '#lib/ReleaseDates.svelte';
 	import { CORE_KINDS, defaultProfileId, kindOf, ownProfiles, type CoreKind } from '#lib/kinds.ts';
@@ -403,7 +404,7 @@
 	const headPicture = $derived.by((): string | null => {
 		if (!pending) return null;
 		if (pending.kind !== 'music') return local(pending.r)?.poster_url || pending.r.poster_url || null;
-		return rel ? (rel.cover ?? rel.pick?.cover ?? null) : (pending.a as Partial<S['ArtistFound']>).picture || musicAbout?.photo || null;
+		return rel ? (rel.cover ?? rel.pick?.cover ?? null) : musicAbout?.photo || artistPhoto(pending.a.mbid) || null;
 	});
 	const slides = $derived.by((): Slide[] => {
 		if (!pending) return [];
@@ -416,7 +417,7 @@
 		const scenes = sceneOrder(detail?.backdrop_urls);
 		scenes.forEach((u, i) => add(u, tx.scene_of(i + 1, scenes.length)));
 		add(headPicture, name);
-		if (pending.kind === 'music') add((pending.a as Partial<S['ArtistFound']>).picture || musicAbout?.photo, pending.a.name);
+		if (pending.kind === 'music') add(musicAbout?.photo || artistPhoto(pending.a.mbid), pending.a.name);
 		for (const u of detail?.poster_urls ?? []) add(u, name);
 		return out;
 	});
@@ -605,6 +606,7 @@
 				results = f.results as typeof results;
 				persons = (f.people as typeof persons) ?? [];
 				artists = f.artists as typeof artists;
+				if (artists) loadArtistPhotos(st.q, artists.map((a) => a.mbid));
 				songs = f.songs as typeof songs;
 				records = f.records as typeof records;
 				musicFirst = f.first as typeof musicFirst;
@@ -637,6 +639,7 @@
 			if (k === 'music') {
 				const f = await get<S['MusicFound']>('/music/find', { q: query });
 				if (mine === seq) {
+					loadArtistPhotos(query, f.artists.map((a) => a.mbid));
 					artists = f.artists;
 					songs = f.songs;
 					records = f.albums;
@@ -890,9 +893,9 @@
 					<button type="button" class="head-cover enlarge" onclick={() => (viewing = coverSlide())} disabled={!slides.length} aria-label={tx.show_picture_larger}><Cover src={local(pending.r)?.poster_url || pending.r.poster_url} name={local(pending.r)?.name || pending.r.name} width="var(--add-cover, 88px)" radius="6px" eager /></button>
 				{:else if rel}
 					<button type="button" class="head-cover enlarge" onclick={() => (viewing = coverSlide())} disabled={!slides.length} aria-label={tx.show_picture_larger}><Cover src={rel.cover ?? rel.pick?.cover ?? null} name={rel.name} width="var(--add-cover, 88px)" ratio="1" radius="6px" eager /></button>
-				{:else if (pending.a as Partial<S['ArtistFound']>).picture || musicAbout?.photo}
+				{:else if musicAbout?.photo || artistPhoto(pending.a.mbid)}
 					<!-- the artist: Deezer's photo from the search, else Wikimedia Commons' -->
-					<button type="button" class="head-cover enlarge" onclick={() => (viewing = coverSlide())} disabled={!slides.length} aria-label={tx.show_picture_larger}><Cover src={(pending.a as Partial<S['ArtistFound']>).picture || musicAbout?.photo} name={pending.a.name} width="var(--add-cover, 88px)" ratio="1" radius="6px" eager /></button>
+					<button type="button" class="head-cover enlarge" onclick={() => (viewing = coverSlide())} disabled={!slides.length} aria-label={tx.show_picture_larger}><Cover src={musicAbout?.photo || artistPhoto(pending.a.mbid)} name={pending.a.name} width="var(--add-cover, 88px)" ratio="1" radius="6px" eager /></button>
 				{/if}
 				<div class="head-text">
 					<h2 id="add-title">{tx.add(name)}</h2>
@@ -1314,8 +1317,8 @@
 						onclick={() => pickIf(ready, open)}
 						onkeydown={(e: KeyboardEvent) => pickKey(e, ready, open)}
 					>
-						{#if a.picture}
-							<img class="avatar" src={a.picture} alt="" loading="lazy" />
+						{#if artistPhoto(a.mbid)}
+							<img class="avatar" src={artistPhoto(a.mbid)} alt="" loading="lazy" />
 						{:else}
 							<div class="avatar" aria-hidden="true">{a.name.slice(0, 1)}</div>
 						{/if}
