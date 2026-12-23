@@ -65,8 +65,7 @@ test("a download's name opens its title; the tick box still selects", async ({ p
 	await expect(box).not.toBeChecked();
 
 	// finished ones too (shown on asking)
-	const showDone = page.getByRole('button', { name: /finished|done|seeding/i }).first();
-	if (await showDone.isVisible()) await showDone.click();
+	await page.getByRole('button', { name: /Finished \(/ }).click();
 	await expect(page.getByRole('link', { name: 'Arrival.2016.1080p.BluRay' })).toHaveAttribute('href', '/title/t-arrival');
 
 	// a click on the name never ticks its box (a new tab's click: the page stays to look)
@@ -81,3 +80,23 @@ test("a download's name opens its title; the tick box still selects", async ({ p
 	await page.goBack();
 	await expect(page.getByRole('checkbox', { name: /Dune\.2021/ })).not.toBeChecked();
 });
+
+test('Finished: the newest first', async ({ page }) => {
+	await serve(page, {
+		downloads: [
+			dl('o1', 'Older.Film', 'seeding', 't-1', { completed_at: '2026-12-20T09:00:00Z' }),
+			dl('n1', 'Newest.Film', 'completed', 't-2', { completed_at: '2026-12-22T09:00:00.250Z' }),
+			dl('f1', 'Failed.Film', 'failed', null, { completed_at: null, started_at: '2026-12-21T09:00:00Z' }),
+			dl('s1', 'Same.Second.Earlier', 'completed', 't-3', { completed_at: '2026-12-22T09:00:00Z' })
+		],
+		imports: [],
+		'download-clients': [{ id: 'c1', kind: 'builtin', name: 'Built-in', policy: { seed: true } }]
+	});
+	await page.goto('/queue');
+	await page.getByRole('button', { name: /Finished \(/ }).click();
+	const names = page.locator('tbody td.name');
+	await expect(names.first()).toBeVisible();
+	const order = (await names.allInnerTexts()).map((t) => t.split('\n')[0].replace('Not in your library', '').trim());
+	expect(order).toEqual(['Newest.Film', 'Same.Second.Earlier', 'Failed.Film', 'Older.Film']);
+});
+

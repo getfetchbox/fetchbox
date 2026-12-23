@@ -86,7 +86,12 @@
 	const tone = (d: Download) =>
 		d.status === 'failed' ? 'error' : d.status === 'completed' ? 'ok' : d.status === 'paused' ? '' : 'info';
 	const active = $derived((downloads ?? []).filter((d) => ['queued', 'downloading', 'paused'].includes(d.status)));
-	const done = $derived((downloads ?? []).filter((d) => !['queued', 'downloading', 'paused'].includes(d.status)));
+	// finished (or failed, removed): the newest first, by when it finished (else when it
+	// last changed: a failed one's start)
+	const finishedAt = (d: Download) => Date.parse(d.completed_at ?? d.removed_at ?? d.started_at ?? d.created_at ?? '') || 0;
+	const done = $derived(
+		(downloads ?? []).filter((d) => !['queued', 'downloading', 'paused'].includes(d.status)).sort((a, b) => finishedAt(b) - finishedAt(a))
+	);
 	const attention = $derived(imports.filter((i) => i.status === 'needs_attention'));
 	// Finished is "Downloaded", whatever happened to the file since (it may have been moved).
 	const seeding = (d: Download) => d.status === 'completed' && !d.seeded_at && seeds.has(d.client_id ?? '');
