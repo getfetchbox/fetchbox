@@ -584,7 +584,8 @@ async def install_update(request: Request) -> InstallOut:
     """Install the newer version (the desktop app): the tray downloads it, stops
     Fetchbox, replaces the app and opens it again. Poll /system/status for the version."""
     checker = request.app.state.updates
-    info = await checker.check(enabled=_config(request).current.updates.check)
+    # asked now, not what was seen hours ago (that could be a release still being built)
+    info = await checker.check(enabled=_config(request).current.updates.check, fresh=True)
     if not _installable(info):
         raise ProblemError(
             409,

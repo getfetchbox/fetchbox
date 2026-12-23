@@ -37,11 +37,12 @@ async def test_updates_endpoint(server: Running) -> None:
             for n in ("Fetchbox-Windows-10-11-v9.0.0-Setup.exe", "SHA256SUMS-desktop.txt")
         ]
         body = {"tag_name": "v9.0.0", "published_at": "2027-01-01", "html_url": page,
-                "assets": assets, "prerelease": True}  # fmt: skip
-        # newest first as GitHub lists them, but the highest version wins, pre-release or not;
-        # a draft is never offered
+                "assets": assets, "prerelease": False}  # fmt: skip
+        # newest first as GitHub lists them, but the highest finished version wins: a draft,
+        # or a pre-release (still being built: its installers aren't on it yet), isn't offered
         return httpx.Response(200, json=[
             {"tag_name": "v10.0.0", "draft": True, "assets": []},
+            {"tag_name": "v9.1.0", "prerelease": True, "html_url": "y", "assets": assets[:0]},
             {"tag_name": "v8.9.9", "html_url": "x", "assets": []},
             body,
             {"tag_name": "nightly", "assets": []},
@@ -174,6 +175,80 @@ def test_the_tray_installs_what_the_web_ui_asked_for(monkeypatch: pytest.MonkeyP
     u = Updates(Sup(), Path("."))  # type: ignore[arg-type]
     assert u.asked() and u.latest == "v9.0.0" and u.files is not None
     assert not u.asked()  # taken once
+
+
+async def test_install_asks_again_rather_than_trusting_an_old_answer(
+    server: Running, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Seen while the release was still being built (no installer yet), then finished:
+    Install asks GitHub again and goes ahead, not "nothing to install" for hours."""
+    from fetchbox.modules.auth.deps import TRAY_ENV
+
+    dl = "https://github.com/getfetchbox/fetchbox/releases/download/v9.0.0/"
+    names = ["Fetchbox-Windows-10-11-v9.0.0-Setup.exe", "SHA256SUMS-desktop.txt"]
+    finished = {"tag_name": "v9.0.0", "html_url": "x", "assets": [
+        {"name": n, "browser_download_url": dl + n, "size": 1} for n in names]}  # fmt: skip
+    answers = [[{**finished, "assets": []}], [finished]]  # (half-built, then finished)
+    server.app.state.updates = UpdateChecker(
+        httpx.MockTransport(lambda _req: httpx.Response(200, json=answers.pop(0)))
+    )
+    monkeypatch.setenv(TRAY_ENV, "tray-token")
+    monkeypatch.setattr(updater, "installed_app", lambda: tmp_path / "Fetchbox.exe")
+    monkeypatch.setattr(updater.sys, "platform", "win32")
+    async with server.client() as c:
+        assert not (await c.get("/system/updates")).json()["can_install"]
+        r = await c.post("/system/updates/install")
+        assert r.status_code == 202 and r.json() == {"version": "v9.0.0"}
+
+
+def test_the_tray_menu_asks_again_when_it_saw_no_installer(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The menu's Install with no installer seen (an old answer): it asks again, and
+    installs, rather than opening the download page."""
+    from fetchbox import tray
+
+    monkeypatch.setattr(updater.sys, "platform", "win32")
+    monkeypatch.setattr(updater, "installed_app", lambda: tmp_path / "Fetchbox.exe")
+    names = ("Fetchbox-Windows-10-11-v9.0.0-Setup.exe", "SHA256SUMS-desktop.txt")
+    dl = [{"name": n, "url": f"https://x/{n}", "size": 1} for n in names]
+    paths: list[str] = []
+
+    class Sup:
+        healthy = running = True
+
+        def call(self, method: str, path: str, body: object = None) -> httpx.Response:
+            paths.append(path)
+            if path.startswith("/system/updates"):
+                info = {"update_available": True, "latest": "v9.0.0", "url": "x", "downloads": dl}
+                return httpx.Response(200, json=info)
+            return httpx.Response(204)
+
+        def stop(self) -> None:
+            pass
+
+    opened: list[str] = []
+    applied: list[Path] = []
+    monkeypatch.setattr(tray.webbrowser, "open", opened.append)
+    monkeypatch.setattr(updater, "download", lambda *a: tmp_path / "Setup.exe")
+    monkeypatch.setattr(updater, "apply", lambda path, app, **k: applied.append(path))
+    timers: list[tuple[object, ...]] = []
+
+    class Timer:  # (the tray is ended if it doesn't quit: recorded, not run)
+        def __init__(self, *args: object, **kw: object) -> None:
+            timers.append((*args, kw.get("args")))
+
+        def start(self) -> None:
+            pass
+
+    monkeypatch.setattr(tray.threading, "Timer", Timer)
+    u = tray.Updates(Sup(), tmp_path)  # type: ignore[arg-type]
+    u.latest, u.page = "v9.0.0", "x"  # (seen before its installer was on it)
+    quit_ = []
+    u.install(lambda: quit_.append(1))
+    assert "/system/updates?fresh=true" in paths
+    assert applied == [tmp_path / "Setup.exe"] and quit_ and not opened
+    assert timers == [(tray.QUIT_GRACE, tray.os._exit, (0,))]
 
 
 def test_the_installer_starts_without_the_apps_pyinstaller_settings(

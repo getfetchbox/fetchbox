@@ -1,9 +1,13 @@
 """Update check: is there a newer Fetchbox release? (spec: "Migrations and updates")
 
-Asks GitHub for the public repo's newest release (trial pre-releases included: GitHub's
-"latest" leaves them out), at most every 6 hours, and only when
+Asks GitHub for the public repo's newest finished release, at most every 6 hours, and only when
 ``updates.check`` is on (default; it contacts api.github.com, so it can be turned off).
 Nothing is downloaded or installed: the UI shows "update available" with a link.
+
+A release is published as a pre-release and only marked a full release once every file
+is on it (the desktop installers come 15-30 minutes after the packages). A pre-release
+isn't offered: one seen half-built had no installer for this computer, so Install sent
+people to the download page, and that answer was kept for hours.
 """
 
 from __future__ import annotations
@@ -28,11 +32,12 @@ def _parts(v: str) -> tuple[int, ...] | None:
 
 
 def newest(releases: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """The highest version among published releases (drafts and odd tags left out)."""
+    """The highest version among finished releases (drafts, pre-releases still being
+    built, and odd tags left out)."""
     found = [
         (v, r)
         for r in releases
-        if isinstance(r, dict) and not r.get("draft")
+        if isinstance(r, dict) and not r.get("draft") and not r.get("prerelease")
         and (v := _parts(str(r.get("tag_name") or ""))) is not None
     ]  # fmt: skip
     return max(found, key=lambda x: x[0])[1] if found else None
