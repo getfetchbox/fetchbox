@@ -468,6 +468,8 @@ class Updates:
 
     def install(self, quit_tray: Any) -> None:
         app = updater.installed_app()
+        if app and not self.files:  # what was seen hours ago: ask again, now
+            self.maybe_check(force=True)
         if not (self.files and app):
             if self.page:
                 webbrowser.open(self.page)
@@ -489,7 +491,13 @@ class Updates:
                 self.sup.call("POST", "/system/tray/updating", {"version": None})
             return
         quit_tray()
+        # The update waits for this process to end (macOS: its script; Windows: the
+        # installer ends what's left). A tray that doesn't quit when told would leave
+        # Fetchbox stopped and not updated, so it's ended here; the server already stopped.
+        threading.Timer(QUIT_GRACE, os._exit, args=(0,)).start()
 
+
+QUIT_GRACE = 10.0  # seconds for the tray to quit by itself after starting an update
 
 LAST_VERSION = "last-version"  # the version the tray last started (in the data folder)
 
