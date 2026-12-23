@@ -111,6 +111,7 @@ async def test_grab_downloads_to_completion(
     # in between, and briefly be neither (seen on CI)
     d = found[-1]
     assert d is not None and d["progress"] == 1.0 and d["completed_at"] and d["size"] == 2 * MB + 50
+    assert d["title_id"] == g["movie"]["id"]  # (finished too: the Queue's Finished links to it)
     if d["live"] is not None:
         assert d["live"]["state"] == "seeding"
     # into the download folder (a folder per kind of media there), never the library

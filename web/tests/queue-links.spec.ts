@@ -122,6 +122,11 @@ test('a phone: each finished download a card, its name across the width, never w
 		const [r, n] = [await row.boundingBox(), await name.boundingBox()];
 		expect(n!.width).toBeGreaterThan(r!.width * 0.9);
 		await expect(page.locator('table.finished thead')).toBeHidden();
+		// its name: plainly a link to its title (the link colour: a phone has no hover)
+		const link = name.getByRole('link', { name: /Ray Gunn/ });
+		await expect(link).toHaveAttribute('href', '/title/t-2');
+		const [linkColour, textColour] = await link.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el.closest('td')!).color]);
+		expect(linkColour).not.toBe(textColour);
 		await expect(row.locator('td.ratio')).toHaveText('0.03');
 		expect(await row.locator('td.ratio').evaluate((el) => getComputedStyle(el, '::before').content)).toContain('Ratio'); // (said before it)
 		// never wider than the screen (scrollbars shown, as a phone's page)

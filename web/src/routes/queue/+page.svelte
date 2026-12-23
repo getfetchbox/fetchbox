@@ -297,13 +297,14 @@
 </main>
 
 <style>
+	/* plainly a link (a phone has no hover to show it): the link colour, underlined on
+	   hover */
 	.to-title {
-		color: inherit;
+		color: var(--accent);
 		text-decoration: none;
 	}
 	.to-title:hover,
 	.to-title:focus-visible {
-		color: var(--accent);
 		text-decoration: underline;
 	}
 	.warn-text {
