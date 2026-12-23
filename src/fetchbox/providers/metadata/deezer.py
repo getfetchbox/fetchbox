@@ -106,8 +106,11 @@ class Deezer:
 
     def __init__(self, *, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self._http = httpx.AsyncClient(
-            base_url=API, timeout=TIMEOUT, transport=transport or self.default_transport
-        )
+            base_url=API, timeout=TIMEOUT, transport=transport or self.default_transport,
+            # names as the artists write them: asked for no language, Deezer names them in
+            # the country's (from Japan, ABBA is "アバ" in its charts)
+            headers={"Accept-Language": "en"},
+        )  # fmt: skip
 
     async def aclose(self) -> None:
         await self._http.aclose()
