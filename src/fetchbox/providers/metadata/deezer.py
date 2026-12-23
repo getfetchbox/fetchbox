@@ -51,6 +51,7 @@ class ChartAlbum:
     kind: str  # album, ep, single, compile
     cover: str | None  # 500 px
     big: str | None  # 1000 px
+    artist_id: int = 0  # (Deezer's; 0: not said)
 
 
 @dataclass(frozen=True)
@@ -216,14 +217,17 @@ class Deezer:
             artist = str((x.get("artist") or {}).get("name") or "")
             title = str(x.get("title") or "")
             if artist and title:
+                aid = (x.get("artist") or {}).get("id")
                 out.append(ChartAlbum(title=title, artist=artist,
                                       kind=str(x.get("record_type") or "album"),
                                       cover=_picture(x, "cover_big"),
-                                      big=_picture(x, "cover_xl")))  # fmt: skip
+                                      big=_picture(x, "cover_xl"),
+                                      artist_id=aid if isinstance(aid, int) else 0))  # fmt: skip
         return out
 
     async def genre_artists(self, genre: int) -> list[tuple[int, str]]:
-        """A genre's popular artists (id, name), the most popular first."""
+        """Popular artists (id, name), the most popular first. (Asked for a genre's, Deezer
+        gives the same list for every genre: their albums need their genre checked.)"""
         rows = await self._list(f"/genre/{int(genre)}/artists", {})
         return [(int(x["id"]), str(x["name"])) for x in rows
                 if isinstance(x.get("id"), int) and x.get("name")]  # fmt: skip
@@ -240,6 +244,31 @@ class Deezer:
                 out.setdefault(_key(artist_name, plain(title)), ChartAlbum(
                     title=title, artist=artist_name, kind="album",
                     cover=_picture(al, "cover_big"), big=_picture(al, "cover_xl")))  # fmt: skip
+        return list(out.values())
+
+    async def albums_in(
+        self, artist: int, name: str, genres: set[int], limit: int = 6, *, mostly: bool = False
+    ) -> list[ChartAlbum]:
+        """An artist's albums Deezer files under one of ``genres``, the most liked first
+        (each once): one request. ``mostly``: none unless most of the artist's (by their
+        fans) are (a pop singer with one single filed under rap: none)."""
+        everything = await self._list(f"/artist/{int(artist)}/albums", {"limit": 100})
+        rows = [x for x in everything if x.get("genre_id") in genres and x.get("title")]
+        if mostly:
+            fans = [int(x.get("fans") or 0) for x in everything]
+            mine = sum(int(x.get("fans") or 0) for x in rows)
+            if not rows or mine * 2 < sum(fans):
+                return []
+        rows.sort(key=lambda x: -int(x.get("fans") or 0))
+        out: dict[str, ChartAlbum] = {}
+        for x in rows:
+            title = str(x["title"])
+            out.setdefault(_key(name, plain(title)), ChartAlbum(
+                title=title, artist=name, kind=str(x.get("record_type") or "album"),
+                cover=_picture(x, "cover_big"), big=_picture(x, "cover_xl"),
+                artist_id=int(artist)))  # fmt: skip
+            if len(out) >= limit:
+                break
         return list(out.values())
 
     async def related_artists(self, name: str, limit: int = 20) -> list[tuple[str, str | None]]:

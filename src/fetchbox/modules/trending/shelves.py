@@ -43,6 +43,9 @@ ROW_ITEMS = 24
 TILE_ITEMS = 40  # a tile's page
 CHART_MAX = 100  # Deezer's charts' most
 ARTISTS_A_PAGE = 8  # past a chart's end: its genres' popular artists' albums, this many a page
+_ArtistKey = tuple[int, frozenset[int], bool]  # (artist, genres, mostly of them)
+MAX_EMPTY = 3  # batches in a row with no album in a genre's genres: its page's end
+ARTISTS_KEPT = 2000  # artists' albums kept (genre pages ask again as they're scrolled)
 MIN_ROW = 4
 HERO_ITEMS = 5
 # Music's moods: Deezer's genres that make each (their charts, mixed)
@@ -112,6 +115,8 @@ class Shelves:
         self._warming: asyncio.Task[None] | None = None
         self._genre_names: dict[str, tuple[float, dict[str, str]]] = {}  # music's, by language
         self._charts: dict[str, tuple[float, list[ShelfItem]]] = {}  # music tiles' charts
+        self._chart_artists: dict[int, list[tuple[int, str]]] = {}  # each genre chart's artists
+        self._artist_kept: dict[_ArtistKey, tuple[float, list[ShelfItem]]] = {}  # their albums
 
     # ---- kept and read again ------------------------------------------------------------------
 
@@ -261,6 +266,9 @@ class Shelves:
         except DeezerError as exc:
             log.info("shelves.deezer_failed", genre=genre, error=exc.message)
             return []
+        if genre and not start:  # (whose other albums continue its page)
+            self._chart_artists[genre] = list(dict.fromkeys((a.artist_id, a.artist) for a in got
+                                                            if a.artist_id))  # fmt: skip
         return [self._deezer_item(a) for a in got if a.cover]
 
     async def _blend(self, dz: Deezer, genres: tuple[int, ...]) -> list[ShelfItem]:
@@ -330,7 +338,9 @@ class Shelves:
 
     async def _music_tile(self, ref: str, page: int = 1) -> list[ShelfItem]:
         """A music genre's or mood's albums: its charts (a mood's genres', in turn), then, as
-        the page is scrolled past their end, the albums of its genres' popular artists."""
+        the page is scrolled past their end, more albums of the artists in them, then of
+        popular artists; only albums Deezer files under its genres (asked for a genre's
+        popular artists, Deezer gives everyone's: a pianist's albums in Rap/Hip Hop)."""
         what, _, rest = ref.partition(":")
         if what == "mood" and rest in MUSIC_MOODS:
             genres = MUSIC_MOODS[rest]
@@ -346,20 +356,39 @@ class Shelves:
         n = page - pages - 1  # (the artists' page)
         dz = Deezer()
         try:
-            lists = await asyncio.gather(*(self._artists(dz, g) for g in genres))
-            turns = range(max((len(x) for x in lists), default=0))  # (each genre's in turn)
-            artists = list(dict.fromkeys(x[n] for n in turns for x in lists if n < len(x)))
-            chosen = artists[n * ARTISTS_A_PAGE : (n + 1) * ARTISTS_A_PAGE]
-            got = await asyncio.gather(*(self._artist_albums(dz, a) for a in chosen))
+            charted = [self._chart_artists.get(g, []) for g in genres]
+            lists = [*charted, *await asyncio.gather(*(self._artists(dz, g) for g in genres))]
+            artists: list[tuple[int, str]] = []
+            for group in (lists[: len(genres)], lists[len(genres) :]):  # (charted ones first)
+                turns = range(max((len(x) for x in group), default=0))  # (each genre's in turn)
+                artists += [x[t] for t in turns for x in group if t < len(x)]
+            artists = list(dict.fromkeys(artists))
+            charted_ids = {a for x in charted for a, _ in x}
+            seen = {i.key for i in chart}
+            # the n-th batch of artists with albums in its genres (one with none skipped, not
+            # the page's end: the page asks for more until one comes back empty)
+            found, empty = -1, 0
+            for b in range(0, len(artists), ARTISTS_A_PAGE):
+                if empty >= MAX_EMPTY:  # (none in its genres for a while: the end)
+                    break
+                chosen = artists[b : b + ARTISTS_A_PAGE]
+                got = await asyncio.gather(*(  # (a popular artist: only one mostly of it)
+                    self._albums_in(dz, a, set(genres), mostly=a[0] not in charted_ids)
+                    for a in chosen))  # fmt: skip
+                out: dict[str, ShelfItem] = {}
+                for albums in got:
+                    for i in albums:
+                        if i.key not in seen:
+                            out.setdefault(i.key, i)
+                seen |= set(out)
+                empty = 0 if out else empty + 1
+                if out:
+                    found += 1
+                    if found == n:
+                        return [i.model_copy(deep=True) for i in out.values()]
         finally:
             await dz.aclose()
-        seen = {i.key for i in chart}
-        out: dict[str, ShelfItem] = {}
-        for albums in got:
-            for i in albums:
-                if i.key not in seen:
-                    out.setdefault(i.key, i)
-        return list(out.values())
+        return []
 
     async def _tile_chart(self, ref: str, genres: tuple[int, ...]) -> list[ShelfItem]:
         """A tile's charts (kept with the rest; a mood's genres', in turn)."""
@@ -378,17 +407,30 @@ class Shelves:
         return got
 
     @staticmethod
-    async def _artists(dz: Deezer, genre: int) -> list[int]:
+    async def _artists(dz: Deezer, genre: int) -> list[tuple[int, str]]:
         try:
-            return [a for a, _ in await dz.genre_artists(genre)]
+            return await dz.genre_artists(genre)
         except DeezerError:
             return []
 
-    async def _artist_albums(self, dz: Deezer, artist: int) -> list[ShelfItem]:
+    async def _albums_in(
+        self, dz: Deezer, artist: tuple[int, str], genres: set[int], *, mostly: bool = False
+    ) -> list[ShelfItem]:
+        """An artist's albums in these genres (kept a while: a page asks again as it's
+        scrolled); none when Deezer doesn't answer (asked again next time)."""
+        key = (artist[0], frozenset(genres), mostly)
+        hit = self._artist_kept.get(key)
+        if hit is not None and time.monotonic() - hit[0] < self._keep("music"):
+            return hit[1]
         try:
-            return [self._deezer_item(a) for a in await dz.artist_albums(artist) if a.cover]
+            got = await dz.albums_in(artist[0], artist[1], genres, mostly=mostly)
         except DeezerError:
             return []
+        items = [self._deezer_item(a) for a in got if a.cover]
+        if len(self._artist_kept) >= ARTISTS_KEPT:
+            self._artist_kept.pop(next(iter(self._artist_kept)))
+        self._artist_kept[key] = (time.monotonic(), items)
+        return items
 
     # ---- plugins' kinds -----------------------------------------------------------------------
 
