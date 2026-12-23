@@ -266,6 +266,7 @@ def create_app(
         from fetchbox.modules.discovery.related import Related
 
         app.state.related = Related(discovery, media)  # (a title's series, sequels, spin-offs)
+        app.state.related.music = music
         from fetchbox.modules.trending.shelves import Shelves
 
         app.state.shelves = Shelves(media)

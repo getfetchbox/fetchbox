@@ -5,7 +5,7 @@
 	let lastFound: Found | null = null;
 	// the Add dialog on another page (a title's page, its related row): just the dialog
 	export type AddEmbed = {
-		open: { kind: 'movie' | 'series'; tmdbId: number } | { kind: 'music'; artist: string };
+		open: { kind: 'movie' | 'series'; tmdbId: number } | { kind: 'music'; artist: string; mbid?: string | null };
 		onclose: () => void;
 		onadded: (titleId: string | null, name: string) => void; // (null: still being added)
 	};
@@ -345,7 +345,7 @@
 			const o = e.open;
 			if (o.kind === 'music') {
 				kind = 'music';
-				void askArtist(o.artist);
+				void askArtist(o.artist, o.mbid);
 				return;
 			}
 			kind = o.kind;
@@ -840,7 +840,7 @@
 		if (p.artist) {
 			// an artist like it: in the library, its page; else its dialog
 			if (p.artist.title_id) return goTitle(p.artist.title_id);
-			void askArtist(p.artist.name);
+			void askArtist(p.artist.name, p.artist.mbid);
 			return;
 		}
 		const v = p.video;
@@ -848,13 +848,14 @@
 		if (v.title_id) goTitle(v.title_id);
 		else ask({ kind: v.kind === 'series' ? 'series' : 'movie', r: v });
 	}
-	// an artist by name (a related one): MusicBrainz's of that very name, its dialog (its
-	// page when it's here); not found: Add's music search for it
-	async function askArtist(name: string) {
+	// an artist by name (a related one): MusicBrainz's with that id where it's known (never a
+	// namesake), else of that very name; its dialog (its page when it's here); not found:
+	// Add's music search for it
+	async function askArtist(name: string, mbid?: string | null) {
 		// (MusicBrainz busy for a moment: once more, shortly)
 		const find = () => get<S['ArtistHit'][]>('/music/search', { q: name });
 		const hits = await find().catch(() => new Promise<S['ArtistHit'][]>((ok) => setTimeout(() => find().then(ok, () => ok([])), 2000)));
-		const a = hits.find((h) => h.name.toLowerCase() === name.toLowerCase());
+		const a = mbid ? hits.find((h) => h.mbid === mbid) : hits.find((h) => h.name.toLowerCase() === name.toLowerCase());
 		if (a?.in_library) return goTitle(a.in_library);
 		if (a) return ask({ kind: 'music', a });
 		if (embedded) {
@@ -1168,7 +1169,7 @@
 			{#if pending.kind !== 'music'}
 				<Related kind={pending.kind} tmdbId={pending.r.tmdb_id} statusOf={statusHere} {inServer} serverApp={server.app} onpick={pickRelated} />
 			{:else if !pending.release && pending.a.name}
-				<Related kind="music" artist={pending.a.name} statusOf={statusHere} onpick={pickRelated} />
+				<Related kind="music" artist={pending.a.name} artistMbid={pending.a.mbid} statusOf={statusHere} onpick={pickRelated} />
 			{/if}
 			{#if error}<p class="notice error">{error.message}</p>{/if}
 			<div class="row foot">

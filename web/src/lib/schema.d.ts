@@ -10716,6 +10716,11 @@ export interface components {
         };
         /** RelatedArtist */
         RelatedArtist: {
+            /**
+             * Mbid
+             * @description Its MusicBrainz artist id, where MusicBrainz links its Deezer page to it alone (asked for by the artist's id)
+             */
+            mbid?: string | null;
             /** Name */
             name: string;
             /** Picture Url */
@@ -16043,6 +16048,8 @@ export interface operations {
         parameters: {
             query: {
                 name: string;
+                /** @description The artist's MusicBrainz id: by what MusicBrainz links to them (never a namesake's); else by name */
+                mbid?: string | null;
             };
             header?: never;
             path?: never;

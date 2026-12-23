@@ -12308,6 +12308,18 @@
    },
    "RelatedArtist": {
     "properties": {
+     "mbid": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Its MusicBrainz artist id, where MusicBrainz links its Deezer page to it alone (asked for by the artist's id)",
+      "title": "Mbid"
+     },
      "name": {
       "title": "Name",
       "type": "string"
@@ -19962,7 +19974,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.21.46"
+  "version": "0.21.47"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -23604,6 +23616,26 @@
        "minLength": 1,
        "title": "Name",
        "type": "string"
+      }
+     },
+     {
+      "description": "The artist's MusicBrainz id: by what MusicBrainz links to them (never a namesake's); else by name",
+      "in": "query",
+      "name": "mbid",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 36,
+         "minLength": 36,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "The artist's MusicBrainz id: by what MusicBrainz links to them (never a namesake's); else by name",
+       "title": "Mbid"
       }
      }
     ],

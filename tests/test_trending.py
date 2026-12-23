@@ -887,3 +887,61 @@ def test_a_manga_volume_not_identified_is_manga() -> None:
     # identified: what its match says, not its releases' volumes
     assert not is_manga(["Image", "6 issues"], "Saga v01 (2014) (Digital)")
     assert is_manga(["Viz", "Manga"], "One Piece 1201")
+
+
+def _mb_aliases(*, twins: bool = False) -> httpx.MockTransport:
+    """MusicBrainz: ABBA, with アバ among its other names; searched by アバ, no album
+    (its albums are credited ABBA); ``twins``: another artist with that name too."""
+    abba = {
+        "id": "mbid-abba",
+        "name": "ABBA",
+        "sort-name": "ABBA",
+        "score": 100,
+        "aliases": [{"name": "アバ", "locale": "ja"}, {"name": "АББА", "locale": "ru"}],
+    }
+    other = {"id": "mbid-other", "name": "アバ", "sort-name": "アバ", "score": 100}
+
+    def handle(req: httpx.Request) -> httpx.Response:
+        q = req.url.params.get("query", "")
+        if req.url.path.endswith("/artist") and "alias:" in q:
+            return httpx.Response(200, json={"artists": [abba, *([other] if twins else [])]})
+        if req.url.path.endswith("/release-group") and q:
+            groups = [{
+                "id": "rg-gold", "score": 100, "title": "Gold", "primary-type": "Album",
+                "first-release-date": "1992-09-21",
+                "artist-credit": [{"artist": {"id": "mbid-abba", "name": "ABBA",
+                                              "sort-name": "ABBA"}}],
+            }] if 'artist:"ABBA"' in q else []  # fmt: skip
+            return httpx.Response(200, json={"release-groups": groups})
+        return httpx.Response(404)
+
+    return httpx.MockTransport(handle)
+
+
+async def test_a_release_named_in_another_script(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    """ "アバ - Gold": MusicBrainz lists アバ as one of ABBA's names, so it's ABBA's Gold
+    (shown as ABBA); a name two artists have: none (never a guess)."""
+    items = [Item("アバ - Gold (1992) [FLAC]", seeders=50, peers=60, category=3040,
+                  published=_ago(2))]  # fmt: skip
+    await _indexer(c, fakes, "one", items)
+    music = server.app.state.music
+    music.transport, music.interval = _mb_aliases(), 0
+    await server.app.state.trending.sync()
+    got = (await c.get("/trending", params={"kind": "music"})).json()["items"]
+    assert [(i["name"], i["detail"]) for i in got] == [("ABBA", "Gold")]
+    assert got[0]["artist"]["mbid"] == "mbid-abba" and got[0]["album"]["mbid"] == "rg-gold"
+
+
+async def test_a_name_in_another_script_two_artists_have(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    items = [Item("アバ - Gold (1992) [FLAC]", seeders=50, peers=60, category=3040,
+                  published=_ago(2))]  # fmt: skip
+    await _indexer(c, fakes, "one", items)
+    music = server.app.state.music
+    music.transport, music.interval = _mb_aliases(twins=True), 0
+    await server.app.state.trending.sync()
+    got = (await c.get("/trending", params={"kind": "music"})).json()["items"]
+    assert got == []  # (music not confirmed: not shown)

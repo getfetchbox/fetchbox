@@ -533,16 +533,25 @@ class TrendingService:
         if kind == "music":
             album_name = g.details.most_common(1)[0][0] if g.details else ""
             mb = self.music.client()
+            named = g.label  # (how its releases name the artist)
             try:
                 found = await mb.find_album(g.label, album_name)
+                if found is not None and (norm(found[0].name).removeprefix("the ")
+                                          != norm(g.label).removeprefix("the ")):  # fmt: skip
+                    found = None
+                if found is None and not latin(g.label):
+                    # named in another script ("アバ - Gold"): the artist MusicBrainz lists
+                    # that name for (ABBA), then the album by them, by their own name
+                    who = await mb.artist_by_alias(g.label)
+                    found = await mb.find_album(who.name, album_name) if who else None
+                    if found is not None and found[0].id != who.id:  # type: ignore[union-attr]
+                        found = None
             finally:
                 await mb.aclose()
             if found is None:
                 return None
             artist, album = found
-            if norm(artist.name).removeprefix("the ") != norm(g.label).removeprefix("the "):
-                return None
-            if not match_album(g.sample, artist.name, album.title).ok:
+            if not match_album(g.sample, named, album.title).ok:
                 return None
             return {
                 "artist": {

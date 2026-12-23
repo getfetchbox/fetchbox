@@ -10,6 +10,10 @@ from typing import Any
 import httpx
 
 API = "https://api.listenbrainz.org"
+LABS = "https://labs.api.listenbrainz.org"  # (its similar artists, by MusicBrainz id)
+SIMILAR = (  # (the algorithm its own site uses for an artist's similar artists)
+    "session_based_days_7500_session_300_contribution_5_threshold_10_limit_100_filter_True_skip_30"
+)
 TIMEOUT = httpx.Timeout(20.0, connect=10.0)
 # Its servers sometimes answer with a "verifying your browser" page (against scrapers), or
 # that they're busy: asked again after these pauses (seconds)
@@ -40,6 +44,24 @@ class ListenBrainz:
 
     async def aclose(self) -> None:
         await self._http.aclose()
+
+    async def similar_artists(self, mbid: str, limit: int = 20) -> list[tuple[str, str]]:
+        """Artists its listeners also listen to, by MusicBrainz id (never a namesake's):
+        each (MusicBrainz id, name), the most alike first."""
+        try:
+            ask = {"artist_mbids": mbid, "algorithm": SIMILAR}
+            r = await self._http.get(f"{LABS}/similar-artists/json", params=ask)
+        except httpx.HTTPError as exc:
+            raise ListenBrainzError(f"ListenBrainz unreachable: {type(exc).__name__}") from None
+        if r.status_code >= 400:
+            raise ListenBrainzError(f"ListenBrainz returned HTTP {r.status_code}")
+        try:
+            rows = r.json()
+        except ValueError:
+            raise ListenBrainzError("ListenBrainz sent something unexpected") from None
+        out = [(str(x["artist_mbid"]), str(x["name"])) for x in rows if isinstance(x, dict)
+               and x.get("artist_mbid") and x.get("name") and x["artist_mbid"] != mbid]  # fmt: skip
+        return out[:limit]
 
     async def top_albums(self, range_: str = "week", count: int = 40) -> list[TopAlbum]:
         rows: list[dict[str, Any]] = []

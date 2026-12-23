@@ -31,6 +31,7 @@
 		pluginRef = null,
 		titleId = null,
 		artist = null,
+		artistMbid = null,
 		noun = '',
 		again = 0,
 		statusOf = null,
@@ -44,6 +45,7 @@
 		pluginRef?: string | null; // a plugin kind's search result
 		titleId?: string | null; // a plugin kind's library title
 		artist?: string | null; // music: an artist's name (artists like it)
+		artistMbid?: string | null; // their MusicBrainz id: by what it links them to, never a namesake's
 		noun?: string; // a plugin kind's name ("Books"): "Related books"
 		again?: number; // changed: read again (one just added: its chip)
 		// a library title's status (none: each one read); null: not in the library now (removed
@@ -67,16 +69,16 @@
 	let artists = $state<S['RelatedArtist'][]>([]);
 	// read once for what it's asked about: the page re-reading its title (every few seconds)
 	// asks the same, and the row stays as it is (it isn't emptied and read again)
-	const asking = $derived(`${kind}|${tmdbId ?? ''}|${pluginRef ?? ''}|${titleId ?? ''}|${artist ?? ''}|${again}`);
+	const asking = $derived(`${kind}|${tmdbId ?? ''}|${pluginRef ?? ''}|${titleId ?? ''}|${artist ?? ''}|${artistMbid ?? ''}|${again}`);
 	$effect(() => {
 		void asking;
-		const { k, id, ref, tid, who } = untrack(() => ({ k: kind, id: tmdbId, ref: pluginRef, tid: titleId, who: artist }));
+		const { k, id, ref, tid, who, mbid } = untrack(() => ({ k: kind, id: tmdbId, ref: pluginRef, tid: titleId, who: artist, mbid: artistMbid }));
 		videoItems = [];
 		hits = [];
 		artists = [];
 		if (k === 'music') {
 			if (who)
-				get<S['RelatedArtist'][]>('/discovery/related-artists', { name: who })
+				get<S['RelatedArtist'][]>('/discovery/related-artists', mbid ? { name: who, mbid } : { name: who })
 					.then((r) => {
 						if (who === artist) artists = r;
 					})
@@ -108,7 +110,7 @@
 	const rating = (r: number | null | undefined) => (r ? `★ ${r.toFixed(1)}` : null);
 	$effect(() => {
 		rows = music
-			? artists.map((a) => ({ key: `music:${a.name}`, pick: { artist: a }, name: a.name, poster: a.picture_url ?? null, meta: '', titleId: a.title_id ?? null, this: false }))
+			? artists.map((a) => ({ key: `music:${a.mbid ?? a.name}`, pick: { artist: a }, name: a.name, poster: a.picture_url ?? null, meta: '', titleId: a.title_id ?? null, this: false }))
 			: video
 			? videoItems.filter((i) => !i.this).map((i) => ({
 					key: `${i.kind}:${i.tmdb_id}`,

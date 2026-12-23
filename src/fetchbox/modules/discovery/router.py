@@ -143,8 +143,14 @@ async def related(
 
 
 @router.get("/related-artists", response_model=list[RelatedArtist], dependencies=_read)
-async def related_artists(request: Request, name: str = Query(min_length=1)) -> list[RelatedArtist]:
+async def related_artists(
+    request: Request,
+    name: str = Query(min_length=1),
+    mbid: str | None = Query(None, min_length=36, max_length=36,
+                             description="The artist's MusicBrainz id: by what MusicBrainz "
+                             "links to them (never a namesake's); else by name"),
+) -> list[RelatedArtist]:  # fmt: skip
     """Artists like this one (Deezer's), the most alike first; those in the library marked.
     Deezer doesn't know it: none."""
     r: Related = request.app.state.related
-    return await r.artists(name)
+    return await r.artists(name, mbid)

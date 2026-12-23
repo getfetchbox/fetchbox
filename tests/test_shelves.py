@@ -17,7 +17,7 @@ from fetchbox.providers.metadata.deezer import Deezer
 
 def album(g: int, n: int) -> dict[str, Any]:
     return {"id": g * 100 + n, "title": f"Album {g}-{n} (Deluxe Edition)", "record_type": "album",
-            "artist": {"name": f"Artist {g}-{n}"},
+            "artist": {"id": g * 1000 + 500 + n, "name": f"Artist {g}-{n}"},
             "cover_big": f"https://dz/{g}-{n}/500.jpg",
             "cover_xl": f"https://dz/{g}-{n}/1000.jpg"}  # fmt: skip
 
@@ -43,13 +43,15 @@ class Fakes:
             g = int(parts[2])
             return httpx.Response(200, json={"data": [
                 {"id": g * 1000 + n, "name": f"Fan {g}-{n}"} for n in range(10)]})  # fmt: skip
-        if parts[1] == "artist":  # their most played songs' albums: 2 albums
+        if parts[1] == "artist":  # their albums: two in their genre, one classical
             a = int(parts[2])
-            name = f"Fan {a // 1000}-{a % 1000}"
-            return httpx.Response(200, json={"data": [
-                {"artist": {"name": name}, "album": {"title": f"{name} LP{n % 2}",
-                                                     "cover_big": f"https://dz/{a}/{n % 2}.jpg"}}
-                for n in range(4)]})  # fmt: skip
+            g = a // 1000
+            # (a "Fan" ending in 9: mostly classical, its most liked album filed there)
+            fans = [10, 11, 100 if a % 1000 < 500 and a % 10 == 9 else 1]
+            rows = [{"id": a * 10 + n, "title": f"LP{n}", "genre_id": 98 if n == 2 else g,
+                     "fans": fans[n], "cover_big": f"https://dz/{a}/{n}.jpg"}
+                    for n in range(3)]  # fmt: skip
+            return httpx.Response(200, json={"data": rows})
         g = int(parts[2])
         return httpx.Response(200, json={"data": [album(g, n) for n in range(6)]})
 
@@ -114,12 +116,19 @@ async def test_music_rows_genres_and_moods(fakes: Fakes) -> None:
     metal = await s.tile("music", "genre:464")
     assert len(metal) == 6 and metal[0].name == "Album 464-0"
     assert await s.tile("music", "mood:nope") == [] and await s.tile("music", "x") == []
-    # past its charts' end: its genres' popular artists' albums (each genre's in turn)
+    # past its charts' end: more albums of the artists in them (each genre's in turn), then
+    # of popular artists; only albums filed under its genres (never a classical one here)
     more = await s.tile("music", "mood:chill", 2)
-    assert [i.byline for i in more[:3]] == ["Fan 129-0", "Fan 129-0", "Fan 169-0"]
+    assert [i.byline for i in more[:3]] == ["Artist 129-0", "Artist 129-0", "Artist 169-0"]
+    assert [i.name for i in more[:2]] == ["LP1", "LP0"]  # (the most liked first)
+    assert all(i.name != "LP2" for i in more)  # (never its classical one)
     assert {i.key for i in more}.isdisjoint({i.key for i in chill})
     page3 = await s.tile("music", "mood:chill", 3)
     assert page3 and {i.key for i in page3}.isdisjoint({i.key for i in more})
+    # then popular artists (Deezer's, the same for every genre): only ones mostly of it
+    rest = [i for p in range(3, 9) for i in await s.tile("music", "mood:chill", p)]
+    fans = {i.byline for i in rest if i.byline.startswith("Fan")}
+    assert fans and not any(b.endswith("-9") for b in fans)
     assert await s.tile("music", "mood:chill", 9) == []  # (no more artists: the end)
 
 
