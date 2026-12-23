@@ -9,6 +9,7 @@
 </script>
 
 <script lang="ts">
+	import { sameSearch } from './sameSearch.ts';
 	import { untrack } from 'svelte';
 	import { modalHistory } from './modalHistory.svelte.ts';
 	import { page } from '$app/state';
@@ -146,6 +147,11 @@
 		const mine = ++seq;
 		busy = true;
 		error = '';
+		// other words: the last search's results go at once (the same words: they stay)
+		if (!sameSearch(text, searched)) {
+			hits = null;
+			searched = '';
+		}
 		findSeq++;
 		found = null;
 		finding = false;
@@ -275,7 +281,9 @@
 	{#if error && !pending}<p class="notice error small">{error}</p>{/if}
 </form>
 
-{#if hits === null}
+{#if hits === null && busy}
+	<p class="muted searching">{tx.searching_ellipsis}</p>
+{:else if hits === null}
 	<!-- before a search: what's downloaded most of this kind (its plugin's indexer
 	     categories); a card opens the same dialog -->
 	<Trending
@@ -425,6 +433,9 @@
 <Slides {slides} bind:at={viewing} />
 
 <style>
+	.searching {
+		margin-top: 1rem;
+	}
 	/* the choices, set apart; the folder and its Test on one line; the note by the buttons
 	   (as the other kinds' Add) */
 	.settings {
