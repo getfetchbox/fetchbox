@@ -1163,6 +1163,7 @@ export const en = {
 	not_matched_click_to_search: 'Not matched to a title: click to search for it.',
 	in_your_library_lower: 'in your library',
 	card_open_title: (name: unknown, status: string) => `${name}: ${status}`,
+	open_title_page: (name: unknown) => `Open ${name} in your library`,
 	card_request: (what: unknown) => `Request ${what}`,
 	card_add: (what: unknown) => `Add ${what}`,
 	// Other downloads: a release downloaded as it is, with no title (Fetchbox couldn't identify it)

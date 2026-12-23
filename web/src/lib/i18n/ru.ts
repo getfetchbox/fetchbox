@@ -1175,6 +1175,7 @@ export const messages: Messages = {
 	not_matched_click_to_search: 'Не сопоставлено с названием: нажмите, чтобы найти.',
 	in_your_library_lower: 'в вашей библиотеке',
 	card_open_title: (name: unknown, status: string) => `${name}: ${status}`,
+	open_title_page: (name: unknown) => `Открыть «${name}» в библиотеке`,
 	card_request: (what: unknown) => `Запросить ${what}`,
 	card_add: (what: unknown) => `Добавить ${what}`,
 	// Other downloads: a release downloaded as it is, with no title (Fetchbox couldn't identify it)
