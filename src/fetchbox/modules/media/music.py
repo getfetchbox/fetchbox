@@ -91,6 +91,11 @@ DESCRIBE_EVERY = timedelta(days=30)  # an artist's words and photos are fetched 
 # how the photos were found: by what MusicBrainz links (0.21.39; before, a Deezer artist of
 # the name with one of their albums: a namesake's could be taken): ones found before, again
 PHOTOS_BY = "links"
+# how long a music search's answer waits for its artists' photos once the rest is in (the
+# list asks for them after when they're later: the same lookup, not another), and how long
+# a finished lookup is kept for that
+PHOTOS_GRACE = 0.5
+LINKING_KEEP = 60.0
 DESCRIBE_BATCH = 20  # artists a run (MusicBrainz: a request a second); the next run goes on
 
 
@@ -139,6 +144,7 @@ class MusicService:
         self._about_cache: dict[tuple[str, str], dict[str, Any]] = {}
         self._links: dict[str, tuple[float, ArtistLinks]] = {}
         self._photos: dict[tuple[str, bool], tuple[float, str | None]] = {}
+        self._linkings: dict[str, asyncio.Task[Any]] = {}  # (_linking's, by their words)
         self.interval: float | None = None  # tests: no 1 s spacing
         self._locks: dict[str, asyncio.Lock] = {}
 
@@ -230,20 +236,17 @@ class MusicService:
             except MusicBrainzError as exc:
                 return exc
 
-        async def linked() -> Any:
-            # the artists' photos meanwhile, not after: Deezer's artists for the same words,
-            # then which MusicBrainz artist each is (asked while its search is still out)
-            try:
-                pics = [a for a in await dz.artists(query) if a.id and (a.picture or a.big)]
-                return pics, (await mb.deezer_owners([a.id for a in pics]) if pics else {})
-            except (DeezerError, MusicBrainzError) as exc:
-                return exc
-
+        # the artists' photos meanwhile, not after (asked while its search is still out)
+        linking = self._linking(query)
         try:
-            found, people, pics = await asyncio.gather(deezer(), artists(), linked())
+            found, people = await asyncio.gather(deezer(), artists())
         finally:
             await dz.aclose()
             await mb.aclose()
+        # with the answer when they're there by then; never holding it up long: a late
+        # lookup carries on, and the list's photos (photos()) wait for it, not ask again
+        done, _ = await asyncio.wait({linking}, timeout=PHOTOS_GRACE)
+        pics = linking.result() if linking in done else None
         problems = []
         if isinstance(people, Exception):
             problems.append("MusicBrainz didn't answer, so no artists")
@@ -267,14 +270,12 @@ class MusicService:
         people = people[:8]
         # (no photo by name: a namesake's could be taken, as another U2's once was; only
         # what MusicBrainz links each to, as photos())
-        photos = {}
-        if not isinstance(pics, Exception):
-            photos = self._linked(pics[0], pics[1], {a.id for a in people})
+        photos = self._linked(*pics, {a.id for a in people}) if pics is not None else {}
         return {
             "songs": songs,
             "albums": records,
             "artists": [(a, photos.get(a.id)) for a in people],
-            "photos": not isinstance(pics, Exception),
+            "photos": pics is not None,
             "first": first,
             "problem": "; ".join(problems) or None,
         }
@@ -918,8 +919,6 @@ class MusicService:
         link photo() goes by, so never a namesake's); of several linked, the most listened
         to; a page MusicBrainz links to more than one artist, for none. Only the ones found
         (or kept): the rest keep their initial (their dialog's About: photo())."""
-        from fetchbox.providers.metadata.deezer import DeezerError
-
         out: dict[str, str] = {}
         for m in mbids:
             kept = self._photos.get((m, big))
@@ -928,21 +927,46 @@ class MusicService:
         rest = {m for m in mbids if m not in out}
         if not rest or not q.strip():
             return out
-        dz = self.deezer()
-        try:
-            found = [a for a in await dz.artists(q) if a.id and (a.picture or a.big)]
-        except DeezerError:
-            return out
-        finally:
-            await dz.aclose()
-        if not found:
-            return out
-        mb = self.client()
-        try:
-            owners = await mb.deezer_owners([a.id for a in found])
-        finally:
-            await mb.aclose()
-        return out | self._linked(found, owners, rest, big=big)
+        got = await asyncio.shield(self._linking(q))  # (the search's, when still out)
+        return out | self._linked(*got, rest, big=big) if got is not None else out
+
+    def _linking(self, q: str) -> asyncio.Task[tuple[list[Any], dict[int, list[str]]] | None]:
+        """Deezer's artists for these words, and which MusicBrainz artist MusicBrainz links
+        each to (one request): the one under way or just done for the same words, else
+        asked now. None when either couldn't answer (asked afresh next time)."""
+        from fetchbox.providers.metadata.deezer import DeezerError
+
+        key = _key(q)
+        if (task := self._linkings.get(key)) is not None:
+            return task
+
+        async def ask() -> tuple[list[Any], dict[int, list[str]]] | None:
+            dz = self.deezer()
+            mb = self.client()
+            try:
+                found = [a for a in await dz.artists(q) if a.id and (a.picture or a.big)]
+                return found, (await mb.deezer_owners([a.id for a in found]) if found else {})
+            except (DeezerError, MusicBrainzError) as exc:
+                log.info("music.photos_failed", error=str(exc))
+                return None
+            finally:
+                await dz.aclose()
+                await mb.aclose()
+
+        def finished(t: asyncio.Task[Any]) -> None:
+            def forget() -> None:
+                if self._linkings.get(key) is t:
+                    del self._linkings[key]
+
+            if not t.cancelled() and t.exception() is None and t.result() is not None:
+                asyncio.get_running_loop().call_later(LINKING_KEEP, forget)  # (for the list)
+            else:
+                forget()
+
+        task = asyncio.create_task(ask())
+        self._linkings[key] = task
+        task.add_done_callback(finished)
+        return task
 
     def _linked(
         self, found: list[Any], owners: dict[int, list[str]], mbids: set[str], *,
