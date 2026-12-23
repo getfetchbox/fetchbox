@@ -48,7 +48,7 @@
 	import OtherDownload, { type OtherPick } from '#lib/OtherDownload.svelte';
 	import ChooseTitle, { type ChoosePick } from '#lib/ChooseTitle.svelte';
 	import CastList from '#lib/CastList.svelte';
-	import { artistPhoto } from '#lib/artistPhotos.svelte.ts';
+	import { artistPhoto, loadArtistPhotos } from '#lib/artistPhotos.svelte.ts';
 	import ExploreRows from '#lib/ExploreRows.svelte';
 	import ReleaseDates from '#lib/ReleaseDates.svelte';
 	import { CORE_KINDS, defaultProfileId, kindOf, ownProfiles, type CoreKind } from '#lib/kinds.ts';
@@ -606,6 +606,7 @@
 				results = f.results as typeof results;
 				persons = (f.people as typeof persons) ?? [];
 				artists = f.artists as typeof artists;
+				if (artists) loadArtistPhotos(st.q, artists.map((a) => a.mbid));
 				songs = f.songs as typeof songs;
 				records = f.records as typeof records;
 				musicFirst = f.first as typeof musicFirst;
@@ -638,6 +639,7 @@
 			if (k === 'music') {
 				const f = await get<S['MusicFound']>('/music/find', { q: query });
 				if (mine === seq) {
+					loadArtistPhotos(query, f.artists.map((a) => a.mbid));
 					artists = f.artists;
 					songs = f.songs;
 					records = f.albums;

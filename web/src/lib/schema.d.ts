@@ -2181,6 +2181,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/music/artist-photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Artist Photos
+         * @description A search's artists' photos at once (a second or so: one MusicBrainz request for
+         *     them all): Deezer's artists for the same words, each one's photo given to the
+         *     MusicBrainz artist MusicBrainz links it to (never one by name). The ones not found
+         *     here: /music/artist-photo, one at a time.
+         */
+        get: operations["artist_photos_api_v1_music_artist_photos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/music/artists": {
         parameters: {
             query?: never;
@@ -3293,6 +3316,46 @@ export interface paths {
          * @description Ask for a movie, show or artist. Refused when it's already there to watch.
          */
         post: operations["make_request_api_v1_requests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/artist-photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Requests Artist Photo
+         * @description An artist's photo (Discover's Music: as Add's).
+         */
+        get: operations["requests_artist_photo_api_v1_requests_artist_photo_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/artist-photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Requests Artist Photos
+         * @description A search's artists' photos at once (Discover's Music: as Add's).
+         */
+        get: operations["requests_artist_photos_api_v1_requests_artist_photos_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -9793,6 +9856,16 @@ export interface components {
              * @description None: MusicBrainz links them to no photo
              */
             photo: string | null;
+        };
+        /** PhotosOut */
+        PhotosOut: {
+            /**
+             * Photos
+             * @description MusicBrainz artist id -> photo; one left out: ask /music/artist-photo
+             */
+            photos: {
+                [key: string]: string;
+            };
         };
         /** PickIn */
         PickIn: {
@@ -19384,6 +19457,42 @@ export interface operations {
             };
         };
     };
+    artist_photos_api_v1_music_artist_photos_get: {
+        parameters: {
+            query: {
+                /** @description The words searched for */
+                q: string;
+                /** @description MusicBrainz artist ids, comma-separated */
+                artists: string;
+                big?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotosOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
     add_artist_api_v1_music_artists_post: {
         parameters: {
             query?: {
@@ -22363,6 +22472,72 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    requests_artist_photo_api_v1_requests_artist_photo_get: {
+        parameters: {
+            query: {
+                artist: string;
+                big?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    requests_artist_photos_api_v1_requests_artist_photos_get: {
+        parameters: {
+            query: {
+                q: string;
+                artists: string;
+                big?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotosOut"];
                 };
             };
             /** @description Unprocessable Content */

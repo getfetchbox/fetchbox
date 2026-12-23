@@ -34,9 +34,13 @@ def _rel(kind: str, url: str) -> dict[str, Any]:
     return {"type": kind, "url": {"resource": url}}
 
 
+SHARER = "00000000-0000-0000-0000-00000000000a"  # a namesake MusicBrainz links Deezer's 8 to too
+
+
 def mb_with_links(
-    seen: list[httpx.Request] | None = None, *, deezer: bool = True, commons: bool = True
-) -> httpx.MockTransport:
+    seen: list[httpx.Request] | None = None, *, deezer: bool = True, commons: bool = True,
+    shared: bool = False,
+) -> httpx.MockTransport:  # fmt: skip
     """Recorded Portishead, with the links MusicBrainz has: the band's Wikidata item,
     Commons photo and Deezer artists (8, and an older page of theirs, 9), and Dummy's
     Wikidata item."""
@@ -64,6 +68,19 @@ def mb_with_links(
                 if g["id"] == DUMMY:
                     g["relations"] = [_rel("wikidata", "https://www.wikidata.org/wiki/Q1236517")]
             return httpx.Response(200, json=d)
+        if p == "/url":  # which artists MusicBrainz links Deezer's pages to (8, 9: the band)
+            pages = req.url.params.get_list("resource")
+            linked = [u for u in pages if deezer and u.rsplit("/", 1)[-1] in ("8", "9")]
+            if not linked and len(pages) == 1:
+                return httpx.Response(404, json={"error": "Not Found"})
+
+            def owners(u: str) -> list[dict[str, Any]]:
+                ids = [ARTIST, SHARER] if shared and u.endswith("/8") else [ARTIST]
+                return [{"artist": {"id": i}} for i in ids]
+
+            urls = [{"resource": u, "relations": owners(u)} for u in linked]
+            return httpx.Response(200, json=urls[0] if len(pages) == 1 and urls else
+                                  {"urls": urls, "url-count": len(urls)})  # fmt: skip
         if links and p == f"/release-group/{DUMMY}":
             return httpx.Response(200, json={"id": DUMMY, "relations": [
                 _rel("wikidata", "https://www.wikidata.org/wiki/Q1236517")]})  # fmt: skip
@@ -204,9 +221,14 @@ async def _profile(c: httpx.AsyncClient) -> str:
     )
 
 
-def _fakes(server: Running, deezer: bool = True, commons: bool = True) -> FakeWiki:
+def _fakes(
+    server: Running, deezer: bool = True, commons: bool = True, shared: bool = False
+) -> FakeWiki:
     music = server.app.state.music
-    music.transport, music.interval = mb_with_links(deezer=deezer, commons=commons), 0
+    music._links.clear()
+    music._photos.clear()
+    mb = mb_with_links(deezer=deezer, commons=commons, shared=shared)
+    music.transport, music.interval = mb, 0
     music.deezer_transport = fake_deezer()
     wiki = FakeWiki()
     music.wiki_transport = wiki.transport
@@ -329,6 +351,117 @@ async def test_a_lists_photos_only_by_musicbrainz_links(
     assert NAMESAKE not in str(got)
     r = await c.get("/music/artist-photo", params={"artist": "x"})
     assert r.status_code == 422
+
+
+async def test_a_searchs_photos_at_once(c: httpx.AsyncClient, server: Running) -> None:
+    """A search's artists' photos in one go: Deezer's artists for the words, given to the
+    MusicBrainz artist MusicBrainz links each to; the namesake Deezer finds first (more
+    fans, same name) never; the ones not found here left for /music/artist-photo."""
+    music = server.app.state.music
+    _fakes(server)
+    other = "00000000-0000-0000-0000-000000000009"
+    seen: list[httpx.Request] = []
+    base = music.transport
+
+    def counted(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        return base.handle_request(req)
+
+    music.transport = httpx.MockTransport(counted)
+    r = await c.get(
+        "/music/artist-photos", params={"q": "portishead", "artists": f"{ARTIST},{other}"}
+    )
+    assert r.status_code == 200 and r.json() == {"photos": {ARTIST: SMALL}}
+    # one MusicBrainz request for them all, every Deezer artist found asked about
+    assert [q.url.path for q in seen] == ["/ws/2/url"]
+    assert len(seen[0].url.params.get_list("resource")) == 3
+    big = await c.get("/music/artist-photos",
+                      params={"q": "portishead", "artists": ARTIST, "big": True})  # fmt: skip
+    assert big.json()["photos"] == {ARTIST: PHOTO}
+    # kept: asked again, nothing more asked of MusicBrainz
+    n = len(seen)
+    await c.get("/music/artist-photos", params={"q": "portishead", "artists": ARTIST})
+    assert len(seen) == n
+    # MusicBrainz links none of Deezer's (the namesake only, say): none, never a guess
+    music._photos.clear()
+    _fakes(server, deezer=False)
+    r = await c.get("/music/artist-photos", params={"q": "portishead", "artists": ARTIST})
+    assert r.json() == {"photos": {}}
+    # MusicBrainz or Deezer down: none (each then asked for alone)
+    music.transport = httpx.MockTransport(lambda req: httpx.Response(503))
+    r = await c.get("/music/artist-photos", params={"q": "portishead", "artists": ARTIST})
+    assert r.status_code == 200 and r.json() == {"photos": {}}
+    _fakes(server)
+    music.deezer_transport = httpx.MockTransport(lambda req: httpx.Response(500))
+    r = await c.get("/music/artist-photos", params={"q": "portishead", "artists": ARTIST})
+    assert r.json() == {"photos": {}}
+    for bad in ("x", ",".join([ARTIST] * 26)):
+        r = await c.get("/music/artist-photos", params={"q": "p", "artists": bad})
+        assert r.status_code == 422
+
+
+async def test_someone_who_asks_sees_the_photos_too(c: httpx.AsyncClient, server: Running) -> None:
+    """Discover's Music (someone who asks for things): the same photos, by its own routes;
+    Add's stay an admin's."""
+    from tests.test_requests import requester
+
+    async def plex() -> tuple[str, str]:  # (requests need a media server)
+        return ("plex", "Plex")
+
+    server.app.state.integrations.media_server = plex
+    _fakes(server)
+    async with requester(server, c) as (ui, _):
+        r = await ui.get("/requests/artist-photos", params={"q": "portishead", "artists": ARTIST})
+        assert r.status_code == 200 and r.json() == {"photos": {ARTIST: SMALL}}
+        r = await ui.get("/requests/artist-photo", params={"artist": ARTIST, "big": True})
+        assert r.status_code == 200 and r.json() == {"photo": PHOTO}
+        assert (await ui.get("/music/artist-photo", params={"artist": ARTIST})).status_code == 403
+
+
+async def test_a_deezer_page_two_artists_share_is_neither_ones(
+    c: httpx.AsyncClient, server: Running
+) -> None:
+    """Deezer sometimes has one page for two artists of a name (both Nirvanas), whose photo
+    is only one of them: MusicBrainz links it to both, so it's used for neither: the next
+    linked page, or the Commons picture, or their initial."""
+    music = server.app.state.music
+    _fakes(server, shared=True)
+    # the search: the shared page (8) gives no one a photo; 9 is the band's alone
+    ask = {"q": "portishead", "artists": f"{ARTIST},{SHARER}", "big": True}
+    r = await c.get("/music/artist-photos", params=ask)
+    assert r.json() == {"photos": {ARTIST: OLDER}}
+    # the dialog and the library: their own page only (9's), never the shared one's
+    assert await music.photo(ARTIST) == OLDER
+    got = (await c.get("/music/about", params={"artist": ARTIST})).json()
+    assert got["photo"] == OLDER and got["artist"]["en"]["text"].startswith("Portishead are")
+
+
+async def test_no_way_to_tell_whose_deezer_page_it_is_none_of_it(
+    c: httpx.AsyncClient, server: Running
+) -> None:
+    """MusicBrainz can't say whose Deezer pages they are right now (busy): Deezer's photo
+    isn't taken on trust; the Commons one, and the words, still come."""
+    music = server.app.state.music
+    _fakes(server)
+    base = music.transport
+
+    def no_url(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/ws/2/url":
+            return httpx.Response(503, headers={"Retry-After": "0"})
+        return base.handle_request(req)
+
+    music.transport = httpx.MockTransport(no_url)
+    got = (await c.get("/music/about", params={"artist": ARTIST})).json()
+    assert "Portishead_live_2008.jpg" in got["photo"]
+    assert got["artist"]["en"]["text"].startswith("Portishead are")
+
+
+async def test_musicbrainz_says_whose_deezer_pages_they_are() -> None:
+    mb = MusicBrainzClient(transport=mb_with_links(), interval=0)
+    assert await mb.deezer_owners([7, 8, 9]) == {8: [ARTIST], 9: [ARTIST]}
+    assert await mb.deezer_owners([8]) == {8: [ARTIST]}  # (one alone: answered as itself)
+    assert await mb.deezer_owners([7]) == {}  # (none known: a 404)
+    assert await mb.deezer_owners([]) == {}
 
 
 async def test_photos_found_the_old_way_are_found_again(

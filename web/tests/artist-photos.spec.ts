@@ -1,5 +1,6 @@
 // Artists' photos in Add's music search and its dialog: only what MusicBrainz links to each
-// artist (/music/artist-photo), never a photo found by name (another U2's once showed for
+// artist (a search's together, /music/artist-photos; never one at a time, so the dialog
+// never waits behind them for MusicBrainz), never a photo found by name (another U2's once showed for
 // U2's). One with no linked photo: its initial, never a guess.
 import { expect, test } from '@playwright/test';
 import { serve } from './app.ts';
@@ -22,12 +23,19 @@ const BIG = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width=
 
 test("an artist's photo is the one MusicBrainz links; none linked: their initial", async ({ page }) => {
 	const asked: string[] = [];
+	const batches: string[] = [];
 	await serve(page, {
 		'trending/kinds': [{ id: 'music', name: 'Music', popular: '', popular_windows: true }],
 		'music/find': { artists: [artist(U2, 'U2'), artist(OTHER, 'U2 NL')], songs: [], albums: [], first: 'artists', problem: null },
+		// a search's artists together (one MusicBrainz request): the ones found
+		'music/artist-photos': (u: URL) => {
+			batches.push(u.searchParams.get('artists') ?? '');
+			return { photos: { [U2]: LINKED } };
+		},
+		// never one at a time (MusicBrainz is a request a second: the dialog would wait)
 		'music/artist-photo': (u: URL) => {
 			asked.push(u.searchParams.get('artist') ?? '');
-			return { photo: u.searchParams.get('artist') === U2 ? LINKED : null };
+			return { photo: null };
 		},
 		'music/about': { artist: {}, album: {}, photo: BIG },
 		destinations: [],
@@ -44,7 +52,8 @@ test("an artist's photo is the one MusicBrainz links; none linked: their initial
 	await expect(other.locator('div.avatar')).toHaveText('U');
 	await expect(other.locator('img')).toHaveCount(0);
 	await expect(page.locator('img[src*="namesake"]')).toHaveCount(0);
-	expect(asked.sort()).toEqual([U2, OTHER].sort());
+	expect(batches).toEqual([`${U2},${OTHER}`]); // (one call for the list)
+	expect(asked).toEqual([]); // (the one it didn't find keeps its initial)
 
 	// the dialog: the large linked photo (its About's), never the name's
 	await u2.click();

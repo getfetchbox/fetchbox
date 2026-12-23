@@ -65,6 +65,8 @@ class Artist:
     name: str
     picture: str | None
     fans: int | None
+    id: int = 0
+    big: str | None = None  # (its picture large)
 
 
 _VERSION = re.compile(
@@ -88,6 +90,14 @@ def _picture(d: dict[str, Any], field: str) -> str | None:
     # ".../artist//1000x1000-...")
     ok = isinstance(url, str) and url.startswith("https://") and "//" not in url[8:]
     return url if ok else None
+
+
+def _artist(x: dict[str, Any]) -> Artist:
+    n = x.get("nb_fan")
+    return Artist(name=str(x.get("name") or ""), picture=_picture(x, "picture_medium"),
+                  fans=n if isinstance(n, int) else None,
+                  id=x["id"] if isinstance(x.get("id"), int) else 0,
+                  big=_picture(x, "picture_xl") or _picture(x, "picture_big"))  # fmt: skip
 
 
 class Deezer:
@@ -185,9 +195,11 @@ class Deezer:
                                       cover=_picture(x, "cover_medium")))  # fmt: skip
             if len(out_records) >= records:
                 break
-        out_artists = [Artist(name=str(x.get("name") or ""), picture=_picture(x, "picture_medium"),
-                              fans=x.get("nb_fan")) for x in r if x.get("name")]  # fmt: skip
-        return out_songs, out_records, out_artists
+        return out_songs, out_records, [_artist(x) for x in r if x.get("name")]
+
+    async def artists(self, query: str, limit: int = 25) -> list[Artist]:
+        """Artists for ``query``, most popular first."""
+        return [_artist(x) for x in await self._search("artist", query, limit) if x.get("name")]
 
     async def chart_albums(
         self, genre: int = 0, limit: int = 40, start: int = 0

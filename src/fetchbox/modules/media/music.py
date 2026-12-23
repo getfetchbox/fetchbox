@@ -761,7 +761,7 @@ class MusicService:
             await wiki.aclose()
         dz = self.deezer()
         try:
-            photo = await dz.linked_photo(links.deezer)
+            photo = await dz.linked_photo(await self.own_deezer(mbid, links))
         finally:
             await dz.aclose()
         mine = about.get(qid or "")
@@ -863,8 +863,8 @@ class MusicService:
         wiki: Any = None,
     ) -> str | None:  # fmt: skip
         """The artist's photo, only from what MusicBrainz links to them, so never another
-        artist's (a namesake's: two U2s on Deezer): the Deezer artist it links (the most
-        listened to, of several), else their Wikimedia Commons picture, else the one on
+        artist's (a namesake's: two U2s on Deezer): the Deezer artist it links to them alone
+        (the most listened to, of several), else their Wikimedia Commons picture, else the one on
         their Wikidata item (``wiki``: it, when read already); else None. Kept a day."""
         key = (mbid, big)
         kept = self._photos.get(key)
@@ -873,7 +873,7 @@ class MusicService:
         links = links or await self.links(mbid)
         dz = self.deezer()
         try:
-            got = await dz.linked_photo(links.deezer, big=big)
+            got = await dz.linked_photo(await self.own_deezer(mbid, links), big=big)
         finally:
             await dz.aclose()
         got = got or _commons(links.commons, 500 if big else 250)
@@ -882,6 +882,65 @@ class MusicService:
             self._photos.pop(next(iter(self._photos)))
         self._photos[key] = (time.monotonic(), got)
         return got
+
+    async def own_deezer(self, mbid: str, links: ArtistLinks) -> list[int]:
+        """The Deezer artists MusicBrainz links to this artist and to no other: Deezer
+        sometimes has one page for two artists of a name (both Nirvanas: the US band's and
+        the 60s UK one's), whose photo is only one of them. None when that can't be asked."""
+        if not links.deezer:
+            return []
+        mb = self.client()
+        try:
+            owners = await mb.deezer_owners(links.deezer)
+        except MusicBrainzError:
+            return []
+        finally:
+            await mb.aclose()
+        return [i for i in links.deezer if owners.get(i) == [mbid]]
+
+    async def photos(self, q: str, mbids: list[str], *, big: bool = False) -> dict[str, str]:
+        """Photos for a search's artists all at once: Deezer's artists for the same words,
+        and in one request which MusicBrainz artists MusicBrainz links each to (the same
+        link photo() goes by, so never a namesake's); of several linked, the most listened
+        to; a page MusicBrainz links to more than one artist, for none. Only the ones found
+        (or kept): the rest keep their initial (their dialog's About: photo())."""
+        from fetchbox.providers.metadata.deezer import DeezerError
+
+        out: dict[str, str] = {}
+        for m in mbids:
+            kept = self._photos.get((m, big))
+            if kept is not None and kept[1] and time.monotonic() - kept[0] < LINKS_KEEP:
+                out[m] = kept[1]
+        rest = {m for m in mbids if m not in out}
+        if not rest or not q.strip():
+            return out
+        dz = self.deezer()
+        try:
+            found = [a for a in await dz.artists(q) if a.id and (a.picture or a.big)]
+        except DeezerError:
+            return out
+        finally:
+            await dz.aclose()
+        if not found:
+            return out
+        mb = self.client()
+        try:
+            owners = await mb.deezer_owners([a.id for a in found])
+        finally:
+            await mb.aclose()
+        best: dict[str, tuple[int, str]] = {}
+        for a in found:
+            pic = (a.big or a.picture) if big else (a.picture or a.big)
+            mine = owners.get(a.id, [])
+            if len(mine) != 1:  # (a page Deezer shares between artists, as both Nirvanas': none)
+                continue
+            m = mine[0]
+            if m in rest and pic and (m not in best or (a.fans or 0) > best[m][0]):
+                best[m] = (a.fans or 0, pic)
+        for m, (_, pic) in best.items():
+            out[m] = pic
+            self._photos[(m, big)] = (time.monotonic(), pic)
+        return out
 
     async def refresh_artist(self, title_id: str) -> int:
         """New albums of the artist; wanted when of a chosen type (mode not ``none``)."""

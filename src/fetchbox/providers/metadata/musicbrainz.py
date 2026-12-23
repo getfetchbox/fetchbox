@@ -264,6 +264,28 @@ class MusicBrainzClient:
         d = await self._get(f"/artist/{artist_id}", inc="url-rels")
         return ArtistLinks(wikidata_of(d), commons_image(d), deezer_artists(d))
 
+    async def deezer_owners(self, ids: list[int]) -> dict[int, list[str]]:
+        """The MusicBrainz artists each Deezer artist is linked to, by MusicBrainz (its
+        Deezer page: the same link artist_links reads), all in one request (100 at most);
+        one linked to none is left out."""
+        if not ids:
+            return {}
+        pages = [f"https://www.deezer.com/artist/{int(i)}" for i in dict.fromkeys(ids)][:100]
+        try:
+            d = await self._get("/url", resource=pages, inc="artist-rels")
+        except MusicBrainzError as exc:
+            if exc.missing:  # (none of them known)
+                return {}
+            raise
+        out: dict[int, list[str]] = {}
+        for u in (d.get("urls") or []) if "urls" in d else [d]:
+            m = re.search(r"/artist/(\d+)$", str(u.get("resource") or ""))
+            people = [str(r["artist"]["id"]) for r in u.get("relations") or []
+                      if isinstance(r.get("artist"), dict) and r["artist"].get("id")]  # fmt: skip
+            if m and people:
+                out[int(m.group(1))] = people
+        return out
+
     async def album_wikidata(self, album_id: str) -> str | None:
         """An album's (release group's) Wikidata item, where linked."""
         return wikidata_of(await self._get(f"/release-group/{album_id}", inc="url-rels"))

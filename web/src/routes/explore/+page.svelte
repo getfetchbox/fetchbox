@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { artistPhoto } from '#lib/artistPhotos.svelte.ts';
+	import { artistPhoto, loadArtistPhotos } from '#lib/artistPhotos.svelte.ts';
 	import Related, { type RelatedPick } from '#lib/Related.svelte';
 	import { modalHistory } from '#lib/modalHistory.svelte.ts';
 	import { loadFound, local } from '#lib/i18n/found.svelte.ts';
@@ -125,6 +125,7 @@
 			} else if (k === 'music') {
 				const f = await get<S['MusicFound']>('/requests/music-find', { q: query });
 				if (n === seq) {
+					loadArtistPhotos(query, f.artists.map((a) => a.mbid), '/requests');
 					artists = f.artists;
 					songs = f.songs;
 					records = f.albums;
@@ -194,6 +195,9 @@
 			});
 	}
 	let pending = $state<Pending | null>(null);
+	// its picture: an artist's, the photo MusicBrainz links them to, once it's here (the
+	// search's photos may come after the dialog opened); else what it opened with
+	const posterOf = (p: Pending) => (p.kind === 'music' && !p.release ? artistPhoto(p.mbid) : null) ?? p.poster ?? null;
 	// when to expect it (movies, shows): read when the dialog opens; it never waits for it
 	let detail = $state<S['MovieDetail'] | S['SeriesDetail'] | null>(null);
 	$effect(() => {
@@ -309,7 +313,7 @@
 				// a song or an album: by whom too (the admin's list, their notices)
 				name: p.release?.pick ? `${p.name} by ${p.release.pick.artist}` : p.name,
 				year: p.year ?? null,
-				poster_url: p.poster ?? null,
+				poster_url: posterOf(p),
 				overview: p.overview ?? null,
 				options: isPlugin(p.kind) ? { ref: p.ref } : p.inLibrary ? { versions: versionsPicked } : {
 					profile_id: profile || null,
@@ -530,7 +534,7 @@
 		<div class="dialog-x-row"><button type="button" class="dialog-x" tabindex="-1" onclick={close} aria-label={tx.close} title={tx.close}>✕</button></div>
 		<form class="stack" onsubmit={send}>
 			<div class="head">
-				<Cover src={local(pending)?.poster_url || pending.poster} name={local(pending)?.name || pending.name} width="84px" radius="6px" ratio={pending.kind === 'music' ? '1' : '2 / 3'} />
+				<Cover src={local(pending)?.poster_url || posterOf(pending)} name={local(pending)?.name || pending.name} width="84px" radius="6px" ratio={pending.kind === 'music' ? '1' : '2 / 3'} />
 				<div class="what">
 					<h2>{pending.inLibrary ? tx.ask_for_a_version(local(pending)?.name || pending.name) : tx.request_2(local(pending)?.name || pending.name, pending.year ? ` (${pending.year})` : '')}</h2>
 					{#if local(pending)?.overview || pending.overview}<p class="small muted about">{local(pending)?.overview || pending.overview}</p>{/if}
