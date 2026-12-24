@@ -97,6 +97,35 @@ test('a resting mouse plays the trailer, without the Trailer button, with a soun
 	await expect(sound).toHaveAttribute('aria-label', was!);
 });
 
+test('the card keeps its size as the trailer starts: a pointer where the button was stays on it', async ({ page }) => {
+	// (it once shrank by the button's height as it started playing: a pointer resting on the
+	// button was then off the card, which closed, opened again, played, shrank, ... a loop)
+	const opened: string[] = [];
+	page.on('request', (r) => {
+		if (r.url().includes('/embed/')) opened.push(r.url());
+	});
+	await page.goto('/add');
+	await poster(page, 'Slow Film').hover(); // (never starts: its button stays)
+	const button = card(page).getByRole('button', { name: '▶ Trailer', exact: true });
+	await expect(button).toBeVisible();
+	const before = (await card(page).boundingBox())!;
+	await page.mouse.move(2, 2);
+	await expect(card(page)).toHaveCount(0);
+	await poster(page, 'First Film').hover();
+	await expect(card(page).locator('iframe')).toHaveClass(/shown/);
+	const playing = (await card(page).boundingBox())!;
+	expect(Math.abs(playing.height - before.height)).toBeLessThan(2); // (the same size, playing)
+	await expect(button).toHaveCount(0); // (gone from sight and from screen readers)
+	// the pointer where the button is (hidden, its room kept): the card stays open, playing
+	const room = (await card(page).locator('.buttons').boundingBox())!;
+	await page.mouse.move(room.x + 10, room.y + room.height - 3);
+	const n = opened.length;
+	await page.waitForTimeout(1500);
+	await expect(card(page)).toHaveAttribute('aria-label', 'First Film');
+	await expect(card(page).locator('iframe')).toHaveClass(/shown/);
+	expect(opened.length).toBe(n); // (not closed and opened again)
+});
+
 test('coming back to a poster carries on from where its trailer got to', async ({ page }) => {
 	await page.goto('/add');
 	await poster(page, 'Second Film').hover();
