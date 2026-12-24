@@ -23,6 +23,9 @@ for (const w of [360, 390]) test(`a phone (${w} px): the cover most of the banne
 	await page.route(/cover-\d\.svg/, (r) => r.fulfill({ contentType: 'image/svg+xml', body: COVER }));
 	await page.goto('/add');
 	await page.getByRole('tab', { name: 'Music' }).click();
+	await expect(page.locator('.hero h3')).toHaveText('Bigger Sounds');
+	await expect(page.locator('.hero .hero-poster')).toBeVisible();
+	await page.waitForTimeout(1000); // (its fade in: measured once still)
 	const hero = (await page.locator('.hero').boundingBox())!;
 	const cover = (await page.locator('.hero .hero-poster').boundingBox())!;
 	const words = (await page.locator('.hero h3').boundingBox())!;
