@@ -281,7 +281,8 @@
 	{@render children()}
 	{#if session.host && admin}
 		<footer>
-			{tx.fetchbox_is_running_on(session.version ? ` ${session.version}` : '')} <strong>{session.host.name}</strong>
+			<!-- "Fetchbox": its home on GitHub -->
+			<a href="https://github.com/getfetchbox/fetchbox" target="_blank" rel="noopener noreferrer">Fetchbox</a>{tx.is_running_on(session.version ? ` ${session.version}` : '')} <strong>{session.host.name}</strong>
 			({session.host.wsl_distro ? tx.linux_in_wsl(session.host.wsl_distro) : session.host.os}).
 			<a href="/settings/system#computer">{tx.details}</a>
 		</footer>

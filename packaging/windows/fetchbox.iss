@@ -78,6 +78,52 @@ var
   WhereRead: Boolean;
   DownloadsDir, DownloadsFiles, DownloadsSize, LibraryInside, RecycleDirs, TorrentsDir: String;
 
+{ The wizard's checkbox lists (the tasks, the Finished page's "Start Fetchbox now")
+  leave room for a 13 px box at any display scale, but Windows draws the box larger
+  above 125% (20 px at 150%, 26 px at 200%), so its left part was cut off. Each list's
+  Offset is widened by the difference, which moves the box (and its words) into view. }
+type
+  TPartSize = record
+    cx, cy: Longint;
+  end;
+
+function OpenThemeData(Wnd: Longint; Classes: String): Longint;
+  external 'OpenThemeData@uxtheme.dll stdcall';
+function CloseThemeData(Theme: Longint): Longint;
+  external 'CloseThemeData@uxtheme.dll stdcall';
+function GetThemePartSize(Theme, DC: Longint; Part, State: Integer; Rect: Longint;
+  Kind: Integer; var Size: TPartSize): Longint;
+  external 'GetThemePartSize@uxtheme.dll stdcall';
+function GetDC(Wnd: Longint): Longint;
+  external 'GetDC@user32.dll stdcall';
+function ReleaseDC(Wnd, DC: Longint): Integer;
+  external 'ReleaseDC@user32.dll stdcall';
+
+procedure FitCheckBoxes(List: TNewCheckListBox);
+var
+  Theme, DC: Longint;
+  Size: TPartSize;
+begin
+  Theme := OpenThemeData(List.Handle, 'Button');
+  if Theme = 0 then
+    Exit;
+  DC := GetDC(List.Handle);
+  try
+    { BP_CHECKBOX, CBS_UNCHECKEDNORMAL, TS_DRAW: the size it's drawn at }
+    if (GetThemePartSize(Theme, DC, 3, 1, 0, 2, Size) = 0) and (Size.cx > 13) then
+      List.Offset := List.Offset + Size.cx - 13;
+  finally
+    ReleaseDC(List.Handle, DC);
+    CloseThemeData(Theme);
+  end;
+end;
+
+procedure InitializeWizard();
+begin
+  FitCheckBoxes(WizardForm.TasksList);
+  FitCheckBoxes(WizardForm.RunList);
+end;
+
 { Every Fetchbox.exe ended, and gone: taskkill again until it finds none (exit code
   128), up to 15 seconds. A fixed wait could leave Fetchbox.exe still locked on a busy
   computer (a killed process takes time to let go of its file). }
