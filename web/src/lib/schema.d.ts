@@ -5854,6 +5854,12 @@ export interface components {
              */
             asked_only: number;
             /**
+             * Held
+             * @description Of the missing: held (added while a media server or the library folder had it)
+             * @default 0
+             */
+            held: number;
+            /**
              * Missing
              * @description Monitored, released, no files yet
              */
@@ -6203,6 +6209,18 @@ export interface components {
             /** Episode Name */
             episode_name: string | null;
             /**
+             * Gone
+             * @description Its source no longer has its title
+             * @default false
+             */
+            gone: boolean;
+            /**
+             * Held
+             * @description Added while a media server had it
+             * @default false
+             */
+            held: boolean;
+            /**
              * Kind
              * @enum {string}
              */
@@ -6229,6 +6247,11 @@ export interface components {
             state: string;
             /** Title Id */
             title_id: string;
+            /**
+             * Tmdb Id
+             * @description Its title's TMDB id
+             */
+            tmdb_id?: number | null;
         };
         /** CastMember */
         CastMember: {
@@ -8204,6 +8227,12 @@ export interface components {
              * @default 0
              */
             asked_only: number;
+            /**
+             * Held
+             * @description Of the missing: held (added while a media server or the library folder had it)
+             * @default 0
+             */
+            held: number;
             /** Items */
             items: number;
             /**
@@ -11900,6 +11929,12 @@ export interface components {
              */
             episodes: number;
             /**
+             * Held
+             * @description Of the missing: held (added while a media server or the library folder had it)
+             * @default 0
+             */
+            held: number;
+            /**
              * Missing
              * @description Monitored, aired, no file yet
              */
@@ -12695,6 +12730,11 @@ export interface components {
              * @default []
              */
             genres: string[];
+            /**
+             * Gone
+             * @description The day its source (TMDB, MusicBrainz) said it no longer has this title (removed or merged): only searched for when asked; null normally
+             */
+            gone?: string | null;
             /** Id */
             id: string;
             /** Imdb Id */
@@ -12714,6 +12754,12 @@ export interface components {
             monitor_mode: string;
             /** Name */
             name: string;
+            /**
+             * No Release Date
+             * @description Movies: no release date of any kind yet (not out; not searched for by itself)
+             * @default false
+             */
+            no_release_date: boolean;
             /** Original Language */
             original_language?: string | null;
             /** Original Name */
@@ -12759,7 +12805,10 @@ export interface components {
             sort_name: string;
             /** Status */
             status: string | null;
-            /** Theatrical Date */
+            /**
+             * Theatrical Date
+             * @description In cinemas (else TMDB's release date, when that's all it has)
+             */
             theatrical_date?: string | null;
             /** Tmdb Id */
             tmdb_id: number | null;
@@ -12827,6 +12876,12 @@ export interface components {
         };
         /** TitleState */
         TitleState: {
+            /**
+             * Held
+             * @description What's missing of it was added while a media server had it: shown as on the media server while it still has it
+             * @default false
+             */
+            held: boolean;
             /**
              * Label
              * @description Have it, Downloading, Looking for it, Not out yet…
@@ -13729,6 +13784,12 @@ export interface components {
             episode_id: string | null;
             /** Etag */
             readonly etag: string;
+            /**
+             * Held
+             * @description Added while a media server (or the library folder) had it: shown as on the media server while it still has it
+             * @default false
+             */
+            held: boolean;
             /** Id */
             id: string;
             /** Last Search At */
@@ -13783,6 +13844,12 @@ export interface components {
             episode_number?: number | null;
             /** Etag */
             readonly etag: string;
+            /**
+             * Held
+             * @description Added while a media server (or the library folder) had it: shown as on the media server while it still has it
+             * @default false
+             */
+            held: boolean;
             /** Id */
             id: string;
             /** Last Search At */

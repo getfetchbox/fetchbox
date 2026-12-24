@@ -250,6 +250,12 @@ class WantedItem(IdMixin, VersionMixin, Base):
         media server had it when it was added)."""
         return self.lock is not None or is_held(self.next_search_at)
 
+    @property
+    def held(self) -> bool:
+        """Added while a media server (or the library folder) had it: searched for only
+        when asked. Its status is "In Plex" while the media server still has it."""
+        return is_held(self.next_search_at)
+
     __table_args__ = (
         CheckConstraint(
             "state IN ('missing', 'searching', 'grabbed', 'downloading', 'importing', 'acquired')",

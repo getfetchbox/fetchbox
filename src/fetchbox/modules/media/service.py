@@ -90,14 +90,42 @@ def available_from(title: Title) -> date | None:
 
     cinema = day("theatrical_date") or day("release_date")
     mode = title.minimum_availability
+    home = [d for d in (day("digital_date"), day("physical_date")) if d]
     known = out_on(mode, cinema=cinema, digital=day("digital_date"), physical=day("physical_date"))
     if known is not None:
         return None if known == date.min else known
     if mode == "in_cinemas":
-        return None
+        # no cinema date: out once it's on digital or disc, if either is known (no date at
+        # all: release_unknown, never searched by itself)
+        return _future_day(min(home)) if home else None
     # (no digital or disc date: searched for from 90 days after cinemas. Only automatic
     # search goes by this; what's shown says no digital or disc is out yet)
     return cinema + RELEASE_FALLBACK if cinema else None
+
+
+def _future_day(d: date) -> date | None:
+    return d if d > utcnow().date() else None
+
+
+def release_unknown(title: Title) -> bool:
+    """A movie with no release date of any kind (cinema, digital, disc) that isn't marked
+    released: not out, whatever its start-searching setting (but "as soon as announced").
+    Never searched for by itself; TMDB's date is picked up at the next refresh."""
+    if title.kind != "movie" or title.minimum_availability == "announced":
+        return False
+    meta = title.meta or {}
+    dated = any(meta.get(k) for k in ("theatrical_date", "release_date", "digital_date",
+                                      "physical_date"))  # fmt: skip
+    return not dated and title.status != "Released"
+
+
+GONE = "gone"  # meta: the day its source (TMDB, MusicBrainz) said it no longer has it
+
+
+def gone_since(title: Title) -> str | None:
+    """The day TMDB (or MusicBrainz) said it no longer has this title, or None."""
+    v = (title.meta or {}).get(GONE)
+    return str(v) if v else None
 
 
 def _series_meta(d: SeriesDetail) -> dict[str, Any]:
@@ -627,7 +655,14 @@ class MediaService:
 
         today = utcnow().date()
         out = {
-            t: {"albums": 0, "monitored": 0, "acquired": 0, "missing": 0, "asked_only": 0}
+            t: {
+                "albums": 0,
+                "monitored": 0,
+                "acquired": 0,
+                "missing": 0,
+                "asked_only": 0,
+                "held": 0,
+            }
             for t in title_ids
         }
         async with self.db.sessionmaker() as s:
@@ -647,6 +682,7 @@ class MediaService:
             if monitored and state != "acquired" and released is not None and released <= today:
                 st["missing"] += 1
                 st["asked_only"] += _asked_only(lock, next_at)
+                st["held"] += int(is_held(next_at))
         return out
 
     async def plugin_item_stats(self, title_ids: list[str]) -> dict[str, dict[str, int]]:
@@ -658,7 +694,7 @@ class MediaService:
 
         today = utcnow().date()
         out = {
-            t: {"items": 0, "monitored": 0, "acquired": 0, "missing": 0, "asked_only": 0}
+            t: {"items": 0, "monitored": 0, "acquired": 0, "missing": 0, "asked_only": 0, "held": 0}
             for t in title_ids
         }
         async with self.db.sessionmaker() as s:
@@ -678,6 +714,7 @@ class MediaService:
             if monitored and state != "acquired" and (released is None or released <= today):
                 st["missing"] += 1
                 st["asked_only"] += _asked_only(lock, next_at)
+                st["held"] += int(is_held(next_at))
         return out
 
     async def series_stats(self, title_ids: list[str]) -> dict[str, dict[str, int]]:
@@ -686,7 +723,14 @@ class MediaService:
             return {}
         today = utcnow().date()
         out: dict[str, dict[str, int]] = {
-            t: {"episodes": 0, "monitored": 0, "acquired": 0, "missing": 0, "asked_only": 0}
+            t: {
+                "episodes": 0,
+                "monitored": 0,
+                "acquired": 0,
+                "missing": 0,
+                "asked_only": 0,
+                "held": 0,
+            }
             for t in title_ids
         }
         async with self.db.sessionmaker() as s:
@@ -730,6 +774,7 @@ class MediaService:
             if monitored and not have and air is not None and air <= today:
                 st["missing"] += 1
                 st["asked_only"] += _asked_only(lock, next_at)
+                st["held"] += int(is_held(next_at))
         return out
 
     def list_query(self, kind: str | None) -> Select[Any]:
@@ -998,15 +1043,25 @@ class MediaService:
         if tmdb_id is None:
             raise ProblemError(409, "Conflict", "this title has no TMDB id", slug="conflict")
         added = 0
+        try:
+            if row.kind == "movie":
+                movie = await self.discovery.movie(tmdb_id, fresh=True)
+            else:
+                series = await self.discovery.series(tmdb_id, fresh=True)
+        except ProblemError as exc:
+            # TMDB itself says it has no such title (removed, or merged into another): said
+            # on its page, and automatic search leaves it alone. (Only TMDB: the open
+            # sources' gaps aren't a title gone.)
+            if exc.problem.status == 404 and self.discovery.tmdb_key:
+                await self.mark_gone(title_id)
+            raise
         if row.kind == "movie":
-            movie = await self.discovery.movie(tmdb_id, fresh=True)
             async with self.db.sessionmaker() as s:
                 row = await self._title(s, title_id)
                 _apply_movie(row, movie)
                 row.refreshed_at = utcnow()
                 await s.commit()
         else:
-            series = await self.discovery.series(tmdb_id, fresh=True)
             # Fetched before the session: no network call while holding a write lock.
             absolute = await self.discovery.absolute_numbers(series.tvdb_id)
             async with self.db.sessionmaker() as s:
@@ -1018,6 +1073,14 @@ class MediaService:
         if emit:
             await self._emit("title.refreshed", row, actor, new_episodes=added)
         return row
+
+    async def mark_gone(self, title_id: str) -> None:
+        """Its source no longer has it (kept until a refresh finds it again)."""
+        async with self.db.sessionmaker() as s:
+            row = await self._title(s, title_id)
+            if not gone_since(row):
+                row.meta = {**(row.meta or {}), GONE: utcnow().date().isoformat()}
+                await s.commit()
 
     # what's done before a title goes (the app sets it: its downloads stopped)
     before_remove: Callable[[str, Actor], Awaitable[Any]] | None = None
@@ -1209,6 +1272,9 @@ async def calendar(db: Database, start: date, end: date) -> list[dict[str, Any]]
                     "state": w.state,
                     "monitored": w.monitored,
                     "asked_only": w.asked_only,
+                    "held": w.held,
+                    "gone": bool(gone_since(title)),
+                    "tmdb_id": title.tmdb_id,
                 }
             )
         mq = (
@@ -1246,6 +1312,9 @@ async def calendar(db: Database, start: date, end: date) -> list[dict[str, Any]]
                 "state": w.state,
                 "monitored": w.monitored,
                 "asked_only": w.asked_only,
+                "held": w.held,
+                "gone": bool(gone_since(title)),
+                "tmdb_id": title.tmdb_id,
                 "album": album.name,
             }
         )
@@ -1277,6 +1346,9 @@ async def calendar(db: Database, start: date, end: date) -> list[dict[str, Any]]
                 "state": w.state,
                 "monitored": w.monitored,
                 "asked_only": w.asked_only,
+                "held": w.held,
+                "gone": bool(gone_since(title)),
+                "tmdb_id": title.tmdb_id,
             }
         )
     for title, w in movies:
@@ -1300,6 +1372,9 @@ async def calendar(db: Database, start: date, end: date) -> list[dict[str, Any]]
                     "state": w.state,
                     "monitored": w.monitored,
                     "asked_only": w.asked_only,
+                    "held": w.held,
+                    "gone": bool(gone_since(title)),
+                    "tmdb_id": title.tmdb_id,
                     # when it counts as out (its minimum availability): before that, a date
                     # passed (in cinemas, when you wait for digital) is still Not out yet
                     "available_from": available_from(title),

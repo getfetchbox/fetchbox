@@ -112,3 +112,62 @@ test('the calendar with Search automatically off: Still to get', async ({ page }
 	await calendar(page, [entry('t-look', 'Look Film')], false);
 	await expect(page.locator('a.entry', { hasText: 'Look Film' }).locator('.mark .sr')).toHaveText('Still to get');
 });
+
+// held (added while the media server had it): In Plex while the media server has it; with
+// none (or one that no longer has it), Still to get, as it's searched for only when asked
+const heldFilm = { ...movie('t-plex', 'Plex Film', wanted('missing', { asked_only: true, held: true })), tmdb_id: 77 };
+const heldShow = { ...show('t-plexshow', 'Plex Show', { episodes: 5, monitored: 5, acquired: 0, missing: 5, asked_only: 5, held: 5 }), tmdb_id: 88 };
+
+async function held(page: Page, has: { movie: number[]; series: number[] }) {
+	await serve(page, {
+		titles: { items: [heldFilm, heldShow], next_cursor: null },
+		requests: [],
+		'keep/leaving': [],
+		calendar: [],
+		'media-servers/have': (u: URL) => ({ app: has.movie.length || has.series.length ? 'Plex' : '', tmdb_ids: u.searchParams.get('kind') === 'series' ? has.series : has.movie, imdb_ids: [] })
+	});
+	await page.goto('/');
+}
+const heldChip = (page: Page, id: string) => page.locator(`a.card-poster[href="/title/${id}"]`).first().locator('.chip');
+
+test('held, and the media server has it: In Plex, green, a play sign', async ({ page }) => {
+	await held(page, { movie: [77], series: [88] });
+	await expect(heldChip(page, 't-plex')).toHaveAttribute('aria-label', /^In Plex/);
+	await expect(heldChip(page, 't-plex')).toHaveClass(/\binplex\b/);
+	await expect(heldChip(page, 't-plexshow')).toHaveAttribute('aria-label', /^In Plex/);
+	const options = await page.getByRole('combobox', { name: 'Show' }).locator('option').allTextContents();
+	expect(options).toContain('In Plex');
+});
+
+test('held, with no media server: Still to get, never In Plex', async ({ page }) => {
+	await held(page, { movie: [], series: [] });
+	await expect(heldChip(page, 't-plex')).toHaveAttribute('aria-label', /^Still to get/);
+	await expect(heldChip(page, 't-plexshow')).toHaveAttribute('aria-label', /^Still to get/);
+});
+
+test('held, and the media server no longer has it: Still to get', async ({ page }) => {
+	await held(page, { movie: [1], series: [] });
+	await expect(heldChip(page, 't-plex')).toHaveAttribute('aria-label', /^Still to get/);
+});
+
+test('the calendar: a held episode the media server has is In Plex, in the key too', async ({ page }) => {
+	await page.clock.setFixedTime(new Date('2030-03-10T12:00:00'));
+	await serve(page, {
+		calendar: [entry('t-plex', 'Plex Film', { asked_only: true, held: true, tmdb_id: 77 }), entry('t-look', 'Look Film')],
+		'media-servers/have': (u: URL) => ({ app: 'Plex', tmdb_ids: u.searchParams.get('kind') === 'movie' ? [77] : [], imdb_ids: [] })
+	});
+	await page.goto('/calendar?month=2030-03');
+	const item = (name: string) => page.locator('a.entry', { hasText: name });
+	await expect(item('Plex Film')).toHaveClass(/\binplex\b/);
+	await expect(item('Plex Film').locator('.mark .sr')).toHaveText('In Plex');
+	await expect(page.locator('.legend .key')).toHaveText(['Have it', 'In Plex', 'Downloading', 'Looking for it', 'Not out yet', 'Not monitored']);
+});
+
+test('a show announced with nothing listed yet: Not out yet, not Not monitored', async ({ page }) => {
+	await serve(page, {
+		titles: { items: [show('t-new', 'New Show', { episodes: 0, monitored: 0, acquired: 0, missing: 0, asked_only: 0, held: 0 })], next_cursor: null },
+		requests: [], 'keep/leaving': [], calendar: []
+	});
+	await page.goto('/');
+	await expect(page.locator('a.card-poster[href="/title/t-new"]').first().locator('.chip')).toHaveClass(/\bupcoming\b/);
+});

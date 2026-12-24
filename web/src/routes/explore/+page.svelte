@@ -104,7 +104,8 @@
 		const r = asked(k, id);
 		if (r?.state === 'pending') return { label: tx.requested, tone: 'upcoming' };
 		const f = facts.get(`${k}:${id}`);
-		if (f) return titleStatus(f.state);
+		// (held: added while the media server had it; In Plex while it still has it)
+		if (f) return f.state.held && typeof id === 'number' && server.ids.has(id) ? { label: tx.in_app(server.app), tone: 'inplex' } : titleStatus(f.state);
 		if (k !== 'music' && typeof id === 'number' && server.ids.has(id)) return { label: tx.in_app(server.app), tone: 'inplex' };
 		return null;
 	}
@@ -533,7 +534,7 @@
 				const f = byId.get(id);
 				const r = f && asked(kind, kind === 'music' ? f.mbid : isPlugin(kind) ? f.ref : f.tmdb_id);
 				// (not in the library now: null, once read; before: undefined, the list's word stands)
-				return r?.state === 'pending' ? { label: tx.requested, tone: 'upcoming' } : (f ? titleStatus(f.state) : factsOf === kind ? null : undefined);
+				return r?.state === 'pending' ? { label: tx.requested, tone: 'upcoming' } : (f ? (f.state.held && f.tmdb_id != null && server.ids.has(f.tmdb_id) ? { label: tx.in_app(server.app), tone: 'inplex' } : titleStatus(f.state)) : factsOf === kind ? null : undefined);
 			}}
 			serverApp={server.app}
 			inServer={(id) => server.ids.has(id)}

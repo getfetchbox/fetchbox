@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { dayText } from '#lib/days.ts';
 	import { looksFor } from '#lib/serverWatch.svelte.ts';
+	import { mediaHave, onServer } from '#lib/mediaHave.svelte.ts';
 	import StatusIcon, { type StatusTone } from '#lib/StatusIcon.svelte';
-	import { noHomeDate } from '#lib/PosterCard.svelte';
+	import { goneWhy, noHomeDate, notOutWords } from '#lib/PosterCard.svelte';
 	import { sceneOrder } from '#lib/sceneOrder.ts';
 	import { daysUntil, localDay } from '#lib/days.ts';
 	import { localUrl } from '#lib/i18n/links.ts';
@@ -251,10 +252,11 @@
 			root.style.removeProperty('--page-width');
 		};
 	});
-	// where the poster goes: Plex when you have it there, else TMDB
+	// where the poster goes: Plex when you have it there, else TMDB (not once TMDB no longer
+	// has it: its page there is gone)
 	const posterHref = $derived(
 		watchAt?.url ??
-			(title?.tmdb_id && (title.kind === 'movie' || title.kind === 'series')
+			(title?.tmdb_id && !title.gone && (title.kind === 'movie' || title.kind === 'series')
 				? localUrl(`https://www.themoviedb.org/${title.kind === 'series' ? 'tv' : 'movie'}/${title.tmdb_id}`)
 				: null)
 	);
@@ -960,13 +962,23 @@
 	// anything monitored that isn't released yet (movie, episode, album, item): one wording
 	// a movie not out yet, as Add's dialog says it: "Not out yet: digitally Mar 16, 2027"
 	const notOut = (date?: string | null) => {
-		if (!date) return tx.not_out_yet_plain;
 		const t = title;
-		if (t && date === t.available_from && noHomeDate(t)) return tx.no_digital_or_disc_yet; // (its date: only an estimate)
+		if (t?.kind === 'movie' && t.no_release_date) return tx.no_release_date_yet;
+		if (!date) return tx.not_out_yet_plain;
+		// (its date: only an estimate; its cinema date, where known, said instead)
+		if (t && date === t.available_from && noHomeDate(t)) return notOutWords(t);
 		const how = !t ? tx.how_out : date === t.digital_date ? tx.how_digitally : date === t.physical_date ? tx.how_on_disc : date === t.theatrical_date ? tx.how_in_cinemas : tx.how_out;
 		return tx.not_out_yet(how, dayText(date));
 	};
 	const todayIso = () => new Date().toISOString().slice(0, 10);
+	// a show's or artist's missing (out, monitored, not here): on the media server (held, and
+	// it has them), still to get (searched for only when asked), the rest looked for
+	function splitMissing(c: { missing: number; asked_only?: number; held?: number }) {
+		const plex = title && onServer(title.kind, title.tmdb_id) ? Math.min(c.held ?? 0, c.missing) : 0;
+		const rest = c.missing - plex;
+		const waiting = title?.gone || !looksFor() ? rest : Math.min(rest, Math.max(0, (c.asked_only ?? 0) - plex));
+		return { plex, waiting, looking: rest - waiting };
+	}
 	const aired = (e: S['EpisodeOut']) => !!e.air_date && e.air_date <= new Date().toISOString().slice(0, 10);
 	// Looking for it (or Still to get) only when wanted (ticked), out and not here; unticked
 	// and not here: not monitored
@@ -1352,7 +1364,11 @@
 <!-- a row's status as just its icon (its words: its tooltip, and what a screen reader
      says), so the row stays on one line: ``words`` (not monitored, not out yet, not
      kept) shown as ``tone``'s icon, else the state's own badge icon -->
-{#snippet stateIcon(words: string, tone: StatusTone, state: string, askedOnly?: boolean)}{#if words}<span class="muted small row-state" role="img" title={words} aria-label={words}><StatusIcon {tone} /></span>{:else}<Badge {state} {askedOnly} iconOnly />{/if}{/snippet}
+<!-- what's out, monitored and not here of a show or artist, as its statuses say: looking for
+     (blue), still to get (orange: searched for only when asked), on the media server (green:
+     held, and it has them) -->
+{#snippet notHere(c: { missing: number; asked_only?: number; held?: number })}{@const n = splitMissing(c)}{#if n.looking}<span class="badge info with-icon"><StatusIcon tone="missing" />{tx.count_looking(n.looking)}</span>{/if}{#if n.waiting}<span class="badge warn with-icon"><StatusIcon tone="waiting" />{tx.count_waiting(n.waiting)}</span>{/if}{#if n.plex}<span class="badge ok with-icon"><StatusIcon tone="inplex" />{tx.count_in_app(n.plex, mediaHave.app)}</span>{/if}{/snippet}
+{#snippet stateIcon(words: string, tone: StatusTone, state: string, askedOnly?: boolean, held?: boolean)}{#if words}<span class="muted small row-state" role="img" title={words} aria-label={words}><StatusIcon {tone} /></span>{:else}<Badge {state} why={title?.gone ? goneWhy(title) : ''} askedOnly={askedOnly || !!title?.gone} onServer={!!held && !!title && onServer(title.kind, title.tmdb_id)} iconOnly />{/if}{/snippet}
 <!-- what's there of an item with versions: "1080p | 2160p ✓" (green), and what's on its
      way, "· 2160p ↓" (blue); with nothing there, its usual icon shows instead -->
 <!-- under Quality: the title's other versions (each deleted with its ✕), and Add a version -->
@@ -1424,7 +1440,7 @@
 						{#if extra.certification}<span><span class="cert">{extra.certification}</span></span>{/if}
 						{#if extra.rating}<span class="rating" title={tx.viewers_rating}>★ {extra.rating.toFixed(1)}</span>{/if}
 						{#if title.runtime}<span>{tx.min(title.runtime)}</span>{/if}
-						{#if title.tmdb_id}
+						{#if title.tmdb_id && !title.gone}
 							<span><a href={localUrl(`https://www.themoviedb.org/${series ? 'tv' : 'movie'}/${title.tmdb_id}`)} target="_blank" rel="noreferrer">{tx.tmdb}</a></span>
 						{/if}
 					</div>
@@ -1462,9 +1478,9 @@
 					<div class="row">
 						{#if wanted.state !== 'acquired' && keptGone(wanted.id)}
 							<span class="muted small">{keptGone(wanted.id)}</span>
-						{:else if wanted.state === 'missing' && wanted.monitored && title.available_from && title.available_from > todayIso()}
+						{:else if wanted.state === 'missing' && wanted.monitored && (title.no_release_date || (title.available_from && title.available_from > todayIso()))}
 							<span class="muted small with-icon"><StatusIcon tone="upcoming" />{notOut(title.available_from)}</span>
-						{:else if !(wanted.state === 'acquired' && strip.length)}<Badge state={wanted.state} monitored={wanted.monitored} askedOnly={wanted.asked_only} />{/if}
+						{:else if !(wanted.state === 'acquired' && strip.length)}<Badge state={wanted.state} monitored={wanted.monitored} why={title.gone ? goneWhy(title) : ''} askedOnly={wanted.asked_only || !!title.gone} onServer={wanted.held && onServer(title.kind, title.tmdb_id)} />{/if}
 						{#if wanted.lock === 'manual'}<span class="badge" title={tx.automatic_search_leaves_it_alone}>{tx.locked}</span>{/if}
 						{#if goalNote(wanted)}<span class="muted small goal">{extrasFor(null).length ? `${mainRes}: ` : ''}{goalNote(wanted)}</span>{/if}
 						{#each extrasFor(null) as w (w.id)}{#if goalNote(w)}<span class="muted small goal">{resOf(w.version_id)}: {goalNote(w)}</span>{/if}{/each}
@@ -1521,7 +1537,9 @@
 								<select aria-label={tx.start_searching} value={title.minimum_availability} onchange={(e) => setAvailability(e.currentTarget.value)} disabled={!!busy}>
 									{#each AVAIL as [v, l] (v)}<option value={v} selected={v === title.minimum_availability}>{l}</option>{/each}
 								</select>
-								{#if title.available_from && wanted.state !== 'acquired'}
+								{#if title.no_release_date && wanted.state !== 'acquired'}
+									<span class="muted small">{tx.no_release_date_waits}</span>
+								{:else if title.available_from && wanted.state !== 'acquired'}
 									<span class="muted small">{noHomeDate(title) ? tx.automatic_search_starts_no_date(dayText(title.available_from)) : tx.automatic_search_waits_until(dayText(title.available_from))}</span>
 								{/if}
 							</div>
@@ -1539,7 +1557,7 @@
 					{#if title.albums}
 						<div class="row small">
 							<span class="badge ok with-icon"><StatusIcon tone="acquired" />{tx.downloaded(title.albums.acquired)}</span>
-							{#if title.albums.missing}<span class="badge warn with-icon"><StatusIcon tone="missing" />{tx.missing_2(title.albums.missing)}</span>{/if}
+							{@render notHere(title.albums)}
 							<span class="muted">{tx.of_albums_monitored(title.albums.monitored, title.albums.albums)}</span>
 						</div>
 					{/if}
@@ -1556,7 +1574,7 @@
 							{#if menuOpen}
 							<div class="menu" role="menu">
 								{#if !watching && watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">{tx.open_in_2(watchAt.app || 'Plex')}</a>{/if}
-								{#if title.mbid}<a role="menuitem" href="https://musicbrainz.org/artist/{title.mbid}" target="_blank" rel="noreferrer">{tx.open_in_musicbrainz}</a>{/if}
+								{#if title.mbid && !title.gone}<a role="menuitem" href="https://musicbrainz.org/artist/{title.mbid}" target="_blank" rel="noreferrer">{tx.open_in_musicbrainz}</a>{/if}
 								<hr />
 								{#if files.length}<button role="menuitem" onclick={pick(infoTitle)}>{tx.file_info}</button>{/if}
 								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.show_file_sizes}</button>{/if}
@@ -1591,7 +1609,7 @@
 					{#if title.episodes}
 						<div class="row small">
 							<span class="badge ok with-icon"><StatusIcon tone="acquired" />{tx.downloaded(title.episodes.acquired)}</span>
-							{#if title.episodes.missing}<span class="badge warn with-icon"><StatusIcon tone="missing" />{tx.missing_2(title.episodes.missing)}</span>{/if}
+							{@render notHere(title.episodes)}
 							<span class="muted">{tx.of_episodes_monitored(title.episodes.monitored, title.episodes.episodes)}</span>
 						</div>
 					{/if}
@@ -1806,7 +1824,7 @@
 										</span>
 									</button>
 									<span class="a-state small">
-										{#if a.wanted.state === 'missing' && !a.wanted.monitored}{@render stateIcon(tx.not_monitored, 'unmonitored', '')}{:else if a.wanted.state === 'missing' && !released(a)}{@render stateIcon(notOut(a.release_date), 'upcoming', '')}{:else}<Badge state={a.wanted.state} askedOnly={a.wanted.asked_only} iconOnly />{/if}
+										{#if a.wanted.state === 'missing' && !a.wanted.monitored}{@render stateIcon(tx.not_monitored, 'unmonitored', '')}{:else if a.wanted.state === 'missing' && !released(a)}{@render stateIcon(notOut(a.release_date), 'upcoming', '')}{:else}<Badge state={a.wanted.state} why={title.gone ? goneWhy(title) : ''} askedOnly={a.wanted.asked_only || !!title.gone} iconOnly />{/if}
 										<label class="monitor"><input type="checkbox" aria-label={tx.monitored_2(a.name)} checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} /><span class="mon-word">{tx.monitored}</span></label>
 										<RowMenu
 											disabled={!!busy}
@@ -2022,7 +2040,7 @@
 							{#if open[x.number]}
 								<tbody>
 									{#each x.episodes as e (e.id)}
-										<tr class:unmonitored={!e.wanted.monitored} class="ep {haveAny(e) ? 'got' : !aired(e) ? 'upcoming' : e.wanted.monitored && e.wanted.state === 'missing' ? (looksFor(e.wanted.asked_only) ? 'wanting' : 'waiting') : ''}">
+										<tr class:unmonitored={!e.wanted.monitored} class="ep {haveAny(e) ? 'got' : !aired(e) ? 'upcoming' : e.wanted.monitored && e.wanted.state === 'missing' ? (e.wanted.held && onServer('series', title.tmdb_id) ? 'got' : looksFor(e.wanted.asked_only || !!title.gone) ? 'wanting' : 'waiting') : ''}">
 											<td class="num muted">{e.number}</td>
 											<td>
 												<span class="ep-name">
@@ -2045,7 +2063,7 @@
 													<span class="ver-desk">{@render versionLine(e.wanted, extrasFor(e.id))}</span>
 													<span class="ver-mob"><Badge state="acquired" iconOnly /></span>
 												{:else}
-													{@render stateIcon(epState(e), e.wanted.state === 'missing' && e.wanted.monitored && !aired(e) ? 'upcoming' : 'unmonitored', e.wanted.state, e.wanted.asked_only)}
+													{@render stateIcon(epState(e), e.wanted.state === 'missing' && e.wanted.monitored && !aired(e) ? 'upcoming' : 'unmonitored', e.wanted.state, e.wanted.asked_only, e.wanted.held)}
 													{#if extrasFor(e.id).length && versionsOf(e.wanted, extrasFor(e.id)).coming.length}<span class="ver-desk">{@render versionLine(e.wanted, extrasFor(e.id))}</span>{/if}
 												{/if}
 												{#if keptLabel(e.wanted.id)}<span class="muted small kept">{keptLabel(e.wanted.id)}</span>{/if}
@@ -2079,7 +2097,7 @@
 											<td class="rest"></td>
 										</tr>
 										<!-- phones: what happens in it on its own line under it, the full width -->
-										{#if e.overview}<tr class:unmonitored={!e.wanted.monitored} class="phone-about ep {e.wanted.state === 'acquired' ? 'got' : !aired(e) ? 'upcoming' : e.wanted.monitored && e.wanted.state === 'missing' ? (looksFor(e.wanted.asked_only) ? 'wanting' : 'waiting') : ''}"><td colspan="7"><Blurb text={e.overview} lines={3} small /></td></tr>{/if}
+										{#if e.overview}<tr class:unmonitored={!e.wanted.monitored} class="phone-about ep {e.wanted.state === 'acquired' ? 'got' : !aired(e) ? 'upcoming' : e.wanted.monitored && e.wanted.state === 'missing' ? (e.wanted.held && onServer('series', title.tmdb_id) ? 'got' : looksFor(e.wanted.asked_only || !!title.gone) ? 'wanting' : 'waiting') : ''}"><td colspan="7"><Blurb text={e.overview} lines={3} small /></td></tr>{/if}
 									{/each}
 								</tbody>
 							{/if}

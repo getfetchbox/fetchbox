@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { daysUntil } from '#lib/days.ts';
+	import { mediaHave } from '#lib/mediaHave.svelte.ts';
 	import { titleName } from '#lib/i18n/titles.svelte.ts';
 	import { localKind } from '#lib/i18n/serverText.ts';
 	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
@@ -17,7 +18,7 @@
 	let coming = $state<S['CalendarEntry'][]>(libraryKept.coming);
 	let error = $state('');
 	let filter = $state('');
-	let show = $state<'all' | 'missing' | 'waiting' | 'acquired' | 'active' | 'upcoming' | 'unmonitored' | 'requested' | 'leaving'>('all');
+	let show = $state<'all' | 'missing' | 'waiting' | 'inplex' | 'acquired' | 'active' | 'upcoming' | 'unmonitored' | 'requested' | 'leaving'>('all');
 	// A tab per media kind in the library, with how many: Movies, TV, Music, and a plugin's
 	// (Comics). The one chosen is in the address (?kind=), so going back keeps it.
 	let pluginKinds = $state<S['MediaKindOut'][]>([]);
@@ -154,6 +155,7 @@
 				if (!inTab(t)) return false;
 				if (show === 'missing') return s === 'missing';
 				if (show === 'waiting') return s === 'waiting';
+				if (show === 'inplex') return s === 'inplex';
 				if (show === 'acquired') return s === 'acquired';
 				if (show === 'active') return s === 'downloading';
 				if (show === 'upcoming') return s === 'upcoming';
@@ -200,6 +202,7 @@
 			<select bind:value={show} aria-label={tx.show}>
 				<option value="all">{tx.any_status}</option>
 				<option value="acquired">{tx.tone_in_library}</option>
+				{#if show === 'inplex' || (titles ?? []).some((t) => stage(t) === 'inplex')}<option value="inplex">{tx.in_app(mediaHave.app)}</option>{/if}
 				<option value="active">{tx.downloading}</option>
 				<option value="missing">{tx.tone_missing}</option>
 				{#if show === 'waiting' || (titles ?? []).some((t) => stage(t) === 'waiting')}<option value="waiting">{tx.tone_waiting}</option>{/if}

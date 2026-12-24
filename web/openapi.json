@@ -450,6 +450,12 @@
       "title": "Asked Only",
       "type": "integer"
      },
+     "held": {
+      "default": 0,
+      "description": "Of the missing: held (added while a media server or the library folder had it)",
+      "title": "Held",
+      "type": "integer"
+     },
      "missing": {
       "description": "Monitored, released, no files yet",
       "title": "Missing",
@@ -1503,6 +1509,18 @@
       ],
       "title": "Episode Name"
      },
+     "gone": {
+      "default": false,
+      "description": "Its source no longer has its title",
+      "title": "Gone",
+      "type": "boolean"
+     },
+     "held": {
+      "default": false,
+      "description": "Added while a media server had it",
+      "title": "Held",
+      "type": "boolean"
+     },
      "kind": {
       "enum": [
        "episode",
@@ -1579,6 +1597,18 @@
      "title_id": {
       "title": "Title Id",
       "type": "string"
+     },
+     "tmdb_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Its title's TMDB id",
+      "title": "Tmdb Id"
      }
     },
     "required": [
@@ -6459,6 +6489,12 @@
       "default": 0,
       "description": "Of the missing: searched for only when asked (locked or held)",
       "title": "Asked Only",
+      "type": "integer"
+     },
+     "held": {
+      "default": 0,
+      "description": "Of the missing: held (added while a media server or the library folder had it)",
+      "title": "Held",
       "type": "integer"
      },
      "items": {
@@ -14988,6 +15024,12 @@
       "title": "Episodes",
       "type": "integer"
      },
+     "held": {
+      "default": 0,
+      "description": "Of the missing: held (added while a media server or the library folder had it)",
+      "title": "Held",
+      "type": "integer"
+     },
      "missing": {
       "description": "Monitored, aired, no file yet",
       "title": "Missing",
@@ -16758,6 +16800,18 @@
       "title": "Genres",
       "type": "array"
      },
+     "gone": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The day its source (TMDB, MusicBrainz) said it no longer has this title (removed or merged): only searched for when asked; null normally",
+      "title": "Gone"
+     },
      "id": {
       "title": "Id",
       "type": "string"
@@ -16811,6 +16865,12 @@
      "name": {
       "title": "Name",
       "type": "string"
+     },
+     "no_release_date": {
+      "default": false,
+      "description": "Movies: no release date of any kind yet (not out; not searched for by itself)",
+      "title": "No Release Date",
+      "type": "boolean"
      },
      "original_language": {
       "anyOf": [
@@ -16963,6 +17023,7 @@
         "type": "null"
        }
       ],
+      "description": "In cinemas (else TMDB's release date, when that's all it has)",
       "title": "Theatrical Date"
      },
      "tmdb_id": {
@@ -17185,6 +17246,12 @@
    },
    "TitleState": {
     "properties": {
+     "held": {
+      "default": false,
+      "description": "What's missing of it was added while a media server had it: shown as on the media server while it still has it",
+      "title": "Held",
+      "type": "boolean"
+     },
      "label": {
       "description": "Have it, Downloading, Looking for it, Not out yet\u2026",
       "title": "Label",
@@ -19448,6 +19515,12 @@
       "title": "Etag",
       "type": "string"
      },
+     "held": {
+      "default": false,
+      "description": "Added while a media server (or the library folder) had it: shown as on the media server while it still has it",
+      "title": "Held",
+      "type": "boolean"
+     },
      "id": {
       "title": "Id",
       "type": "string"
@@ -19640,6 +19713,12 @@
       "readOnly": true,
       "title": "Etag",
       "type": "string"
+     },
+     "held": {
+      "default": false,
+      "description": "Added while a media server (or the library folder) had it: shown as on the media server while it still has it",
+      "title": "Held",
+      "type": "boolean"
      },
      "id": {
       "title": "Id",
@@ -20084,7 +20163,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.21.55"
+  "version": "0.21.56"
  },
  "openapi": "3.1.0",
  "paths": {
