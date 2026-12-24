@@ -1227,8 +1227,10 @@
 			{#if meta(i) || hasStatus(i)}<div class="facts-line">{#if meta(i)}<span class="muted small">{meta(i)}</span>{/if}{@render statusLine(i, true)}</div>{/if}
 			{#if partOf(i)}<p class="small p-part">{tx.person_as(partOf(i))}</p>{/if}
 			{#if about(i)}<p class="small p-about">{about(i)}</p>{/if}
-			{#if (i.video || playsMusic(i)) && !preview.playing && (hasTrailer[trailerKey(i)] || offYouTube[trailerKey(i)])}
-				<div class="buttons">
+			<!-- (once it plays: hidden, its room kept, so the card doesn't shrink from under the
+			     pointer: it would close, open again, play, shrink, ... over and over) -->
+			{#if (i.video || playsMusic(i)) && (hasTrailer[trailerKey(i)] || offYouTube[trailerKey(i)])}
+				<div class="buttons" class:held={preview.playing} aria-hidden={preview.playing || undefined}>
 					{@render trailerButton(i, 'small')}
 				</div>
 			{/if}
@@ -1355,6 +1357,9 @@
 	/* a card that opens: lifted a little under the pointer (as the posters) */
 	.preview:has(> .hit:hover) {
 		border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+	}
+	.p-body .buttons.held {
+		visibility: hidden;
 	}
 	.buttons {
 		display: flex;
