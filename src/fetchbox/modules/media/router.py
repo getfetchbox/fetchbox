@@ -734,6 +734,7 @@ class EpisodeOut(BaseModel):
     wanted: WantedOut
     overview: str | None = Field(default=None, description="What happens in it")
     still_url: str | None = Field(default=None, description="A frame from it")
+    runtime: int | None = Field(default=None, description="Minutes, by TMDB (or TVmaze)")
 
 
 class SeasonOut(BaseModel):
@@ -768,6 +769,7 @@ async def list_episodes(title_id: str, request: Request) -> list[SeasonOut]:
                     wanted=WantedOut.model_validate(w),
                     overview=ep.overview,
                     still_url=ep.still_url,
+                    runtime=ep.runtime,
                 )
                 for ep, w in rows
             ],

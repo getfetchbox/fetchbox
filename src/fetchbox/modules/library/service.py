@@ -649,7 +649,10 @@ class LibraryService:
         src = await self._on_disk(d, video)
         patterns = await self._patterns(dest)
         info = await asyncio.to_thread(probe, src)
-        why = await self._copy_problem(title, waiting, info)
+        runtime = (title.meta or {}).get("runtime")
+        why = await self._copy_problem(
+            title, waiting, info, parsed.resolution, runtime if isinstance(runtime, int) else None
+        )
         if why is not None:
             await self.downloads.reject_copy(d.id, f"not imported: {why}")
             raise CopyRefused(why)
@@ -673,11 +676,17 @@ class LibraryService:
         }
 
     async def _copy_problem(
-        self, title: Title, items: list[WantedItem], info: MediaInfo | None
+        self,
+        title: Title,
+        items: list[WantedItem],
+        info: MediaInfo | None,
+        claimed: int | None,
+        runtime: int | None,
     ) -> str | None:
         """Why this file isn't the copy asked for (copy_check), or None: its audio isn't a
-        language its quality profile allows, or it's clearly shorter than the file it
-        would replace (or than TMDB's running time, for a film)."""
+        language its quality profile allows, it's clearly shorter than the file it would
+        replace (or than TMDB's running time: the film's, the episodes'), or its picture
+        is smaller than its name (``claimed``) says."""
         meta = title.meta or {}
         profile = to_spec(await self.profiles.get_profile(title.profile_id))
         allowed: list[str] = []
@@ -698,12 +707,13 @@ class LibraryService:
                 )
             ).scalars()
             had = [float(m["duration_seconds"]) for m in infos if m and m.get("duration_seconds")]
-        runtime = meta.get("runtime") if title.kind == "movie" else None
         return copy_problem(
             info,
             allowed=allowed,
             copy_seconds=max(had) if had else None,
-            runtime_minutes=int(runtime) if isinstance(runtime, int | float) and runtime else None,
+            runtime_minutes=runtime or None,
+            claimed_resolution=claimed,
+            episode=title.kind == "series",
         )
 
     async def _keep_subtitles(
@@ -1281,7 +1291,12 @@ class LibraryService:
             file_parsed = parse_release(PurePosixPath(video.path.replace("\\", "/")).name)
             file_quality = file_parsed.quality if file_parsed.resolution else quality
             info = await asyncio.to_thread(probe, src)
-            why = await self._copy_problem(title, [by_key[k][1] for k in matched], info)
+            claimed = file_parsed.resolution or parsed.resolution
+            lengths = [by_key[k][0].runtime for k in matched]
+            runtime = sum(lengths) if all(lengths) else None  # type: ignore[arg-type]
+            why = await self._copy_problem(
+                title, [by_key[k][1] for k in matched], info, claimed, runtime
+            )
             if why is not None:
                 refused.append(why)
                 continue  # (its episodes: searched for again, below)

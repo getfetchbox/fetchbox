@@ -3611,6 +3611,18 @@
       "description": "What happens in it",
       "title": "Overview"
      },
+     "runtime": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Minutes, by TMDB (or TVmaze)",
+      "title": "Runtime"
+     },
      "still_url": {
       "anyOf": [
        {

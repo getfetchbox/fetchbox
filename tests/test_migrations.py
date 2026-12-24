@@ -10,6 +10,7 @@ import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from sqlalchemy import create_engine, text
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.exc import IntegrityError
 
 from fetchbox import migrations
@@ -524,3 +525,22 @@ def test_each_lists_cutoff_moves_to_the_top(tmp_path: Path) -> None:
         assert json.loads(got["e"]) == p1080[::-1]  # (changed since: as it is)
         left = c.execute(text("SELECT count(*) FROM app_config WHERE id = 'order_0048'"))
         assert left.scalar() == 0
+
+
+def test_episodes_get_a_running_time(tmp_path: Path) -> None:
+    """0050: episodes get a running time column (empty until shows are refreshed); going
+    back drops it."""
+    from alembic import command
+
+    url = f"sqlite+aiosqlite:///{(tmp_path / 'runtime.db').as_posix()}"
+    migrations.upgrade(url)
+    engine = create_engine(url.replace("+aiosqlite", ""))
+    try:
+        cols = {c["name"] for c in sa_inspect(engine).get_columns("episode")}
+        assert "runtime" in cols
+        engine.dispose()
+        command.downgrade(migrations.alembic_config(url), "0049_refused_copy_notice")
+        cols = {c["name"] for c in sa_inspect(engine).get_columns("episode")}
+        assert "runtime" not in cols
+    finally:
+        engine.dispose()

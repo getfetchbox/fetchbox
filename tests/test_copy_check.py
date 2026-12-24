@@ -15,13 +15,18 @@ import httpx
 import pytest
 
 from fetchbox.modules.library import service as library_service
-from fetchbox.modules.library.copy_check import copy_problem, language_problem, length_problem
+from fetchbox.modules.library.copy_check import (
+    copy_problem,
+    language_problem,
+    length_problem,
+    picture_problem,
+)
 from fetchbox.modules.library.probe import MediaInfo
 from fetchbox.providers.download_clients import DownloadClientError
 from fetchbox.providers.download_clients.builtin import BuiltinClient
 from tests.conftest import Running
 from tests.fake_torznab import Item
-from tests.pipeline import Fakes, _indexer, _movie
+from tests.pipeline import Fakes, _indexer, _movie, standard_hd
 from tests.torrents import Made, make_torrent, seeder, until
 
 # ---- the rules -----------------------------------------------------------------------------
@@ -63,6 +68,43 @@ def test_the_length_rule() -> None:
     assert length_problem(None, copy_seconds=film, runtime_minutes=95) is None
     # an episode a few minutes short of a 22-minute one: under two minutes is never a cut
     assert length_problem(21 * 60, copy_seconds=22 * 60, runtime_minutes=None) is None
+
+
+@pytest.mark.parametrize(
+    ("actual", "claimed", "want"),
+    [
+        (720, 1080, "the picture is 720p, not 1080p"),
+        (1080, 2160, "the picture is 1080p, not 2160p"),
+        (480, 720, "the picture is 480p, not 720p"),
+        (1080, 1080, None),
+        (2160, 1080, None),  # (bigger than it says: fine)
+        (480, 576, None),  # (both standard definition)
+        (None, 1080, None),  # unreadable, or not said: nothing to go by
+        (720, None, None),
+    ],
+)
+def test_the_picture_rule(actual: int | None, claimed: int | None, want: str | None) -> None:
+    assert picture_problem(actual, claimed) == want
+
+
+def test_a_scope_film_is_still_1080p() -> None:
+    wide = MediaInfo("mkv", width=1920, height=800, audio_languages=["eng"], duration_seconds=6000)
+    assert copy_problem(wide, allowed=["en"], claimed_resolution=1080) is None
+    small = MediaInfo("mkv", width=1280, height=536, audio_languages=["eng"], duration_seconds=6000)
+    assert copy_problem(small, allowed=["en"], claimed_resolution=1080) == (
+        "the picture is 720p, not 1080p"
+    )
+
+
+def test_an_episodes_listed_running_time_only_refuses_a_clip() -> None:
+    # a 42-minute episode TMDB lists as 60: fine; a 5-minute clip of it: refused
+    ep = MediaInfo("mkv", audio_languages=["eng"], duration_seconds=42 * 60)
+    assert copy_problem(ep, allowed=["en"], runtime_minutes=60, episode=True) is None
+    assert copy_problem(ep, allowed=["en"], runtime_minutes=60) is not None  # (a film: would be)
+    clip = MediaInfo("mkv", audio_languages=["eng"], duration_seconds=5 * 60)
+    assert copy_problem(clip, allowed=["en"], runtime_minutes=60, episode=True) == (
+        "55 minutes shorter than its running time"
+    )
 
 
 def test_an_unreadable_file_is_never_refused() -> None:
@@ -151,6 +193,18 @@ async def test_a_17_minute_clip_isnt_imported(
     assert "minutes shorter than its running time" in (imp["error"] or "")
 
 
+async def test_a_720p_picture_sold_as_1080p_isnt_imported(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running, made: Made, seed: BuiltinClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    fake = MediaInfo("mkv", width=1280, height=536, audio_languages=["eng"],
+                     duration_seconds=155 * 60)  # fmt: skip
+    monkeypatch.setattr(library_service, "probe", lambda _path: fake)
+    _t, imp = await _download(c, fakes, server, made, seed)
+    assert imp["status"] == "skipped"
+    assert "the picture is 720p, not 1080p" in (imp["error"] or "")
+
+
 async def test_the_right_copy_is_imported(
     c: httpx.AsyncClient, fakes: Fakes, server: Running, made: Made, seed: BuiltinClient,
     monkeypatch: pytest.MonkeyPatch,
@@ -161,3 +215,15 @@ async def test_the_right_copy_is_imported(
     t, imp = await _download(c, fakes, server, made, seed)
     assert imp["status"] == "imported"
     assert len((await c.get(f"/titles/{t['id']}/files")).json()) == 1
+
+
+async def test_episodes_keep_tmdbs_running_time(c: httpx.AsyncClient, fakes: Fakes) -> None:
+    for eps in fakes.tmdb.seasons.values():
+        for e in eps:
+            e["runtime"] = 50 + e["episode_number"]
+    body = {"kind": "series", "tmdb_id": 95396, "monitor_mode": "all",
+            "profile_id": await standard_hd(c), "search": False}  # fmt: skip
+    t = (await c.post("/titles", json=body)).json()
+    seasons = (await c.get(f"/titles/{t['id']}/episodes")).json()
+    first = next(s for s in seasons if s["number"] == 1)["episodes"]
+    assert [e["runtime"] for e in first][:3] == [51, 52, 53]

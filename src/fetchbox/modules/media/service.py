@@ -444,6 +444,7 @@ class MediaService:
                     absolute_number=absolute.get((sd.number, ed.number)),
                     overview=ed.overview or None,
                     still_url=ed.still_url,
+                    runtime=ed.runtime,
                 )
                 s.add(ep)
                 await s.flush()
@@ -499,6 +500,7 @@ class MediaService:
                 if ep is not None:
                     ep.name, ep.air_date = ed.name, ed.air_date
                     ep.overview, ep.still_url = ed.overview or None, ed.still_url
+                    ep.runtime = ed.runtime
                     continue
                 ep = Episode(
                     season_id=season.id,
@@ -507,6 +509,7 @@ class MediaService:
                     name=ed.name,
                     overview=ed.overview or None,
                     still_url=ed.still_url,
+                    runtime=ed.runtime,
                 )
                 s.add(ep)
                 await s.flush()
