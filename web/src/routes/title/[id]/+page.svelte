@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { dayText } from '#lib/days.ts';
+	import { looksFor } from '#lib/serverWatch.svelte.ts';
 	import StatusIcon, { type StatusTone } from '#lib/StatusIcon.svelte';
 	import { noHomeDate } from '#lib/PosterCard.svelte';
 	import { sceneOrder } from '#lib/sceneOrder.ts';
@@ -967,7 +968,8 @@
 	};
 	const todayIso = () => new Date().toISOString().slice(0, 10);
 	const aired = (e: S['EpisodeOut']) => !!e.air_date && e.air_date <= new Date().toISOString().slice(0, 10);
-	// Missing only when wanted (ticked), out and not here; unticked and not here: not wanted
+	// Looking for it (or Still to get) only when wanted (ticked), out and not here; unticked
+	// and not here: not monitored
 	function epState(e: S['EpisodeOut']): string {
 		if (e.wanted.state !== 'acquired' && keptGone(e.wanted.id)) return keptGone(e.wanted.id);
 		if (e.wanted.state === 'missing' && !e.wanted.monitored) return tx.not_monitored_cap;
@@ -1350,7 +1352,7 @@
 <!-- a row's status as just its icon (its words: its tooltip, and what a screen reader
      says), so the row stays on one line: ``words`` (not monitored, not out yet, not
      kept) shown as ``tone``'s icon, else the state's own badge icon -->
-{#snippet stateIcon(words: string, tone: StatusTone, state: string)}{#if words}<span class="muted small row-state" role="img" title={words} aria-label={words}><StatusIcon {tone} /></span>{:else}<Badge {state} iconOnly />{/if}{/snippet}
+{#snippet stateIcon(words: string, tone: StatusTone, state: string, askedOnly?: boolean)}{#if words}<span class="muted small row-state" role="img" title={words} aria-label={words}><StatusIcon {tone} /></span>{:else}<Badge {state} {askedOnly} iconOnly />{/if}{/snippet}
 <!-- what's there of an item with versions: "1080p | 2160p ✓" (green), and what's on its
      way, "· 2160p ↓" (blue); with nothing there, its usual icon shows instead -->
 <!-- under Quality: the title's other versions (each deleted with its ✕), and Add a version -->
@@ -1437,7 +1439,7 @@
 					{/if}
 				</div>
 				{#if strip.length}
-					<div class="strip" aria-label={tx.in_library}>
+					<div class="strip" aria-label={tx.tone_in_library}>
 						{#each strip as [icon, text], i (i)}
 							<span class="strip-item" class:ok={icon === 'check'}>
 								<svg viewBox="0 0 16 16" aria-hidden="true">
@@ -1462,7 +1464,7 @@
 							<span class="muted small">{keptGone(wanted.id)}</span>
 						{:else if wanted.state === 'missing' && wanted.monitored && title.available_from && title.available_from > todayIso()}
 							<span class="muted small with-icon"><StatusIcon tone="upcoming" />{notOut(title.available_from)}</span>
-						{:else if !(wanted.state === 'acquired' && strip.length)}<Badge state={wanted.state} monitored={wanted.monitored} />{/if}
+						{:else if !(wanted.state === 'acquired' && strip.length)}<Badge state={wanted.state} monitored={wanted.monitored} askedOnly={wanted.asked_only} />{/if}
 						{#if wanted.lock === 'manual'}<span class="badge" title={tx.automatic_search_leaves_it_alone}>{tx.locked}</span>{/if}
 						{#if goalNote(wanted)}<span class="muted small goal">{extrasFor(null).length ? `${mainRes}: ` : ''}{goalNote(wanted)}</span>{/if}
 						{#each extrasFor(null) as w (w.id)}{#if goalNote(w)}<span class="muted small goal">{resOf(w.version_id)}: {goalNote(w)}</span>{/if}{/each}
@@ -1804,7 +1806,7 @@
 										</span>
 									</button>
 									<span class="a-state small">
-										{#if a.wanted.state === 'missing' && !a.wanted.monitored}{@render stateIcon(tx.not_monitored, 'unmonitored', '')}{:else if a.wanted.state === 'missing' && !released(a)}{@render stateIcon(notOut(a.release_date), 'upcoming', '')}{:else}<Badge state={a.wanted.state} iconOnly />{/if}
+										{#if a.wanted.state === 'missing' && !a.wanted.monitored}{@render stateIcon(tx.not_monitored, 'unmonitored', '')}{:else if a.wanted.state === 'missing' && !released(a)}{@render stateIcon(notOut(a.release_date), 'upcoming', '')}{:else}<Badge state={a.wanted.state} askedOnly={a.wanted.asked_only} iconOnly />{/if}
 										<label class="monitor"><input type="checkbox" aria-label={tx.monitored_2(a.name)} checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} /><span class="mon-word">{tx.monitored}</span></label>
 										<RowMenu
 											disabled={!!busy}
@@ -2020,7 +2022,7 @@
 							{#if open[x.number]}
 								<tbody>
 									{#each x.episodes as e (e.id)}
-										<tr class:unmonitored={!e.wanted.monitored} class="ep {haveAny(e) ? 'got' : !aired(e) ? 'upcoming' : e.wanted.monitored && e.wanted.state === 'missing' ? 'wanting' : ''}">
+										<tr class:unmonitored={!e.wanted.monitored} class="ep {haveAny(e) ? 'got' : !aired(e) ? 'upcoming' : e.wanted.monitored && e.wanted.state === 'missing' ? (looksFor(e.wanted.asked_only) ? 'wanting' : 'waiting') : ''}">
 											<td class="num muted">{e.number}</td>
 											<td>
 												<span class="ep-name">
@@ -2043,7 +2045,7 @@
 													<span class="ver-desk">{@render versionLine(e.wanted, extrasFor(e.id))}</span>
 													<span class="ver-mob"><Badge state="acquired" iconOnly /></span>
 												{:else}
-													{@render stateIcon(epState(e), e.wanted.state === 'missing' && e.wanted.monitored && !aired(e) ? 'upcoming' : 'unmonitored', e.wanted.state)}
+													{@render stateIcon(epState(e), e.wanted.state === 'missing' && e.wanted.monitored && !aired(e) ? 'upcoming' : 'unmonitored', e.wanted.state, e.wanted.asked_only)}
 													{#if extrasFor(e.id).length && versionsOf(e.wanted, extrasFor(e.id)).coming.length}<span class="ver-desk">{@render versionLine(e.wanted, extrasFor(e.id))}</span>{/if}
 												{/if}
 												{#if keptLabel(e.wanted.id)}<span class="muted small kept">{keptLabel(e.wanted.id)}</span>{/if}
@@ -2077,7 +2079,7 @@
 											<td class="rest"></td>
 										</tr>
 										<!-- phones: what happens in it on its own line under it, the full width -->
-										{#if e.overview}<tr class:unmonitored={!e.wanted.monitored} class="phone-about ep {e.wanted.state === 'acquired' ? 'got' : !aired(e) ? 'upcoming' : e.wanted.monitored && e.wanted.state === 'missing' ? 'wanting' : ''}"><td colspan="7"><Blurb text={e.overview} lines={3} small /></td></tr>{/if}
+										{#if e.overview}<tr class:unmonitored={!e.wanted.monitored} class="phone-about ep {e.wanted.state === 'acquired' ? 'got' : !aired(e) ? 'upcoming' : e.wanted.monitored && e.wanted.state === 'missing' ? (looksFor(e.wanted.asked_only) ? 'wanting' : 'waiting') : ''}"><td colspan="7"><Blurb text={e.overview} lines={3} small /></td></tr>{/if}
 									{/each}
 								</tbody>
 							{/if}
@@ -2530,7 +2532,10 @@
 		border-left-color: var(--ok);
 	}
 	tr.ep.wanting td:first-child {
-		border-left-color: var(--warn);
+		border-left-color: var(--accent); /* (looking for it: Fetchbox is on it) */
+	}
+	tr.ep.waiting td:first-child {
+		border-left-color: var(--warn); /* (still to get: your move) */
 	}
 	tr.ep.upcoming td {
 		font-style: italic;

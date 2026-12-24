@@ -92,7 +92,8 @@ async def test_add_series_with_episodes(c: httpx.AsyncClient, fakes: Fakes) -> N
     t = await _add(c)
     assert t["kind"] == "series" and t["monitor_mode"] == "all" and t["tvdb_id"] == 371980
     assert t["wanted"] == []
-    assert t["episodes"] == {"episodes": 19, "monitored": 19, "acquired": 0, "missing": 19}
+    assert t["episodes"] == {"episodes": 19, "monitored": 19, "acquired": 0, "missing": 19,
+                             "asked_only": 0}  # fmt: skip
 
     seasons = (await c.get(f"/titles/{t['id']}/episodes")).json()
     assert [(s["number"], s["monitored"], len(s["episodes"])) for s in seasons] == [

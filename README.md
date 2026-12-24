@@ -298,8 +298,8 @@ Every guide in one place: [Fetchbox documentation](docs/README.md).
 
 ## Statuses
 
-What *In library*, *Missing*, *Not out yet*, *Not monitored*, *In Plex*, *Held* and the
-rest mean, and the Monitored tick box: [Statuses](docs/statuses.md).
+What *Have it*, *Looking for it*, *Still to get*, *Not out yet*, *Not monitored*, *In Plex*,
+*Held* and the rest mean, and the Monitored tick box: [Statuses](docs/statuses.md).
 
 ## Friends and family
 

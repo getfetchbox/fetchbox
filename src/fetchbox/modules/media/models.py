@@ -244,6 +244,12 @@ class WantedItem(IdMixin, VersionMixin, Base):
     next_search_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
+    @property
+    def asked_only(self) -> bool:
+        """Searched for only when asked, never by automatic search: locked, or held (a
+        media server had it when it was added)."""
+        return self.lock is not None or is_held(self.next_search_at)
+
     __table_args__ = (
         CheckConstraint(
             "state IN ('missing', 'searching', 'grabbed', 'downloading', 'importing', 'acquired')",

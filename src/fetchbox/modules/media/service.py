@@ -27,6 +27,7 @@ from fetchbox.modules.media.models import (
     Title,
     TitleVersion,
     WantedItem,
+    is_held,
     main_version,
 )
 from fetchbox.modules.media.series import (
@@ -171,6 +172,11 @@ def _invalid(field: str, message: str) -> ProblemError:
         slug="validation",
         errors=[FieldError(field=field, message=message)],
     )
+
+
+def _asked_only(lock: str | None, next_search_at: datetime | None) -> int:
+    """1 when automatic search leaves it alone (locked, or held), else 0."""
+    return int(lock is not None or is_held(next_search_at))
 
 
 class MediaService:
@@ -620,23 +626,27 @@ class MediaService:
         from fetchbox.modules.media.models import Album
 
         today = utcnow().date()
-        out = {t: {"albums": 0, "monitored": 0, "acquired": 0, "missing": 0} for t in title_ids}
+        out = {
+            t: {"albums": 0, "monitored": 0, "acquired": 0, "missing": 0, "asked_only": 0}
+            for t in title_ids
+        }
         async with self.db.sessionmaker() as s:
             rows = (
                 await s.execute(
                     select(WantedItem.title_id, WantedItem.monitored, WantedItem.state,
-                           Album.release_date)
+                           Album.release_date, WantedItem.lock, WantedItem.next_search_at)
                     .join(Album, Album.id == WantedItem.album_id)
                     .where(WantedItem.title_id.in_(title_ids))
                 )
             ).all()  # fmt: skip
-        for tid, monitored, state, released in rows:
+        for tid, monitored, state, released, lock, next_at in rows:
             st = out[tid]
             st["albums"] += 1
             st["monitored"] += int(monitored)
             st["acquired"] += int(state == "acquired")
             if monitored and state != "acquired" and released is not None and released <= today:
                 st["missing"] += 1
+                st["asked_only"] += _asked_only(lock, next_at)
         return out
 
     async def plugin_item_stats(self, title_ids: list[str]) -> dict[str, dict[str, int]]:
@@ -647,23 +657,27 @@ class MediaService:
         from fetchbox.modules.media.models import PluginItem
 
         today = utcnow().date()
-        out = {t: {"items": 0, "monitored": 0, "acquired": 0, "missing": 0} for t in title_ids}
+        out = {
+            t: {"items": 0, "monitored": 0, "acquired": 0, "missing": 0, "asked_only": 0}
+            for t in title_ids
+        }
         async with self.db.sessionmaker() as s:
             rows = (
                 await s.execute(
                     select(WantedItem.title_id, WantedItem.monitored, WantedItem.state,
-                           PluginItem.released)
+                           PluginItem.released, WantedItem.lock, WantedItem.next_search_at)
                     .join(PluginItem, PluginItem.id == WantedItem.plugin_item_id)
                     .where(WantedItem.title_id.in_(title_ids))
                 )
             ).all()  # fmt: skip
-        for tid, monitored, state, released in rows:
+        for tid, monitored, state, released, lock, next_at in rows:
             st = out[tid]
             st["items"] += 1
             st["monitored"] += int(monitored)
             st["acquired"] += int(state == "acquired")
             if monitored and state != "acquired" and (released is None or released <= today):
                 st["missing"] += 1
+                st["asked_only"] += _asked_only(lock, next_at)
         return out
 
     async def series_stats(self, title_ids: list[str]) -> dict[str, dict[str, int]]:
@@ -672,7 +686,8 @@ class MediaService:
             return {}
         today = utcnow().date()
         out: dict[str, dict[str, int]] = {
-            t: {"episodes": 0, "monitored": 0, "acquired": 0, "missing": 0} for t in title_ids
+            t: {"episodes": 0, "monitored": 0, "acquired": 0, "missing": 0, "asked_only": 0}
+            for t in title_ids
         }
         async with self.db.sessionmaker() as s:
             rows = (
@@ -684,6 +699,8 @@ class MediaService:
                         Episode.air_date,
                         Season.number,
                         Episode.id,
+                        WantedItem.lock,
+                        WantedItem.next_search_at,
                     )
                     .join(Episode, Episode.id == WantedItem.episode_id)
                     .join(Season, Season.id == Episode.season_id)
@@ -702,7 +719,7 @@ class MediaService:
                     )
                 ).scalars()
             )
-        for tid, monitored, state, air, season, ep_id in rows:
+        for tid, monitored, state, air, season, ep_id, lock, next_at in rows:
             st = out[tid]
             if season == 0 and not monitored:
                 continue  # unmonitored specials don't count
@@ -712,6 +729,7 @@ class MediaService:
             st["acquired"] += have
             if monitored and not have and air is not None and air <= today:
                 st["missing"] += 1
+                st["asked_only"] += _asked_only(lock, next_at)
         return out
 
     def list_query(self, kind: str | None) -> Select[Any]:
@@ -1190,6 +1208,7 @@ async def calendar(db: Database, start: date, end: date) -> list[dict[str, Any]]
                     "release": None,
                     "state": w.state,
                     "monitored": w.monitored,
+                    "asked_only": w.asked_only,
                 }
             )
         mq = (
@@ -1226,6 +1245,7 @@ async def calendar(db: Database, start: date, end: date) -> list[dict[str, Any]]
                 "release": None,
                 "state": w.state,
                 "monitored": w.monitored,
+                "asked_only": w.asked_only,
                 "album": album.name,
             }
         )
@@ -1256,6 +1276,7 @@ async def calendar(db: Database, start: date, end: date) -> list[dict[str, Any]]
                 "release": None,
                 "state": w.state,
                 "monitored": w.monitored,
+                "asked_only": w.asked_only,
             }
         )
     for title, w in movies:
@@ -1278,6 +1299,7 @@ async def calendar(db: Database, start: date, end: date) -> list[dict[str, Any]]
                     "release": label,
                     "state": w.state,
                     "monitored": w.monitored,
+                    "asked_only": w.asked_only,
                     # when it counts as out (its minimum availability): before that, a date
                     # passed (in cinemas, when you wait for digital) is still Not out yet
                     "available_from": available_from(title),

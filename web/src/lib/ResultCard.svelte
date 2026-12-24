@@ -44,7 +44,7 @@
 		rating?: number | null;
 		original?: string | null; // its own-language title, when it differs
 		detail?: string | null; // an episode, an album's artist
-		status?: { label: string; tone: string; detail?: string } | null; // In library, Missing, In Plex…
+		status?: { label: string; tone: string; detail?: string } | null; // Have it, Looking for it, In Plex…
 		stat?: string; // 1.3k downloading · 2160p, 45k listens
 		overview?: string;
 		link?: [string, string] | null; // [address, site]
@@ -80,7 +80,7 @@
 	}
 	// a title's status (the same icon and colour everywhere); anything else (not identified,
 	// download only) as words
-	const STATUS_TONES: string[] = ['acquired', 'inplex', 'missing', 'downloading', 'upcoming', 'unmonitored'];
+	const STATUS_TONES: string[] = ['acquired', 'inplex', 'missing', 'waiting', 'downloading', 'upcoming', 'unmonitored'];
 </script>
 
 <div class="card result" class:busy class:chosen class:compact role="button" tabindex="0" aria-label={label} onclick={open} onkeydown={key}>

@@ -29,9 +29,12 @@
 	.inplex {
 		color: var(--ok);
 	}
-	.missing {
+	/* one meaning per colour: green you have it, blue Fetchbox is on it (looking for it,
+	   downloading), orange your move (still to get), grey nothing to do yet */
+	.waiting {
 		color: var(--warn);
 	}
+	.missing,
 	.downloading {
 		color: var(--accent);
 	}

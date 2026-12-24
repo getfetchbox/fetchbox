@@ -13,6 +13,7 @@
 
 <script lang="ts">
 	import StatusMark from '#lib/StatusMark.svelte';
+	import { looksFor } from '#lib/serverWatch.svelte.ts';
 	import { modalHistory } from '#lib/modalHistory.svelte.ts';
 	import { untrack } from 'svelte';
 	import { sceneOrder } from '#lib/sceneOrder.ts';
@@ -1000,7 +1001,7 @@
 								{#if rel.pick.have === 'album' || rel.pick.have === 'song'}
 									<span class="small"><StatusMark tone="acquired" label={tx.chip_in_library} icon /></span>
 								{:else if rel.pick.have === 'wanted'}
-									<span class="small"><StatusMark tone="missing" label={tx.chip_missing} icon /></span>
+									<span class="small">{#if looksFor()}<StatusMark tone="missing" label={tx.chip_missing} icon />{:else}<StatusMark tone="waiting" label={tx.chip_waiting} icon />{/if}</span>
 								{:else if ready}
 									<span class="small"><StatusMark tone="ready" label={tx.ready_downloadable} detail={readyDetail(ready)} icon /></span>
 								{/if}

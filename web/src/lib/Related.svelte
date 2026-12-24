@@ -131,7 +131,7 @@
 					this: h.this
 				}));
 	});
-	const TONES = ['acquired', 'inplex', 'missing', 'downloading', 'upcoming', 'unmonitored'];
+	const TONES = ['acquired', 'inplex', 'missing', 'waiting', 'downloading', 'upcoming', 'unmonitored'];
 	// a library one's status: the page's (statusOf), else read here (its title: missing,
 	// downloading...); one not in the library: the page's own (stateOf: Explore's requested)
 	let read = $state<Record<string, { label: string; tone: string } | null>>({}); // (null: gone)
@@ -303,8 +303,11 @@
 	.chip.inplex {
 		color: var(--ok);
 	}
+	.chip.waiting {
+		color: var(--warn); /* (your move) */
+	}
 	.chip.missing {
-		color: var(--warn);
+		color: var(--accent); /* (Fetchbox is on it, as downloading) */
 	}
 	.chip.downloading {
 		color: var(--accent);

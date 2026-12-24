@@ -17,7 +17,7 @@
 	let coming = $state<S['CalendarEntry'][]>(libraryKept.coming);
 	let error = $state('');
 	let filter = $state('');
-	let show = $state<'all' | 'missing' | 'acquired' | 'active' | 'upcoming' | 'unmonitored' | 'requested' | 'leaving'>('all');
+	let show = $state<'all' | 'missing' | 'waiting' | 'acquired' | 'active' | 'upcoming' | 'unmonitored' | 'requested' | 'leaving'>('all');
 	// A tab per media kind in the library, with how many: Movies, TV, Music, and a plugin's
 	// (Comics). The one chosen is in the address (?kind=), so going back keeps it.
 	let pluginKinds = $state<S['MediaKindOut'][]>([]);
@@ -153,6 +153,7 @@
 				if (filter && !`${t.name} ${titleName(t)} ${t.year ?? ''}`.toLowerCase().includes(filter.toLowerCase())) return false;
 				if (!inTab(t)) return false;
 				if (show === 'missing') return s === 'missing';
+				if (show === 'waiting') return s === 'waiting';
 				if (show === 'acquired') return s === 'acquired';
 				if (show === 'active') return s === 'downloading';
 				if (show === 'upcoming') return s === 'upcoming';
@@ -198,9 +199,10 @@
 			<input placeholder={tx.filter} bind:value={filter} aria-label={tx.filter_titles} />
 			<select bind:value={show} aria-label={tx.show}>
 				<option value="all">{tx.any_status}</option>
-				<option value="acquired">{tx.in_library}</option>
+				<option value="acquired">{tx.tone_in_library}</option>
 				<option value="active">{tx.downloading}</option>
-				<option value="missing">{tx.missing}</option>
+				<option value="missing">{tx.tone_missing}</option>
+				{#if show === 'waiting' || (titles ?? []).some((t) => stage(t) === 'waiting')}<option value="waiting">{tx.tone_waiting}</option>{/if}
 				<option value="upcoming">{tx.not_out_yet_2}</option>
 				<option value="unmonitored">{tx.not_monitored}</option>
 				{#if asked.size}<option value="requested">{tx.requested}</option>{/if}

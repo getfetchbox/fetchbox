@@ -10,8 +10,8 @@ These pages go further.
 - [Where Fetchbox keeps things, and uninstalling](uninstall.md): its data and downloads
   folders on each system, the small files in your library folders, and uninstalling
   cleanly from Windows, macOS, Linux and Docker.
-- [Statuses](statuses.md): what *In library*, *Missing*, *Not out yet*, *Not monitored*,
-  *In Plex* and the rest mean, their icons, the Monitored tick box, and the violet
+- [Statuses](statuses.md): what *Have it*, *Looking for it*, *Still to get*, *Not out yet*,
+  *Not monitored*, *In Plex* and the rest mean, their icons, the Monitored tick box, and the violet
   *Downloadable* mark.
 - [Requests from friends and family](requests.md): how people ask for movies, shows and
   music, and how you approve them, for both sides.

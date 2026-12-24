@@ -19,14 +19,28 @@ page.
 
 Hovering over an icon (or a long press) shows its words.
 
-An album of an artist in your library shows the album's own status (In library, Missing,
-Downloading, Not out yet), not the artist's; one of theirs you don't want shows none.
+Each colour has one meaning:
+
+- **Green:** you have it (*Have it*, *In Plex*).
+- **Blue:** Fetchbox is on it (*Looking for it*, *Downloading*).
+- **Orange:** your move: Fetchbox won't get it until you press **Search** (*Still to get*).
+- **Grey:** nothing to do yet (*Not out yet*), or left out on purpose (*Not monitored*, faded).
+- **Violet:** can be downloaded now, for something you haven't added (*Downloadable*).
+
+With the usual settings, nothing is orange unless something needs you. Statuses of the same
+colour are told apart by their icons: a magnifier (looking for it) or an arrow
+(downloading); a clock (not out yet) or a dash (not monitored). *Still to get* is an empty
+circle, like an unticked box beside *Have it*'s tick.
+
+An album of an artist in your library shows the album's own status (Have it, Looking for
+it, Downloading, Not out yet), not the artist's; one of theirs you don't want shows none.
 
 | Wider screens | Phones | Hover text |
 |---|---|---|
-| <img src="img/status/acquired.svg" alt="In library" height="24"> | <img src="img/status/acquired-phone.svg" alt="In library" height="24"> | In library |
+| <img src="img/status/acquired.svg" alt="Have it" height="24"> | <img src="img/status/acquired-phone.svg" alt="Have it" height="24"> | Have it |
 | <img src="img/status/inplex.svg" alt="In Plex" height="24"> | <img src="img/status/inplex-phone.svg" alt="In Plex" height="24"> | In Plex (In Jellyfin, In Emby: whichever you use) |
-| <img src="img/status/missing.svg" alt="Missing" height="24"> | <img src="img/status/missing-phone.svg" alt="Missing" height="24"> | Missing |
+| <img src="img/status/missing.svg" alt="Looking for it" height="24"> | <img src="img/status/missing-phone.svg" alt="Looking for it" height="24"> | Looking for it |
+| <img src="img/status/waiting.svg" alt="Still to get" height="24"> | <img src="img/status/waiting-phone.svg" alt="Still to get" height="24"> | Still to get |
 | <img src="img/status/downloading.svg" alt="Downloading" height="24"> | <img src="img/status/downloading-phone.svg" alt="Downloading" height="24"> | Downloading |
 | <img src="img/status/upcoming.svg" alt="Not out yet" height="24"> | <img src="img/status/upcoming-phone.svg" alt="Not out yet" height="24"> | Not out yet |
 | <img src="img/status/unmonitored.svg" alt="Not monitored" height="24"> | <img src="img/status/unmonitored-phone.svg" alt="Not monitored" height="24"> | Not monitored |
@@ -47,15 +61,16 @@ Monitored is a setting, not a status: the statuses below say where things stand.
 | Status | What it means |
 |---|---|
 | **Not out yet** | Monitored, not released yet. Fetchbox waits for the day it counts as out, then searches. Title pages add the date: *Not out yet (2027-03-16)*. For a movie, that day follows **Start searching** (in cinemas, digital or disc), so a passed cinema date is still *Not out yet* when you wait for digital. When TMDB has no digital or disc date for it yet, the title page says *No digital or disc out yet*: Fetchbox never shows a guessed date. Automatic search still starts 90 days after cinemas then (it says so beside **Start searching**), so a film nobody recorded dates for isn't left waiting forever. |
-| **Missing** | Monitored and out, but no file yet. Fetchbox searches for it. |
-| **Searching** | Fetchbox is looking through your indexers right now. |
+| **Looking for it** | Monitored and out, but no file yet. Fetchbox searches for it by itself: when it's added, then every few hours (**Search again for what's missing every**), and again at once after a failed download. |
+| **Still to get** | The same, but Fetchbox searches for it only when you press **Search**: **Search automatically** is off, or it's locked, or it's held (added while your media server had it). Shown instead of *Looking for it*, so a status never says Fetchbox is looking when it isn't. |
+| **Searching** | Fetchbox is looking through your indexers right now (the same magnifier as *Looking for it*). |
 | **Grabbed** | A release was picked and sent to the download client. |
 | **Downloading** | That release is downloading. |
 | **Importing** | Downloaded; being renamed and moved into your library folder. |
-| **In library** | The file is in your library folder. |
-| **Not monitored** | Unticked, and no file. Fetchbox won't search for it. |
+| **Have it** | The file is in your library folder. |
+| **Not monitored** | Unticked, and no file: you've left it out. Fetchbox won't search for it. |
 
-A file that's there is **In library** whether it's ticked or not: unticking something you
+A file that's there is **Have it** whether it's ticked or not: unticking something you
 have doesn't make it "Not monitored", it only stops upgrades.
 
 ## A whole title
@@ -64,8 +79,9 @@ Library posters, Add's search results and Trending sum a title up in one word:
 
 | Status | What it means |
 |---|---|
-| **In library** | Everything monitored that's out is downloaded (or, with nothing ticked, files are there). |
-| **Missing** | Something monitored and out isn't downloaded. A show, artist or plugin title with some of it downloaded says **Missing episodes**, **Missing albums** or **Missing items**. |
+| **Have it** | Everything monitored that's out is downloaded (or, with nothing ticked, files are there). |
+| **Looking for it** | Something monitored and out isn't downloaded, and Fetchbox is searching for it by itself. A show, artist or plugin title with some of it downloaded says **Looking for episodes**, **Looking for albums** or **Looking for items**. |
+| **Still to get** | Something monitored and out isn't downloaded, and Fetchbox searches for it only when asked (see above). With some of it downloaded: **Some episodes still to get** (albums, items). |
 | **Downloading** | Some of it is being searched for, grabbed, downloaded or imported. |
 | **Not out yet** | Monitored, and nothing of it is out yet: a movie before its start-searching day, a show before its first episode airs. |
 | **Not monitored** | Nothing ticked, and no files. |
@@ -81,7 +97,7 @@ These describe copies you already have elsewhere; they aren't statuses.
 |---|---|---|
 | **In Plex** (or Jellyfin, Emby) | Add's search results, Trending, Explore, related titles, the Add dialog | Your media server already has it, even one an older Plex agent matched by its IMDb or TVDB id (Fetchbox looks up its TMDB id; the first time takes a moment). The Add dialog leaves *Search for it right away* unticked, and Explore's rows for you leave it out. |
 | **In library folder** | The Add dialog | Its folder is already in your library folder with video files in it (checked when the media server doesn't have it). |
-| **Held** | The title's page | Added while your media server or library folder already had it: Fetchbox doesn't search for it, on its own or from new releases in your indexers' feeds, until you press **Search**. New episodes of a show still come as they air. |
+| **Held** | The title's page | Added while your media server or library folder already had it: Fetchbox doesn't search for it, on its own or from new releases in your indexers' feeds, until you press **Search** (so its status is *Still to get*). New episodes of a show still come as they air. |
 | **Already in Fetchbox** | Importing a library, watchlists | The title is already added to Fetchbox. Says nothing about its files. |
 
 ## Downloadable
@@ -92,7 +108,7 @@ title you have shows its status there instead, never both. On search results, Tr
 list and friends' Explore page, where a status sits beside the title's name, the arrow sits
 there too. Being out isn't enough: a film can
 be out on digital with no good copies anywhere yet. Violet, because no status uses it (the
-green of *In library* would look like you already have it).
+green of *Have it* would look like you already have it).
 
 It's shown when a release of the title:
 
@@ -144,7 +160,7 @@ A request has its own short life, then its title uses the words above
 | Status | What it means |
 |---|---|
 | **Waiting for you** / **Waiting for approval** | Asked for; an admin hasn't decided yet. |
-| **Approved** | Added: its title then says where it is (Not out yet, Searching, Downloading, In library). |
+| **Approved** | Added: its title then says where it is (Not out yet, Looking for it, Downloading, Have it). |
 | **Declined** | Not added; the requester sees the reason, if one was given. |
 | **Cancelled** | The requester took it back while it was waiting. |
 | **Leaving soon** | Its time is up within 3 days (they can ask to keep it). |

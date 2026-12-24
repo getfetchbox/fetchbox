@@ -169,7 +169,7 @@ async def test_ask_approve_and_hear_back(
         await _arrive(server, title["id"])
         await server.app.state.requests.tick()
         got = (await sam.get("/requests/mine")).json()[0]
-        assert got["available_at"] and got["title"]["label"] == "✓ In library"
+        assert got["available_at"] and got["title"]["label"] == "✓ Have it"
         assert got["expires_at"]  # 30 days from now
         assert (await sam.post("/requests", json=_ask())).status_code == 409  # theirs already
         async with requester(server, c, "Alex") as (alex, _):  # someone else: it's here

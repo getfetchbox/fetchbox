@@ -444,6 +444,12 @@
       "title": "Albums",
       "type": "integer"
      },
+     "asked_only": {
+      "default": 0,
+      "description": "Of the missing: searched for only when asked (locked or held)",
+      "title": "Asked Only",
+      "type": "integer"
+     },
      "missing": {
       "description": "Monitored, released, no files yet",
       "title": "Missing",
@@ -1450,6 +1456,12 @@
       ],
       "description": "Music: the album (name is the artist)",
       "title": "Album"
+     },
+     "asked_only": {
+      "default": false,
+      "description": "Searched for only when asked (locked, or held)",
+      "title": "Asked Only",
+      "type": "boolean"
      },
      "available_from": {
       "anyOf": [
@@ -6441,6 +6453,12 @@
     "properties": {
      "acquired": {
       "title": "Acquired",
+      "type": "integer"
+     },
+     "asked_only": {
+      "default": 0,
+      "description": "Of the missing: searched for only when asked (locked or held)",
+      "title": "Asked Only",
       "type": "integer"
      },
      "items": {
@@ -14959,6 +14977,12 @@
       "title": "Acquired",
       "type": "integer"
      },
+     "asked_only": {
+      "default": 0,
+      "description": "Of the missing: searched for only when asked (locked or held)",
+      "title": "Asked Only",
+      "type": "integer"
+     },
      "episodes": {
       "description": "Excluding unmonitored specials",
       "title": "Episodes",
@@ -15006,6 +15030,12 @@
    },
    "ServerStateOut": {
     "properties": {
+     "automatic_search": {
+      "default": true,
+      "description": "Search automatically is on: missing items are looked for on a schedule (off: only when asked)",
+      "title": "Automatic Search",
+      "type": "boolean"
+     },
      "boot": {
       "description": "This start of the server: a different one means it restarted",
       "title": "Boot",
@@ -17156,12 +17186,12 @@
    "TitleState": {
     "properties": {
      "label": {
-      "description": "In library, Downloading, Missing, Not out yet\u2026",
+      "description": "Have it, Downloading, Looking for it, Not out yet\u2026",
       "title": "Label",
       "type": "string"
      },
      "tone": {
-      "description": "acquired, downloading, missing, upcoming, unmonitored",
+      "description": "acquired, downloading, missing (looking for it), waiting (still to get: searched for only when asked), upcoming, unmonitored",
       "title": "Tone",
       "type": "string"
      }
@@ -19392,6 +19422,12 @@
       ],
       "title": "Album Id"
      },
+     "asked_only": {
+      "default": false,
+      "description": "Automatic search leaves it alone (locked, or added while a media server had it): searched for only when asked",
+      "title": "Asked Only",
+      "type": "boolean"
+     },
      "cutoff_met": {
       "title": "Cutoff Met",
       "type": "boolean"
@@ -19556,6 +19592,12 @@
        }
       ],
       "title": "Album Id"
+     },
+     "asked_only": {
+      "default": false,
+      "description": "Automatic search leaves it alone (locked, or added while a media server had it): searched for only when asked",
+      "title": "Asked Only",
+      "type": "boolean"
      },
      "cutoff_met": {
       "title": "Cutoff Met",
@@ -20042,7 +20084,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.21.54"
+  "version": "0.21.55"
  },
  "openapi": "3.1.0",
  "paths": {

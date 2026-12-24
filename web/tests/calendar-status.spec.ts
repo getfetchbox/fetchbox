@@ -18,9 +18,9 @@ const ENTRIES = [
 ];
 // what each says, its icon's shape (StatusIcon's), and its colour (the key's)
 const SAYS: [string, string, string][] = [
-	['Got It', 'In library', 'ok'],
+	['Got It', 'Have it', 'ok'],
 	['On Its Way', 'Downloading', 'busy'],
-	['Want It', 'Missing', 'missing'],
+	['Want It', 'Looking for it', 'missing'],
 	['Coming Later', 'Not out yet', 'upcoming'],
 	['Not Wanted', 'Not monitored', 'off']
 ];
@@ -48,14 +48,18 @@ for (const [w, h, size] of [[1280, 800, 'computer'], [800, 700, 'narrow window']
 			expect(ib!.x + ib!.width).toBeLessThanOrEqual(nb!.x + 1);
 			expect(Math.abs(ib!.y + ib!.height / 2 - (nb!.y + nb!.height / 2))).toBeLessThan(4);
 		}
-		// the colours: the key's (green, blue, orange; the greys told apart by their icons)
+		// the colours: the key's (green; blue for looking for it and downloading; the greys told
+		// apart by their icons)
 		const colour = (name: string) => item(page, name).locator('.mark').evaluate((el) => getComputedStyle(el).color);
 		const key = (tone: string) => page.locator(`.legend .key.${tone} svg`).evaluate((el) => getComputedStyle(el).color);
 		for (const tone of ['ok', 'busy', 'missing'] as const) {
 			const name = SAYS.find(([, , t]) => t === tone)![0];
 			expect(await colour(name)).toBe(await key(tone));
 		}
-		expect(new Set([await colour('Got It'), await colour('On Its Way'), await colour('Want It')]).size).toBe(3);
+		// one meaning per colour: green you have it, blue Fetchbox is on it (looking for it and
+		// downloading alike, told apart by their icons)
+		expect(await colour('Want It')).toBe(await colour('On Its Way'));
+		expect(await colour('Got It')).not.toBe(await colour('On Its Way'));
 		// the key: each status's words in its icon's colour (the greys: grey)
 		for (const tone of ['ok', 'busy', 'missing', 'upcoming', 'off'] as const) {
 			const k = page.locator(`.legend .key.${tone}`);

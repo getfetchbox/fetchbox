@@ -401,7 +401,7 @@
 
 	// a title's status: the Library's chip (top right, its icon and colour; its words on
 	// hover and for screen readers)
-	const TONES: string[] = ['acquired', 'inplex', 'missing', 'downloading', 'upcoming', 'unmonitored'];
+	const TONES: string[] = ['acquired', 'inplex', 'missing', 'waiting', 'downloading', 'upcoming', 'unmonitored'];
 	// (an album: its artist may be here, not it; its dialog says)
 	const listed = (i: Item) => i.video?.title_id ?? (i.shelf?.album ? null : i.shelf?.title_id) ?? null;
 	// in the library: as the rows say, unless the page knows it's gone since (rows are kept a while)
@@ -1561,8 +1561,11 @@
 	.chip.inplex {
 		color: var(--ok);
 	}
+	.chip.waiting {
+		color: var(--warn); /* (your move) */
+	}
 	.chip.missing {
-		color: var(--warn);
+		color: var(--accent); /* (Fetchbox is on it, as downloading) */
 	}
 	.chip.downloading {
 		color: var(--accent);

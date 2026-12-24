@@ -7,11 +7,17 @@
 // (Settings asks before an update interrupts them).
 import { tx } from '#lib/i18n/index.svelte.ts';
 
-export const server = $state<{ updatingTo: string | null; restarting: boolean; away: boolean }>({
+export const server = $state<{ updatingTo: string | null; restarting: boolean; away: boolean; automaticSearch: boolean }>({
 	updatingTo: null,
 	restarting: false,
-	away: false
+	away: false,
+	automaticSearch: true // (Search automatically: off, what's missing is looked for only when asked)
 });
+
+/** Whether Fetchbox is looking for something missing by itself: Search automatically is on
+ *  and the item isn't one searched for only when asked (locked, or added while a media server
+ *  had it). Looking for it when it is, Still to get when it isn't. */
+export const looksFor = (askedOnly = false): boolean => server.automaticSearch && !askedOnly;
 
 const EVERY_MS = 10_000;
 const AWAY_EVERY_MS = 3_000; // (while it's away or on its way: back sooner)
@@ -40,7 +46,7 @@ export function bannerText(): string {
 	return '';
 }
 
-type State = { version: string; boot: string; updating_to: string | null; restarting: boolean };
+type State = { version: string; boot: string; updating_to: string | null; restarting: boolean; automatic_search?: boolean };
 
 async function check(): Promise<void> {
 	timer = undefined;
@@ -65,6 +71,7 @@ async function check(): Promise<void> {
 		server.away = false;
 		server.updatingTo = s.updating_to;
 		server.restarting = s.restarting;
+		server.automaticSearch = s.automatic_search ?? true;
 	} catch {
 		// (twice in a row: one missed check is just a hiccup)
 		if (++misses >= 2) server.away = true;

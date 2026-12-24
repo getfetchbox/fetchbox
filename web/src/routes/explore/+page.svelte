@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { artistPhoto, takeArtistPhotos } from '#lib/artistPhotos.svelte.ts';
 	import { sameSearch } from '#lib/sameSearch.ts';
+	import { titleStatus } from '#lib/titleStatus.ts';
 	import Related, { type RelatedPick } from '#lib/Related.svelte';
 	import { modalHistory } from '#lib/modalHistory.svelte.ts';
 	import { loadFound, local } from '#lib/i18n/found.svelte.ts';
@@ -98,12 +99,12 @@
 	const open = (r: S['RequestOut']) => ['pending', 'approved'].includes(r.state);
 	const asked = (k: string, id: number | string | null | undefined) =>
 		mine.find((r) => open(r) && r.kind === k && (k === 'music' ? r.mbid === id : isPlugin(k) ? r.options.ref === id : r.tmdb_id === id));
-	// what a card says, in the words used everywhere (In library, Downloading, In Plex…)
+	// what a card says, in the words used everywhere (Have it, Downloading, In Plex…)
 	function cardState(k: Kind, id: number | string | null | undefined): { label: string; tone: string } | null {
 		const r = asked(k, id);
 		if (r?.state === 'pending') return { label: tx.requested, tone: 'upcoming' };
 		const f = facts.get(`${k}:${id}`);
-		if (f) return f.state;
+		if (f) return titleStatus(f.state);
 		if (k !== 'music' && typeof id === 'number' && server.ids.has(id)) return { label: tx.in_app(server.app), tone: 'inplex' };
 		return null;
 	}
@@ -532,7 +533,7 @@
 				const f = byId.get(id);
 				const r = f && asked(kind, kind === 'music' ? f.mbid : isPlugin(kind) ? f.ref : f.tmdb_id);
 				// (not in the library now: null, once read; before: undefined, the list's word stands)
-				return r?.state === 'pending' ? { label: tx.requested, tone: 'upcoming' } : (f?.state ?? (factsOf === kind ? null : undefined));
+				return r?.state === 'pending' ? { label: tx.requested, tone: 'upcoming' } : (f ? titleStatus(f.state) : factsOf === kind ? null : undefined);
 			}}
 			serverApp={server.app}
 			inServer={(id) => server.ids.has(id)}

@@ -467,7 +467,7 @@ test("a poster's card: its status after its year and rating, the icon alone (its
 	await expect(line).toContainText('2026');
 	const mark = line.locator('.smark.acquired');
 	await expect(mark).toBeVisible();
-	await expect(mark).toHaveAttribute('title', /In library/);
+	await expect(mark).toHaveAttribute('title', /Have it/);
 	expect((await mark.locator('.words').boundingBox())?.width ?? 0).toBeLessThanOrEqual(1);
 	await expect(card(page).locator('.p-body .buttons .smark')).toHaveCount(0);
 });

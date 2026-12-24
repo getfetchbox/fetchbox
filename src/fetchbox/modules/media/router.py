@@ -78,6 +78,11 @@ class WantedOut(_Versioned):
     cutoff_met: bool
     last_search_at: datetime | None
     next_search_at: datetime | None
+    asked_only: bool = Field(
+        default=False,
+        description="Automatic search leaves it alone (locked, or added while a media server "
+        "had it): searched for only when asked",
+    )
 
 
 class SeriesStats(BaseModel):
@@ -85,6 +90,9 @@ class SeriesStats(BaseModel):
     monitored: int
     acquired: int
     missing: int = Field(description="Monitored, aired, no file yet")
+    asked_only: int = Field(
+        default=0, description="Of the missing: searched for only when asked (locked or held)"
+    )
 
 
 class ItemStats(BaseModel):
@@ -92,6 +100,9 @@ class ItemStats(BaseModel):
     monitored: int
     acquired: int
     missing: int = Field(description="Wanted, released, no file yet")
+    asked_only: int = Field(
+        default=0, description="Of the missing: searched for only when asked (locked or held)"
+    )
 
 
 class AlbumStats(BaseModel):
@@ -99,6 +110,9 @@ class AlbumStats(BaseModel):
     monitored: int
     acquired: int
     missing: int = Field(description="Monitored, released, no files yet")
+    asked_only: int = Field(
+        default=0, description="Of the missing: searched for only when asked (locked or held)"
+    )
 
 
 class AboutText(BaseModel):
@@ -952,6 +966,9 @@ class CalendarEntry(BaseModel):
     )
     state: str
     monitored: bool
+    asked_only: bool = Field(
+        default=False, description="Searched for only when asked (locked, or held)"
+    )
     album: str | None = Field(default=None, description="Music: the album (name is the artist)")
     media_kind: str | None = Field(
         default=None, description="An item's media kind (a plugin's, such as comics)"
