@@ -456,6 +456,18 @@ class ExistingLibrary:
 
     # ---- files already in a title's folder ------------------------------------------------
 
+    async def _replaced(
+        self, by_key: dict[tuple[int, int], Any], keys: list[tuple[int, int]]
+    ) -> bool:
+        """These episodes' recorded files are all gone from disk: dropped, and their items in
+        ``by_key`` refreshed (no longer acquired), so the file found is taken in instead."""
+        fresh = {w.id: w for w in await self.library.drop_gone([by_key[k] for k in keys])}
+        if all(w.state == "acquired" for w in fresh.values()):
+            return False
+        for k in keys:
+            by_key[k] = fresh.get(by_key[k].id, by_key[k])
+        return True
+
     async def rescan(self, title_id: str, *, actor: Actor) -> dict[str, Any]:
         """Look in one title's folder for video files Fetchbox doesn't know: those that are
         its episodes (or the movie) count as in the library, where they are. Nothing is
@@ -553,6 +565,9 @@ class ExistingLibrary:
         copies: list[dict[str, Any]] = []
         if title.kind == "movie":
             wanted = (await self.media.wanted_for([title.id])).get(title.id, [])
+            # its file deleted or swapped by hand (a bad copy for a good one): the record of
+            # the gone file dropped, so the one found takes its place
+            wanted = await self.library.drop_gone(wanted)
             have_main = any(w.state == "acquired" for w in wanted)
             biggest = max(size for _, size in new)
             # biggest first: the main version gets the biggest file with no version of its
@@ -586,7 +601,10 @@ class ExistingLibrary:
                 mine = [vitems.get((vid, by_key[k].episode_id)) for k in keys] if vid else []
                 if vid and all(mine):
                     adopted += int(await self.library.adopt(title, dest, p, [w for w in mine if w]))
-                elif all(by_key[k].state == "acquired" for k in keys):
+                elif all(by_key[k].state == "acquired" for k in keys) and not (
+                    # its recorded file gone from disk (replaced by hand): this one instead
+                    await self._replaced(by_key, keys)
+                ):
                     copies.append({"path": p, "resolution": _res(p)})  # a second copy
                 elif await self.library.adopt(title, dest, p, [by_key[k] for k in keys]):
                     adopted += 1

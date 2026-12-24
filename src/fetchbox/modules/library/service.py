@@ -2440,6 +2440,58 @@ class LibraryService:
             )
         return {"renamed": renamed, "failed": failed}
 
+    async def drop_gone(self, items: list[WantedItem]) -> list[WantedItem]:
+        """These items' recorded files, when every one is gone from disk (deleted or
+        replaced by hand; its library folder reachable): the records dropped, the items no
+        longer acquired, so a file found in their place can be taken in. Only called with
+        that file in hand (Rescan), so a file deleted on purpose is never searched for again
+        by itself. Returns the items, refreshed (unchanged when a recorded file is still
+        there, or none is recorded)."""
+        if not items:
+            return items
+        ids = [w.id for w in items]
+        dests = {d.id: d for d in await self.storage.destinations()}
+        async with self.db.sessionmaker() as s:
+            files = list(
+                (
+                    await s.execute(
+                        select(MediaFile)
+                        .join(MediaFileItem, MediaFileItem.media_file_id == MediaFile.id)
+                        .where(MediaFileItem.wanted_item_id.in_(ids))
+                    )
+                ).scalars()
+            )
+            if not files:
+                return items
+            for f in files:
+                d = dests.get(f.destination_id or "")
+                if d is None or d.status == "offline":
+                    return items  # can't tell it's gone
+                where = Path(d.path) / f.relative_path
+                # (its folder there, or its library folder at least: the drive is reachable)
+                if not await asyncio.to_thread(Path(d.path).is_dir):
+                    return items
+                if await asyncio.to_thread(where.exists):
+                    return items  # still there: a real second copy
+            gone = [f.id for f in files]
+            await s.execute(delete(MediaFileItem).where(MediaFileItem.media_file_id.in_(gone)))
+            await s.execute(delete(MediaFile).where(MediaFile.id.in_(gone)))
+            await s.execute(
+                update(WantedItem)
+                .where(WantedItem.id.in_(ids))
+                .values(
+                    state="missing", lock=None, cutoff_met=False, version=WantedItem.version + 1
+                )
+                .execution_options(synchronize_session=False)
+            )
+            for w in items:
+                s.add(HistoryEvent(wanted_item_id=w.id, title_id=w.title_id, type="deleted",
+                                   data={"reason": "replaced on disk"}))  # fmt: skip
+            await s.commit()
+            return list(
+                (await s.execute(select(WantedItem).where(WantedItem.id.in_(ids)))).scalars()
+            )
+
     async def adopt(
         self, title: Title, dest: Destination, rel: str, items: list[WantedItem],
         *, judged: tuple[str, bool] | None = None,

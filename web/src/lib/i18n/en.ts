@@ -2021,7 +2021,7 @@ export const en = {
 	ask_for_a_version: (name: unknown) => `Ask for another version of ${sv(name)}`,
 	pick_a_version: 'Tick at least one version.',
 	also_in: (list: unknown) => `Also in ${sv(list)}`,
-	rescan_copies: (n: number, res: unknown) => `Found a second copy of ${n} in ${sv(res)}: add a ${sv(res)} version to keep both.`,
+	rescan_copies: (n: number, res: unknown) => (n === 1 ? `Found another ${sv(res)} copy: add a ${sv(res)} version to keep both.` : `Found ${n} more ${sv(res)} copies: add a ${sv(res)} version to keep both.`),
 };
 
 /** Every language has every message, with the same parameters. */

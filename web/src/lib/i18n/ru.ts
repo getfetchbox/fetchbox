@@ -2029,7 +2029,7 @@ export const messages: Messages = {
 	ask_for_a_version: (name: unknown) => `Запросить другую версию «${sv(name)}»`,
 	pick_a_version: 'Отметьте хотя бы одну версию.',
 	also_in: (list: unknown) => `Ещё в ${sv(list)}`,
-	rescan_copies: (n: number, res: unknown) => `Найдена вторая копия (${n}) в ${sv(res)}: добавьте версию ${sv(res)}, чтобы оставить обе.`,
+	rescan_copies: (n: number, res: unknown) => (n === 1 ? `Найдена ещё одна копия ${sv(res)}: добавьте версию ${sv(res)}, чтобы оставить обе.` : `Найдено ещё копий ${sv(res)}: ${n}. Добавьте версию ${sv(res)}, чтобы оставить их.`),
 };
 
 // ---- the server's text ----
