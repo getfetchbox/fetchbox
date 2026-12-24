@@ -244,7 +244,7 @@ def test_targets_on_the_defaults_get_found_but_not_taken(tmp_path: Path) -> None
             trimmed = _insert(conn, "notification_target", kind="webhook", name="Few",
                               events=json.dumps(["import.completed"]), settings="{}")  # fmt: skip
         engine.dispose()
-        migrations.upgrade(url)
+        migrations.upgrade(url, "0030_title_sizes_and_refusals")
         with engine.connect() as conn:
             got = dict(conn.exec_driver_sql("SELECT id, events FROM notification_target").all())
         assert json.loads(got[on]) == [*defaults, "search.refused"]
@@ -254,6 +254,39 @@ def test_targets_on_the_defaults_get_found_but_not_taken(tmp_path: Path) -> None
         with engine.connect() as conn:
             got = dict(conn.exec_driver_sql("SELECT id, events FROM notification_target").all())
         assert json.loads(got[on]) == defaults
+    finally:
+        engine.dispose()
+
+
+def test_targets_told_of_failed_imports_are_told_of_refused_copies(tmp_path: Path) -> None:
+    """0049: a notification target told when a download couldn't be imported is told too
+    when one wasn't the copy asked for (import.refused); one that isn't, isn't; going back
+    takes it off again."""
+    import json
+
+    from alembic import command
+
+    url = f"sqlite+aiosqlite:///{(tmp_path / 'refused.db').as_posix()}"
+    migrations.upgrade(url, "0048_cutoff_on_top")
+    engine = create_engine(url.replace("+aiosqlite", ""))
+    try:
+        with engine.begin() as conn:
+            told = _insert(conn, "notification_target", kind="webhook", name="All",
+                           events=json.dumps(["import.completed", "import.failed"]),
+                           settings="{}")  # fmt: skip
+            not_told = _insert(conn, "notification_target", kind="webhook", name="Few",
+                               events=json.dumps(["import.completed"]), settings="{}")  # fmt: skip
+        engine.dispose()
+        migrations.upgrade(url)
+        with engine.connect() as conn:
+            got = dict(conn.exec_driver_sql("SELECT id, events FROM notification_target").all())
+        assert json.loads(got[told]) == ["import.completed", "import.failed", "import.refused"]
+        assert json.loads(got[not_told]) == ["import.completed"]
+        engine.dispose()
+        command.downgrade(migrations.alembic_config(url), "0048_cutoff_on_top")
+        with engine.connect() as conn:
+            got = dict(conn.exec_driver_sql("SELECT id, events FROM notification_target").all())
+        assert json.loads(got[told]) == ["import.completed", "import.failed"]
     finally:
         engine.dispose()
 

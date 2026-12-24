@@ -91,6 +91,7 @@ MESSAGES: dict[str, str] = {
     "download_client.updated": "Download client '{name}' updated",
     "import.completed": "Imported {name} ({year}) to {destination}: {path}",
     "import.failed": "Import of {name} needs attention: {error}",
+    "import.refused": "Didn't import {name}: {why}. Searching for another copy",
     "file.upgraded": "Upgraded {name}: {path}",
     "file.deleted": "Deleted file {path}",
     "storage.offline": "Destination {name} is offline: {message}",

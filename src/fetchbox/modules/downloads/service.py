@@ -1082,13 +1082,16 @@ class DownloadsService:
         *,
         block: bool = True,
         search_soon: bool = True,
+        importing: bool = False,
     ) -> None:
         """Items go back to wanting a file. ``search_soon`` clears ``next_search_at`` so
-        automatic search looks for an alternative release on its next sweep."""
+        automatic search looks for an alternative release on its next sweep. ``importing``:
+        items being imported too (a copy refused at import)."""
         soon: dict[str, Any] = {"next_search_at": None} if search_soon else {}
+        states = ("grabbed", "downloading", *(("importing",) if importing else ()))
         await s.execute(
             update(WantedItem)
-            .where(WantedItem.id.in_(item_ids), WantedItem.state.in_(("grabbed", "downloading")))
+            .where(WantedItem.id.in_(item_ids), WantedItem.state.in_(states))
             # An upgrade's item still has its old file: back to acquired, not missing.
             .values(
                 state=case((WantedItem.lock == "acquired", "acquired"), else_="missing"),
@@ -1676,6 +1679,29 @@ class DownloadsService:
         self.live.pop(d.id, None)
         extra: dict[str, Any] = {"in_library": False} if other else {}
         await self._emit("download.failed", d, name=d.name, error=reason, **extra)
+
+    async def reject_copy(self, download_id: str, reason: str) -> None:
+        """A finished download whose file isn't the copy asked for (the wrong language, cut
+        short): removed from its client with its data, its release blocked, and its items
+        back to wanting a file (an upgrade's keep the file they have), searched again soon."""
+        d = await self.get(download_id)
+        client = self.clients.get(d.client_id or "")
+        if client is not None:
+            with contextlib.suppress(DownloadClientError):
+                await client.remove(d.client_ref, True)
+        async with self.db.sessionmaker() as s:
+            await s.execute(
+                update(Download)
+                .where(Download.id == d.id)
+                .values(status="failed", error=reason, version=Download.version + 1)
+                .execution_options(synchronize_session=False)
+            )
+            grab = await s.get(Grab, d.grab_id)
+            if grab is not None:
+                items = [w.id for w in await self._items(s, grab.id)]
+                await self._release_items(s, items, grab, reason, importing=True)
+            await s.commit()
+        self.live.pop(d.id, None)
 
     async def pause_all(self, *, actor: Actor) -> int:
         n = 0
