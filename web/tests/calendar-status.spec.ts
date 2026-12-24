@@ -56,6 +56,13 @@ for (const [w, h, size] of [[1280, 800, 'computer'], [800, 700, 'narrow window']
 			expect(await colour(name)).toBe(await key(tone));
 		}
 		expect(new Set([await colour('Got It'), await colour('On Its Way'), await colour('Want It')]).size).toBe(3);
+		// the key: each status's words in its icon's colour (the greys: grey)
+		for (const tone of ['ok', 'busy', 'missing', 'upcoming', 'off'] as const) {
+			const k = page.locator(`.legend .key.${tone}`);
+			const [words, icon] = await Promise.all([k.evaluate((el) => getComputedStyle(el).color), key(tone)]);
+			expect(words).toBe(icon);
+		}
+		expect(await key('ok')).not.toBe(await key('upcoming'));
 		// never wider than the screen; a long name cut inside its day
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 		const long = item(page, 'Coming Later');
