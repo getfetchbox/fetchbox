@@ -1956,6 +1956,14 @@
 			transform: translateX(-50%);
 			height: 45%;
 		}
+		/* music: its square cover large (most of the width), the banner taller to fit it
+		   above the words */
+		.hero.square-hero {
+			height: min(33rem, 145vw);
+		}
+		.hero.square-hero .hero-poster {
+			height: 54%;
+		}
 		.row-wrap {
 			margin-bottom: 1.4rem;
 		}
