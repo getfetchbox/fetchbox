@@ -1,6 +1,7 @@
 <script lang="ts">
 	import StatusMark from '#lib/StatusMark.svelte';
 	import type { StatusTone } from '#lib/StatusIcon.svelte';
+	import { titleStatus } from '#lib/titleStatus.ts';
 	import { localUrl } from '#lib/i18n/links.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	// Requests. An admin: everyone's, what's waiting first, grouped (by person, status,
@@ -159,28 +160,8 @@
 		if (r.state === 'removed') return { label: tx.rq_removed, tone: 'muted' };
 		if (r.state === 'done') return { label: tx.rq_ended_still, tone: 'muted' };
 		if (r.available_at && soon(r)) return { label: tx.rq_leaving_soon, tone: 'missing' };
-		return r.title ? titleStatus(r.title) : { label: tx.rq_approved, tone: 'downloading' };
+		return r.title ? { ...titleStatus(r.title), title: true as const } : { label: tx.rq_approved, tone: 'downloading' };
 	}
-	// its title's status, in the words (and the icon) used everywhere, in the app's language
-	// (the server words it in English: Missing episodes, Not out yet…)
-	const NOUNS: Record<string, () => string> = { episodes: () => tx.noun_episodes, albums: () => tx.noun_albums, items: () => tx.noun_items };
-	function titleStatus(t: S['TitleState']): { label: string; tone: string; title: true } {
-		const noun = t.tone === 'missing' ? NOUNS[t.label.split(' ')[1] ?? '']?.() : undefined;
-		const label =
-			t.tone === 'acquired'
-				? tx.chip_in_library
-				: t.tone === 'downloading'
-					? tx.chip_downloading
-					: t.tone === 'unmonitored'
-						? tx.chip_not_monitored
-						: t.tone === 'upcoming'
-							? tx.chip_not_out_yet
-							: noun
-								? tx.chip_missing_some(noun)
-								: tx.chip_missing;
-		return { label, tone: t.tone, title: true };
-	}
-
 	// ---- acting -----------------------------------------------------------------------------
 	async function act(r: R, path: string, body: object = {}) {
 		busy = r.id;
@@ -521,7 +502,8 @@
 		color: var(--ok);
 		border-color: currentColor;
 	}
-	.status.missing {
+	.status.missing,
+	.status.waiting {
 		color: var(--warn);
 		border-color: currentColor;
 	}

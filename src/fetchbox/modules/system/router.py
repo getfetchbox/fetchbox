@@ -66,6 +66,11 @@ class ServerStateOut(BaseModel):
         default=None, description="An update to this version is on its way: back in a moment"
     )
     restarting: bool = Field(default=False, description="Restarting now (a restore, an import)")
+    automatic_search: bool = Field(
+        default=True,
+        description="Search automatically is on: missing items are looked for on a schedule "
+        "(off: only when asked)",
+    )
 
 
 def _presence(request: Request) -> dict[str, tuple[str, float]]:
@@ -86,7 +91,13 @@ async def server_state(request: Request, p: CurrentPrincipal) -> ServerStateOut:
         boot=BOOT,
         updating_to=_updating(request),
         restarting=bool(getattr(request.app.state, "restarting", False)),
+        automatic_search=_automatic(request),
     )
+
+
+def _automatic(request: Request) -> bool:
+    config = getattr(request.app.state, "config", None)
+    return bool(config.current.search.automatic) if config is not None else True
 
 
 class PresenceOut(BaseModel):

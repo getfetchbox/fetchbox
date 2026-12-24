@@ -29,7 +29,8 @@
 	.inplex {
 		color: var(--ok);
 	}
-	.missing {
+	.missing,
+	.waiting {
 		color: var(--warn);
 	}
 	.downloading {

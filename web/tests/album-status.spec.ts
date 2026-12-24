@@ -1,4 +1,4 @@
-// An album of an artist in the library: its own status on its poster (In library, Missing),
+// An album of an artist in the library: its own status on its poster (Have it, Looking for it),
 // not the artist's; one of theirs not wanted, none.
 import { expect, test } from '@playwright/test';
 import { serve } from './app.ts';

@@ -2,8 +2,12 @@
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import type { Title } from './api.ts';
 	import { dayText } from './days.ts';
+	import { looksFor } from './serverWatch.svelte.ts';
 
-	export type Stage = 'acquired' | 'missing' | 'downloading' | 'unmonitored' | 'upcoming';
+	// missing: out, monitored, not here and Fetchbox is looking for it (Looking for it);
+	// waiting: the same, but searched for only when asked (Still to get): Search
+	// automatically is off, or it's locked or held
+	export type Stage = 'acquired' | 'missing' | 'waiting' | 'downloading' | 'unmonitored' | 'upcoming';
 
 	const today = () => new Date().toISOString().slice(0, 10);
 
@@ -14,7 +18,8 @@
 		if (c) {
 			// nothing ticked: In library when files are there anyway (as a movie), else not monitored
 			if (c.monitored === 0) return c.acquired > 0 ? 'acquired' : 'unmonitored';
-			if (c.missing > 0) return 'missing'; // (missing counts only what's out)
+			// (missing counts only what's out) Looking for it while any of them is looked for
+			if (c.missing > 0) return looksFor((c.asked_only ?? 0) >= c.missing) ? 'missing' : 'waiting';
 			// nothing missing: complete, or nothing out yet (monitored, none here, none out)
 			return c.acquired === 0 ? 'upcoming' : 'acquired';
 		}
@@ -24,7 +29,8 @@
 		if (['grabbed', 'downloading', 'importing'].includes(w.state)) return 'downloading';
 		if (w.state === 'acquired') return 'acquired';
 		// a movie before it's out (by when you said to start searching: cinemas, digital, disc)
-		return t.available_from && t.available_from > today() ? 'upcoming' : 'missing';
+		if (t.available_from && t.available_from > today()) return 'upcoming';
+		return looksFor(w.asked_only) ? 'missing' : 'waiting';
 	}
 
 	/** A movie waiting for its digital or disc release with no date known for either: when
@@ -34,7 +40,7 @@
 	}
 
 	/** A show's, artist's or plugin title's counts (a movie has none). */
-	export function counts(t: Title): { acquired: number; monitored: number; missing: number; total: number; noun: string } | null {
+	export function counts(t: Title): { acquired: number; monitored: number; missing: number; asked_only?: number; total: number; noun: string } | null {
 		if (t.kind === 'series' && t.episodes) return { ...t.episodes, total: t.episodes.episodes, noun: tx.noun_episodes };
 		if (t.kind === 'music' && t.albums) return { ...t.albums, total: t.albums.albums, noun: tx.noun_albums };
 		if (t.items) return { ...t.items, total: t.items.items, noun: tx.noun_items };
@@ -56,11 +62,15 @@
 						? tx.chip_not_monitored
 						: stage === 'upcoming'
 							? tx.chip_not_out_yet
-							: c && c.acquired > 0
-							? tx.chip_missing_some(c.noun)
-							: tx.chip_missing;
+							: stage === 'waiting'
+								? c && c.acquired > 0
+									? tx.chip_waiting_some(c.noun)
+									: tx.chip_waiting
+								: c && c.acquired > 0
+									? tx.chip_missing_some(c.noun)
+									: tx.chip_missing;
 		const detail =
-			(stage === 'missing' || stage === 'acquired') && c && c.total > 0
+			(stage === 'missing' || stage === 'waiting' || stage === 'acquired') && c && c.total > 0
 				? tx.of_in_your_library(c.acquired, c.total, c.noun)
 				: stage === 'upcoming' && t.available_from
 					? noHomeDate(t)
@@ -200,7 +210,8 @@
 	.chip.acquired {
 		color: var(--ok);
 	}
-	.chip.missing {
+	.chip.missing,
+	.chip.waiting {
 		color: var(--warn);
 	}
 	.chip.unmonitored {

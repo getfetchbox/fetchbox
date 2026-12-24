@@ -1,5 +1,6 @@
 <script lang="ts">
 	import StatusIcon, { type StatusTone } from '#lib/StatusIcon.svelte';
+	import { looksFor } from '#lib/serverWatch.svelte.ts';
 	import { titleName } from '#lib/i18n/titles.svelte.ts';
 	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '$app/navigation';
@@ -63,21 +64,24 @@
 		if (e.kind === 'item') return [e.episode !== null ? `#${e.episode}` : '', e.episode_name ?? ''].filter(Boolean).join(' ');
 		return e.kind === 'episode' ? `S${pad(e.season)}E${pad(e.episode)}` : RELEASE[e.release ?? ''] ?? '';
 	}
-	// as everywhere: a file there is In library (ticked or not); then Not monitored; a movie
+	// as everywhere: a file there is Have it (ticked or not); then Not monitored; a movie
 	// is out once its "start searching" day comes (a passed cinema date when you wait for
-	// digital is still Not out yet)
+	// digital is still Not out yet); out and not here: Looking for it, or Still to get when
+	// it's searched for only when asked (Search automatically off, locked, held)
 	function tone(e: Entry): string {
 		if (e.state === 'acquired') return 'ok';
 		if (!e.monitored) return 'off';
-		if (['grabbed', 'downloading', 'importing', 'searching'].includes(e.state)) return 'busy';
+		if (['grabbed', 'downloading', 'importing'].includes(e.state)) return 'busy';
 		if (e.kind === 'movie' && e.available_from && e.available_from > today) return 'upcoming';
-		return e.date <= today ? 'missing' : 'upcoming';
+		if (e.date > today) return 'upcoming';
+		return looksFor(e.asked_only) ? 'missing' : 'waiting';
 	}
 	// the legend: each with its status icon (the same everywhere)
 	const TONES: [string, StatusTone, string][] = $derived([
 		['ok', 'acquired', tx.tone_in_library],
 		['busy', 'downloading', tx.tone_downloading],
 		['missing', 'missing', tx.tone_missing],
+		['waiting', 'waiting', tx.tone_waiting],
 		['upcoming', 'upcoming', tx.tone_not_out_yet],
 		['off', 'unmonitored', tx.tone_not_monitored]
 	]);
@@ -127,7 +131,9 @@
 	{/if}
 
 	<div class="legend row small muted">
-		{#each TONES as [t, icon, l] (t)}<span class="key {t}"><StatusIcon tone={icon} />{l}</span>{/each}
+		<!-- (Still to get only when something this month is: with Search automatically on,
+		     it's rare) -->
+		{#each TONES.filter(([t]) => t !== 'waiting' || entries.some((e) => tone(e) === 'waiting')) as [t, icon, l] (t)}<span class="key {t}"><StatusIcon tone={icon} />{l}</span>{/each}
 	</div>
 </main>
 
@@ -222,7 +228,8 @@
 	.busy .mark {
 		color: var(--accent);
 	}
-	.missing .mark {
+	.missing .mark,
+	.waiting .mark {
 		color: var(--warn, #d97706);
 	}
 	.sr {
@@ -250,7 +257,8 @@
 	.busy {
 		border-left-color: var(--accent);
 	}
-	.missing {
+	.missing,
+	.waiting {
 		border-left-color: var(--warn, #d97706);
 	}
 	.upcoming {
@@ -277,7 +285,8 @@
 	.key.busy {
 		color: var(--accent);
 	}
-	.key.missing {
+	.key.missing,
+	.key.waiting {
 		color: var(--warn, #d97706);
 	}
 

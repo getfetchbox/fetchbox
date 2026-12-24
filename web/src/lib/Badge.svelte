@@ -1,20 +1,25 @@
 <script lang="ts">
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { STATE_LABELS } from './api.ts';
+	import { looksFor } from './serverWatch.svelte.ts';
 	import StatusIcon, { type StatusTone } from './StatusIcon.svelte';
 
 	// ``monitored``: whether it's wanted (ticked). Missing means wanted and not here; not
 	// ticked and not here is "Not wanted" (every kind of media alike). ``iconOnly``: just
 	// its icon, its words its tooltip and what a screen reader says (a title page's rows,
 	// kept to one line)
-	let { state, monitored, iconOnly = false }: { state: string; monitored?: boolean; iconOnly?: boolean } = $props();
+	// ``askedOnly``: searched for only when asked (locked, or held): missing, it's Still to
+	// get rather than Looking for it (as everything is with Search automatically off)
+	let { state: given, monitored, askedOnly = false, iconOnly = false }: { state: string; monitored?: boolean; askedOnly?: boolean; iconOnly?: boolean } = $props();
+	const state = $derived(given === 'missing' && monitored !== false && !looksFor(askedOnly) ? 'waiting' : given);
 	const tone: Record<string, string> = {
 		acquired: 'ok',
 		downloading: 'info',
 		grabbed: 'info',
 		importing: 'info',
 		searching: 'info',
-		missing: 'warn'
+		missing: 'warn',
+		waiting: 'warn'
 	};
 	// its status icon (the same everywhere), before its words
 	const icon: Record<string, StatusTone> = {
@@ -22,9 +27,11 @@
 		downloading: 'downloading',
 		grabbed: 'downloading',
 		importing: 'downloading',
-		missing: 'missing'
+		searching: 'missing',
+		missing: 'missing',
+		waiting: 'waiting'
 	};
-	const unwanted = $derived(state === 'missing' && monitored === false);
+	const unwanted = $derived(given === 'missing' && monitored === false);
 </script>
 
 {#if unwanted && iconOnly}<span class="muted small not-wanted" role="img" title={tx.not_monitored} aria-label={tx.not_monitored}><StatusIcon tone="unmonitored" /></span>

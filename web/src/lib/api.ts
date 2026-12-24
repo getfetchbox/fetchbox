@@ -177,6 +177,9 @@ export const STATE_LABELS: Record<string, string> = {
 	get missing() {
 		return tx.state_missing;
 	},
+	get waiting() {
+		return tx.state_waiting;
+	},
 	get searching() {
 		return tx.state_searching;
 	},

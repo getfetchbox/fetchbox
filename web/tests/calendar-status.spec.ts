@@ -18,9 +18,9 @@ const ENTRIES = [
 ];
 // what each says, its icon's shape (StatusIcon's), and its colour (the key's)
 const SAYS: [string, string, string][] = [
-	['Got It', 'In library', 'ok'],
+	['Got It', 'Have it', 'ok'],
 	['On Its Way', 'Downloading', 'busy'],
-	['Want It', 'Missing', 'missing'],
+	['Want It', 'Looking for it', 'missing'],
 	['Coming Later', 'Not out yet', 'upcoming'],
 	['Not Wanted', 'Not monitored', 'off']
 ];

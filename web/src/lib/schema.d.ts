@@ -5848,6 +5848,12 @@ export interface components {
             /** Albums */
             albums: number;
             /**
+             * Asked Only
+             * @description Of the missing: searched for only when asked (locked or held)
+             * @default 0
+             */
+            asked_only: number;
+            /**
              * Missing
              * @description Monitored, released, no files yet
              */
@@ -6176,6 +6182,12 @@ export interface components {
              * @description Music: the album (name is the artist)
              */
             album?: string | null;
+            /**
+             * Asked Only
+             * @description Searched for only when asked (locked, or held)
+             * @default false
+             */
+            asked_only: boolean;
             /**
              * Available From
              * @description Movies: when it counts as out (by its minimum availability); null: now
@@ -8186,6 +8198,12 @@ export interface components {
         ItemStats: {
             /** Acquired */
             acquired: number;
+            /**
+             * Asked Only
+             * @description Of the missing: searched for only when asked (locked or held)
+             * @default 0
+             */
+            asked_only: number;
             /** Items */
             items: number;
             /**
@@ -11871,6 +11889,12 @@ export interface components {
             /** Acquired */
             acquired: number;
             /**
+             * Asked Only
+             * @description Of the missing: searched for only when asked (locked or held)
+             * @default 0
+             */
+            asked_only: number;
+            /**
              * Episodes
              * @description Excluding unmonitored specials
              */
@@ -11892,6 +11916,12 @@ export interface components {
         };
         /** ServerStateOut */
         ServerStateOut: {
+            /**
+             * Automatic Search
+             * @description Search automatically is on: missing items are looked for on a schedule (off: only when asked)
+             * @default true
+             */
+            automatic_search: boolean;
             /**
              * Boot
              * @description This start of the server: a different one means it restarted
@@ -12799,12 +12829,12 @@ export interface components {
         TitleState: {
             /**
              * Label
-             * @description In library, Downloading, Missing, Not out yet…
+             * @description Have it, Downloading, Looking for it, Not out yet…
              */
             label: string;
             /**
              * Tone
-             * @description acquired, downloading, missing, upcoming, unmonitored
+             * @description acquired, downloading, missing (looking for it), waiting (still to get: searched for only when asked), upcoming, unmonitored
              */
             tone: string;
         };
@@ -13687,6 +13717,12 @@ export interface components {
         WantedOut: {
             /** Album Id */
             album_id?: string | null;
+            /**
+             * Asked Only
+             * @description Automatic search leaves it alone (locked, or added while a media server had it): searched for only when asked
+             * @default false
+             */
+            asked_only: boolean;
             /** Cutoff Met */
             cutoff_met: boolean;
             /** Episode Id */
@@ -13731,6 +13767,12 @@ export interface components {
             air_date?: string | null;
             /** Album Id */
             album_id?: string | null;
+            /**
+             * Asked Only
+             * @description Automatic search leaves it alone (locked, or added while a media server had it): searched for only when asked
+             * @default false
+             */
+            asked_only: boolean;
             /** Cutoff Met */
             cutoff_met: boolean;
             /** Episode Id */

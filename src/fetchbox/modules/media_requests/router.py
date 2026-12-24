@@ -699,8 +699,11 @@ async def media_sign_in(body: MediaSignIn, request: Request, response: Response)
 
 
 class TitleState(BaseModel):
-    label: str = Field(description="In library, Downloading, Missing, Not out yet…")
-    tone: str = Field(description="acquired, downloading, missing, upcoming, unmonitored")
+    label: str = Field(description="Have it, Downloading, Looking for it, Not out yet…")
+    tone: str = Field(
+        description="acquired, downloading, missing (looking for it), waiting (still to get: "
+        "searched for only when asked), upcoming, unmonitored"
+    )
 
 
 class RequestOptions(BaseModel):
@@ -802,15 +805,17 @@ class Summary(BaseModel):
     server: str = Field(description="The media server's app (Plex), or empty: requests paused")
 
 
-def _stage(t: Any) -> TitleState:
-    """As the web app's statusOf: what a card says about a title in the library."""
+def _stage(t: Any, automatic: bool = True) -> TitleState:
+    """As the web app's statusOf: what a card says about a title in the library.
+    ``automatic``: Search automatically is on (off: what's missing is Still to get)."""
     c = t.episodes or t.albums or getattr(t, "items", None)
     if c is not None:
         noun = "episodes" if t.episodes else "albums" if t.albums else "items"
         if c.monitored == 0:
             tone = "acquired" if c.acquired > 0 else "unmonitored"
         elif c.missing > 0:
-            tone = "missing"
+            looked_for = automatic and getattr(c, "asked_only", 0) < c.missing
+            tone = "missing" if looked_for else "waiting"
         else:
             tone = "upcoming" if c.acquired == 0 else "acquired"
     else:
@@ -826,12 +831,21 @@ def _stage(t: Any) -> TitleState:
             tone = "acquired"
         else:
             later = t.available_from is not None and t.available_from > date.today()
-            tone = "upcoming" if later else "missing"
-    label = {"acquired": "✓ In library", "downloading": "Downloading",
+            looked_for = automatic and not getattr(w, "asked_only", False)
+            tone = "upcoming" if later else "missing" if looked_for else "waiting"
+    label = {"acquired": "✓ Have it", "downloading": "Downloading",
              "unmonitored": "Not monitored", "upcoming": "Not out yet"}.get(tone)  # fmt: skip
-    if label is None:
-        label = f"Missing {noun}" if c is not None and c.acquired > 0 else "Missing"
+    some = c is not None and c.acquired > 0
+    if label is None and tone == "waiting":
+        label = f"Some {noun} still to get" if some else "Still to get"
+    elif label is None:
+        label = f"Looking for {noun}" if some else "Looking for it"
     return TitleState(label=label, tone=tone)
+
+
+def _automatic(request: Request) -> bool:
+    """Search automatically is on (missing items are looked for on a schedule)."""
+    return bool(request.app.state.config.current.search.automatic)
 
 
 async def _states(request: Request, title_ids: set[str]) -> dict[str, TitleState]:
@@ -845,7 +859,8 @@ async def _states(request: Request, title_ids: set[str]) -> dict[str, TitleState
     media = request.app.state.media
     async with media.db.sessionmaker() as s:
         rows = list((await s.execute(select(Title).where(Title.id.in_(title_ids)))).scalars())
-    return {t.id: _stage(t) for t in await _many(media, rows)}
+    auto = _automatic(request)
+    return {t.id: _stage(t, auto) for t in await _many(media, rows)}
 
 
 async def _versions(
@@ -1180,6 +1195,7 @@ async def library_facts(
     async with media.db.sessionmaker() as s:
         rows = list((await s.execute(select(Title).where(Title.kind == kind))).scalars())
     refs = {r.id: (r.meta or {}).get("ref") for r in rows}  # (a plugin kind's: its id for it)
+    auto = _automatic(request)
     return [
         LibraryFact(
             title_id=t.id,
@@ -1187,7 +1203,7 @@ async def library_facts(
             tmdb_id=t.tmdb_id,
             mbid=t.mbid,
             ref=refs.get(t.id),
-            state=_stage(t),
+            state=_stage(t, auto),
         )
         for t in await _many(media, rows)
     ]

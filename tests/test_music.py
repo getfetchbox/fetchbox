@@ -70,7 +70,7 @@ async def test_add_an_artist(c: httpx.AsyncClient, server: Running) -> None:
     assert r.status_code == 201, r.text
     artist = r.json()
     assert artist["kind"] == "music" and artist["name"] == "Portishead" and artist["year"] == 1991
-    assert artist["albums"] == {"albums": 91, "monitored": 3, "acquired": 0, "missing": 3}
+    assert artist["albums"] == {"albums": 91, "monitored": 3, "acquired": 0, "missing": 3, "asked_only": 0}
     again = await c.post("/music/artists", json={"mbid": ARTIST, "profile_id": profile})
     assert again.status_code == 409
     hit = (await c.get("/music/search", params={"q": "portishead"})).json()[0]

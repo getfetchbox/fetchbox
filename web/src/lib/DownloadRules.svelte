@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { localKind } from '#lib/i18n/serverText.ts';
+	import { server } from '#lib/serverWatch.svelte.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ApiError, del, get, patch, post, type S } from './api.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
@@ -104,6 +105,7 @@
 	const saveRules = () =>
 		act('rules', async () => {
 			await patch('/system/config', { rules, search });
+			if (search) server.automaticSearch = search.automatic; // (statuses follow at once)
 		}, tx.rules_saved);
 
 	// ---- quality profiles ----------------------------------------------------------------
