@@ -2351,6 +2351,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/music/youtube": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Music Youtube
+         * @description An artist or album on YouTube: the video its card plays as it's previewed (their
+         *     best-known song's official video, from Wikidata, found by id: never one of the same
+         *     name) or its YouTube link (their channel, the album's playlist; else a search). Looked
+         *     up once and kept; ``later``: couldn't be now.
+         */
+        get: operations["music_youtube_api_v1_music_youtube_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/naming-templates": {
         parameters: {
             query?: never;
@@ -12916,6 +12939,11 @@ export interface components {
         };
         /** TrendingAlbum */
         TrendingAlbum: {
+            /**
+             * Deezer Id
+             * @description Deezer's id for it (its charts')
+             */
+            deezer_id?: number | null;
             /** Mbid */
             mbid: string;
             /** Name */
@@ -12932,6 +12960,11 @@ export interface components {
             begin_year: number | null;
             /** Country */
             country: string | null;
+            /**
+             * Deezer Id
+             * @description Deezer's id for them (its charts')
+             */
+            deezer_id?: number | null;
             /** Disambiguation */
             disambiguation: string;
             /** In Library */
@@ -13790,6 +13823,30 @@ export interface components {
             state: string;
             /** Year */
             year: number | null;
+        };
+        /** YouTubeOut */
+        YouTubeOut: {
+            /**
+             * Later
+             * @description It couldn't be looked up now (try again later): nothing kept
+             * @default false
+             */
+            later: boolean;
+            /**
+             * Page
+             * @description what=page: its YouTube page, where it's known
+             */
+            page?: string | null;
+            /**
+             * Search
+             * @description A YouTube search for it (the link when there's no page)
+             */
+            search: string;
+            /**
+             * Video
+             * @description what=video: a YouTube video id (the best-known song's) to play
+             */
+            video?: string | null;
         };
         /** ReorderIn */
         fetchbox__modules__downloads__router__ReorderIn: {
@@ -19839,6 +19896,48 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    music_youtube_api_v1_music_youtube_get: {
+        parameters: {
+            query?: {
+                /** @description video: what a card plays; page: the link on its dialog and page */
+                what?: "video" | "page";
+                /** @description The artist's name */
+                artist?: string;
+                artist_mbid?: string;
+                /** @description Deezer's artist id (its charts') */
+                deezer_artist?: number;
+                /** @description An album's name: it, not the artist */
+                album?: string;
+                album_mbid?: string;
+                /** @description Deezer's album id (its charts') */
+                deezer_album?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YouTubeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

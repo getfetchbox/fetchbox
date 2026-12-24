@@ -17,12 +17,14 @@ class TrendingArtist(BaseModel):
     disambiguation: str
     begin_year: int | None
     in_library: str | None
+    deezer_id: int | None = Field(None, description="Deezer's id for them (its charts')")
 
 
 class TrendingAlbum(BaseModel):
     mbid: str
     name: str
     year: int | None = None
+    deezer_id: int | None = Field(None, description="Deezer's id for it (its charts')")
 
 
 class TrendingHit(BaseModel):

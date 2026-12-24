@@ -18,10 +18,11 @@ SABnzbd? It works with those too.
 What it does:
 
 - **Explore:** the Add page opens on a banner of what's big right now and rows to browse:
-  trending, popular on each streaming service, in cinemas, coming soon, top rated, more like
-  what you watched lately, and what's missing from a film series you've started. Genre and
-  mood tiles (cozy, funny, ...) go on as far as you scroll, music has its charts, genres
-  and moods, and a poster's trailer plays right there.
+  what's in your library, trending, popular on each streaming service, in cinemas, coming
+  soon, top rated, more like what you watched lately, and what's missing from a film series
+  you've started. Genre and mood tiles (cozy, funny, ...) go on as far as you scroll, music
+  has its charts, genres and moods, and a poster's trailer plays right there (an album's or
+  artist's best-known song, its video from YouTube).
 - **Discover people:** search finds actors, directors and writers as well as titles. Each
   one's page, also a click away from any cast, shows what's in your library with them and
   everything they acted in, directed or created, ready to add.
