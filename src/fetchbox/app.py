@@ -229,6 +229,9 @@ def create_app(
 
         app.state.covers = music.covers = Covers(settings.data_dir / "covers")  # (kept)
         app.state.pictures = Pictures(settings.data_dir / "pictures")  # (chosen ones, kept)
+        from fetchbox.modules.media.youtube import MusicVideos
+
+        app.state.music_videos = MusicVideos(settings.data_dir / "youtube", music)  # (kept)
         from fetchbox.modules.media.adding import Adds
 
         adds = Adds(jobs, media, music)  # adding any kind of title in the background

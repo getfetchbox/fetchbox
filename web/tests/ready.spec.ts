@@ -164,8 +164,10 @@ test('a title removed since the rows were read: no "In library", and its arrow i
 		titles: { items: [{ id: 't-owned', kind: 'movie', tmdb_id: 202, name: 'Owned Film', wanted: [{ state: 'acquired', monitored: true }], episodes: null, albums: null, items: null, available_from: null }], next_cursor: null }
 	});
 	await page.goto('/add');
-	await expect(card(page, 'Owned Film').locator('.chip.acquired')).toHaveCount(1);
-	await expect(card(page, 'Owned Film').locator('.ready')).toHaveCount(0);
+	// (the rows' cards: the owned one is in "In your library" too, first)
+	const trending = page.locator('section.row-wrap[aria-label="Trending this week"]');
+	await expect(trending.locator('.card', { hasText: 'Owned Film' }).locator('.chip.acquired')).toHaveCount(1);
+	await expect(trending.locator('.card', { hasText: 'Owned Film' }).locator('.ready')).toHaveCount(0);
 	const gone = card(page, 'Removed Film');
 	await expect(gone.locator('.ready')).toHaveCount(1);
 	await expect(gone.locator('.chip')).toHaveCount(0);

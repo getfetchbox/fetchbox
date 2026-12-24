@@ -52,6 +52,7 @@ class ChartAlbum:
     cover: str | None  # 500 px
     big: str | None  # 1000 px
     artist_id: int = 0  # (Deezer's; 0: not said)
+    id: int = 0  # the album's own (Deezer's; 0: not said)
 
 
 @dataclass(frozen=True)
@@ -91,6 +92,12 @@ def _picture(d: dict[str, Any], field: str) -> str | None:
     # ".../artist//1000x1000-...")
     ok = isinstance(url, str) and url.startswith("https://") and "//" not in url[8:]
     return url if ok else None
+
+
+def _id(x: Any) -> int:
+    """A Deezer object's id (0: none)."""
+    v = x.get("id") if isinstance(x, dict) else None
+    return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else 0
 
 
 def _artist(x: dict[str, Any]) -> Artist:
@@ -222,7 +229,8 @@ class Deezer:
                                       kind=str(x.get("record_type") or "album"),
                                       cover=_picture(x, "cover_big"),
                                       big=_picture(x, "cover_xl"),
-                                      artist_id=aid if isinstance(aid, int) else 0))  # fmt: skip
+                                      artist_id=aid if isinstance(aid, int) else 0,
+                                      id=_id(x)))  # fmt: skip
         return out
 
     async def radio_artists(self, genre: int, radios: int = 4) -> list[tuple[int, str]]:
@@ -258,7 +266,8 @@ class Deezer:
             if artist_name and title:
                 out.setdefault(_key(artist_name, plain(title)), ChartAlbum(
                     title=title, artist=artist_name, kind="album",
-                    cover=_picture(al, "cover_big"), big=_picture(al, "cover_xl")))  # fmt: skip
+                    cover=_picture(al, "cover_big"), big=_picture(al, "cover_xl"),
+                    artist_id=_id(x.get("artist") or {}), id=_id(al)))  # fmt: skip
         return list(out.values())
 
     async def albums_in(
@@ -281,7 +290,7 @@ class Deezer:
             out.setdefault(_key(name, plain(title)), ChartAlbum(
                 title=title, artist=name, kind=str(x.get("record_type") or "album"),
                 cover=_picture(x, "cover_big"), big=_picture(x, "cover_xl"),
-                artist_id=int(artist)))  # fmt: skip
+                artist_id=int(artist), id=_id(x)))  # fmt: skip
             if len(out) >= limit:
                 break
         return list(out.values())

@@ -38,6 +38,7 @@
 	import { statusOf } from '#lib/PosterCard.svelte';
 	import Related, { type RelatedPick } from '#lib/Related.svelte';
 	import { loadTitles } from '#lib/libraryIndex.ts';
+	import { loadAsked, loadLeaving, sortTitles, storedSort, timeLeftOf } from '#lib/librarySort.ts';
 
 	let { embedded = null }: { embedded?: AddEmbed | null } = $props();
 	// Back closes the dialog (not the page); going to a title's page from it replaces it
@@ -194,6 +195,18 @@
 	// each one's state, for its card (In library, Missing, Downloading, Not monitored)
 	let titles = $state(new Map<string, Title>());
 	let titlesRead = $state(false);
+	// "In your library", the first of Popular's rows: this type's titles as the Library page
+	// lists them (its Sort, this device's; leaving soonest: by when each is deleted)
+	const sortNow = storedSort();
+	let leaveTimes = $state<((t: Title) => number) | null>(null);
+	$effect(() => {
+		if (sortNow !== 'left') return;
+		Promise.all([loadAsked(), loadLeaving()]).then(([a, m]) => (leaveTimes = timeLeftOf(a, m)));
+	});
+	const libraryOf = (k: string) =>
+		sortNow === 'left' && !leaveTimes
+			? []
+			: sortTitles([...titles.values()].filter((t) => t.kind === k), sortNow, leaveTimes ?? (() => 0));
 	const status = (id: string) => {
 		const t = titles.get(id);
 		return t ? statusOf(t) : { label: tx.chip_in_library, tone: 'acquired' as const, detail: '' };
@@ -413,6 +426,35 @@
 		if (!pending) viewing = null; // the Add dialog closed: so do the slides
 	});
 	const rel = $derived(pending?.kind === 'music' ? pending.release : undefined);
+	// Music's YouTube link (beside MusicBrainz's): the artist's channel, the album's playlist
+	// on YouTube, a song's search; a YouTube search for it until the server says (or when
+	// there's none known)
+	const youtubeAsk = $derived.by((): Record<string, string> | null => {
+		const p = pending;
+		if (p?.kind !== 'music') return null;
+		const r = p.release;
+		if (r) {
+			if (!r.pick) return null;
+			if (r.what === 'song') return { artist: r.pick.artist, album: r.pick.title ?? r.name };
+			return { artist: r.pick.artist, artist_mbid: r.pick.artist_mbid, album: r.pick.album, album_mbid: r.pick.album_mbid };
+		}
+		return p.a.mbid ? { artist: p.a.name, artist_mbid: p.a.mbid } : null;
+	});
+	let youtubeFound = $state<{ ask: string; url: string } | null>(null);
+	$effect(() => {
+		const ask = youtubeAsk;
+		if (!ask) return;
+		const key = JSON.stringify(ask);
+		get<S['YouTubeOut']>('/music/youtube', { what: 'page', ...ask })
+			.then((r) => (youtubeFound = { ask: key, url: r.page ?? r.search }))
+			.catch(() => {});
+	});
+	const youtubeLink = $derived.by(() => {
+		const ask = youtubeAsk;
+		if (!ask) return null;
+		if (youtubeFound?.ask === JSON.stringify(ask)) return youtubeFound.url;
+		return 'https://www.youtube.com/results?search_query=' + encodeURIComponent([ask.artist, ask.album].filter(Boolean).join(' ')).replace(/%20/g, '+');
+	});
 	const headPicture = $derived.by((): string | null => {
 		if (!pending) return null;
 		if (pending.kind !== 'music') return local(pending.r)?.poster_url || pending.r.poster_url || null;
@@ -954,6 +996,7 @@
 							{@const ready = rel.what === 'album' ? albumMark(rel.artist, rel.name) : null}
 							<div class="links">
 								<a class="small verify" href="https://musicbrainz.org/release-group/{rel.pick.album_mbid}" target="_blank" rel="noreferrer">{tx.check_it_on_musicbrainz}</a>
+								{#if youtubeLink}<a class="small youtube" href={localUrl(youtubeLink)} target="_blank" rel="noreferrer">YouTube ↗</a>{/if}
 								{#if rel.pick.have === 'album' || rel.pick.have === 'song'}
 									<span class="small"><StatusMark tone="acquired" label={tx.chip_in_library} icon /></span>
 								{:else if rel.pick.have === 'wanted'}
@@ -964,7 +1007,10 @@
 							</div>
 						{/if}
 					{:else if pending.kind === 'music'}
-						<a class="small verify" href="https://musicbrainz.org/artist/{pending.a.mbid}" target="_blank" rel="noreferrer">{tx.check_it_on_musicbrainz}</a>
+						<div class="links">
+							<a class="small verify" href="https://musicbrainz.org/artist/{pending.a.mbid}" target="_blank" rel="noreferrer">{tx.check_it_on_musicbrainz}</a>
+							{#if youtubeLink}<a class="small youtube" href={localUrl(youtubeLink)} target="_blank" rel="noreferrer">YouTube ↗</a>{/if}
+						</div>
 					{:else}
 						<div class="links">
 							<!-- its trailer, played over the dialog (Ctrl, ⌘ or the middle button: a tab) -->
@@ -1394,6 +1440,7 @@
 			statusOf={statusHere}
 			serverApp={server.app}
 			inServer={(id) => inServer(kind, id)}
+			library={libraryOf(kind)}
 			onpick={pickTitle}
 			onsearch={(text) => {
 				q = text;

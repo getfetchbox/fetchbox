@@ -9,6 +9,7 @@
 	import { ApiError, get, type Download, type S, type Title } from '#lib/api.ts';
 	import { libraryKept } from '#lib/libraryKept.ts';
 	import { loadTitles } from '#lib/libraryIndex.ts';
+	import { loadAsked as askedNow, loadLeaving, sortTitles, storeSort, storedSort, timeLeftOf, type Asked, type LibrarySort } from '#lib/librarySort.ts';
 
 	// (as it was last: shown at once coming back, so you're put back where you were)
 	let titles = $state<Title[] | null>(libraryKept.titles);
@@ -35,7 +36,7 @@
 	});
 
 	// Sort and poster size: remembered on this device
-	type Sort = 'added' | 'name' | 'year' | 'left';
+	type Sort = LibrarySort;
 	type Size = 's' | 'm' | 'l';
 	const stored = (k: string, fallback: string) => {
 		try {
@@ -44,11 +45,11 @@
 			return fallback;
 		}
 	};
-	let sort = $state<Sort>(stored('fb-library-sort', 'added') as Sort);
+	let sort = $state<Sort>(storedSort());
 	let size = $state<Size>(stored('fb-library-size', 'm') as Size);
 	$effect(() => {
+		storeSort(sort);
 		try {
-			localStorage.setItem('fb-library-sort', sort);
 			localStorage.setItem('fb-library-size', size);
 		} catch {
 			// no storage: it just isn't remembered
@@ -76,21 +77,9 @@
 	}
 	// What friends and family asked for (approved): whose, and how long it's kept. A title is
 	// kept until the last of its requests ends (or for good).
-	type Asked = { who: string[]; until: number | null; forever: boolean; watched: boolean };
 	let asked = $state(new Map<string, Asked>());
 	async function loadAsked() {
-		const rows = await get<S['RequestOut'][]>('/requests', { state: 'approved' }).catch(() => [] as S['RequestOut'][]);
-		const out = new Map<string, Asked>();
-		for (const r of rows) {
-			if (!r.title_id || r.owned_before) continue;
-			const a = out.get(r.title_id) ?? { who: [], until: null, forever: false, watched: false };
-			if (!a.who.includes(r.user)) a.who.push(r.user);
-			if (r.keep === 'forever') a.forever = true;
-			else if (r.expires_at) a.until = Math.max(a.until ?? 0, Date.parse(r.expires_at));
-			else if (r.keep === 'watched') a.watched = true;
-			out.set(r.title_id, a);
-		}
-		asked = out;
+		asked = await askedNow();
 	}
 	// Titles you keep only for a while (until watched, some days): when the first of each
 	// is deleted
@@ -98,11 +87,11 @@
 	// and those whose files it deleted, every one: watched (or their days up), not kept
 	let gone = $state(new Map<string, boolean>());
 	async function loadMine() {
-		const [rows, done] = await Promise.all([
-			get<S['LeavingOut'][]>('/keep/leaving').catch(() => [] as S['LeavingOut'][]),
+		const [leavingAt, done] = await Promise.all([
+			loadLeaving(),
 			get<S['NotKeptOut'][]>('/keep/not-kept').catch(() => [] as S['NotKeptOut'][])
 		]);
-		mine = new Map(rows.map((r) => [r.title_id, Date.parse(r.expires_at)]));
+		mine = leavingAt;
 		gone = new Map(done.map((r) => [r.title_id, r.watched]));
 	}
 	const goneNote = (t: Title) => (gone.has(t.id) ? (gone.get(t.id) ? tx.watched_not_kept : tx.not_kept) : '');
@@ -155,16 +144,10 @@
 
 	const inTab = (t: Title) => !tab || t.kind === tab;
 	// soonest to leave first; then until watched; kept and not requested last
-	const timeLeft = (t: Title) => {
-		const a = asked.get(t.id);
-		const own = mine.get(t.id) ?? Number.MAX_SAFE_INTEGER;
-		if (!a || a.forever) return own;
-		return Math.min(own, a.until !== null && !a.watched ? a.until : Number.MAX_SAFE_INTEGER - 1);
-	};
+	const timeLeft = $derived(timeLeftOf(asked, mine));
 	const leavingSoon = $derived((titles ?? []).filter((t) => inTab(t) && leaving(t)).sort((a, b) => timeLeft(a) - timeLeft(b)));
-	const byName = (a: Title, b: Title) => (a.sort_name || a.name).localeCompare(b.sort_name || b.name);
 	const shown = $derived(
-		(titles ?? [])
+		sortTitles((titles ?? [])
 			.filter((t) => {
 				const s = stage(t);
 				if (filter && !`${t.name} ${titleName(t)} ${t.year ?? ''}`.toLowerCase().includes(filter.toLowerCase())) return false;
@@ -177,16 +160,7 @@
 				if (show === 'requested') return asked.has(t.id);
 				if (show === 'leaving') return leaving(t);
 				return true;
-			})
-			.sort((a, b) =>
-				sort === 'left'
-					? timeLeft(a) - timeLeft(b) || byName(a, b)
-					: sort === 'name'
-						? byName(a, b)
-						: sort === 'year'
-							? (b.year ?? 0) - (a.year ?? 0) || byName(a, b)
-							: b.added_at.localeCompare(a.added_at)
-			)
+			}), sort, timeLeft)
 	);
 
 	// Shelves above the grid (when nothing is filtered): what's new, what's coming down,

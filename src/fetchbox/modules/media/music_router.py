@@ -420,6 +420,50 @@ async def album_cover(
                     headers={"Cache-Control": "private, max-age=2592000"})  # fmt: skip
 
 
+class YouTubeOut(BaseModel):
+    video: str | None = Field(
+        None, description="what=video: a YouTube video id (the best-known song's) to play"
+    )
+    page: str | None = Field(None, description="what=page: its YouTube page, where it's known")
+    search: str = Field(description="A YouTube search for it (the link when there's no page)")
+    later: bool = Field(
+        False, description="It couldn't be looked up now (try again later): nothing kept"
+    )
+
+
+@router.get(
+    "/music/youtube",
+    response_model=YouTubeOut,
+    dependencies=[Depends(authenticated())],  # (anyone signed in: Discover previews them too)
+)
+async def music_youtube(
+    request: Request,
+    what: Literal["video", "page"] = Query(
+        "video", description="video: what a card plays; page: the link on its dialog and page"
+    ),
+    artist: str = Query("", max_length=300, description="The artist's name"),
+    artist_mbid: str = Query("", pattern=f"^(|{MBID.pattern.strip('^$')})$"),
+    deezer_artist: int = Query(0, ge=0, description="Deezer's artist id (its charts')"),
+    album: str = Query("", max_length=300, description="An album's name: it, not the artist"),
+    album_mbid: str = Query("", pattern=f"^(|{MBID.pattern.strip('^$')})$"),
+    deezer_album: int = Query(0, ge=0, description="Deezer's album id (its charts')"),
+) -> YouTubeOut:
+    """An artist or album on YouTube: the video its card plays as it's previewed (their
+    best-known song's official video, from Wikidata, found by id: never one of the same
+    name) or its YouTube link (their channel, the album's playlist; else a search). Looked
+    up once and kept; ``later``: couldn't be now."""
+    from fetchbox.modules.media.youtube import Found, Music
+
+    m = Music(artist=artist.strip(), artist_mbid=artist_mbid, deezer_artist=deezer_artist,
+              album=album.strip(), album_mbid=album_mbid, deezer_album=deezer_album)  # fmt: skip
+    if not (m.artist_mbid or m.deezer_artist or m.album_mbid or m.deezer_album):  # (a search)
+        found = Found(search=m.search())
+    else:
+        videos = request.app.state.music_videos
+        found = await (videos.video(m) if what == "video" else videos.page(m))
+    return YouTubeOut(video=found.video, page=found.page, search=found.search, later=found.later)
+
+
 @router.get("/music/find", response_model=MusicFound, dependencies=_read)
 async def find_music(request: Request, q: str = Query(min_length=1, max_length=200)) -> MusicFound:
     """Songs, albums and artists: songs and albums from Deezer (popular first, with

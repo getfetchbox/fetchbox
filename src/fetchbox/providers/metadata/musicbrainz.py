@@ -68,14 +68,28 @@ def deezer_artists(e: dict[str, Any]) -> list[int]:
     return list(dict.fromkeys(ids))
 
 
+_CHANNEL = r"https?://(?:www\.|m\.)?youtube\.com/(?:channel/|user/|c/|@)[^/?#\s]+/?$"
+
+
+def youtube_channel(e: dict[str, Any]) -> str | None:
+    """The YouTube channel MusicBrainz links an artist to (their own, by MusicBrainz's say),
+    or None."""
+    for r in e.get("relations") or []:
+        url = str((r.get("url") or {}).get("resource") or "")
+        if re.match(_CHANNEL, url):
+            return url.replace("http://", "https://", 1).replace("//m.", "//www.", 1)
+    return None
+
+
 @dataclass
 class ArtistLinks:
     """What MusicBrainz links an artist to: their Wikidata item, picture on Wikimedia
-    Commons and Deezer artists."""
+    Commons, Deezer artists and YouTube channel."""
 
     wikidata: str | None = None
     commons: str | None = None
     deezer: list[int] = field(default_factory=list)
+    youtube: str | None = None  # their YouTube channel
 
 
 BUSY = "MusicBrainz is busy right now: try again in a minute"
@@ -277,7 +291,7 @@ class MusicBrainzClient:
         """The artist's Wikidata item, picture on Wikimedia Commons and Deezer artists,
         where linked."""
         d = await self._get(f"/artist/{artist_id}", inc="url-rels")
-        return ArtistLinks(wikidata_of(d), commons_image(d), deezer_artists(d))
+        return ArtistLinks(wikidata_of(d), commons_image(d), deezer_artists(d), youtube_channel(d))
 
     async def deezer_owners(self, ids: list[int]) -> dict[int, list[str]]:
         """The MusicBrainz artists each Deezer artist is linked to, by MusicBrainz (its

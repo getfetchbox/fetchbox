@@ -17554,6 +17554,18 @@
    },
    "TrendingAlbum": {
     "properties": {
+     "deezer_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Deezer's id for it (its charts')",
+      "title": "Deezer Id"
+     },
      "mbid": {
       "title": "Mbid",
       "type": "string"
@@ -17605,6 +17617,18 @@
        }
       ],
       "title": "Country"
+     },
+     "deezer_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Deezer's id for them (its charts')",
+      "title": "Deezer Id"
      },
      "disambiguation": {
       "title": "Disambiguation",
@@ -19818,6 +19842,50 @@
     "title": "WatchlistTitle",
     "type": "object"
    },
+   "YouTubeOut": {
+    "properties": {
+     "later": {
+      "default": false,
+      "description": "It couldn't be looked up now (try again later): nothing kept",
+      "title": "Later",
+      "type": "boolean"
+     },
+     "page": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "what=page: its YouTube page, where it's known",
+      "title": "Page"
+     },
+     "search": {
+      "description": "A YouTube search for it (the link when there's no page)",
+      "title": "Search",
+      "type": "string"
+     },
+     "video": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "what=video: a YouTube video id (the best-known song's) to play",
+      "title": "Video"
+     }
+    },
+    "required": [
+     "search"
+    ],
+    "title": "YouTubeOut",
+    "type": "object"
+   },
    "fetchbox__modules__downloads__router__ReorderIn": {
     "properties": {
      "ids": {
@@ -19974,7 +20042,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.21.50"
+  "version": "0.21.51"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -30246,6 +30314,141 @@
      }
     ],
     "summary": "Want Music Later",
+    "tags": [
+     "music"
+    ]
+   }
+  },
+  "/api/v1/music/youtube": {
+   "get": {
+    "description": "An artist or album on YouTube: the video its card plays as it's previewed (their\nbest-known song's official video, from Wikidata, found by id: never one of the same\nname) or its YouTube link (their channel, the album's playlist; else a search). Looked\nup once and kept; ``later``: couldn't be now.",
+    "operationId": "music_youtube_api_v1_music_youtube_get",
+    "parameters": [
+     {
+      "description": "video: what a card plays; page: the link on its dialog and page",
+      "in": "query",
+      "name": "what",
+      "required": false,
+      "schema": {
+       "default": "video",
+       "description": "video: what a card plays; page: the link on its dialog and page",
+       "enum": [
+        "video",
+        "page"
+       ],
+       "title": "What",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The artist's name",
+      "in": "query",
+      "name": "artist",
+      "required": false,
+      "schema": {
+       "default": "",
+       "description": "The artist's name",
+       "maxLength": 300,
+       "title": "Artist",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "artist_mbid",
+      "required": false,
+      "schema": {
+       "default": "",
+       "pattern": "^(|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
+       "title": "Artist Mbid",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Deezer's artist id (its charts')",
+      "in": "query",
+      "name": "deezer_artist",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "description": "Deezer's artist id (its charts')",
+       "minimum": 0,
+       "title": "Deezer Artist",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "An album's name: it, not the artist",
+      "in": "query",
+      "name": "album",
+      "required": false,
+      "schema": {
+       "default": "",
+       "description": "An album's name: it, not the artist",
+       "maxLength": 300,
+       "title": "Album",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "album_mbid",
+      "required": false,
+      "schema": {
+       "default": "",
+       "pattern": "^(|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
+       "title": "Album Mbid",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Deezer's album id (its charts')",
+      "in": "query",
+      "name": "deezer_album",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "description": "Deezer's album id (its charts')",
+       "minimum": 0,
+       "title": "Deezer Album",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/YouTubeOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Music Youtube",
     "tags": [
      "music"
     ]

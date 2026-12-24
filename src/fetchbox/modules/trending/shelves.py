@@ -232,8 +232,8 @@ class Shelves:
             poster_url=a.cover, backdrop_url=a.big,
             artist=TrendingArtist(mbid="", name=a.artist, sort_name=a.artist, type=None,
                                   country=None, disambiguation="", begin_year=None,
-                                  in_library=None),
-            album=TrendingAlbum(mbid="", name=name),
+                                  in_library=None, deezer_id=a.artist_id or None),
+            album=TrendingAlbum(mbid="", name=name, deezer_id=a.id or None),
         )  # fmt: skip
 
     async def _listened(self, range_: str) -> list[ShelfItem]:

@@ -64,6 +64,7 @@ def _no_internet_for_metadata() -> Iterator[None]:
     """Without a TMDB key Fetchbox asks TVmaze and Wikidata: in tests, a fake of them (a
     test can still give discovery its own transport)."""
     from fetchbox.modules.media.covers import Copies
+    from fetchbox.modules.media.youtube import MusicVideos
     from fetchbox.providers.metadata.deezer import Deezer
     from fetchbox.providers.metadata.open import OpenProvider
     from tests.fake_open import FakeOpen
@@ -75,10 +76,13 @@ def _no_internet_for_metadata() -> Iterator[None]:
     )
     # the internet for the pictures Fetchbox keeps (albums' covers, chosen ones): none there
     Copies.default_transport = httpx.MockTransport(lambda _r: httpx.Response(404))
+    # YouTube's oEmbed (is a music video still there?): none is
+    MusicVideos.oembed_transport = httpx.MockTransport(lambda _r: httpx.Response(404))
     yield
     OpenProvider.default_transport = None
     Deezer.default_transport = None
     Copies.default_transport = None
+    MusicVideos.oembed_transport = None
 
 
 @asynccontextmanager

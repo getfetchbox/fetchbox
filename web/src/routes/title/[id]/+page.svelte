@@ -134,6 +134,18 @@
 	let backdrop = $state<string | null>(null);
 	// From TMDB too: tagline, rating, certification, cast, trailer, season posters
 	let playing = $state<S['Video'][] | null>(null); // the trailers shown over the page (the title's, or a season's)
+	// an artist's YouTube link (where a film's Trailer is): their channel, else a search
+	let youtube = $state<{ id: string; url: string } | null>(null);
+	let youtubeAsked = ''; // (once a title: its page is read again every few seconds)
+	$effect(() => {
+		const t = title;
+		if (t?.kind !== 'music' || youtubeAsked === t.id) return;
+		const id = (youtubeAsked = t.id);
+		const ask = { what: 'page', artist: t.name, artist_mbid: t.mbid ?? '' };
+		get<S['YouTubeOut']>('/music/youtube', ask)
+			.then((r) => (youtube = { id, url: r.page ?? r.search }))
+			.catch(() => {});
+	});
 	let extra = $state<{ tagline?: string | null; rating?: number | null; certification?: string | null; cast: S['CastMember'][]; trailer_url?: string | null; trailers?: S['Video'][]; credits?: S['Credit'][] }>({ cast: [] });
 	let seasonPosters = $state<Record<number, string>>({});
 	let seasonTrailers = $state<Record<number, S['Video'][]>>({}); // each season's (its ▶)
@@ -1533,6 +1545,7 @@
 					{@const watching = !!watchAt && !!title.albums && title.albums.acquired > 0 && !title.albums.missing}
 					<div class="row actions">
 						{#if watching}{@render plex()}{/if}
+						{#if youtube?.id === title.id}<a class="button" href={localUrl(youtube.url)} target="_blank" rel="noreferrer">YouTube ↗</a>{/if}
 						<!-- searching: a button of its own, in front of the menu (every title page) -->
 						<span class="search-and-menu"><button type="button" class="search-btn" onclick={searchNow} disabled={!!busy || !title.albums?.missing} title={title.albums?.missing ? tx.every_monitored_released_album_still_to : tx.nothing_missing}>{tx.search_missing}</button>
 						<details class="more" bind:open={menuOpen}>

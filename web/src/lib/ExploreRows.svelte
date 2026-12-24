@@ -29,7 +29,8 @@
 	// people read most; a preview says what it is. A tap or click opens Add's (Explore's)
 	// dialog, or the title's page when it's in the library. None to show: onunavailable,
 	// and Trending's list stays.
-	import { ApiError, get, type S } from './api.ts';
+	import { ApiError, get, type S, type Title } from './api.ts';
+	import { shownPoster } from '#lib/i18n/titles.svelte.ts';
 	import { i18n, tx } from '#lib/i18n/index.svelte.ts';
 	import { srv } from '#lib/i18n/serverText.ts';
 	import { loadFound, local } from '#lib/i18n/found.svelte.ts';
@@ -60,6 +61,7 @@
 		statusOf = () => undefined,
 		inServer = () => false,
 		serverApp = '',
+		library = [],
 		onpick,
 		onunavailable
 	}: {
@@ -72,6 +74,9 @@
 		statusOf?: (titleId: string) => { label: string; tone: string } | null | undefined;
 		inServer?: (tmdbId: number, kind?: string) => boolean;
 		serverApp?: string;
+		// what's in the library of this type, as the Library page shows it (its order): the
+		// first row, "In your library" (Add's; none elsewhere)
+		library?: Title[];
 		onpick: (p: Pick) => void;
 		onunavailable: () => void;
 	} = $props();
@@ -80,6 +85,16 @@
 	// (a person's rows have movies and shows together: a show and a movie may share a number)
 	const fromVideo = (i: Video): Item => ({ key: `${i.kind}:${i.tmdb_id}`, video: i, shelf: null });
 	const fromShelf = (i: Shelf): Item => ({ key: i.key, video: null, shelf: i });
+	// a library title, as a card like the rows' (its picture as the Library shows it): a
+	// movie or show (its trailer), an artist (their best-known song), a plugin's title
+	function fromTitle(t: Title): Item {
+		const poster_url = shownPoster(t) ?? null;
+		if ((t.kind === 'movie' || t.kind === 'series') && t.tmdb_id)
+			return { key: `lib:${t.id}`, video: { kind: t.kind, tmdb_id: t.tmdb_id, name: t.name, overview: t.overview, poster_url, year: t.year, title_id: t.id, original_language: t.original_language ?? null, original_name: t.original_name ?? null }, shelf: null };
+		const artist = t.kind === 'music' ? { mbid: t.mbid ?? '', name: t.name, sort_name: t.sort_name, type: null, country: null, disambiguation: '', begin_year: null, in_library: t.id } : null;
+		return { key: `lib:${t.id}`, video: null, shelf: { key: `lib:${t.id}`, name: t.name, year: t.year, byline: '', overview: t.overview, poster_url, title_id: t.id, artist } };
+	}
+	const libraryRow = $derived(person ? [] : library.map(fromTitle));
 	function videoRowName(r: S['ExploreRow'], source: string): string {
 		switch (r.key) {
 			case 'trending':
@@ -520,6 +535,7 @@
 	// the rows; asked here only when it couldn't tell)
 	$effect(() => {
 		if (hero?.video && hero.video.has_trailer == null) void trailersOf(hero);
+		else if (hero && playsMusic(hero)) void trailersOf(hero);
 	});
 	const heroTrailer = (i: Item) => (i.video?.has_trailer ?? hasTrailer[trailerKey(i)]) && !(trailerKey(i) in offYouTube);
 	// "2026 · ★ 7.4 · Action, Adventure"; music: the artist; a book: its author and year
@@ -584,20 +600,51 @@
 	let hasTrailer = $state<Record<string, boolean>>({});
 	// titles whose trailer plays only on YouTube itself: its video id
 	let offYouTube = $state<Record<string, string>>({});
-	const trailerKey = (i: Item) => (i.video ? `${i.video.kind}:${i.video.tmdb_id}` : '');
+	// Music's (an artist, an album): its best-known song's video on YouTube, played as a
+	// film's trailer is (the server finds it by the artist's or album's ids: none to go by,
+	// none); books and comics: none
+	function musicAsk(i: Item): Record<string, string | number> | null {
+		const sh = i.shelf;
+		if (kind !== 'music' || !sh || i.video) return null;
+		const a = sh.artist;
+		const al = sh.album;
+		const ask = { artist: a?.name || sh.byline || '', artist_mbid: a?.mbid || '', deezer_artist: a?.deezer_id ?? 0, album: al?.name ?? '', album_mbid: al?.mbid || '', deezer_album: al?.deezer_id ?? 0 };
+		return ask.artist_mbid || ask.deezer_artist || ask.album_mbid || ask.deezer_album ? ask : null;
+	}
+	const trailerKey = (i: Item) => {
+		if (i.video) return `${i.video.kind}:${i.video.tmdb_id}`;
+		const m = musicAsk(i);
+		return m ? `music:${m.artist_mbid}|${m.deezer_artist}|${m.album_mbid}|${m.deezer_album}|${String(m.album).toLowerCase()}` : '';
+	};
+	// (a film's button says Trailer; music's, YouTube)
+	const playsMusic = (i: Item) => !i.video && !!trailerKey(i);
 	function trailersOf(item: Item): Promise<S['Video'][]> {
 		const i = item.video;
-		if (!i) return Promise.resolve([]); // (music, books, comics: none)
 		const key = trailerKey(item);
+		if (!key) return Promise.resolve([]);
 		let p = trailers.get(key);
-		if (!p) {
+		if (!p && !i) {
+			p = get<S['YouTubeOut']>('/music/youtube', musicAsk(item)!)
+				.then((r) => {
+					// (couldn't be looked up now: asked again next time)
+					if (r.later) trailers.delete(key);
+					return r.video ? [{ url: `https://www.youtube.com/watch?v=${r.video}`, name: name(item), type: 'Music', official: true }] : [];
+				})
+				.catch(() => {
+					trailers.delete(key);
+					return [];
+				});
+			p.then((t) => (hasTrailer[key] = t.some((v) => youtubeId(v.url))));
+			trailers.set(key, p);
+		}
+		if (!p && i) {
 			p = get<S['MovieDetail'] | S['SeriesDetail']>(`/discovery/${i.kind === 'movie' ? 'movies' : 'series'}/${i.tmdb_id}`)
 				.then((d) => (d.trailers?.length ? d.trailers : d.trailer_url ? [{ url: d.trailer_url, name: null, type: 'Trailer', official: true }] : []))
 				.catch(() => []);
 			p.then((t) => (hasTrailer[key] = t.some((v) => youtubeId(v.url))));
 			trailers.set(key, p);
 		}
-		return p;
+		return p ?? Promise.resolve([]);
 	}
 	let playing = $state<(S['Video'] & { start?: number })[] | null>(null);
 	async function playTrailer(i: Item) {
@@ -1023,7 +1070,7 @@
 	{#if offYouTube[trailerKey(i)]}
 		<a class="button {cls}" href="https://www.youtube.com/watch?v={offYouTube[trailerKey(i)]}" target="_blank" rel="noopener noreferrer">▶ {tx.watch_on_youtube} ↗</a>
 	{:else}
-		<button type="button" class={cls} onclick={() => playTrailer(i)}>▶ {tx.trailer}</button>
+		<button type="button" class={cls} onclick={() => playTrailer(i)}>▶ {playsMusic(i) ? 'YouTube' : tx.trailer}</button>
 	{/if}
 {/snippet}
 
@@ -1049,6 +1096,18 @@
 		<span class="name">{name(i)}</span>
 		<span class="meta muted">{meta(i)}</span>
 	</button>
+{/snippet}
+
+{#snippet row(r: Row)}
+	<section class="row-wrap" aria-label={r.name}>
+		<h3 class="row-name">
+			{#if r.logo}<img use:loads class="logo" src={r.logo} alt="" />{/if}{r.name}
+		</h3>
+		<div class="track" use:ends>
+			<div class="scroller" use:dragScroll data-place="row:{r.key}:{r.name}" use:placed={`row:${r.key}:${r.name}`}>{#each r.items as i (i.key)}{@render card(i)}{/each}</div>
+			{@render arrows()}
+		</div>
+	</section>
 {/snippet}
 
 {#snippet tiles(list: Tile[], label: string, moods: boolean)}
@@ -1118,7 +1177,7 @@
 				<!-- its facts and its status on one line (the title above, alone) -->
 				{#if heroFacts(hero) || hasStatus(hero)}<div class="facts-line">{#if heroFacts(hero)}<p class="facts">{heroFacts(hero)}</p>{/if}{@render statusLine(hero)}</div>{/if}
 				{#if about(hero)}<p class="about">{about(hero)}</p>{/if}
-				{#if hero.video && (heroTrailer(hero) || offYouTube[trailerKey(hero)])}
+				{#if (hero.video || playsMusic(hero)) && (heroTrailer(hero) || offYouTube[trailerKey(hero)])}
 					<div class="buttons">
 						{@render trailerButton(hero, '')}
 					</div>
@@ -1132,16 +1191,10 @@
 		</section>
 	{/if}
 
+	<!-- what's in the library of this type (as the Library page shows it), first -->
+	{#if libraryRow.length}{@render row({ key: 'library', name: tx.person_in_library, logo: null, items: libraryRow })}{/if}
 	{#each data.rows as r, n (`${r.key}:${r.name}:${n}`)}
-		<section class="row-wrap" aria-label={r.name}>
-			<h3 class="row-name">
-				{#if r.logo}<img use:loads class="logo" src={r.logo} alt="" />{/if}{r.name}
-			</h3>
-			<div class="track" use:ends>
-				<div class="scroller" use:dragScroll data-place="row:{r.key}:{r.name}" use:placed={`row:${r.key}:${r.name}`}>{#each r.items as i (i.key)}{@render card(i)}{/each}</div>
-				{@render arrows()}
-			</div>
-		</section>
+		{@render row(r)}
 		<!-- genres after the first row; moods after the second (or the genres, with one row) -->
 		{#if n === 0 && data.genres.length}{@render tiles(data.genres, tx.explore_genres, false)}{/if}
 		{#if n === Math.min(1, data.rows.length - 1) && data.moods.length}{@render tiles(data.moods, tx.explore_moods, true)}{/if}
@@ -1159,7 +1212,7 @@
 			{#if w}<img use:loads src={w} alt="" crossorigin={w.startsWith('https://i.ytimg.com/') ? 'anonymous' : undefined} onload={trim} onerror={smaller} />
 			{:else if poster(i)}<img use:loads class="blurred" src={poster(i)} alt="" /><img use:loads class="mini" src={poster(i)} alt="" />{/if}
 			{#if preview.video}
-				<iframe bind:this={player} class:shown={preview.playing} src={embed(preview.video, preview.from)} title={tx.trailer} allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" onload={listen}></iframe>
+				<iframe bind:this={player} class:shown={preview.playing} src={embed(preview.video, preview.from)} title={playsMusic(i) ? name(i) : tx.trailer} allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" onload={listen}></iframe>
 			{/if}
 			{#if preview.playing}
 				<button type="button" class="sound" aria-label={preview.muted ? tx.sound_on : tx.sound_off} title={preview.muted ? tx.sound_on : tx.sound_off} onclick={() => speaker(preview!.muted)}>
@@ -1174,7 +1227,7 @@
 			{#if meta(i) || hasStatus(i)}<div class="facts-line">{#if meta(i)}<span class="muted small">{meta(i)}</span>{/if}{@render statusLine(i, true)}</div>{/if}
 			{#if partOf(i)}<p class="small p-part">{tx.person_as(partOf(i))}</p>{/if}
 			{#if about(i)}<p class="small p-about">{about(i)}</p>{/if}
-			{#if i.video && !preview.playing && (hasTrailer[trailerKey(i)] || offYouTube[trailerKey(i)])}
+			{#if (i.video || playsMusic(i)) && !preview.playing && (hasTrailer[trailerKey(i)] || offYouTube[trailerKey(i)])}
 				<div class="buttons">
 					{@render trailerButton(i, 'small')}
 				</div>

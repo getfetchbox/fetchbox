@@ -32,7 +32,7 @@
 	// A card opens Add's usual dialog (onpick); one Fetchbox couldn't match searches for
 	// its name (onsearch); one already in the library opens its page; its corner links to
 	// the title on TMDB or MusicBrainz. Nothing is added from here by itself.
-	import { ago, ApiError, get, post, type S } from './api.ts';
+	import { ago, ApiError, get, post, type S, type Title } from './api.ts';
 	import ResultCard from './ResultCard.svelte';
 	import type { OtherPick } from './OtherDownload.svelte';
 	import ChooseTitle, { type ChoosePick } from './ChooseTitle.svelte';
@@ -95,7 +95,8 @@
 		serverApp = '',
 		inServer = () => false,
 		statusOf = () => undefined,
-		requesting = false
+		requesting = false,
+		library = []
 	}: {
 		kind: string;
 		plural?: string;
@@ -112,6 +113,8 @@
 		// Discover (a requester): cards ask (onpick), even one already added (it may still
 		// be on its way); no title pages, no "Read now"
 		requesting?: boolean;
+		// Add's: what's in the library of this type, as the Library page lists it (its first row)
+		library?: Title[];
 	} = $props();
 
 	const SHOWN = 12;
@@ -373,7 +376,7 @@
 		</p>{/if}
 
 		{#if exploring}
-			<ExploreRows {kind} {requesting} {statusOf} {inServer} {serverApp} onpick={(p) => onpick(p)} onunavailable={() => (explorable = false)} />
+			<ExploreRows {kind} {requesting} {statusOf} {inServer} {serverApp} {library} onpick={(p) => onpick(p)} onunavailable={() => (explorable = false)} />
 		{:else if error}
 			<p class="notice error small">{error}</p>
 		{:else if cards === null}
