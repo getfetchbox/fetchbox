@@ -107,8 +107,15 @@
 					<span class="mo">{d.toLocaleDateString(i18n.locale, { month: 'short' })}</span>
 				</div>
 				{#each list as e, i (i)}
-					<a class="entry {tone(e)}" href="/title/{e.title_id}" title="{titleName({ id: e.title_id, name: e.name })} · {what(e)}{e.episode_name ? ` · ${e.episode_name}` : ''} · {TONES.find(([t]) => t === tone(e))?.[2] ?? ''}">
-						<span class="name">{titleName({ id: e.title_id, name: e.name })}</span>
+					{@const st = TONES.find(([t]) => t === tone(e))}
+					<a class="entry {tone(e)}" href="/title/{e.title_id}" title="{titleName({ id: e.title_id, name: e.name })} · {what(e)}{e.episode_name ? ` · ${e.episode_name}` : ''} · {st?.[2] ?? ''}">
+						<!-- its status: the key's icon, in its colour, before its name (the words for
+						     screen readers; the stripe's colour alone was easy to miss, and Not out
+						     yet and Not monitored share their grey) -->
+						<span class="top">
+							{#if st}<span class="mark"><StatusIcon tone={st[1]} /><span class="sr">{st[2]}</span></span>{/if}
+							<span class="name">{titleName({ id: e.title_id, name: e.name })}</span>
+						</span>
 						<span class="what">{what(e)}{#if e.episode_name}<span class="epname"> · {e.episode_name}</span>{/if}</span>
 					</a>
 				{/each}
@@ -197,7 +204,38 @@
 		text-decoration: none;
 		filter: brightness(0.96);
 	}
+	.top {
+		display: flex;
+		align-items: center;
+		gap: 0.3em;
+		min-width: 0;
+	}
+	.mark {
+		display: inline-flex;
+		flex: none;
+		font-size: 1.05em;
+		color: var(--muted);
+	}
+	.ok .mark {
+		color: var(--ok, #16a34a);
+	}
+	.busy .mark {
+		color: var(--accent);
+	}
+	.missing .mark {
+		color: var(--warn, #d97706);
+	}
+	.sr {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
 	.name {
+		flex: 1;
+		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
