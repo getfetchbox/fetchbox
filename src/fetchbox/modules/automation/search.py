@@ -47,7 +47,12 @@ from fetchbox.modules.media.models import (
     is_held,
 )
 from fetchbox.modules.media.series import aired
-from fetchbox.modules.media.service import MediaService, available_from
+from fetchbox.modules.media.service import (
+    MediaService,
+    available_from,
+    gone_since,
+    release_unknown,
+)
 from fetchbox.modules.profiles.models import QualityProfile
 from fetchbox.modules.releases.decision import Candidate
 from fetchbox.modules.releases.grabs import BUSY, GrabsService
@@ -451,6 +456,18 @@ class AutoSearch:
                 return {"skipped": "held: a media server has it; press Search to look for it"}
         if reason == "automatic" and candidates:
             title = await self.media.get_title(candidates[0].title_id)
+            if gone_since(title):
+                # its source (TMDB, MusicBrainz) no longer has it: its details can't be
+                # trusted, so only searched when asked (looked at again after a day)
+                for w in candidates:
+                    await self._set(w.id, next_search_at=now + timedelta(days=1))
+                return {"skipped": "its source no longer has it; press Search to look for it"}
+            if release_unknown(title):
+                # no release date of any kind yet: not out; asked again after a day (the
+                # date comes with the next refresh)
+                for w in candidates:
+                    await self._set(w.id, next_search_at=now + timedelta(days=1))
+                return {"skipped": "no release date yet"}
             start = available_from(title)
             if start is not None and start > now.date():
                 # Not out yet (by its minimum availability): wait for that day.

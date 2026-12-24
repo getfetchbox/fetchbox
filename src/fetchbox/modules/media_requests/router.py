@@ -817,10 +817,13 @@ def _stage(t: Any, automatic: bool = True) -> TitleState:
     held = False
     if c is not None:
         noun = "episodes" if t.episodes else "albums" if t.albums else "items"
-        if c.monitored == 0:
+        total = c.episodes if t.episodes else c.albums if t.albums else c.items
+        if total == 0:
+            tone = "upcoming"  # (a show announced, nothing listed yet: not out yet)
+        elif c.monitored == 0:
             tone = "acquired" if c.acquired > 0 else "unmonitored"
         elif c.missing > 0:
-            looked_for = automatic and getattr(c, "asked_only", 0) < c.missing
+            looked_for = automatic and not t.gone and getattr(c, "asked_only", 0) < c.missing
             tone = "missing" if looked_for else "waiting"
             held = getattr(c, "held", 0) >= c.missing
         else:
@@ -837,8 +840,10 @@ def _stage(t: Any, automatic: bool = True) -> TitleState:
         elif w.state == "acquired":
             tone = "acquired"
         else:
-            later = t.available_from is not None and t.available_from > date.today()
-            looked_for = automatic and not getattr(w, "asked_only", False)
+            later = t.no_release_date or (
+                t.available_from is not None and t.available_from > date.today()
+            )
+            looked_for = automatic and not t.gone and not getattr(w, "asked_only", False)
             tone = "upcoming" if later else "missing" if looked_for else "waiting"
             held = tone == "waiting" and bool(getattr(w, "held", False))
     label = {"acquired": "✓ Have it", "downloading": "Downloading",

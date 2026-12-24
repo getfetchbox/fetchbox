@@ -35,7 +35,9 @@ from fetchbox.modules.media.service import (
     _invalid,
     available_from,
     calendar,
+    gone_since,
     poster_of,
+    release_unknown,
 )
 from fetchbox.modules.releases.rules import default_profile_id
 from fetchbox.providers.metadata.musicbrainz import cover_url
@@ -186,7 +188,18 @@ class TitleOut(_Versioned):
         default=None,
         description="Movies: when automatic search starts (null: now)",
     )
-    theatrical_date: date | None = None
+    theatrical_date: date | None = Field(
+        default=None, description="In cinemas (else TMDB's release date, when that's all it has)"
+    )
+    no_release_date: bool = Field(
+        default=False,
+        description="Movies: no release date of any kind yet (not out; not searched for by itself)",
+    )
+    gone: str | None = Field(
+        default=None,
+        description="The day its source (TMDB, MusicBrainz) said it no longer has this title "
+        "(removed or merged): only searched for when asked; null normally",
+    )
     digital_date: date | None = None
     physical_date: date | None = None
     episodes: SeriesStats | None = Field(
@@ -246,7 +259,9 @@ def title_out(
         monitor_mode=t.monitor_mode,
         minimum_availability=t.minimum_availability,
         available_from=_future(available_from(t)),
-        theatrical_date=meta.get("theatrical_date"),
+        theatrical_date=meta.get("theatrical_date") or meta.get("release_date"),
+        no_release_date=release_unknown(t),
+        gone=gone_since(t),
         digital_date=meta.get("digital_date"),
         physical_date=meta.get("physical_date"),
         original_name=meta.get("original_name"),
@@ -990,6 +1005,7 @@ class CalendarEntry(BaseModel):
         default=False, description="Searched for only when asked (locked, or held)"
     )
     held: bool = Field(default=False, description="Added while a media server had it")
+    gone: bool = Field(default=False, description="Its source no longer has its title")
     tmdb_id: int | None = Field(default=None, description="Its title's TMDB id")
     album: str | None = Field(default=None, description="Music: the album (name is the artist)")
     media_kind: str | None = Field(

@@ -32,7 +32,7 @@ from fetchbox.core.jobs import JobContext, JobRunner
 from fetchbox.core.reading import UI_LANGUAGES
 from fetchbox.core.schedules import ScheduleDef, Scheduler
 from fetchbox.modules.media.models import ALBUM_KINDS, Album, Title, Track, WantedItem
-from fetchbox.modules.media.service import MediaService, _invalid
+from fetchbox.modules.media.service import GONE, MediaService, _invalid
 from fetchbox.providers.metadata import MetadataError
 from fetchbox.providers.metadata.musicbrainz import (
     AlbumResult,
@@ -496,6 +496,8 @@ class MusicService:
             for a in new:
                 await self._add_album(s, t, a, flags[a.id], search_after)
             t.refreshed_at = utcnow()
+            if (t.meta or {}).get(GONE):  # (found again)
+                t.meta = {k: v for k, v in (t.meta or {}).items() if k != GONE}
             await s.commit()
         await self.jobs.enqueue(EDITIONS_JOB, {}, dedupe_key=EDITIONS_JOB)
         self._warm_covers([a.id for a in new])
@@ -1046,6 +1048,14 @@ class MusicService:
         mb = self.client()
         try:
             albums = await mb.albums(title.mbid)
+        except MusicBrainzError as exc:
+            if exc.missing:  # MusicBrainz no longer has the artist: said on its page
+                async with self.db.sessionmaker() as s:
+                    t = await s.get(Title, title_id)
+                    if t is not None and not (t.meta or {}).get(GONE):
+                        t.meta = {**(t.meta or {}), GONE: utcnow().date().isoformat()}
+                        await s.commit()
+            raise
         finally:
             await mb.aclose()
         kinds = (title.meta or {}).get("album_kinds") or DEFAULT_KINDS

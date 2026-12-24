@@ -12,11 +12,13 @@
 	// ``askedOnly``: searched for only when asked (locked, or held): missing, it's Still to
 	// get rather than Looking for it (as everything is with Search automatically off)
 	// ``onServer``: held (added while the media server had it) and it still has it: In Plex
-	let { state: given, monitored, askedOnly = false, onServer = false, iconOnly = false }: { state: string; monitored?: boolean; askedOnly?: boolean; onServer?: boolean; iconOnly?: boolean } = $props();
+	// ``why``: what its hover text adds to a Still to get (TMDB no longer has it)
+	let { state: given, monitored, askedOnly = false, onServer = false, why = '', iconOnly = false }: { state: string; monitored?: boolean; askedOnly?: boolean; onServer?: boolean; why?: string; iconOnly?: boolean } = $props();
 	const state = $derived(
 		given !== 'missing' || monitored === false ? given : onServer ? 'inplex' : looksFor(askedOnly) ? 'missing' : 'waiting'
 	);
 	const words = $derived(state === 'inplex' ? tx.in_app(mediaHave.app) : (STATE_LABELS[state] ?? state));
+	const hover = $derived(why && state === 'waiting' ? `${words} · ${why}` : words);
 	const tone: Record<string, string> = {
 		acquired: 'ok',
 		downloading: 'info',
@@ -43,8 +45,8 @@
 
 {#if unwanted && iconOnly}<span class="muted small not-wanted" role="img" title={tx.not_monitored} aria-label={tx.not_monitored}><StatusIcon tone="unmonitored" /></span>
 {:else if unwanted}<span class="muted small not-wanted"><StatusIcon tone="unmonitored" />{tx.not_monitored}</span>
-{:else if iconOnly && icon[state]}<span class="badge icon-only {tone[state] ?? ''}" role="img" title={words} aria-label={words}><StatusIcon tone={icon[state]} /></span>
-{:else}<span class="badge {tone[state] ?? ''}">{#if icon[state]}<StatusIcon tone={icon[state]} />{/if}{words}</span>{/if}
+{:else if iconOnly && icon[state]}<span class="badge icon-only {tone[state] ?? ''}" role="img" title={hover} aria-label={hover}><StatusIcon tone={icon[state]} /></span>
+{:else}<span class="badge {tone[state] ?? ''}" title={hover === words ? undefined : hover}>{#if icon[state]}<StatusIcon tone={icon[state]} />{/if}{words}</span>{/if}
 
 <style>
 	.badge,

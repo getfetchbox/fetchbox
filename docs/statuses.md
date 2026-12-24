@@ -60,10 +60,10 @@ Monitored is a setting, not a status: the statuses below say where things stand.
 
 | Status | What it means |
 |---|---|
-| **Not out yet** | Monitored, not released yet. Fetchbox waits for the day it counts as out, then searches. Title pages add the date: *Not out yet (2027-03-16)*. For a movie, that day follows **Start searching** (in cinemas, digital or disc), so a passed cinema date is still *Not out yet* when you wait for digital. When TMDB has no digital or disc date for it yet, the title page says *No digital or disc out yet*: Fetchbox never shows a guessed date. Automatic search still starts 90 days after cinemas then (it says so beside **Start searching**), so a film nobody recorded dates for isn't left waiting forever. |
+| **Not out yet** | Monitored, not released yet. Fetchbox waits for the day it counts as out, then searches. Title pages add the date: *Not out yet (2027-03-16)*. For a movie, that day follows **Start searching** (in cinemas, digital or disc), so a passed cinema date is still *Not out yet* when you wait for digital. When TMDB has no digital or disc date for it yet, the title page says *No digital or disc out yet*, with its cinema date where TMDB has one (*No digital or disc out yet · In cinemas Dec 15, 2028*): Fetchbox never shows a guessed date. Automatic search still starts 90 days after cinemas then (it says so beside **Start searching**), so a film nobody recorded dates for isn't left waiting forever. A film with no release date of any kind yet (just announced) says *No release date yet*, and isn't searched for by itself until TMDB has a date, unless its **Start searching** is *As soon as announced* (a film TMDB marks released, with no dates, counts as out). |
 | **Looking for it** | Monitored and out, but no file yet. Fetchbox searches for it by itself: when it's added, then every few hours (**Search again for what's missing every**), and again at once after a failed download. |
 | **In Plex** (Jellyfin, Emby) | Held (added while your media server had it), and your media server still has it: you can watch it there. Only with a media server connected; checked again as you browse, so one it no longer has turns *Still to get*. |
-| **Still to get** | Out and monitored, no file, and Fetchbox searches for it only when you press **Search**: **Search automatically** is off, or it's locked, or it's held and your media server doesn't have it (or there's none). Shown instead of *Looking for it*, so a status never says Fetchbox is looking when it isn't. |
+| **Still to get** | Out and monitored, no file, and Fetchbox searches for it only when you press **Search**: **Search automatically** is off, or it's locked, or it's held and your media server doesn't have it (or there's none), or TMDB (MusicBrainz, for an artist) no longer has the title: removed, or merged into another. Then its hover text says so (*Still to get · TMDB no longer has it*), and its page has no TMDB link; it's back to normal once TMDB has it again. Shown instead of *Looking for it*, so a status never says Fetchbox is looking when it isn't. |
 | **Searching** | Fetchbox is looking through your indexers right now (the same magnifier as *Looking for it*). |
 | **Grabbed** | A release was picked and sent to the download client. |
 | **Downloading** | That release is downloading. |
@@ -85,11 +85,13 @@ Library posters, Add's search results and Trending sum a title up in one word:
 | **In Plex** (Jellyfin, Emby) | What's missing of it was held, and your media server has it (see above). |
 | **Still to get** | Something monitored and out isn't downloaded, and Fetchbox searches for it only when asked (see above). With some of it downloaded: **Some episodes still to get** (albums, items). |
 | **Downloading** | Some of it is being searched for, grabbed, downloaded or imported. |
-| **Not out yet** | Monitored, and nothing of it is out yet: a movie before its start-searching day, a show before its first episode airs. |
+| **Not out yet** | Monitored, and nothing of it is out yet: a movie before its start-searching day or with no release date yet, a show before its first episode airs (or announced with no episodes listed yet), an album with no release date yet. |
 | **Not monitored** | Nothing ticked, and no files. |
 
 On a show's page the header counts what's downloaded out of all its episodes: *3 of 19
-episodes*. The Library's **status filter** has an option for each of these.
+episodes*. A show's or artist's page also counts what's out and not here, in the statuses'
+words and colours: *Looking for 6*, *2 still to get*, *4 in Plex*. The Library's **status
+filter** has an option for each of these (*Still to get* and *In Plex* when something is).
 
 ## Before you add something
 

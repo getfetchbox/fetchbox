@@ -162,3 +162,12 @@ test('the calendar: a held episode the media server has is In Plex, in the key t
 	await expect(item('Plex Film').locator('.mark .sr')).toHaveText('In Plex');
 	await expect(page.locator('.legend .key')).toHaveText(['Have it', 'In Plex', 'Downloading', 'Looking for it', 'Not out yet', 'Not monitored']);
 });
+
+test('a show announced with nothing listed yet: Not out yet, not Not monitored', async ({ page }) => {
+	await serve(page, {
+		titles: { items: [show('t-new', 'New Show', { episodes: 0, monitored: 0, acquired: 0, missing: 0, asked_only: 0, held: 0 })], next_cursor: null },
+		requests: [], 'keep/leaving': [], calendar: []
+	});
+	await page.goto('/');
+	await expect(page.locator('a.card-poster[href="/title/t-new"]').first().locator('.chip')).toHaveClass(/\bupcoming\b/);
+});

@@ -42,7 +42,8 @@ export function albumStatus(artistId: string | null | undefined, album: string |
 	if (!monitored) return null;
 	if (state === 'missing' || state === 'searching') {
 		const today = new Date().toISOString().slice(0, 10);
-		if (a.release_date && a.release_date > today) return { label: tx.chip_not_out_yet, tone: 'upcoming' };
+		// no release date yet, or one to come: not out yet (never searched for by itself)
+		if (!a.release_date || a.release_date > today) return { label: tx.chip_not_out_yet, tone: 'upcoming' };
 		return looksFor(a.wanted.asked_only) ? { label: tx.chip_missing, tone: 'missing' } : { label: tx.chip_waiting, tone: 'waiting' };
 	}
 	return { label: tx.chip_downloading, tone: 'downloading' };

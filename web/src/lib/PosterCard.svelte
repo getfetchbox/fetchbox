@@ -18,12 +18,15 @@
 		if (downloading) return 'downloading';
 		const c = counts(t);
 		if (c) {
-			// nothing ticked: In library when files are there anyway (as a movie), else not monitored
+			// nothing listed yet (a show just announced): not out yet
+			if (c.total === 0) return 'upcoming';
+			// nothing ticked: Have it when files are there anyway (as a movie), else not monitored
 			if (c.monitored === 0) return c.acquired > 0 ? 'acquired' : 'unmonitored';
 			// (missing counts only what's out) Looking for it while any of them is looked for
 			if (c.missing > 0) {
 				if ((c.held ?? 0) >= c.missing && onServer(t.kind, t.tmdb_id)) return 'inplex';
-				return looksFor((c.asked_only ?? 0) >= c.missing) ? 'missing' : 'waiting';
+				// (its source no longer has it: searched for only when asked)
+				return looksFor((c.asked_only ?? 0) >= c.missing || !!t.gone) ? 'missing' : 'waiting';
 			}
 			// nothing missing: complete, or nothing out yet (monitored, none here, none out)
 			return c.acquired === 0 ? 'upcoming' : 'acquired';
@@ -33,10 +36,25 @@
 		if (!w.monitored && w.state !== 'acquired') return 'unmonitored';
 		if (['grabbed', 'downloading', 'importing'].includes(w.state)) return 'downloading';
 		if (w.state === 'acquired') return 'acquired';
-		// a movie before it's out (by when you said to start searching: cinemas, digital, disc)
-		if (t.available_from && t.available_from > today()) return 'upcoming';
+		// a movie before it's out (by when you said to start searching: cinemas, digital, disc),
+		// or with no release date of any kind yet
+		if (t.no_release_date || (t.available_from && t.available_from > today())) return 'upcoming';
 		if (w.held && onServer(t.kind, t.tmdb_id)) return 'inplex';
-		return looksFor(w.asked_only) ? 'missing' : 'waiting';
+		return looksFor(w.asked_only || !!t.gone) ? 'missing' : 'waiting';
+	}
+
+	/** Why it's Still to get when its source no longer has it (its hover text). */
+	export function goneWhy(t: Pick<Title, 'kind'>): string {
+		return t.kind === 'music' ? tx.gone_musicbrainz : tx.gone_tmdb;
+	}
+
+	/** What a movie not out yet says about when (its hover text, its page): no release date
+	 *  yet; no digital or disc date yet, with its cinema date where known; else the day it
+	 *  counts as out. Never a guessed date. */
+	export function notOutWords(t: Pick<Title, 'kind' | 'minimum_availability' | 'digital_date' | 'physical_date' | 'theatrical_date' | 'available_from' | 'no_release_date'>): string {
+		if (t.no_release_date) return tx.no_release_date_yet;
+		if (noHomeDate(t)) return t.theatrical_date ? `${tx.no_digital_or_disc_yet} · ${tx.in_cinemas_on(dayText(t.theatrical_date))}` : tx.no_digital_or_disc_yet;
+		return t.available_from ? dayText(t.available_from) : '';
 	}
 
 	/** A movie waiting for its digital or disc release with no date known for either: when
@@ -78,12 +96,12 @@
 									? tx.chip_missing_some(c.noun)
 									: tx.chip_missing;
 		const detail =
-			(stage === 'missing' || stage === 'waiting' || stage === 'acquired') && c && c.total > 0
+			stage === 'waiting' && t.gone
+				? goneWhy(t)
+				: (stage === 'missing' || stage === 'waiting' || stage === 'acquired') && c && c.total > 0
 				? tx.of_in_your_library(c.acquired, c.total, c.noun)
-				: stage === 'upcoming' && t.available_from
-					? noHomeDate(t)
-						? tx.no_digital_or_disc_yet
-						: dayText(t.available_from)
+				: stage === 'upcoming' && t.kind === 'movie'
+					? notOutWords(t)
 					: '';
 		return { label, tone: stage, detail };
 	}

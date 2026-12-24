@@ -6209,6 +6209,12 @@ export interface components {
             /** Episode Name */
             episode_name: string | null;
             /**
+             * Gone
+             * @description Its source no longer has its title
+             * @default false
+             */
+            gone: boolean;
+            /**
              * Held
              * @description Added while a media server had it
              * @default false
@@ -12724,6 +12730,11 @@ export interface components {
              * @default []
              */
             genres: string[];
+            /**
+             * Gone
+             * @description The day its source (TMDB, MusicBrainz) said it no longer has this title (removed or merged): only searched for when asked; null normally
+             */
+            gone?: string | null;
             /** Id */
             id: string;
             /** Imdb Id */
@@ -12743,6 +12754,12 @@ export interface components {
             monitor_mode: string;
             /** Name */
             name: string;
+            /**
+             * No Release Date
+             * @description Movies: no release date of any kind yet (not out; not searched for by itself)
+             * @default false
+             */
+            no_release_date: boolean;
             /** Original Language */
             original_language?: string | null;
             /** Original Name */
@@ -12788,7 +12805,10 @@ export interface components {
             sort_name: string;
             /** Status */
             status: string | null;
-            /** Theatrical Date */
+            /**
+             * Theatrical Date
+             * @description In cinemas (else TMDB's release date, when that's all it has)
+             */
             theatrical_date?: string | null;
             /** Tmdb Id */
             tmdb_id: number | null;

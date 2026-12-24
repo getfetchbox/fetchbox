@@ -1509,6 +1509,12 @@
       ],
       "title": "Episode Name"
      },
+     "gone": {
+      "default": false,
+      "description": "Its source no longer has its title",
+      "title": "Gone",
+      "type": "boolean"
+     },
      "held": {
       "default": false,
       "description": "Added while a media server had it",
@@ -16794,6 +16800,18 @@
       "title": "Genres",
       "type": "array"
      },
+     "gone": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The day its source (TMDB, MusicBrainz) said it no longer has this title (removed or merged): only searched for when asked; null normally",
+      "title": "Gone"
+     },
      "id": {
       "title": "Id",
       "type": "string"
@@ -16847,6 +16865,12 @@
      "name": {
       "title": "Name",
       "type": "string"
+     },
+     "no_release_date": {
+      "default": false,
+      "description": "Movies: no release date of any kind yet (not out; not searched for by itself)",
+      "title": "No Release Date",
+      "type": "boolean"
      },
      "original_language": {
       "anyOf": [
@@ -16999,6 +17023,7 @@
         "type": "null"
        }
       ],
+      "description": "In cinemas (else TMDB's release date, when that's all it has)",
       "title": "Theatrical Date"
      },
      "tmdb_id": {

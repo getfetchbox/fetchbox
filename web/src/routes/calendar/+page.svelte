@@ -77,7 +77,7 @@
 		if (e.date > today) return 'upcoming';
 		// held (added while the media server had it) and it still has it: In Plex
 		if (e.held && onServer(e.kind === 'episode' ? 'series' : e.kind, e.tmdb_id)) return 'inplex';
-		return looksFor(e.asked_only) ? 'missing' : 'waiting';
+		return looksFor(e.asked_only || e.gone) ? 'missing' : 'waiting';
 	}
 	// the legend: each with its status icon (the same everywhere)
 	const TONES: [string, StatusTone, string][] = $derived([
@@ -116,7 +116,7 @@
 				</div>
 				{#each list as e, i (i)}
 					{@const st = TONES.find(([t]) => t === tone(e))}
-					<a class="entry {tone(e)}" href="/title/{e.title_id}" title="{titleName({ id: e.title_id, name: e.name })} · {what(e)}{e.episode_name ? ` · ${e.episode_name}` : ''} · {st?.[2] ?? ''}">
+					<a class="entry {tone(e)}" href="/title/{e.title_id}" title="{titleName({ id: e.title_id, name: e.name })} · {what(e)}{e.episode_name ? ` · ${e.episode_name}` : ''} · {st?.[2] ?? ''}{e.gone && tone(e) === 'waiting' ? ` · ${e.kind === 'album' ? tx.gone_musicbrainz : tx.gone_tmdb}` : ''}">
 						<!-- its status: the key's icon, in its colour, before its name (the words for
 						     screen readers; the stripe's colour alone was easy to miss, and Not out
 						     yet and Not monitored share their grey) -->
