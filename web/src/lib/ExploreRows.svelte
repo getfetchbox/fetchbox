@@ -18,7 +18,6 @@
 
 <script lang="ts">
 	import { loads } from './loads.ts';
-	import { fade } from 'svelte/transition';
 	import { afterNavigate, beforeNavigate, goto, pushState, replaceState } from '$app/navigation';
 	import { page as nav } from '$app/state';
 	// Titles to browse, like a streaming app (Add's and Explore's Popular), for every media
@@ -1173,7 +1172,8 @@
 		{@const w = wide(hero)}
 		<section class="hero" class:tall={!w} class:square-hero={!w && data.square} aria-label={data.rows[0]?.name} bind:this={heroEl} use:swipe={go} onpointerenter={() => (resting = true)} onpointerleave={() => (resting = false)}>
 			<!-- one title to the next: the new picture fades in over the last one, which stays
-			     until it's covered (no dip to black), and the words fade across with it -->
+			     until it's covered (no dip to black); the new words fade in (the last ones go at
+			     once: one title on the banner, to read and for a screen reader) -->
 			{#key hero.key}
 				<div class="pictures" out:stay>
 					{#if w}<img use:loads class="backdrop" src={w} alt="" crossorigin={w.startsWith('https://i.ytimg.com/') ? 'anonymous' : undefined} onload={trim} onerror={smaller} />
@@ -1189,7 +1189,7 @@
 			<!-- the whole banner opens it (its page, or Add's dialog); its trailer and dots above -->
 			<button type="button" class="hit" aria-label={titleId(hero) && !requesting ? tx.explore_open : name(hero)} onclick={() => openItem(hero)}></button>
 			{#key hero.key}
-			<div class="copy" out:fade={{ duration: calm() ? 0 : 250 }}>
+			<div class="copy">
 				<h3 use:readyWatch={watchOf(hero)}>{name(hero)}</h3>
 				<!-- its facts and its status on one line (the title above, alone) -->
 				{#if heroFacts(hero) || hasStatus(hero)}<div class="facts-line">{#if heroFacts(hero)}<p class="facts">{heroFacts(hero)}</p>{/if}{@render statusLine(hero)}</div>{/if}
@@ -1308,9 +1308,9 @@
 		inset: 0;
 		animation: fade 0.9s ease;
 	}
-	/* its words: the last ones fade out, then the new ones in */
+	/* its words: the new ones fade in */
 	.copy {
-		animation: fade 0.45s ease 0.2s backwards;
+		animation: fade 0.5s ease;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.pictures,
