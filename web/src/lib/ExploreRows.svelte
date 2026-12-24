@@ -18,6 +18,7 @@
 
 <script lang="ts">
 	import { loads } from './loads.ts';
+	import { fade } from 'svelte/transition';
 	import { afterNavigate, beforeNavigate, goto, pushState, replaceState } from '$app/navigation';
 	import { page as nav } from '$app/state';
 	// Titles to browse, like a streaming app (Add's and Explore's Popular), for every media
@@ -531,6 +532,17 @@
 		if (m) img.src = img.src.replace(m[0], `/hq${m[1]}.jpg`);
 	}
 	const hero = $derived(data?.hero[at] ?? null);
+	// (one title to the next: see the banner. Nothing moves for anyone who'd rather it didn't.)
+	const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const FADE = 900; // ms: the new picture's fade in (its CSS animation), the last one kept as long
+	const stay = (_: Element) => ({ duration: calm() ? 0 : FADE });
+	// the next title's picture fetched ahead, so it's there to fade in when its turn comes
+	$effect(() => {
+		const n = data?.hero.length ?? 0;
+		const next = n > 1 ? data!.hero[(at + 1) % n] : null;
+		const url = next && (wide(next) ?? big(next));
+		if (url) new Image().src = url;
+	});
 	// (the banner's title: whether it has a trailer, for its button: the server says, with
 	// the rows; asked here only when it couldn't tell)
 	$effect(() => {
@@ -1160,19 +1172,24 @@
 	{#if hero}
 		{@const w = wide(hero)}
 		<section class="hero" class:tall={!w} class:square-hero={!w && data.square} aria-label={data.rows[0]?.name} bind:this={heroEl} use:swipe={go} onpointerenter={() => (resting = true)} onpointerleave={() => (resting = false)}>
+			<!-- one title to the next: the new picture fades in over the last one, which stays
+			     until it's covered (no dip to black), and the words fade across with it -->
 			{#key hero.key}
-				{#if w}<img use:loads class="backdrop" src={w} alt="" crossorigin={w.startsWith('https://i.ytimg.com/') ? 'anonymous' : undefined} onload={trim} onerror={smaller} />
-				{:else}
-					<!-- no wide picture (films without a TMDB key, albums, books): its poster (or
-					     cover), over a blurred copy -->
-					<img use:loads class="backdrop blurred" src={big(hero)} alt="" />
-					<img use:loads class="hero-poster" src={big(hero)} alt="" />
-				{/if}
+				<div class="pictures" out:stay>
+					{#if w}<img use:loads class="backdrop" src={w} alt="" crossorigin={w.startsWith('https://i.ytimg.com/') ? 'anonymous' : undefined} onload={trim} onerror={smaller} />
+					{:else}
+						<!-- no wide picture (films without a TMDB key, albums, books): its poster (or
+						     cover), over a blurred copy -->
+						<img use:loads class="backdrop blurred" src={big(hero)} alt="" />
+						<img use:loads class="hero-poster" src={big(hero)} alt="" />
+					{/if}
+				</div>
 			{/key}
 			<div class="shade"></div>
 			<!-- the whole banner opens it (its page, or Add's dialog); its trailer and dots above -->
 			<button type="button" class="hit" aria-label={titleId(hero) && !requesting ? tx.explore_open : name(hero)} onclick={() => openItem(hero)}></button>
-			<div class="copy">
+			{#key hero.key}
+			<div class="copy" out:fade={{ duration: calm() ? 0 : 250 }}>
 				<h3 use:readyWatch={watchOf(hero)}>{name(hero)}</h3>
 				<!-- its facts and its status on one line (the title above, alone) -->
 				{#if heroFacts(hero) || hasStatus(hero)}<div class="facts-line">{#if heroFacts(hero)}<p class="facts">{heroFacts(hero)}</p>{/if}{@render statusLine(hero)}</div>{/if}
@@ -1183,6 +1200,7 @@
 					</div>
 				{/if}
 			</div>
+			{/key}
 			{#if data.hero.length > 1}
 				<div class="dots">
 					{#each data.hero as h, n (h.key)}<button type="button" class:on={n === at} aria-label={name(h)} onclick={() => (at = n)}></button>{/each}
@@ -1268,7 +1286,6 @@
 		object-fit: cover;
 		border-radius: 10px;
 		box-shadow: 0 14px 36px rgb(0 0 0 / 0.5);
-		animation: fade 0.6s ease;
 	}
 	.hero.ghost {
 		animation: pulse 1.4s ease-in-out infinite;
@@ -1284,7 +1301,22 @@
 		object-fit: cover;
 		/* (cut mostly from the bottom: heads and faces sit high in most stills) */
 		object-position: center 25%;
-		animation: fade 0.6s ease;
+	}
+	/* a title's pictures: each new one fades in over the last (which is kept as long: FADE) */
+	.pictures {
+		position: absolute;
+		inset: 0;
+		animation: fade 0.9s ease;
+	}
+	/* its words: the last ones fade out, then the new ones in */
+	.copy {
+		animation: fade 0.45s ease 0.2s backwards;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.pictures,
+		.copy {
+			animation: none;
+		}
 	}
 	.shade {
 		position: absolute;
