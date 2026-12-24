@@ -2031,7 +2031,7 @@ export const messages: Messages = {
 	ask_for_a_version: (name: unknown) => `${sv(name)} の別のバージョンをリクエスト`,
 	pick_a_version: 'バージョンを1つ以上選んでください。',
 	also_in: (list: unknown) => `${sv(list)} でも`,
-	rescan_copies: (n: number, res: unknown) => `${sv(res)} の2本目のコピーが ${n} 件見つかりました。両方残すには ${sv(res)} のバージョンを追加してください。`,
+	rescan_copies: (n: number, res: unknown) => (n === 1 ? `${sv(res)} のコピーがもう1本見つかりました。両方残すには ${sv(res)} のバージョンを追加してください。` : `${sv(res)} のコピーがさらに ${n} 本見つかりました。残すには ${sv(res)} のバージョンを追加してください。`),
 };
 
 // ---- the server's text ----
