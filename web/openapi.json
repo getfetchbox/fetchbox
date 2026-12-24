@@ -3611,6 +3611,18 @@
       "description": "What happens in it",
       "title": "Overview"
      },
+     "runtime": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Minutes, by TMDB (or TVmaze)",
+      "title": "Runtime"
+     },
      "still_url": {
       "anyOf": [
        {
@@ -20163,7 +20175,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.21.56"
+  "version": "0.21.57"
  },
  "openapi": "3.1.0",
  "paths": {

@@ -73,6 +73,10 @@ EVENTS: dict[str, tuple[str, bool, Maker]] = {
                                   else "\nFetchbox looks for another release."), "error")),
     "import.failed": ("A finished download couldn't be imported", True, lambda d: (
         f"Couldn't import {d.get('name', '')}", d.get("error") or "", "warning")),
+    "import.refused": ("A download wasn't the copy asked for (wrong language, cut short)", True,
+                       lambda d: (f"Didn't import {d.get('name', '')}",
+                                  f"{d.get('why', '')}\nFetchbox searches for another copy.",
+                                  "warning")),
     "storage.offline": ("A library folder is offline or unmounted", True, lambda d: (
         f"Library folder offline: {d.get('name', '')}",
         f"{d.get('path', '')}\n{d.get('message', '')}".strip(), "error")),

@@ -7061,6 +7061,11 @@ export interface components {
              */
             overview?: string | null;
             /**
+             * Runtime
+             * @description Minutes, by TMDB (or TVmaze)
+             */
+            runtime?: number | null;
+            /**
              * Still Url
              * @description A frame from it
              */

@@ -124,6 +124,8 @@ class Episode(IdMixin, Base):
     # what happens in it, and a frame from it (TMDB's, TVmaze's): None where they have none
     overview: Mapped[str | None] = mapped_column(Text, nullable=True)
     still_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    # minutes, by TMDB (or TVmaze): what a downloaded copy's length is checked against
+    runtime: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     __table_args__ = (UniqueConstraint("season_id", "number", name="uq_episode_season_id_number"),)
 

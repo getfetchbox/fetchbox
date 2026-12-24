@@ -30,7 +30,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 import structlog
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import case, delete, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -42,6 +42,7 @@ from fetchbox.core.events import Actor, EventBus, Subject
 from fetchbox.core.jobs import JobContext, JobRunner
 from fetchbox.modules.downloads.models import Download
 from fetchbox.modules.downloads.service import DownloadsService, in_library, staged
+from fetchbox.modules.library.copy_check import copy_problem
 from fetchbox.modules.library.models import (
     MediaFile,
     MediaFileItem,
@@ -72,6 +73,7 @@ from fetchbox.modules.library.sidecars import (
 )
 from fetchbox.modules.media.models import Episode, HistoryEvent, Title, WantedItem
 from fetchbox.modules.media.service import MediaService
+from fetchbox.modules.profiles.profile import ORIGINAL
 from fetchbox.modules.profiles.service import ProfilesService, to_spec
 from fetchbox.modules.releases.models import Grab, GrabItem
 from fetchbox.modules.releases.parser import ParsedRelease, parse_release
@@ -180,6 +182,15 @@ class ImportProblem(Exception):
         super().__init__(message)
         self.message = message
         self.retry = retry
+
+
+class CopyRefused(ImportProblem):
+    """The download isn't the copy asked for (copy_check): not imported, its release
+    blocked, another searched for; the file you have stays."""
+
+    def __init__(self, why: str) -> None:
+        super().__init__(f"not imported: {why}; searching for another copy", retry=False)
+        self.why = why
 
 
 def _named_subtitles(video: Path) -> list[str]:
@@ -552,6 +563,14 @@ class LibraryService:
                 import_attempts=attempts,
                 import_retry_at=retry_at,
             )
+            if isinstance(exc, CopyRefused):  # (nothing for you to do: said as that)
+                await self.bus.emit(
+                    "import.refused",
+                    subject=Subject(type="download", id=d.id),
+                    name=d.name,
+                    why=exc.why,
+                )
+                return {"refused": exc.why}
             await self.bus.emit(
                 "import.failed",
                 subject=Subject(type="download", id=d.id),
@@ -630,6 +649,13 @@ class LibraryService:
         src = await self._on_disk(d, video)
         patterns = await self._patterns(dest)
         info = await asyncio.to_thread(probe, src)
+        runtime = (title.meta or {}).get("runtime")
+        why = await self._copy_problem(
+            title, waiting, info, parsed.resolution, runtime if isinstance(runtime, int) else None
+        )
+        if why is not None:
+            await self.downloads.reject_copy(d.id, f"not imported: {why}")
+            raise CopyRefused(why)
         rel = movie_path(
             patterns, movie_context(title, parsed, quality, info), src.suffix, folder=title.folder
         )
@@ -648,6 +674,47 @@ class LibraryService:
             "link_mode": mode,
             "cutoff_met": cutoff_met,
         }
+
+    async def _copy_problem(
+        self,
+        title: Title,
+        items: list[WantedItem],
+        info: MediaInfo | None,
+        claimed: int | None,
+        runtime: int | None,
+    ) -> str | None:
+        """Why this file isn't the copy asked for (copy_check), or None: its audio isn't a
+        language its quality profile allows, it's clearly shorter than the file it would
+        replace (or than TMDB's running time: the film's, the episodes'), or its picture
+        is smaller than its name (``claimed``) says."""
+        meta = title.meta or {}
+        profile = to_spec(await self.profiles.get_profile(title.profile_id))
+        allowed: list[str] = []
+        for lang in profile.languages:
+            if lang != ORIGINAL:
+                allowed.append(lang)
+            elif meta.get("original_language"):
+                allowed.append(str(meta["original_language"]))
+            else:
+                allowed = []  # (the original wanted, and not known: nothing to go by)
+                break
+        async with self.db.sessionmaker() as s:
+            infos = (
+                await s.execute(
+                    select(MediaFile.mediainfo)
+                    .join(MediaFileItem, MediaFileItem.media_file_id == MediaFile.id)
+                    .where(MediaFileItem.wanted_item_id.in_([w.id for w in items]))
+                )
+            ).scalars()
+            had = [float(m["duration_seconds"]) for m in infos if m and m.get("duration_seconds")]
+        return copy_problem(
+            info,
+            allowed=allowed,
+            copy_seconds=max(had) if had else None,
+            runtime_minutes=runtime or None,
+            claimed_resolution=claimed,
+            episode=title.kind == "series",
+        )
 
     async def _keep_subtitles(
         self,
@@ -1212,6 +1279,7 @@ class LibraryService:
         patterns = await self._patterns(dest)
         imported: list[dict[str, Any]] = []
         done: set[str] = set()
+        refused: list[str] = []  # why files weren't the copy asked for
         for video in videos:
             keys = file_episodes(video.path, by_air, by_abs)
             if not keys and single:
@@ -1223,6 +1291,15 @@ class LibraryService:
             file_parsed = parse_release(PurePosixPath(video.path.replace("\\", "/")).name)
             file_quality = file_parsed.quality if file_parsed.resolution else quality
             info = await asyncio.to_thread(probe, src)
+            claimed = file_parsed.resolution or parsed.resolution
+            lengths = [by_key[k][0].runtime for k in matched]
+            runtime = sum(lengths) if all(lengths) else None  # type: ignore[arg-type]
+            why = await self._copy_problem(
+                title, [by_key[k][1] for k in matched], info, claimed, runtime
+            )
+            if why is not None:
+                refused.append(why)
+                continue  # (its episodes: searched for again, below)
             eps = [by_key[k][0] for k in matched]
             ctx = episode_context(
                 title,
@@ -1261,21 +1338,32 @@ class LibraryService:
             await self.remember_folder(title, show)
             done.update(w.id for w in items)
             imported.append({"media_file_id": mf.id, "path": str(dst), "episodes": matched})
+        if not imported and refused:  # none of it the copy asked for: refused, blocked
+            await self.downloads.reject_copy(d.id, f"not imported: {refused[0]}")
+            raise CopyRefused(refused[0])
         if not imported:
             raise ImportProblem(
                 "no file in the download is one of the wanted episodes", retry=False
             )
         missing = [w for w in waiting if w.id not in done]
-        if missing:  # not in this download after all: search for them again
-            await self._not_in_download(d, grab, missing)
+        if missing:  # not in this download after all (or not a good copy): searched again
+            reason = f"not imported: {refused[0]}" if refused else "not in the download"
+            await self._not_in_download(d, grab, missing, reason)
         return {"files": imported, "not_in_download": [w.id for w in missing]}
 
-    async def _not_in_download(self, d: Download, grab: Grab, items: list[WantedItem]) -> None:
+    async def _not_in_download(
+        self, d: Download, grab: Grab, items: list[WantedItem], reason: str = "not in the download"
+    ) -> None:
         async with self.db.sessionmaker() as s:
             await s.execute(
                 update(WantedItem)
                 .where(WantedItem.id.in_([w.id for w in items]))
-                .values(state="missing", next_search_at=None, version=WantedItem.version + 1)
+                # (one with a file already keeps it: an upgrade that wasn't)
+                .values(
+                    state=case((WantedItem.lock == "acquired", "acquired"), else_="missing"),
+                    next_search_at=None,
+                    version=WantedItem.version + 1,
+                )
                 .execution_options(synchronize_session=False)
             )
             for w in items:
@@ -1287,7 +1375,7 @@ class LibraryService:
                         data={
                             "download_id": d.id,
                             "release_title": grab.release_title,
-                            "reason": "not in the download",
+                            "reason": reason,
                         },
                     )
                 )

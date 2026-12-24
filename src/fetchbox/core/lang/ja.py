@@ -119,6 +119,10 @@ EVENTS: dict[str, Callable[[dict[str, Any]], tuple[str, str]]] = {
         + ("" if d.get("in_library") is False else "\nFetchbox が別のリリースを探します。"),
     ),
     "import.failed": lambda d: (f"{d.get('name', '')} を取り込めませんでした", d.get("error") or ""),
+    "import.refused": lambda d: (
+        f"{d.get('name', '')} は取り込みませんでした",
+        f"{d.get('why', '')}\nFetchbox が別のものを探します。",
+    ),
     "storage.offline": lambda d: (
         f"ライブラリフォルダがオフラインです：{d.get('name', '')}",
         f"{d.get('path', '')}\n{d.get('message', '')}".strip(),

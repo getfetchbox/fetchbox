@@ -17,6 +17,26 @@ only ever gets the finished files: nothing half-done, hidden or extra.
 Your library file never moves out of the download folder: Fetchbox *links or copies* the
 finished file into the library, then deletes the download's own copy.
 
+## Checked before it goes in
+
+A release's name can say nothing about its language, and a copy can be cut short. So before
+a film or episode goes into your library, Fetchbox reads the file itself (the running time
+and audio languages written in it, read in a moment, without playing it):
+
+- **Language:** when its audio tracks are labelled and none is a language its quality
+  profile allows (the film's original language, by default), it's the wrong copy.
+  Unlabelled tracks never count against it.
+- **Length:** clearly shorter than the copy it would replace (more than 5%, and at least
+  two minutes), or than TMDB's running time (a film's: more than 15%; an episode's: under
+  half, as those can be rough), it's a clip or cut.
+- **Picture:** smaller than its name says (a "1080p" that's really 720p), it's a fake or a
+  bad copy. A widescreen film's shorter picture still counts as what it is.
+
+A copy that fails isn't imported. The file you already have stays, the release is blocked
+so it isn't grabbed again, Fetchbox searches for another copy, and Activity says why
+(*Didn't import … audio is Spanish. Searching for another copy*). In a season pack, only
+the episodes that fail are searched for again.
+
 ## Link or copy
 
 How the file gets into the library depends on whether the download folder and the
