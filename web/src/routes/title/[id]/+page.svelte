@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { dayText } from '#lib/days.ts';
+	import { looksFor } from '#lib/serverWatch.svelte.ts';
 	import StatusIcon, { type StatusTone } from '#lib/StatusIcon.svelte';
 	import { noHomeDate } from '#lib/PosterCard.svelte';
 	import { sceneOrder } from '#lib/sceneOrder.ts';
@@ -2021,7 +2022,7 @@
 							{#if open[x.number]}
 								<tbody>
 									{#each x.episodes as e (e.id)}
-										<tr class:unmonitored={!e.wanted.monitored} class="ep {haveAny(e) ? 'got' : !aired(e) ? 'upcoming' : e.wanted.monitored && e.wanted.state === 'missing' ? 'wanting' : ''}">
+										<tr class:unmonitored={!e.wanted.monitored} class="ep {haveAny(e) ? 'got' : !aired(e) ? 'upcoming' : e.wanted.monitored && e.wanted.state === 'missing' ? (looksFor(e.wanted.asked_only) ? 'wanting' : 'waiting') : ''}">
 											<td class="num muted">{e.number}</td>
 											<td>
 												<span class="ep-name">
@@ -2078,7 +2079,7 @@
 											<td class="rest"></td>
 										</tr>
 										<!-- phones: what happens in it on its own line under it, the full width -->
-										{#if e.overview}<tr class:unmonitored={!e.wanted.monitored} class="phone-about ep {e.wanted.state === 'acquired' ? 'got' : !aired(e) ? 'upcoming' : e.wanted.monitored && e.wanted.state === 'missing' ? 'wanting' : ''}"><td colspan="7"><Blurb text={e.overview} lines={3} small /></td></tr>{/if}
+										{#if e.overview}<tr class:unmonitored={!e.wanted.monitored} class="phone-about ep {e.wanted.state === 'acquired' ? 'got' : !aired(e) ? 'upcoming' : e.wanted.monitored && e.wanted.state === 'missing' ? (looksFor(e.wanted.asked_only) ? 'wanting' : 'waiting') : ''}"><td colspan="7"><Blurb text={e.overview} lines={3} small /></td></tr>{/if}
 									{/each}
 								</tbody>
 							{/if}
@@ -2531,7 +2532,10 @@
 		border-left-color: var(--ok);
 	}
 	tr.ep.wanting td:first-child {
-		border-left-color: var(--warn);
+		border-left-color: var(--accent); /* (looking for it: Fetchbox is on it) */
+	}
+	tr.ep.waiting td:first-child {
+		border-left-color: var(--warn); /* (still to get: your move) */
 	}
 	tr.ep.upcoming td {
 		font-style: italic;

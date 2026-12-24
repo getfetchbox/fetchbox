@@ -18,8 +18,8 @@
 		grabbed: 'info',
 		importing: 'info',
 		searching: 'info',
-		missing: 'warn',
-		waiting: 'warn'
+		missing: 'info', // (Fetchbox is on it: blue, as downloading)
+		waiting: 'warn' // (your move)
 	};
 	// its status icon (the same everywhere), before its words
 	const icon: Record<string, StatusTone> = {

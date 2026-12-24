@@ -154,12 +154,12 @@
 	}
 	function badge(r: R): { label: string; tone: string; title?: true } {
 		// (waiting: amber for you, it needs your answer; the clock for them, as Explore's "Requested")
-		if (r.state === 'pending') return admin ? { label: tx.rq_waiting_for_you, tone: 'missing' } : { label: tx.rq_waiting_approval, tone: 'upcoming', title: true };
+		if (r.state === 'pending') return admin ? { label: tx.rq_waiting_for_you, tone: 'warn' } : { label: tx.rq_waiting_approval, tone: 'upcoming', title: true };
 		if (r.state === 'declined') return { label: tx.rq_declined, tone: 'error' };
 		if (r.state === 'cancelled') return { label: tx.rq_cancelled, tone: 'muted' };
 		if (r.state === 'removed') return { label: tx.rq_removed, tone: 'muted' };
 		if (r.state === 'done') return { label: tx.rq_ended_still, tone: 'muted' };
-		if (r.available_at && soon(r)) return { label: tx.rq_leaving_soon, tone: 'missing' };
+		if (r.available_at && soon(r)) return { label: tx.rq_leaving_soon, tone: 'warn' };
 		return r.title ? { ...titleStatus(r.title), title: true as const } : { label: tx.rq_approved, tone: 'downloading' };
 	}
 	// ---- acting -----------------------------------------------------------------------------
@@ -502,7 +502,7 @@
 		color: var(--ok);
 		border-color: currentColor;
 	}
-	.status.missing,
+	.status.warn,
 	.status.waiting {
 		color: var(--warn);
 		border-color: currentColor;

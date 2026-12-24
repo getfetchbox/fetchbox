@@ -210,9 +210,11 @@
 	.chip.acquired {
 		color: var(--ok);
 	}
-	.chip.missing,
 	.chip.waiting {
-		color: var(--warn);
+		color: var(--warn); /* (your move) */
+	}
+	.chip.missing {
+		color: var(--accent); /* (Fetchbox is on it, as downloading) */
 	}
 	.chip.unmonitored {
 		color: var(--muted);

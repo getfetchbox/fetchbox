@@ -225,10 +225,12 @@
 	.ok .mark {
 		color: var(--ok, #16a34a);
 	}
-	.busy .mark {
+	/* one meaning per colour: green you have it, blue Fetchbox is on it (looking for it,
+	   downloading), orange your move (still to get), grey nothing to do yet */
+	.busy .mark,
+	.missing .mark {
 		color: var(--accent);
 	}
-	.missing .mark,
 	.waiting .mark {
 		color: var(--warn, #d97706);
 	}
@@ -254,10 +256,10 @@
 	.ok {
 		border-left-color: var(--ok, #16a34a);
 	}
-	.busy {
+	.busy,
+	.missing {
 		border-left-color: var(--accent);
 	}
-	.missing,
 	.waiting {
 		border-left-color: var(--warn, #d97706);
 	}
@@ -282,10 +284,10 @@
 	.key.ok {
 		color: var(--ok, #16a34a);
 	}
-	.key.busy {
+	.key.busy,
+	.key.missing {
 		color: var(--accent);
 	}
-	.key.missing,
 	.key.waiting {
 		color: var(--warn, #d97706);
 	}

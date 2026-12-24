@@ -19,6 +19,19 @@ page.
 
 Hovering over an icon (or a long press) shows its words.
 
+Each colour has one meaning:
+
+- **Green:** you have it (*Have it*, *In Plex*).
+- **Blue:** Fetchbox is on it (*Looking for it*, *Downloading*).
+- **Orange:** your move: Fetchbox won't get it until you press **Search** (*Still to get*).
+- **Grey:** nothing to do yet (*Not out yet*), or left out on purpose (*Not monitored*, faded).
+- **Violet:** can be downloaded now, for something you haven't added (*Downloadable*).
+
+With the usual settings, nothing is orange unless something needs you. Statuses of the same
+colour are told apart by their icons: a magnifier (looking for it) or an arrow
+(downloading); a clock (not out yet) or a dash (not monitored). *Still to get* is an empty
+circle, like an unticked box beside *Have it*'s tick.
+
 An album of an artist in your library shows the album's own status (Have it, Looking for
 it, Downloading, Not out yet), not the artist's; one of theirs you don't want shows none.
 
@@ -55,7 +68,7 @@ Monitored is a setting, not a status: the statuses below say where things stand.
 | **Downloading** | That release is downloading. |
 | **Importing** | Downloaded; being renamed and moved into your library folder. |
 | **Have it** | The file is in your library folder. |
-| **Not monitored** | Unticked, and no file. Fetchbox won't search for it. |
+| **Not monitored** | Unticked, and no file: you've left it out. Fetchbox won't search for it. |
 
 A file that's there is **Have it** whether it's ticked or not: unticking something you
 have doesn't make it "Not monitored", it only stops upgrades.

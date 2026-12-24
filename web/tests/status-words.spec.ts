@@ -2,6 +2,8 @@
 // Looking for it (out, monitored, Fetchbox searches for it by itself), Still to get (the
 // same, but searched for only when asked: Search automatically off, or locked/held), Not
 // out yet, Not monitored. The Library's posters and filter, and the calendar and its key.
+// One meaning per colour: green you have it, blue Fetchbox is on it, orange your move, grey
+// nothing to do yet.
 import { expect, test, type Page } from '@playwright/test';
 import { serve } from './app.ts';
 
@@ -45,9 +47,13 @@ test('the Library\'s posters: Looking for it while Fetchbox searches, Still to g
 	await expect(chip(page, 'Held Film')).toHaveClass(/\bwaiting\b/);
 	await expect(chip(page, 'Some Show')).toHaveAttribute('aria-label', /^Looking for episodes/);
 	await expect(chip(page, 'Locked Show')).toHaveAttribute('aria-label', /^Some episodes still to get/);
-	// the magnifier and the dashed ring: told apart by their icons, not only their words
+	// the magnifier and the empty circle (an unticked box): told apart by their icons, and
+	// their colours: blue Fetchbox is on it, orange your move
 	await expect(chip(page, 'Look Film').locator('svg.status-icon path')).toHaveCount(1);
-	await expect(chip(page, 'Held Film').locator('svg.status-icon circle.dashed')).toHaveCount(1);
+	await expect(chip(page, 'Held Film').locator('svg.status-icon circle')).toHaveCount(1);
+	await expect(chip(page, 'Held Film').locator('svg.status-icon path')).toHaveCount(0);
+	const colour = (name: string) => chip(page, name).evaluate((el) => getComputedStyle(el).color);
+	expect(await colour('Look Film')).not.toBe(await colour('Held Film'));
 	// the filter: the same words, in the statuses' order; Still to get as there's one
 	const options = await page.getByRole('combobox', { name: 'Show' }).locator('option').allTextContents();
 	expect(options.slice(0, 7)).toEqual(['Any status', 'Have it', 'Downloading', 'Looking for it', 'Still to get', 'Not out yet', 'Not monitored']);
@@ -79,16 +85,22 @@ async function calendar(page: Page, entries: object[], automatic = true) {
 }
 
 test('the calendar: Still to get for what\'s searched for only when asked, and its key then', async ({ page }) => {
-	await calendar(page, [entry('t-look', 'Look Film'), entry('t-held', 'Held Film', { asked_only: true })]);
+	await calendar(page, [entry('t-look', 'Look Film'), entry('t-held', 'Held Film', { asked_only: true }), entry('t-off', 'Off Film', { monitored: false })]);
 	const item = (name: string) => page.locator('a.entry', { hasText: name });
 	await expect(item('Look Film')).toHaveClass(/\bmissing\b/);
 	await expect(item('Look Film').locator('.mark .sr')).toHaveText('Looking for it');
 	await expect(item('Held Film')).toHaveClass(/\bwaiting\b/);
 	await expect(item('Held Film').locator('.mark .sr')).toHaveText('Still to get');
 	await expect(page.locator('.legend .key')).toHaveText(['Have it', 'Downloading', 'Looking for it', 'Still to get', 'Not out yet', 'Not monitored']);
-	// orange, both (the icons tell them apart)
+	// not monitored: a dash (left out), not a pause sign
+	await expect(item('Off Film').locator('.mark svg path')).toHaveCount(1);
+	await expect(item('Off Film').locator('.mark svg rect')).toHaveCount(0);
+	// blue looking for it (Fetchbox is on it), orange still to get (your move)
 	const colour = (name: string) => item(name).locator('.mark').evaluate((el) => getComputedStyle(el).color);
-	expect(await colour('Held Film')).toBe(await colour('Look Film'));
+	const key = (tone: string) => page.locator(`.legend .key.${tone}`).evaluate((el) => getComputedStyle(el).color);
+	expect(await colour('Look Film')).toBe(await key('busy'));
+	expect(await colour('Held Film')).not.toBe(await colour('Look Film'));
+	expect(await colour('Held Film')).toBe(await key('waiting'));
 });
 
 test('the calendar\'s key leaves out Still to get when nothing this month is', async ({ page }) => {
