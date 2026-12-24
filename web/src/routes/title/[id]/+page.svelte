@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { dayText } from '#lib/days.ts';
 	import { looksFor } from '#lib/serverWatch.svelte.ts';
+	import { onServer } from '#lib/mediaHave.svelte.ts';
 	import StatusIcon, { type StatusTone } from '#lib/StatusIcon.svelte';
 	import { noHomeDate } from '#lib/PosterCard.svelte';
 	import { sceneOrder } from '#lib/sceneOrder.ts';
@@ -1352,7 +1353,7 @@
 <!-- a row's status as just its icon (its words: its tooltip, and what a screen reader
      says), so the row stays on one line: ``words`` (not monitored, not out yet, not
      kept) shown as ``tone``'s icon, else the state's own badge icon -->
-{#snippet stateIcon(words: string, tone: StatusTone, state: string, askedOnly?: boolean)}{#if words}<span class="muted small row-state" role="img" title={words} aria-label={words}><StatusIcon {tone} /></span>{:else}<Badge {state} {askedOnly} iconOnly />{/if}{/snippet}
+{#snippet stateIcon(words: string, tone: StatusTone, state: string, askedOnly?: boolean, held?: boolean)}{#if words}<span class="muted small row-state" role="img" title={words} aria-label={words}><StatusIcon {tone} /></span>{:else}<Badge {state} {askedOnly} onServer={!!held && !!title && onServer(title.kind, title.tmdb_id)} iconOnly />{/if}{/snippet}
 <!-- what's there of an item with versions: "1080p | 2160p ✓" (green), and what's on its
      way, "· 2160p ↓" (blue); with nothing there, its usual icon shows instead -->
 <!-- under Quality: the title's other versions (each deleted with its ✕), and Add a version -->
@@ -1464,7 +1465,7 @@
 							<span class="muted small">{keptGone(wanted.id)}</span>
 						{:else if wanted.state === 'missing' && wanted.monitored && title.available_from && title.available_from > todayIso()}
 							<span class="muted small with-icon"><StatusIcon tone="upcoming" />{notOut(title.available_from)}</span>
-						{:else if !(wanted.state === 'acquired' && strip.length)}<Badge state={wanted.state} monitored={wanted.monitored} askedOnly={wanted.asked_only} />{/if}
+						{:else if !(wanted.state === 'acquired' && strip.length)}<Badge state={wanted.state} monitored={wanted.monitored} askedOnly={wanted.asked_only} onServer={wanted.held && onServer(title.kind, title.tmdb_id)} />{/if}
 						{#if wanted.lock === 'manual'}<span class="badge" title={tx.automatic_search_leaves_it_alone}>{tx.locked}</span>{/if}
 						{#if goalNote(wanted)}<span class="muted small goal">{extrasFor(null).length ? `${mainRes}: ` : ''}{goalNote(wanted)}</span>{/if}
 						{#each extrasFor(null) as w (w.id)}{#if goalNote(w)}<span class="muted small goal">{resOf(w.version_id)}: {goalNote(w)}</span>{/if}{/each}
@@ -2022,7 +2023,7 @@
 							{#if open[x.number]}
 								<tbody>
 									{#each x.episodes as e (e.id)}
-										<tr class:unmonitored={!e.wanted.monitored} class="ep {haveAny(e) ? 'got' : !aired(e) ? 'upcoming' : e.wanted.monitored && e.wanted.state === 'missing' ? (looksFor(e.wanted.asked_only) ? 'wanting' : 'waiting') : ''}">
+										<tr class:unmonitored={!e.wanted.monitored} class="ep {haveAny(e) ? 'got' : !aired(e) ? 'upcoming' : e.wanted.monitored && e.wanted.state === 'missing' ? (e.wanted.held && onServer('series', title.tmdb_id) ? 'got' : looksFor(e.wanted.asked_only) ? 'wanting' : 'waiting') : ''}">
 											<td class="num muted">{e.number}</td>
 											<td>
 												<span class="ep-name">
@@ -2045,7 +2046,7 @@
 													<span class="ver-desk">{@render versionLine(e.wanted, extrasFor(e.id))}</span>
 													<span class="ver-mob"><Badge state="acquired" iconOnly /></span>
 												{:else}
-													{@render stateIcon(epState(e), e.wanted.state === 'missing' && e.wanted.monitored && !aired(e) ? 'upcoming' : 'unmonitored', e.wanted.state, e.wanted.asked_only)}
+													{@render stateIcon(epState(e), e.wanted.state === 'missing' && e.wanted.monitored && !aired(e) ? 'upcoming' : 'unmonitored', e.wanted.state, e.wanted.asked_only, e.wanted.held)}
 													{#if extrasFor(e.id).length && versionsOf(e.wanted, extrasFor(e.id)).coming.length}<span class="ver-desk">{@render versionLine(e.wanted, extrasFor(e.id))}</span>{/if}
 												{/if}
 												{#if keptLabel(e.wanted.id)}<span class="muted small kept">{keptLabel(e.wanted.id)}</span>{/if}
@@ -2079,7 +2080,7 @@
 											<td class="rest"></td>
 										</tr>
 										<!-- phones: what happens in it on its own line under it, the full width -->
-										{#if e.overview}<tr class:unmonitored={!e.wanted.monitored} class="phone-about ep {e.wanted.state === 'acquired' ? 'got' : !aired(e) ? 'upcoming' : e.wanted.monitored && e.wanted.state === 'missing' ? (looksFor(e.wanted.asked_only) ? 'wanting' : 'waiting') : ''}"><td colspan="7"><Blurb text={e.overview} lines={3} small /></td></tr>{/if}
+										{#if e.overview}<tr class:unmonitored={!e.wanted.monitored} class="phone-about ep {e.wanted.state === 'acquired' ? 'got' : !aired(e) ? 'upcoming' : e.wanted.monitored && e.wanted.state === 'missing' ? (e.wanted.held && onServer('series', title.tmdb_id) ? 'got' : looksFor(e.wanted.asked_only) ? 'wanting' : 'waiting') : ''}"><td colspan="7"><Blurb text={e.overview} lines={3} small /></td></tr>{/if}
 									{/each}
 								</tbody>
 							{/if}

@@ -5854,6 +5854,12 @@ export interface components {
              */
             asked_only: number;
             /**
+             * Held
+             * @description Of the missing: held (added while a media server or the library folder had it)
+             * @default 0
+             */
+            held: number;
+            /**
              * Missing
              * @description Monitored, released, no files yet
              */
@@ -6203,6 +6209,12 @@ export interface components {
             /** Episode Name */
             episode_name: string | null;
             /**
+             * Held
+             * @description Added while a media server had it
+             * @default false
+             */
+            held: boolean;
+            /**
              * Kind
              * @enum {string}
              */
@@ -6229,6 +6241,11 @@ export interface components {
             state: string;
             /** Title Id */
             title_id: string;
+            /**
+             * Tmdb Id
+             * @description Its title's TMDB id
+             */
+            tmdb_id?: number | null;
         };
         /** CastMember */
         CastMember: {
@@ -8204,6 +8221,12 @@ export interface components {
              * @default 0
              */
             asked_only: number;
+            /**
+             * Held
+             * @description Of the missing: held (added while a media server or the library folder had it)
+             * @default 0
+             */
+            held: number;
             /** Items */
             items: number;
             /**
@@ -11900,6 +11923,12 @@ export interface components {
              */
             episodes: number;
             /**
+             * Held
+             * @description Of the missing: held (added while a media server or the library folder had it)
+             * @default 0
+             */
+            held: number;
+            /**
              * Missing
              * @description Monitored, aired, no file yet
              */
@@ -12828,6 +12857,12 @@ export interface components {
         /** TitleState */
         TitleState: {
             /**
+             * Held
+             * @description What's missing of it was added while a media server had it: shown as on the media server while it still has it
+             * @default false
+             */
+            held: boolean;
+            /**
              * Label
              * @description Have it, Downloading, Looking for it, Not out yet…
              */
@@ -13729,6 +13764,12 @@ export interface components {
             episode_id: string | null;
             /** Etag */
             readonly etag: string;
+            /**
+             * Held
+             * @description Added while a media server (or the library folder) had it: shown as on the media server while it still has it
+             * @default false
+             */
+            held: boolean;
             /** Id */
             id: string;
             /** Last Search At */
@@ -13783,6 +13824,12 @@ export interface components {
             episode_number?: number | null;
             /** Etag */
             readonly etag: string;
+            /**
+             * Held
+             * @description Added while a media server (or the library folder) had it: shown as on the media server while it still has it
+             * @default false
+             */
+            held: boolean;
             /** Id */
             id: string;
             /** Last Search At */

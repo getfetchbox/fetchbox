@@ -41,7 +41,9 @@ async def test_items_searched_for_only_when_asked_say_so(
     cal = (await c.get("/calendar", params={"start": "2022-01-10", "end": "2022-02-12"})).json()
     assert cal and not any(x["asked_only"] for x in cal)
     library = (await c.get("/requests/library", params={"kind": "series"})).json()
-    assert [f["state"] for f in library] == [{"label": "Looking for it", "tone": "missing"}]
+    assert [f["state"] for f in library] == [
+        {"label": "Looking for it", "tone": "missing", "held": False}
+    ]
 
     # the movie locked, the show's episodes held (a media server had it when it was added)
     await _set(server, movie["id"], lock="manual")
@@ -53,7 +55,13 @@ async def test_items_searched_for_only_when_asked_say_so(
     cal = (await c.get("/calendar", params={"start": "2022-01-10", "end": "2022-02-12"})).json()
     assert all(x["asked_only"] for x in cal if x["kind"] == "episode")
     library = (await c.get("/requests/library", params={"kind": "series"})).json()
-    assert [f["state"] for f in library] == [{"label": "Still to get", "tone": "waiting"}]
+    # (held: what's missing of it was added while a media server had it; pages show "In Plex"
+    # while the media server still has it)
+    assert [f["state"] for f in library] == [
+        {"label": "Still to get", "tone": "waiting", "held": True}
+    ]
+    assert eps["held"] == eps["missing"] and t["wanted"][0]["held"] is False  # (locked, not held)
+    assert all(x["held"] and x["tmdb_id"] == 95396 for x in cal if x["kind"] == "episode")
 
 
 async def test_search_automatically_off_makes_everything_still_to_get(

@@ -83,6 +83,11 @@ class WantedOut(_Versioned):
         description="Automatic search leaves it alone (locked, or added while a media server "
         "had it): searched for only when asked",
     )
+    held: bool = Field(
+        default=False,
+        description="Added while a media server (or the library folder) had it: shown as on "
+        "the media server while it still has it",
+    )
 
 
 class SeriesStats(BaseModel):
@@ -92,6 +97,11 @@ class SeriesStats(BaseModel):
     missing: int = Field(description="Monitored, aired, no file yet")
     asked_only: int = Field(
         default=0, description="Of the missing: searched for only when asked (locked or held)"
+    )
+    held: int = Field(
+        default=0,
+        description="Of the missing: held (added while a media server or the library folder "
+        "had it)",
     )
 
 
@@ -103,6 +113,11 @@ class ItemStats(BaseModel):
     asked_only: int = Field(
         default=0, description="Of the missing: searched for only when asked (locked or held)"
     )
+    held: int = Field(
+        default=0,
+        description="Of the missing: held (added while a media server or the library folder "
+        "had it)",
+    )
 
 
 class AlbumStats(BaseModel):
@@ -112,6 +127,11 @@ class AlbumStats(BaseModel):
     missing: int = Field(description="Monitored, released, no files yet")
     asked_only: int = Field(
         default=0, description="Of the missing: searched for only when asked (locked or held)"
+    )
+    held: int = Field(
+        default=0,
+        description="Of the missing: held (added while a media server or the library folder "
+        "had it)",
     )
 
 
@@ -969,6 +989,8 @@ class CalendarEntry(BaseModel):
     asked_only: bool = Field(
         default=False, description="Searched for only when asked (locked, or held)"
     )
+    held: bool = Field(default=False, description="Added while a media server had it")
+    tmdb_id: int | None = Field(default=None, description="Its title's TMDB id")
     album: str | None = Field(default=None, description="Music: the album (name is the artist)")
     media_kind: str | None = Field(
         default=None, description="An item's media kind (a plugin's, such as comics)"

@@ -704,6 +704,11 @@ class TitleState(BaseModel):
         description="acquired, downloading, missing (looking for it), waiting (still to get: "
         "searched for only when asked), upcoming, unmonitored"
     )
+    held: bool = Field(
+        default=False,
+        description="What's missing of it was added while a media server had it: shown as on "
+        "the media server while it still has it",
+    )
 
 
 class RequestOptions(BaseModel):
@@ -809,6 +814,7 @@ def _stage(t: Any, automatic: bool = True) -> TitleState:
     """As the web app's statusOf: what a card says about a title in the library.
     ``automatic``: Search automatically is on (off: what's missing is Still to get)."""
     c = t.episodes or t.albums or getattr(t, "items", None)
+    held = False
     if c is not None:
         noun = "episodes" if t.episodes else "albums" if t.albums else "items"
         if c.monitored == 0:
@@ -816,6 +822,7 @@ def _stage(t: Any, automatic: bool = True) -> TitleState:
         elif c.missing > 0:
             looked_for = automatic and getattr(c, "asked_only", 0) < c.missing
             tone = "missing" if looked_for else "waiting"
+            held = getattr(c, "held", 0) >= c.missing
         else:
             tone = "upcoming" if c.acquired == 0 else "acquired"
     else:
@@ -833,6 +840,7 @@ def _stage(t: Any, automatic: bool = True) -> TitleState:
             later = t.available_from is not None and t.available_from > date.today()
             looked_for = automatic and not getattr(w, "asked_only", False)
             tone = "upcoming" if later else "missing" if looked_for else "waiting"
+            held = tone == "waiting" and bool(getattr(w, "held", False))
     label = {"acquired": "✓ Have it", "downloading": "Downloading",
              "unmonitored": "Not monitored", "upcoming": "Not out yet"}.get(tone)  # fmt: skip
     some = c is not None and c.acquired > 0
@@ -840,7 +848,7 @@ def _stage(t: Any, automatic: bool = True) -> TitleState:
         label = f"Some {noun} still to get" if some else "Still to get"
     elif label is None:
         label = f"Looking for {noun}" if some else "Looking for it"
-    return TitleState(label=label, tone=tone)
+    return TitleState(label=label, tone=tone, held=held)
 
 
 def _automatic(request: Request) -> bool:

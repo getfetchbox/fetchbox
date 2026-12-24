@@ -2,6 +2,7 @@
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { STATE_LABELS } from './api.ts';
 	import { looksFor } from './serverWatch.svelte.ts';
+	import { mediaHave } from './mediaHave.svelte.ts';
 	import StatusIcon, { type StatusTone } from './StatusIcon.svelte';
 
 	// ``monitored``: whether it's wanted (ticked). Missing means wanted and not here; not
@@ -10,14 +11,19 @@
 	// kept to one line)
 	// ``askedOnly``: searched for only when asked (locked, or held): missing, it's Still to
 	// get rather than Looking for it (as everything is with Search automatically off)
-	let { state: given, monitored, askedOnly = false, iconOnly = false }: { state: string; monitored?: boolean; askedOnly?: boolean; iconOnly?: boolean } = $props();
-	const state = $derived(given === 'missing' && monitored !== false && !looksFor(askedOnly) ? 'waiting' : given);
+	// ``onServer``: held (added while the media server had it) and it still has it: In Plex
+	let { state: given, monitored, askedOnly = false, onServer = false, iconOnly = false }: { state: string; monitored?: boolean; askedOnly?: boolean; onServer?: boolean; iconOnly?: boolean } = $props();
+	const state = $derived(
+		given !== 'missing' || monitored === false ? given : onServer ? 'inplex' : looksFor(askedOnly) ? 'missing' : 'waiting'
+	);
+	const words = $derived(state === 'inplex' ? tx.in_app(mediaHave.app) : (STATE_LABELS[state] ?? state));
 	const tone: Record<string, string> = {
 		acquired: 'ok',
 		downloading: 'info',
 		grabbed: 'info',
 		importing: 'info',
 		searching: 'info',
+		inplex: 'ok',
 		missing: 'info', // (Fetchbox is on it: blue, as downloading)
 		waiting: 'warn' // (your move)
 	};
@@ -28,6 +34,7 @@
 		grabbed: 'downloading',
 		importing: 'downloading',
 		searching: 'missing',
+		inplex: 'inplex',
 		missing: 'missing',
 		waiting: 'waiting'
 	};
@@ -36,8 +43,8 @@
 
 {#if unwanted && iconOnly}<span class="muted small not-wanted" role="img" title={tx.not_monitored} aria-label={tx.not_monitored}><StatusIcon tone="unmonitored" /></span>
 {:else if unwanted}<span class="muted small not-wanted"><StatusIcon tone="unmonitored" />{tx.not_monitored}</span>
-{:else if iconOnly && icon[state]}<span class="badge icon-only {tone[state] ?? ''}" role="img" title={STATE_LABELS[state] ?? state} aria-label={STATE_LABELS[state] ?? state}><StatusIcon tone={icon[state]} /></span>
-{:else}<span class="badge {tone[state] ?? ''}">{#if icon[state]}<StatusIcon tone={icon[state]} />{/if}{STATE_LABELS[state] ?? state}</span>{/if}
+{:else if iconOnly && icon[state]}<span class="badge icon-only {tone[state] ?? ''}" role="img" title={words} aria-label={words}><StatusIcon tone={icon[state]} /></span>
+{:else}<span class="badge {tone[state] ?? ''}">{#if icon[state]}<StatusIcon tone={icon[state]} />{/if}{words}</span>{/if}
 
 <style>
 	.badge,

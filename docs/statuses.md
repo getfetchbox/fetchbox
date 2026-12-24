@@ -62,7 +62,8 @@ Monitored is a setting, not a status: the statuses below say where things stand.
 |---|---|
 | **Not out yet** | Monitored, not released yet. Fetchbox waits for the day it counts as out, then searches. Title pages add the date: *Not out yet (2027-03-16)*. For a movie, that day follows **Start searching** (in cinemas, digital or disc), so a passed cinema date is still *Not out yet* when you wait for digital. When TMDB has no digital or disc date for it yet, the title page says *No digital or disc out yet*: Fetchbox never shows a guessed date. Automatic search still starts 90 days after cinemas then (it says so beside **Start searching**), so a film nobody recorded dates for isn't left waiting forever. |
 | **Looking for it** | Monitored and out, but no file yet. Fetchbox searches for it by itself: when it's added, then every few hours (**Search again for what's missing every**), and again at once after a failed download. |
-| **Still to get** | The same, but Fetchbox searches for it only when you press **Search**: **Search automatically** is off, or it's locked, or it's held (added while your media server had it). Shown instead of *Looking for it*, so a status never says Fetchbox is looking when it isn't. |
+| **In Plex** (Jellyfin, Emby) | Held (added while your media server had it), and your media server still has it: you can watch it there. Only with a media server connected; checked again as you browse, so one it no longer has turns *Still to get*. |
+| **Still to get** | Out and monitored, no file, and Fetchbox searches for it only when you press **Search**: **Search automatically** is off, or it's locked, or it's held and your media server doesn't have it (or there's none). Shown instead of *Looking for it*, so a status never says Fetchbox is looking when it isn't. |
 | **Searching** | Fetchbox is looking through your indexers right now (the same magnifier as *Looking for it*). |
 | **Grabbed** | A release was picked and sent to the download client. |
 | **Downloading** | That release is downloading. |
@@ -81,6 +82,7 @@ Library posters, Add's search results and Trending sum a title up in one word:
 |---|---|
 | **Have it** | Everything monitored that's out is downloaded (or, with nothing ticked, files are there). |
 | **Looking for it** | Something monitored and out isn't downloaded, and Fetchbox is searching for it by itself. A show, artist or plugin title with some of it downloaded says **Looking for episodes**, **Looking for albums** or **Looking for items**. |
+| **In Plex** (Jellyfin, Emby) | What's missing of it was held, and your media server has it (see above). |
 | **Still to get** | Something monitored and out isn't downloaded, and Fetchbox searches for it only when asked (see above). With some of it downloaded: **Some episodes still to get** (albums, items). |
 | **Downloading** | Some of it is being searched for, grabbed, downloaded or imported. |
 | **Not out yet** | Monitored, and nothing of it is out yet: a movie before its start-searching day, a show before its first episode airs. |
@@ -95,9 +97,9 @@ These describe copies you already have elsewhere; they aren't statuses.
 
 | Label | Where | What it means |
 |---|---|---|
-| **In Plex** (or Jellyfin, Emby) | Add's search results, Trending, Explore, related titles, the Add dialog | Your media server already has it, even one an older Plex agent matched by its IMDb or TVDB id (Fetchbox looks up its TMDB id; the first time takes a moment). The Add dialog leaves *Search for it right away* unticked, and Explore's rows for you leave it out. |
+| **In Plex** (or Jellyfin, Emby) | Add's search results, Trending, Explore, related titles, the Add dialog (and, for something held, everywhere: above) | Your media server already has it, even one an older Plex agent matched by its IMDb or TVDB id (Fetchbox looks up its TMDB id; the first time takes a moment). The Add dialog leaves *Search for it right away* unticked, and Explore's rows for you leave it out. |
 | **In library folder** | The Add dialog | Its folder is already in your library folder with video files in it (checked when the media server doesn't have it). |
-| **Held** | The title's page | Added while your media server or library folder already had it: Fetchbox doesn't search for it, on its own or from new releases in your indexers' feeds, until you press **Search** (so its status is *Still to get*). New episodes of a show still come as they air. |
+| **Held** | The title's page | Added while your media server or library folder already had it: Fetchbox doesn't search for it, on its own or from new releases in your indexers' feeds, until you press **Search**. Its status is *In Plex* while your media server has it, else *Still to get*. New episodes of a show still come as they air. |
 | **Already in Fetchbox** | Importing a library, watchlists | The title is already added to Fetchbox. Says nothing about its files. |
 
 ## Downloadable

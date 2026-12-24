@@ -1,6 +1,7 @@
 <script lang="ts">
 	import StatusIcon, { type StatusTone } from '#lib/StatusIcon.svelte';
 	import { looksFor } from '#lib/serverWatch.svelte.ts';
+	import { mediaHave, onServer } from '#lib/mediaHave.svelte.ts';
 	import { titleName } from '#lib/i18n/titles.svelte.ts';
 	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '$app/navigation';
@@ -74,11 +75,14 @@
 		if (['grabbed', 'downloading', 'importing'].includes(e.state)) return 'busy';
 		if (e.kind === 'movie' && e.available_from && e.available_from > today) return 'upcoming';
 		if (e.date > today) return 'upcoming';
+		// held (added while the media server had it) and it still has it: In Plex
+		if (e.held && onServer(e.kind === 'episode' ? 'series' : e.kind, e.tmdb_id)) return 'inplex';
 		return looksFor(e.asked_only) ? 'missing' : 'waiting';
 	}
 	// the legend: each with its status icon (the same everywhere)
 	const TONES: [string, StatusTone, string][] = $derived([
 		['ok', 'acquired', tx.tone_in_library],
+		['inplex', 'inplex', tx.in_app(mediaHave.app)],
 		['busy', 'downloading', tx.tone_downloading],
 		['missing', 'missing', tx.tone_missing],
 		['waiting', 'waiting', tx.tone_waiting],
@@ -131,9 +135,9 @@
 	{/if}
 
 	<div class="legend row small muted">
-		<!-- (Still to get only when something this month is: with Search automatically on,
-		     it's rare) -->
-		{#each TONES.filter(([t]) => t !== 'waiting' || entries.some((e) => tone(e) === 'waiting')) as [t, icon, l] (t)}<span class="key {t}"><StatusIcon tone={icon} />{l}</span>{/each}
+		<!-- (Still to get and In Plex only when something this month is: with Search
+		     automatically on, they're rare) -->
+		{#each TONES.filter(([t]) => (t !== 'waiting' && t !== 'inplex') || entries.some((e) => tone(e) === t)) as [t, icon, l] (t)}<span class="key {t}"><StatusIcon tone={icon} />{l}</span>{/each}
 	</div>
 </main>
 
@@ -222,7 +226,8 @@
 		font-size: 1.05em;
 		color: var(--muted);
 	}
-	.ok .mark {
+	.ok .mark,
+	.inplex .mark {
 		color: var(--ok, #16a34a);
 	}
 	/* one meaning per colour: green you have it, blue Fetchbox is on it (looking for it,
@@ -253,7 +258,8 @@
 	.what {
 		color: var(--muted);
 	}
-	.ok {
+	.ok,
+	.inplex {
 		border-left-color: var(--ok, #16a34a);
 	}
 	.busy,
@@ -281,7 +287,8 @@
 		gap: 0.35rem;
 		color: var(--muted);
 	}
-	.key.ok {
+	.key.ok,
+	.key.inplex {
 		color: var(--ok, #16a34a);
 	}
 	.key.busy,

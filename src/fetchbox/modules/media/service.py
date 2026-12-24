@@ -627,7 +627,14 @@ class MediaService:
 
         today = utcnow().date()
         out = {
-            t: {"albums": 0, "monitored": 0, "acquired": 0, "missing": 0, "asked_only": 0}
+            t: {
+                "albums": 0,
+                "monitored": 0,
+                "acquired": 0,
+                "missing": 0,
+                "asked_only": 0,
+                "held": 0,
+            }
             for t in title_ids
         }
         async with self.db.sessionmaker() as s:
@@ -647,6 +654,7 @@ class MediaService:
             if monitored and state != "acquired" and released is not None and released <= today:
                 st["missing"] += 1
                 st["asked_only"] += _asked_only(lock, next_at)
+                st["held"] += int(is_held(next_at))
         return out
 
     async def plugin_item_stats(self, title_ids: list[str]) -> dict[str, dict[str, int]]:
@@ -658,7 +666,7 @@ class MediaService:
 
         today = utcnow().date()
         out = {
-            t: {"items": 0, "monitored": 0, "acquired": 0, "missing": 0, "asked_only": 0}
+            t: {"items": 0, "monitored": 0, "acquired": 0, "missing": 0, "asked_only": 0, "held": 0}
             for t in title_ids
         }
         async with self.db.sessionmaker() as s:
@@ -678,6 +686,7 @@ class MediaService:
             if monitored and state != "acquired" and (released is None or released <= today):
                 st["missing"] += 1
                 st["asked_only"] += _asked_only(lock, next_at)
+                st["held"] += int(is_held(next_at))
         return out
 
     async def series_stats(self, title_ids: list[str]) -> dict[str, dict[str, int]]:
@@ -686,7 +695,14 @@ class MediaService:
             return {}
         today = utcnow().date()
         out: dict[str, dict[str, int]] = {
-            t: {"episodes": 0, "monitored": 0, "acquired": 0, "missing": 0, "asked_only": 0}
+            t: {
+                "episodes": 0,
+                "monitored": 0,
+                "acquired": 0,
+                "missing": 0,
+                "asked_only": 0,
+                "held": 0,
+            }
             for t in title_ids
         }
         async with self.db.sessionmaker() as s:
@@ -730,6 +746,7 @@ class MediaService:
             if monitored and not have and air is not None and air <= today:
                 st["missing"] += 1
                 st["asked_only"] += _asked_only(lock, next_at)
+                st["held"] += int(is_held(next_at))
         return out
 
     def list_query(self, kind: str | None) -> Select[Any]:
@@ -1209,6 +1226,8 @@ async def calendar(db: Database, start: date, end: date) -> list[dict[str, Any]]
                     "state": w.state,
                     "monitored": w.monitored,
                     "asked_only": w.asked_only,
+                    "held": w.held,
+                    "tmdb_id": title.tmdb_id,
                 }
             )
         mq = (
@@ -1246,6 +1265,8 @@ async def calendar(db: Database, start: date, end: date) -> list[dict[str, Any]]
                 "state": w.state,
                 "monitored": w.monitored,
                 "asked_only": w.asked_only,
+                "held": w.held,
+                "tmdb_id": title.tmdb_id,
                 "album": album.name,
             }
         )
@@ -1277,6 +1298,8 @@ async def calendar(db: Database, start: date, end: date) -> list[dict[str, Any]]
                 "state": w.state,
                 "monitored": w.monitored,
                 "asked_only": w.asked_only,
+                "held": w.held,
+                "tmdb_id": title.tmdb_id,
             }
         )
     for title, w in movies:
@@ -1300,6 +1323,8 @@ async def calendar(db: Database, start: date, end: date) -> list[dict[str, Any]]
                     "state": w.state,
                     "monitored": w.monitored,
                     "asked_only": w.asked_only,
+                    "held": w.held,
+                    "tmdb_id": title.tmdb_id,
                     # when it counts as out (its minimum availability): before that, a date
                     # passed (in cinemas, when you wait for digital) is still Not out yet
                     "available_from": available_from(title),

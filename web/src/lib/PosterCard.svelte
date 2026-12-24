@@ -3,11 +3,13 @@
 	import type { Title } from './api.ts';
 	import { dayText } from './days.ts';
 	import { looksFor } from './serverWatch.svelte.ts';
+	import { mediaHave, onServer } from './mediaHave.svelte.ts';
 
 	// missing: out, monitored, not here and Fetchbox is looking for it (Looking for it);
 	// waiting: the same, but searched for only when asked (Still to get): Search
-	// automatically is off, or it's locked or held
-	export type Stage = 'acquired' | 'missing' | 'waiting' | 'downloading' | 'unmonitored' | 'upcoming';
+	// automatically is off, or it's locked or held; inplex: held (added while the media
+	// server had it) and the media server still has it (In Plex)
+	export type Stage = 'acquired' | 'inplex' | 'missing' | 'waiting' | 'downloading' | 'unmonitored' | 'upcoming';
 
 	const today = () => new Date().toISOString().slice(0, 10);
 
@@ -19,7 +21,10 @@
 			// nothing ticked: In library when files are there anyway (as a movie), else not monitored
 			if (c.monitored === 0) return c.acquired > 0 ? 'acquired' : 'unmonitored';
 			// (missing counts only what's out) Looking for it while any of them is looked for
-			if (c.missing > 0) return looksFor((c.asked_only ?? 0) >= c.missing) ? 'missing' : 'waiting';
+			if (c.missing > 0) {
+				if ((c.held ?? 0) >= c.missing && onServer(t.kind, t.tmdb_id)) return 'inplex';
+				return looksFor((c.asked_only ?? 0) >= c.missing) ? 'missing' : 'waiting';
+			}
 			// nothing missing: complete, or nothing out yet (monitored, none here, none out)
 			return c.acquired === 0 ? 'upcoming' : 'acquired';
 		}
@@ -30,6 +35,7 @@
 		if (w.state === 'acquired') return 'acquired';
 		// a movie before it's out (by when you said to start searching: cinemas, digital, disc)
 		if (t.available_from && t.available_from > today()) return 'upcoming';
+		if (w.held && onServer(t.kind, t.tmdb_id)) return 'inplex';
 		return looksFor(w.asked_only) ? 'missing' : 'waiting';
 	}
 
@@ -40,7 +46,7 @@
 	}
 
 	/** A show's, artist's or plugin title's counts (a movie has none). */
-	export function counts(t: Title): { acquired: number; monitored: number; missing: number; asked_only?: number; total: number; noun: string } | null {
+	export function counts(t: Title): { acquired: number; monitored: number; missing: number; asked_only?: number; held?: number; total: number; noun: string } | null {
 		if (t.kind === 'series' && t.episodes) return { ...t.episodes, total: t.episodes.episodes, noun: tx.noun_episodes };
 		if (t.kind === 'music' && t.albums) return { ...t.albums, total: t.albums.albums, noun: tx.noun_albums };
 		if (t.items) return { ...t.items, total: t.items.items, noun: tx.noun_items };
@@ -56,6 +62,8 @@
 		const label =
 			stage === 'acquired'
 				? tx.chip_in_library
+				: stage === 'inplex'
+				? tx.in_app(mediaHave.app)
 				: stage === 'downloading'
 					? tx.chip_downloading
 					: stage === 'unmonitored'
@@ -207,7 +215,8 @@
 		border: 1px solid var(--border);
 		backdrop-filter: blur(4px);
 	}
-	.chip.acquired {
+	.chip.acquired,
+	.chip.inplex {
 		color: var(--ok);
 	}
 	.chip.waiting {

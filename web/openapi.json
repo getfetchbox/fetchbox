@@ -450,6 +450,12 @@
       "title": "Asked Only",
       "type": "integer"
      },
+     "held": {
+      "default": 0,
+      "description": "Of the missing: held (added while a media server or the library folder had it)",
+      "title": "Held",
+      "type": "integer"
+     },
      "missing": {
       "description": "Monitored, released, no files yet",
       "title": "Missing",
@@ -1503,6 +1509,12 @@
       ],
       "title": "Episode Name"
      },
+     "held": {
+      "default": false,
+      "description": "Added while a media server had it",
+      "title": "Held",
+      "type": "boolean"
+     },
      "kind": {
       "enum": [
        "episode",
@@ -1579,6 +1591,18 @@
      "title_id": {
       "title": "Title Id",
       "type": "string"
+     },
+     "tmdb_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Its title's TMDB id",
+      "title": "Tmdb Id"
      }
     },
     "required": [
@@ -6459,6 +6483,12 @@
       "default": 0,
       "description": "Of the missing: searched for only when asked (locked or held)",
       "title": "Asked Only",
+      "type": "integer"
+     },
+     "held": {
+      "default": 0,
+      "description": "Of the missing: held (added while a media server or the library folder had it)",
+      "title": "Held",
       "type": "integer"
      },
      "items": {
@@ -14988,6 +15018,12 @@
       "title": "Episodes",
       "type": "integer"
      },
+     "held": {
+      "default": 0,
+      "description": "Of the missing: held (added while a media server or the library folder had it)",
+      "title": "Held",
+      "type": "integer"
+     },
      "missing": {
       "description": "Monitored, aired, no file yet",
       "title": "Missing",
@@ -17185,6 +17221,12 @@
    },
    "TitleState": {
     "properties": {
+     "held": {
+      "default": false,
+      "description": "What's missing of it was added while a media server had it: shown as on the media server while it still has it",
+      "title": "Held",
+      "type": "boolean"
+     },
      "label": {
       "description": "Have it, Downloading, Looking for it, Not out yet\u2026",
       "title": "Label",
@@ -19448,6 +19490,12 @@
       "title": "Etag",
       "type": "string"
      },
+     "held": {
+      "default": false,
+      "description": "Added while a media server (or the library folder) had it: shown as on the media server while it still has it",
+      "title": "Held",
+      "type": "boolean"
+     },
      "id": {
       "title": "Id",
       "type": "string"
@@ -19640,6 +19688,12 @@
       "readOnly": true,
       "title": "Etag",
       "type": "string"
+     },
+     "held": {
+      "default": false,
+      "description": "Added while a media server (or the library folder) had it: shown as on the media server while it still has it",
+      "title": "Held",
+      "type": "boolean"
      },
      "id": {
       "title": "Id",
