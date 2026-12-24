@@ -264,22 +264,20 @@
 		gap: 1rem;
 		flex-wrap: wrap;
 	}
-	/* the legend: each status's icon in its colour (the words stay muted) */
+	/* the legend: each status, its icon and its words, in its colour */
 	.key {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.35rem;
-	}
-	.key :global(svg.status-icon) {
 		color: var(--muted);
 	}
-	.key.ok :global(svg.status-icon) {
+	.key.ok {
 		color: var(--ok, #16a34a);
 	}
-	.key.busy :global(svg.status-icon) {
+	.key.busy {
 		color: var(--accent);
 	}
-	.key.missing :global(svg.status-icon) {
+	.key.missing {
 		color: var(--warn, #d97706);
 	}
 
