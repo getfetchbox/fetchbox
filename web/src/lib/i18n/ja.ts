@@ -265,7 +265,7 @@ export const messages: Messages = {
 	fetchbox_data: 'Fetchbox のデータ',
 	fetchbox_example_com: 'fetchbox@example.com',
 	fetchbox_finds_the_movies_shows_and: 'Fetchbox は見たい映画、番組、音楽を探してダウンロードし、ライブラリに整理します。そのために必要なのは、ライブラリの場所、情報の取得元、リリースの検索先です。',
-	fetchbox_is_running_on: (version: unknown) => `Fetchbox${sv(version)} の実行先：`,
+	is_running_on: (version: unknown) => `${sv(version)} の実行先：`,
 	fetchbox_path: 'Fetchbox 側のパス',
 	fetchbox_profile_for: (name: unknown) => `${sv(name)} 用の Fetchbox プロファイル`,
 	fetchbox_reads_your_movies_shows_or: (label: unknown) => `Fetchbox は映画・番組・アーティスト、監視対象、品質プロファイル、手元にあるファイルを読み取り、ファイルはそのままの場所でここに追加します。${sv(label)} は変更しないので並行して使えます。切り替えたら向こうの監視をオフにしてください。そうしないと両方でダウンロードします。`,

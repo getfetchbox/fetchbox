@@ -251,7 +251,7 @@ export const en = {
 	fetchbox_data: 'Fetchbox data',
 	fetchbox_example_com: 'fetchbox@example.com',
 	fetchbox_finds_the_movies_shows_and: 'Fetchbox finds the movies, shows and music you want, downloads them and files them in your library. A few things help it do that: where your library is, where it looks things up, and where it searches for releases.',
-	fetchbox_is_running_on: (version: unknown) => `Fetchbox${sv(version)} is running on`,
+	is_running_on: (version: unknown) => `${sv(version)} is running on`,
 	fetchbox_path: 'Fetchbox path',
 	fetchbox_profile_for: (name: unknown) => `Fetchbox profile for ${sv(name)}`,
 	fetchbox_reads_your_movies_shows_or: (label: unknown) => `Fetchbox reads your movies, shows or artists, what's monitored, your quality profiles and which files you have, and adds them here with the files where they are. ${sv(label)} isn't changed, so you can run both side by side; turn its monitoring off once you've switched, or both will download.`,

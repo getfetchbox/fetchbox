@@ -263,7 +263,7 @@ export const messages: Messages = {
 	fetchbox_data: 'Данные Fetchbox',
 	fetchbox_example_com: 'fetchbox@example.com',
 	fetchbox_finds_the_movies_shows_and: 'Fetchbox находит нужные вам фильмы, сериалы и музыку, скачивает их и раскладывает в библиотеку. Для этого ему нужно знать: где ваша библиотека, где он ищет сведения и где ищет релизы.',
-	fetchbox_is_running_on: (version: unknown) => `Fetchbox${sv(version)} работает на`,
+	is_running_on: (version: unknown) => `${sv(version)} работает на`,
 	fetchbox_path: 'Путь в Fetchbox',
 	fetchbox_profile_for: (name: unknown) => `Профиль Fetchbox для ${sv(name)}`,
 	fetchbox_reads_your_movies_shows_or: (label: unknown) => `Fetchbox считывает ваши фильмы, сериалы или исполнителей, что отслеживается, ваши профили качества и какие файлы у вас есть, и добавляет их сюда с файлами на их местах. ${sv(label)} не меняется, так что можно работать с обоими параллельно; выключите в нём отслеживание после перехода, иначе скачивать будут оба.`,
