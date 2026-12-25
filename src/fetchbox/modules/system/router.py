@@ -5,7 +5,7 @@ import json
 import re
 import secrets
 import time
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 from pydantic import BaseModel, Field
@@ -71,6 +71,10 @@ class ServerStateOut(BaseModel):
         description="Search automatically is on: missing items are looked for on a schedule "
         "(off: only when asked)",
     )
+    upgrades: Literal["off", "ask", "auto"] = Field(
+        default="off",
+        description="Look for upgrades: off, ask (found, then confirmed in the Queue), auto",
+    )
 
 
 def _presence(request: Request) -> dict[str, tuple[str, float]]:
@@ -92,7 +96,13 @@ async def server_state(request: Request, p: CurrentPrincipal) -> ServerStateOut:
         updating_to=_updating(request),
         restarting=bool(getattr(request.app.state, "restarting", False)),
         automatic_search=_automatic(request),
+        upgrades=_upgrades(request),
     )
+
+
+def _upgrades(request: Request) -> Literal["off", "ask", "auto"]:
+    config = getattr(request.app.state, "config", None)
+    return config.current.search.upgrades if config is not None else "off"
 
 
 def _automatic(request: Request) -> bool:

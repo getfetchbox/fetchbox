@@ -51,6 +51,8 @@ class PluginPipeline:
     def __init__(self, titles: PluginTitles, *, sources: Any, grabs: Any, library: Any) -> None:
         # Settings > Download rules (set by the app): a type's formats and release names
         self.rules: Callable[[], RulesConfig] | None = None
+        # Settings > Searching > Look for upgrades (set by the app; off: none)
+        self.upgrades: Callable[[], str] | None = None  # off, ask, auto
         self.titles = titles
         self.sources = sources
         self.grabs = grabs
@@ -151,7 +153,7 @@ class PluginPipeline:
         if not any(w.id in files for _p, w in wanted):  # missing: found but not taken?
             await record(self.db, self.grabs.bus, title.id, title.name,
                          summarize(title.name, refused, len(picks)))  # fmt: skip
-        grabbed = await self._grab(picks, wanted, actor)
+        grabbed = await self._grab(picks, wanted, actor, asked=bool(item_ids))
         return {"searched": len(queries), "results": len(found), "grabbed": len(grabbed)}
 
     async def choose(
@@ -396,11 +398,20 @@ class PluginPipeline:
         return matched, grabbed
 
     async def _grab(
-        self, picks: list[Pick], wanted: list[tuple[PluginItem, WantedItem]], actor: Actor
+        self,
+        picks: list[Pick],
+        wanted: list[tuple[PluginItem, WantedItem]],
+        actor: Actor,
+        *,
+        asked: bool = False,
     ) -> list[str]:
-        """Grab the best releases until every wanted item is covered; their names."""
+        """Grab the best releases until every wanted item is covered; their names. An
+        upgrade, with Look for upgrades on Ask first (items not asked for by name): kept
+        to be confirmed in the Queue instead."""
         out: list[str] = []
         needed = {w.id for _p, w in wanted}
+        have = {w.id for _p, w in wanted if w.state == "acquired"}
+        ask = not asked and self.upgrades is not None and self.upgrades() == "ask"
         for pick in picks:
             if not set(pick.items) <= needed:
                 continue  # already covered by a better release
@@ -409,6 +420,12 @@ class PluginPipeline:
                 quality=pick.quality, tier=None, format_score=0, matched_formats=[],
                 cutoff_met=False,
             )  # fmt: skip
+            if ask and set(pick.items) <= have:
+                await self.grabs.offer(decision, pick.items)
+                needed -= set(pick.items)
+                if not needed:
+                    break
+                continue
             try:
                 _grab, created = await self.grabs.grab(
                     decision, pick.items, reason="search", actor=actor
@@ -438,7 +455,11 @@ class PluginPipeline:
         allowed, cutoff = self.qualities(title, kind)
         files = await self.current([w.id for _p, w in rows if w.state == "acquired"])
 
+        looks = bool(item_ids) or self.upgrades is None or self.upgrades() != "off"
+
         def upgradable(w: WantedItem) -> bool:
+            if not looks:  # upgrades off: only items asked for by name
+                return False
             have = files.get(w.id)
             return have is not None and _rank(have, allowed) > _rank(cutoff, allowed)
 

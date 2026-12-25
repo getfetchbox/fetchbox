@@ -214,6 +214,12 @@ async def _download_row(server: Running, c: httpx.AsyncClient, **values: Any) ->
 async def test_leftovers_are_listed_and_cleaned_never_what_a_download_still_has(
     c: httpx.AsyncClient, server: Running, settings: Any
 ) -> None:
+    # (its downloads are rows only, not in the downloader: the downloader's own check would
+    # fail the queued one as gone midway; leftovers are what's tested here)
+    async def no_poll() -> None:
+        return None
+
+    server.app.state.downloads.poll = no_poll
     movies = settings.downloads_dir / "Movies"
     inc = movies / ".incomplete"
     staging = settings.downloads_dir / "Torrents" / "Movies"

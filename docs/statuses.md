@@ -50,8 +50,10 @@ it, Downloading, Not out yet), not the artist's; one of theirs you don't want sh
 
 Every movie, episode, album and plugin item has a **Monitored** tick box.
 
-- **Ticked:** you want it. Fetchbox searches for it once it's out, downloads it, and later
-  looks for better copies (upgrades).
+- **Ticked:** you want it. Fetchbox searches for it once it's out and downloads it. Better
+  copies of what you have (upgrades) follow **Look for upgrades** in Settings > Download
+  rules > Everything: **Off** (the default: a downloaded file stays as it is), **Ask first**
+  (found, then listed in the Queue for you to confirm) or **Automatically**.
 - **Unticked:** leave it alone. Fetchbox doesn't search for it.
 
 Monitored is a setting, not a status: the statuses below say where things stand.

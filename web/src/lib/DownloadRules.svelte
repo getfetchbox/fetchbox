@@ -32,7 +32,7 @@
 		scoring?: Scoring; // movies and TV: release scoring (TRaSH Guides)
 	};
 	type Rules = { never: string[]; prefer_protocol: string; movie: KindRules; series: KindRules; music: KindRules; kinds: Record<string, KindRules> };
-	type Search = { min_seeders: number; live_seeders: boolean; season_pack_share: number; automatic: boolean; missing_every_hours: number; upgrade_every_hours: number };
+	type Search = { min_seeders: number; live_seeders: boolean; season_pack_share: number; automatic: boolean; missing_every_hours: number; upgrades: 'off' | 'ask' | 'auto'; upgrade_every_hours: number };
 	type Kind = 'movie' | 'series' | 'music';
 
 	// a plugin's media types (Comics): each gets a tab, from what the plugin declares
@@ -105,7 +105,10 @@
 	const saveRules = () =>
 		act('rules', async () => {
 			await patch('/system/config', { rules, search });
-			if (search) server.automaticSearch = search.automatic; // (statuses follow at once)
+			if (search) {
+				server.automaticSearch = search.automatic; // (statuses follow at once)
+				server.upgrades = search.upgrades;
+			}
 		}, tx.rules_saved);
 
 	// ---- quality profiles ----------------------------------------------------------------
@@ -564,7 +567,11 @@
 		<label class="field"><span>{tx.a_season_pack_when_this_share}</span><input type="number" min="0" max="1" step="0.05" bind:value={search.season_pack_share} /></label>
 		<label class="check"><input type="checkbox" bind:checked={search.automatic} /> {tx.search_automatically}</label>
 		<label class="field"><span>{tx.search_again_for_what_s_missing}</span><input type="number" min="1" bind:value={search.missing_every_hours} /></label>
-		<label class="field"><span>{tx.look_for_upgrades_every_hours}</span><input type="number" min="1" bind:value={search.upgrade_every_hours} /></label>
+		<label class="field" title={tx.look_for_upgrades_hint}
+			><span>{tx.look_for_upgrades}</span>
+			<select bind:value={search.upgrades}><option value="off">{tx.upgrades_off}</option><option value="ask">{tx.upgrades_ask}</option><option value="auto">{tx.upgrades_auto}</option></select></label
+		>
+		{#if search.upgrades !== 'off'}<label class="field"><span>{tx.look_for_upgrades_every_hours}</span><input type="number" min="1" bind:value={search.upgrade_every_hours} /></label>{/if}
 		<p class="muted small">{tx.releases_you_ve_rejected_are_in} <a href="/activity">{tx.activity_blocklist}</a>.</p>
 		<button class="primary narrow" onclick={saveRules} disabled={!!busy}>{tx.save}</button>
 	</div>

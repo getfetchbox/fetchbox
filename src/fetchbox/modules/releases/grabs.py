@@ -11,8 +11,9 @@ Downloading starts when the downloads module lands; it will pick grabs up from t
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from sqlalchemy import func, or_, select, update
@@ -23,7 +24,7 @@ from fetchbox.core.errors import ConflictError, FieldError, NotFoundError, Probl
 from fetchbox.core.events import Actor, EventBus, Subject
 from fetchbox.modules.media.models import HistoryEvent, Title, WantedItem
 from fetchbox.modules.releases.decision import Decision, ReleaseKey
-from fetchbox.modules.releases.models import BlocklistEntry, Grab, GrabItem
+from fetchbox.modules.releases.models import BlocklistEntry, Grab, GrabItem, UpgradeOffer
 
 Reason = Literal["manual", "rss", "search", "upgrade"]
 BUSY = ("grabbed", "downloading", "importing")
@@ -72,6 +73,7 @@ class GrabsService:
     def __init__(self, db: Database, bus: EventBus) -> None:
         self.db = db
         self.bus = bus
+        self._offering = asyncio.Lock()  # two searches finding the same copy: one offer
 
     # ---- grabs ------------------------------------------------------------------------------
 
@@ -151,6 +153,8 @@ class GrabsService:
                         },
                     )
                 )
+            # any grab for these items answers the better copies waiting for them
+            await _drop_offers(s, items[0].title_id, set(ids))
             await s.commit()
         await self.bus.emit(
             "release.grabbed",
@@ -164,6 +168,117 @@ class GrabsService:
             wanted_item_ids=ids,
         )
         return grab, True
+
+    # ---- upgrades waiting to be confirmed (Look for upgrades: Ask first) ---------------------
+
+    async def offer(self, decision: Decision, wanted_item_ids: Sequence[str]) -> bool:
+        """Keep a better copy for these items until somebody confirms it: True when it's new.
+        The same release offered again (or dismissed before) is left as it is; a different
+        one replaces what was waiting for the same items."""
+        c = decision.candidate
+        ids = sorted(set(wanted_item_ids))
+        key = ",".join(ids)
+        async with self._offering, self.db.sessionmaker() as s:
+            items = list(
+                (await s.execute(select(WantedItem).where(WantedItem.id.in_(ids)))).scalars()
+            )
+            if len(items) != len(ids):
+                return False
+            title_id = items[0].title_id
+            rows = list(
+                (await s.execute(select(UpgradeOffer).where(UpgradeOffer.key == key))).scalars()
+            )
+            if any(_same(o, c.info_hash, c.title) for o in rows):
+                return False
+            await _drop_offers(s, title_id, set(ids))
+            s.add(
+                UpgradeOffer(
+                    title_id=title_id, items=ids, key=key,
+                    release=decision.model_dump(mode="json"), release_title=c.title,
+                    info_hash=c.info_hash, quality=decision.quality, size=c.size,
+                )
+            )  # fmt: skip
+            title = await s.get(Title, title_id)
+            await s.commit()
+        await self.bus.emit(
+            "upgrade.offered",
+            subject=Subject(type="title", id=title_id),
+            actor=Actor(type="system", id="automation", name="automatic search"),
+            name=title.name if title else c.title,
+            release_title=c.title,
+            quality=decision.quality,
+        )
+        return True
+
+    async def offers(self) -> list[UpgradeOffer]:
+        """Better copies waiting to be confirmed, newest first (those whose items are gone:
+        dropped)."""
+        async with self.db.sessionmaker() as s:
+            rows = list(
+                (
+                    await s.execute(
+                        select(UpgradeOffer)
+                        .where(UpgradeOffer.dismissed_at.is_(None))
+                        .order_by(UpgradeOffer.found_at.desc())
+                    )
+                ).scalars()
+            )
+            ids = {i for o in rows for i in o.items}
+            have = set(
+                (await s.execute(select(WantedItem.id).where(WantedItem.id.in_(ids)))).scalars()
+            )
+            gone = [o for o in rows if not set(o.items) <= have]
+            for o in gone:
+                await s.delete(o)
+            if gone:
+                await s.commit()
+            return [o for o in rows if o not in gone]
+
+    async def confirm_offers(self, offer_ids: Sequence[str], *, actor: Actor) -> dict[str, Any]:
+        """Download these better copies: each its own grab (one that can't be, e.g. its item
+        is downloading right now, stays waiting and is said why)."""
+        grabbed: list[str] = []
+        failed: list[str] = []
+        for oid in dict.fromkeys(offer_ids):
+            async with self.db.sessionmaker() as s:
+                o = await s.get(UpgradeOffer, oid)
+            if o is None or o.dismissed_at is not None:
+                failed.append(f"{oid}: no longer waiting")
+                continue
+            try:
+                grab, created = await self.grab(
+                    Decision.model_validate(o.release), o.items, reason="upgrade", actor=actor
+                )
+            except ProblemError as exc:
+                failed.append(f"{o.release_title}: {exc.problem.detail}")
+                continue
+            if not created:  # that very copy was grabbed already: nothing left to confirm
+                async with self.db.sessionmaker() as s:
+                    if (row := await s.get(UpgradeOffer, oid)) is not None:
+                        await s.delete(row)
+                        await s.commit()
+            grabbed.append(grab.id)
+        return {"grabbed": grabbed, "failed": failed}
+
+    async def dismiss_offers(self, offer_ids: Sequence[str], *, actor: Actor) -> int:
+        """Not these: they go, and the same release isn't offered for them again."""
+        now = datetime.now(UTC)
+        done: list[tuple[str, str, str]] = []
+        async with self.db.sessionmaker() as s:
+            for oid in dict.fromkeys(offer_ids):
+                o = await s.get(UpgradeOffer, oid)
+                if o is None or o.dismissed_at is not None:
+                    continue
+                o.dismissed_at = now
+                title = await s.get(Title, o.title_id)
+                done.append((o.title_id, title.name if title else "?", o.release_title))
+            await s.commit()
+        for title_id, name, release_title in done:
+            await self.bus.emit(
+                "upgrade.dismissed", subject=Subject(type="title", id=title_id), actor=actor,
+                name=name, release_title=release_title,
+            )  # fmt: skip
+        return len(done)
 
     async def get(self, grab_id: str) -> tuple[Grab, list[str]]:
         async with self.db.sessionmaker() as s:
@@ -266,3 +381,20 @@ class GrabsService:
             actor=actor,
             release_title=entry.release_title or entry.info_hash or entry.guid,
         )
+
+
+def _same(o: UpgradeOffer, info_hash: str | None, title: str) -> bool:
+    return o.info_hash == info_hash if info_hash and o.info_hash else o.release_title == title
+
+
+async def _drop_offers(s: AsyncSession, title_id: str, ids: set[str]) -> None:
+    """Better copies waiting for any of these items: answered (a grab, a newer offer)."""
+    for o in (
+        await s.execute(
+            select(UpgradeOffer).where(
+                UpgradeOffer.title_id == title_id, UpgradeOffer.dismissed_at.is_(None)
+            )
+        )
+    ).scalars():
+        if ids & set(o.items):
+            await s.delete(o)

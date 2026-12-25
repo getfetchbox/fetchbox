@@ -15,6 +15,7 @@
 			"season_pack_share": 1.0,
 			"automatic": true,
 			"missing_every_hours": 6,
+			"upgrades": "off",
 			"upgrade_every_hours": 24,
 			"retry_alternatives": 3
 		},

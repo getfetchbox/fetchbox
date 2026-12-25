@@ -7,11 +7,12 @@
 // (Settings asks before an update interrupts them).
 import { tx } from '#lib/i18n/index.svelte.ts';
 
-export const server = $state<{ updatingTo: string | null; restarting: boolean; away: boolean; automaticSearch: boolean }>({
+export const server = $state<{ updatingTo: string | null; restarting: boolean; away: boolean; automaticSearch: boolean; upgrades: 'off' | 'ask' | 'auto' }>({
 	updatingTo: null,
 	restarting: false,
 	away: false,
-	automaticSearch: true // (Search automatically: off, what's missing is looked for only when asked)
+	automaticSearch: true, // (Search automatically: off, what's missing is looked for only when asked)
+	upgrades: 'off' // (Look for upgrades: off, a file you have stays as it is; ask, auto)
 });
 
 /** Whether Fetchbox is looking for something missing by itself: Search automatically is on
@@ -46,7 +47,7 @@ export function bannerText(): string {
 	return '';
 }
 
-type State = { version: string; boot: string; updating_to: string | null; restarting: boolean; automatic_search?: boolean };
+type State = { version: string; boot: string; updating_to: string | null; restarting: boolean; automatic_search?: boolean; upgrades?: 'off' | 'ask' | 'auto' };
 
 async function check(): Promise<void> {
 	timer = undefined;
@@ -72,6 +73,7 @@ async function check(): Promise<void> {
 		server.updatingTo = s.updating_to;
 		server.restarting = s.restarting;
 		server.automaticSearch = s.automatic_search ?? true;
+		server.upgrades = s.upgrades ?? 'off';
 	} catch {
 		// (twice in a row: one missed check is just a hiccup)
 		if (++misses >= 2) server.away = true;

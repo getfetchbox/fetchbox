@@ -17,7 +17,7 @@ async def test_state_says_the_version_and_this_start(server: Running) -> None:
         s = (await c.get("/system/state")).json()
         assert s == {"version": fetchbox.__version__, "boot": system_router.BOOT,
                      "updating_to": None, "restarting": False,
-                     "automatic_search": True}  # fmt: skip
+                     "automatic_search": True, "upgrades": "auto"}  # fmt: skip
     async with server.client("") as anon:
         assert (await anon.get("/system/state")).status_code == 401
 

@@ -28,7 +28,7 @@ from datetime import UTC, datetime, time, timedelta
 from typing import Any, Literal
 
 import structlog
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import false, func, or_, select, update
 
 from fetchbox.core.db import Database, utcnow
 from fetchbox.core.errors import ConflictError, NotFoundError, ProblemError
@@ -194,10 +194,14 @@ class AutoSearch:
         )
         missing = (WantedItem.state == "missing") & WantedItem.lock.is_(None)
         upgrade = (
-            (WantedItem.state == "acquired")
-            & or_(WantedItem.lock.is_(None), WantedItem.lock == "acquired")
-            & WantedItem.cutoff_met.is_(False)
-            & QualityProfile.upgrade_allowed.is_(True)
+            false()
+            if self.config.current.search.upgrades == "off"
+            else (
+                (WantedItem.state == "acquired")
+                & or_(WantedItem.lock.is_(None), WantedItem.lock == "acquired")
+                & WantedItem.cutoff_met.is_(False)
+                & QualityProfile.upgrade_allowed.is_(True)
+            )
         )
         kind_ok = or_(
             Title.kind == "movie",
@@ -478,9 +482,15 @@ class AutoSearch:
 
         eligible: list[WantedItem] = []
         skipped: list[str] = []
+        # Look for upgrades off: a file you have stays, unless you asked for this one item
+        # (Unlock with the file kept); a season's search looks only for what's missing
+        asked = reason == "manual" and not season_query and len(candidates) == 1
         for w in candidates:
             if (why := self._eligible(w, reason)) is not None:
                 skipped.append(why)
+                continue
+            if mode(w) == "upgrade" and cfg.upgrades == "off" and not asked:
+                skipped.append("upgrades are off")
                 continue
             if mode(w) == "upgrade" and await self.releases.existing(w.id) is None:
                 # Locked but its file is gone: surfaced in the library, not silently re-grabbed.
@@ -555,6 +565,7 @@ class AutoSearch:
                 await self._grab(
                     pick, plan.covered(pick), ids, taken, grabs, result,
                     via="rss" if feed is not None else "search", manual=reason == "manual",
+                    asked=asked,
                 )  # fmt: skip
             if season_query and feed is None:  # episodes the season search didn't cover, one by one
                 left = [w for w in eligible if w.id not in taken][:EPISODE_FALLBACK]
@@ -595,8 +606,11 @@ class AutoSearch:
         *,
         via: GrabReason = "search",
         manual: bool = False,
+        asked: bool = False,
     ) -> None:
-        """Grab ``pick`` for the eligible items it covers that nothing else took yet."""
+        """Grab ``pick`` for the eligible items it covers that nothing else took yet (an
+        upgrade, with Look for upgrades on Ask first: kept to be confirmed, unless this one
+        item was asked for)."""
         mine = [i for i in covered if i in ids and i not in taken]
         if not mine:
             return
@@ -620,6 +634,12 @@ class AutoSearch:
                     return
         states = {state for _, state, _ in rows}
         reason: GrabReason = "upgrade" if states == {"acquired"} else via
+        if reason == "upgrade" and not asked and self.config.current.search.upgrades == "ask":
+            # Ask first: kept for somebody to confirm in the Queue, not downloaded yet
+            if await self.grabs.offer(pick, mine):
+                result.setdefault("offered", []).append(pick.candidate.title)
+            taken.update(mine)
+            return
         try:
             grab, _ = await self.grabs.grab(pick, mine, reason=reason, actor=SYSTEM)
         except ProblemError as exc:  # e.g. a manual grab got there first

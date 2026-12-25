@@ -214,3 +214,53 @@ async def test_download_rules_apply_to_a_plugins_type(
     names = [p.candidate.title for p in picks]
     assert "Saga 1 SHADY.cbr" not in names  # Never, on Everything: for plugin types too
     assert names.index("Saga 2 HQ.cbr") < names.index("Saga 2.cbr")  # Prefer ranks it first
+
+
+async def test_look_for_upgrades_modes_for_a_plugins_items(
+    saga: str, server: Running, c: httpx.AsyncClient
+) -> None:
+    """Off: an issue with a file isn't upgraded; Ask first: the better copy waits in the
+    Queue; Automatic: grabbed."""
+    from sqlalchemy import update
+
+    from fetchbox.modules.library.models import MediaFile, MediaFileItem
+    from fetchbox.modules.media.models import WantedItem
+
+    pipeline = server.app.state.plugin_pipeline
+    one = (await pipeline._rows(saga))[0][1].id
+    node = (await c.get("/storage/nodes")).json()[0]["id"]
+    async with server.app.state.fb.db.sessionmaker() as s:
+        f = MediaFile(storage_node_id=node, relative_path="Saga/Saga #1.cbr", size=1,
+                      quality={"name": "CBR", "revision": 1})  # fmt: skip
+        s.add(f)
+        await s.flush()
+        s.add(MediaFileItem(media_file_id=f.id, wanted_item_id=one))
+        await s.execute(update(WantedItem).where(WantedItem.id == one).values(state="acquired"))
+        await s.commit()
+
+    def rel(name: str) -> ReleaseCandidate:
+        return ReleaseCandidate(title=name, info_hash=name.encode().hex()[:40].ljust(40, "0"))
+
+    async def mode(m: str) -> None:
+        assert (await c.patch("/system/config", json={"search": {"upgrades": m}})).is_success
+
+    await mode("off")
+    _, grabbed = await pipeline.rss([rel("Saga 1.cbz")])
+    assert grabbed == [] and (await c.get("/upgrades")).json() == []
+
+    await mode("ask")
+    _, grabbed = await pipeline.rss([rel("Saga 1.cbz")])
+    assert grabbed == []
+    [o] = (await c.get("/upgrades")).json()
+    assert (o["release_title"], o["items"], o["have"], o["label"], o["kind"]) == (
+        "Saga 1.cbz",
+        [one],
+        "CBR",
+        "#1 One",
+        "strips",
+    )
+
+    await mode("auto")
+    _, grabbed = await pipeline.rss([rel("Saga 1.cbz")])
+    assert grabbed == ["Saga 1.cbz"]
+    assert (await c.get("/upgrades")).json() == []

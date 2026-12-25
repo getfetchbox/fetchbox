@@ -100,6 +100,24 @@ download that was meant to have stopped is taken through its seeding goal again,
 stops (and its copy goes) as it should. When it deletes a copy it makes sure the files
 are gone, by the torrent's real folder on disk, not the release's name.
 
+### Upgrades to confirm
+
+**Look for upgrades** (Settings > Download rules > Everything) decides what happens to
+better copies of what you already have:
+
+- **Off** (the default): nothing more is downloaded once you have a file, so no bandwidth
+  goes on upgrades. For a better copy of one thing, use **Unlock** or **Download a
+  different release** on its page.
+- **Ask first**: Fetchbox keeps looking, and lists what it finds at the top of the Queue
+  under **Upgrades to confirm**: what you have and what it found (*WEBDL-720p →
+  Bluray-1080p*), the release and its size. Download or Dismiss each one, or tick several
+  (or Select all) and do them at once. One whose item is downloading right now waits until
+  that's done. A dismissed copy isn't offered again; a better one later is.
+- **Automatically**: downloaded as soon as it's found.
+
+Activity says when a better copy is found, dismissed, grabbed (*upgrade*) and filed
+(*Upgraded*).
+
 ## Deleting from your library
 
 Removing a title with its files (or a file going after it's watched, with **Keep until

@@ -22,6 +22,11 @@
 	let unlinked = $state<S['UnlinkedOut'][]>([]);
 	let leftovers = $state<S['LeftoverOut'][]>([]);
 	let filesOf = $state<{ id: string; name: string } | null>(null);
+	// Better copies found while Look for upgrades is Ask first: waiting for a yes
+	let offers = $state<S['UpgradeOfferOut'][]>([]);
+	let pickedOffers = $state<Set<string>>(new Set());
+	const chosenOffers = $derived(offers.filter((o) => pickedOffers.has(o.id)));
+	const allOffersPicked = $derived(offers.length > 0 && chosenOffers.length === offers.length);
 	let showAllLeft = $state(false);
 	const SHOWN = 8;
 	let ticks = 0;
@@ -32,14 +37,18 @@
 			// (leftovers: a walk through the folders, so now and then, not every two seconds)
 			const scan = ticks++ % 15 === 0;
 			let left: S['LeftoverOut'][] | null;
-			[downloads, imports, clients, unlinked, left] = await Promise.all([
+			[downloads, imports, clients, unlinked, left, offers] = await Promise.all([
 				get<Download[]>('/downloads'),
 				get<S['ImportOut'][]>('/imports'),
 				get<S['ClientOut'][]>('/download-clients'),
 				get<S['UnlinkedOut'][]>('/downloads/unlinked'),
-				scan ? get<S['LeftoverOut'][]>('/downloads/leftovers') : Promise.resolve(null)
+				scan ? get<S['LeftoverOut'][]>('/downloads/leftovers') : Promise.resolve(null),
+				get<S['UpgradeOfferOut'][]>('/upgrades')
 			]);
 			if (left) leftovers = left;
+			// (those no longer waiting drop out of the selection)
+			const waiting = new Set(offers.map((o) => o.id));
+			if ([...pickedOffers].some((id) => !waiting.has(id))) pickedOffers = new Set([...pickedOffers].filter((id) => waiting.has(id)));
 			seeds = new Set(clients.filter((c) => c.policy.seed).map((c) => c.id));
 			usenet = new Set(clients.filter((c) => c.kind === 'sabnzbd' || c.kind === 'nzbget').map((c) => c.id));
 			error = '';
@@ -113,6 +122,31 @@
 	function toTop(d: Download) {
 		act(d.id, () => post('/downloads/reorder', { ids: [d.id, ...active.filter((x) => x.id !== d.id).map((x) => x.id)] }));
 	}
+
+	function pickOffer(id: string, on: boolean) {
+		const next = new Set(pickedOffers);
+		if (on) next.add(id);
+		else next.delete(id);
+		pickedOffers = next;
+	}
+
+	// Download (or dismiss) better copies: one, or every ticked one at once
+	function answerOffers(list: S['UpgradeOfferOut'][], yes: boolean) {
+		const ids = list.filter((o) => !yes || !o.busy).map((o) => o.id);
+		if (!ids.length) return;
+		act(yes ? 'confirm' : 'dismiss', async () => {
+			if (yes) {
+				const r = await post<S['ConfirmedOut']>('/upgrades/confirm', { ids });
+				notice = tx.upgrades_confirmed(r.grabbed.length);
+				if (r.failed.length) error = r.failed.join('\n');
+			} else {
+				const r = await post<S['DismissedOut']>('/upgrades/dismiss', { ids });
+				notice = tx.upgrades_dismissed(r.dismissed);
+			}
+			pickedOffers = new Set([...pickedOffers].filter((id) => !ids.includes(id)));
+		});
+	}
+	const offerName = (o: S['UpgradeOfferOut']) => (o.label ? `${o.title_name} · ${o.label}` : o.title_name);
 
 	async function removeUnlinked(u: S['UnlinkedOut'], files: boolean) {
 		if (!(await ask(tx.unlinked_remove_confirm(u.name, files), files ? tx.remove_with_files : tx.remove_keep_files, files))) return;
@@ -311,6 +345,49 @@
 			<button onclick={() => act(i.download_id, () => post(`/imports/${i.download_id}/retry`))} disabled={!!busy}>{tx.retry_now}</button>
 		</div>
 	{/each}
+
+	<!-- only when there's something: better copies waiting for a yes (Ask first) -->
+	{#if offers.length}
+		<section class="card stack offers" id="upgrades">
+			<h2>{tx.upgrades_to_confirm(offers.length)}</h2>
+			<p class="small muted">{tx.upgrades_to_confirm_intro}</p>
+			<div class="row offer-bar">
+				<label class="inline check">
+					<input
+						type="checkbox"
+						checked={allOffersPicked}
+						indeterminate={chosenOffers.length > 0 && !allOffersPicked}
+						onchange={(e) => (pickedOffers = e.currentTarget.checked ? new Set(offers.map((o) => o.id)) : new Set())}
+						disabled={!!busy}
+					/>
+					{chosenOffers.length ? tx.n_selected(chosenOffers.length) : tx.select_all}
+				</label>
+				{#if chosenOffers.length}
+					<button class="primary" onclick={() => answerOffers(chosenOffers, true)} disabled={!!busy || chosenOffers.every((o) => o.busy)}>{tx.download} ({chosenOffers.filter((o) => !o.busy).length})</button>
+					<button onclick={() => answerOffers(chosenOffers, false)} disabled={!!busy}>{tx.dismiss} ({chosenOffers.length})</button>
+					<button class="link small" onclick={() => (pickedOffers = new Set())} disabled={!!busy}>{tx.clear}</button>
+				{/if}
+			</div>
+			<ul class="plain">
+				{#each offers as o (o.id)}
+					<li class:picked={pickedOffers.has(o.id)}>
+						<label class="inline check what">
+							<input type="checkbox" aria-label={tx.select(offerName(o))} checked={pickedOffers.has(o.id)} onchange={(e) => pickOffer(o.id, e.currentTarget.checked)} disabled={!!busy} />
+							<span class="offer-text">
+								<strong>{@render named(offerName(o), o.title_id)}</strong>
+								<span class="small">{o.have ? tx.upgrade_from_to(o.have, o.quality) : o.quality}{o.size ? ` · ${bytes(o.size)}` : ''}</span>
+								<span class="small muted release">{o.release_title}{o.indexer ? ` · ${o.indexer}` : ''} · {ago(o.found_at)}</span>
+							</span>
+						</label>
+						<div class="row">
+							<button class="small primary" onclick={() => answerOffers([o], true)} disabled={!!busy || o.busy} title={o.busy ? tx.upgrade_busy_hint : undefined}>{tx.download}</button>
+							<button class="small" onclick={() => answerOffers([o], false)} disabled={!!busy}>{tx.dismiss}</button>
+						</div>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 
 	{#if downloads === null}
 		<p class="muted">{tx.loading}</p>
@@ -566,6 +643,38 @@
 	}
 	.unlinked {
 		margin-top: 1.5rem;
+	}
+	.offers {
+		margin-bottom: 1.25rem;
+	}
+	.offers h2,
+	.offers p {
+		margin: 0;
+	}
+	.offers li.picked {
+		outline: 2px solid var(--accent, var(--ok));
+		outline-offset: 3px;
+		border-radius: 4px;
+	}
+	.offers .check {
+		align-items: flex-start;
+	}
+	.offers .check input {
+		margin-top: 0.2rem;
+	}
+	.offer-text {
+		display: flex;
+		flex-direction: column;
+		gap: 0.1rem;
+		min-width: 0;
+	}
+	.offer-text .release {
+		overflow-wrap: anywhere;
+	}
+	.offer-bar {
+		align-items: center;
+		gap: 0.5rem;
+		min-height: 2.25rem;
 	}
 	.unlinked h2,
 	.unlinked h3,

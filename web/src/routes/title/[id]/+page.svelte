@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { dayText } from '#lib/days.ts';
-	import { looksFor } from '#lib/serverWatch.svelte.ts';
+	import { looksFor, server } from '#lib/serverWatch.svelte.ts';
 	import { mediaHave, onServer } from '#lib/mediaHave.svelte.ts';
 	import StatusIcon, { type StatusTone } from '#lib/StatusIcon.svelte';
 	import { goneWhy, noHomeDate, notOutWords } from '#lib/PosterCard.svelte';
@@ -685,7 +685,7 @@
 		const tier = p.ladder.find((t) => t.qualities.includes(q));
 		const have = tier && !tier.qualities.every((x) => x === 'Unknown' || x === 'Unknown-Audio') ? tier.name : q;
 		if (w.cutoff_met) return tx.has_done_upgrading(have);
-		return p.upgrade_allowed ? tx.has_looking_for(have, p.cutoff) : '';
+		return p.upgrade_allowed && server.upgrades !== 'off' && server.automaticSearch ? tx.has_looking_for(have, p.cutoff) : '';
 	}
 	// an episode's items still looking for better, each said (its version's resolution first
 	// when it has others)

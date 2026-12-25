@@ -42,3 +42,12 @@ def test_data_dir_from_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
 
 def test_lan_bind_is_not_loopback(tmp_path: Path) -> None:
     assert not load_settings(tmp_path, host="0.0.0.0").is_loopback
+
+
+def test_look_for_upgrades_is_off_until_set() -> None:
+    """(tests/conftest.py runs the other tests with it on: they were written before it)"""
+    from fetchbox.modules.system.config import SearchConfig, SystemConfig
+
+    assert SearchConfig().upgrades == "off"
+    assert SystemConfig().search.upgrades == "off"
+    assert SystemConfig.model_validate({"search": {"min_seeders": 2}}).search.upgrades == "off"
