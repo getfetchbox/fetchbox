@@ -26,7 +26,8 @@ function cut(el: HTMLElement): boolean {
 function cutAt(target: EventTarget | null): HTMLElement | null {
 	let el = target instanceof HTMLElement ? target : null;
 	for (let i = 0; el && i < 4; i++, el = el.parentElement) {
-		if (el.matches('input, textarea, select, option, body, main, dialog, form')) return null;
+		// (the page itself: behind a modal it's held still, not text cut short)
+		if (el.matches('html, input, textarea, select, option, body, main, dialog, form')) return null;
 		if (el.hasAttribute(OWN)) return null; // (it shows the rest its own way: More)
 		if (cut(el)) return el;
 	}
@@ -38,6 +39,13 @@ const textOf = (el: HTMLElement) => el.innerText.replace(/\s+/g, ' ').trim();
 // ---- mouse: a tooltip ----------------------------------------------------------------------
 
 function onHover(e: Event) {
+	// a tooltip set here on text no longer cut short (it grew, or the window did): gone
+	for (let up = e.target instanceof Element ? e.target : null; up; up = up.parentElement) {
+		if (up.hasAttribute(MARK) && !(up instanceof HTMLElement && cut(up))) {
+			up.removeAttribute('title');
+			up.removeAttribute(MARK);
+		}
+	}
 	const el = cutAt(e.target);
 	if (!el) return;
 	if (el.getAttribute('title') && !el.hasAttribute(MARK)) return; // its own tooltip

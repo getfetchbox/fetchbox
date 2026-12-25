@@ -131,6 +131,25 @@ def _remove_job_folder(folder: str, name: str, keep: set[str]) -> None:
     shutil.rmtree(path, ignore_errors=True)
 
 
+def _remove_torrent_copy(save_path: str, name: str, keep: set[str]) -> bool:
+    """A finished torrent's files in the download folder (``save_path``/``name``: its
+    folder, or its one file), once the engine no longer has it. Never a library folder or
+    what holds one. True: something was deleted."""
+    if not save_path or not name or name in (".", "..") or "/" in name or "\\" in name:
+        return False
+    path = Path(save_path) / name
+    norm = path.as_posix().rstrip("/")
+    if any(k == norm or k.startswith(norm + "/") for k in keep):
+        return False
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path, ignore_errors=True)
+        return True
+    if path.is_file():
+        path.unlink(missing_ok=True)
+        return True
+    return False
+
+
 def _norm_name(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower())
 
@@ -1274,9 +1293,26 @@ class DownloadsService:
     ) -> None:
         """A completed torrent: keep ratio / seed time current and stop it once the
         policy's seeding goal is met, but never before its import has succeeded."""
-        if t is None:  # removed from the client by hand: nothing left to stop
+        if t is None:  # gone from the client (by hand; or Fetchbox stopped mid-way, an update)
+            # Fetchbox's own download, filed: the library has its own copy, so the one left
+            # in the download folder goes (else it would take room twice, for good)
+            deleted = False
+            if (
+                d.import_status == "imported"
+                and staged(d, row)
+                and not await self._symlinked(d)
+                and not await self._shared(d)
+            ):
+                keep = {p.replace("\\", "/").rstrip("/") for p in await self._library_roots()}
+                local = self.policy(row).to_local(d.save_path) if d.save_path else ""
+                deleted = await asyncio.to_thread(_remove_torrent_copy, local, d.name, keep)
             await self._update(d.id, {"seeded_at": utcnow()})
             self.live.pop(d.id, None)
+            if deleted:
+                await self._emit("download.seeded", d, name=d.name,
+                                 ratio=round(d.ratio or 0.0, 2),
+                                 hours=round((d.seed_seconds or 0) / 3600, 1),
+                                 action="remove", deleted_data=True)  # fmt: skip
             return
         self.live[d.id] = t
         if (t.ratio, t.seed_seconds) != (d.ratio, d.seed_seconds):
@@ -1363,6 +1399,20 @@ class DownloadsService:
                     full = str(Path(root) / rel) if root else rel
                     out[did] = (full, str(data.get("link_mode") or ""))
             return out
+
+    async def _shared(self, d: Download) -> bool:
+        """Another download still uses the same files (the same torrent again, say)."""
+        async with self.db.sessionmaker() as s:
+            other = await s.execute(
+                select(Download.id).where(
+                    Download.id != d.id,
+                    Download.save_path == d.save_path,
+                    Download.name == d.name,
+                    Download.status.in_(ACTIVE)
+                    | ((Download.status == "completed") & Download.seeded_at.is_(None)),
+                )
+            )
+            return other.first() is not None
 
     async def _symlinked(self, d: Download) -> bool:
         """Was this download imported as a symlink? Then its data is the library file."""
