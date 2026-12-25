@@ -486,18 +486,21 @@ class IntegrationsService:
 
     async def recently_watched(
         self, kind: str, *, media_kind: str | None = None, user_id: str | None = None,
-        user_name: str | None = None,
+        user_name: str | None = None, limit: int = 10, resume: bool = False,
     ) -> list[Watched]:  # fmt: skip
-        """Movies or shows watched lately, the latest first: by this person on their own
-        media server, or by anyone on any of them when no one is given. A server that
-        doesn't answer adds nothing."""
+        """Movies or shows watched lately (``limit`` from each server; ``resume``: and
+        what's on Continue Watching), the latest first: by this person on their own media
+        server, or by anyone on any of them when no one is given. A server that doesn't
+        answer adds nothing."""
         out: list[Watched] = []
         for row in await self.all():
             if not row.enabled or (media_kind and row.kind != media_kind):
                 continue
             p = self._provider(row)
             try:
-                out += await p.recently_watched(kind, user_id, user_name)
+                if resume:
+                    out += await p.continue_watching(kind, user_id, user_name, limit)
+                out += await p.recently_watched(kind, user_id, user_name, limit)
             except Exception as exc:  # unreachable: it can't say
                 log.info("media_servers.watched_failed", server=row.name, error=str(exc))
             finally:

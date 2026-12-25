@@ -111,6 +111,9 @@ def mine(out: Any) -> list[tuple[str, str, bool]]:
     return [(r.key, r.because, r.watched) for r in out.rows if r.key in ("because", "complete")]
 
 
+ANYONE = {"media_kind": None, "user_id": None, "user_name": None, "limit": 25, "resume": True}
+
+
 async def test_because_you_watched_then_the_titles_added_last() -> None:
     servers = Servers([
         watched("Server's name", "imdb://tt7", days=0),  # (the library's, by its IMDb id)
@@ -120,12 +123,30 @@ async def test_because_you_watched_then_the_titles_added_last() -> None:
     e = explore([title("a", 7, imdb="tt7"), title("b", 30, days=9), title("c", 31)], servers)
     out = await e.get("movie", Who(everyone=True))
     assert [r.key for r in out.rows][:4] == ["trending", "because", "because", "because"]
-    assert mine(out) == [("because", "Mine 7", True), ("because", "Not Mine", True),
-                         ("because", "Mine 30", False)]  # fmt: skip
-    first = out.rows[1].items
+    got = mine(out)
+    assert sorted(got[:2]) == [("because", "Mine 7", True), ("because", "Not Mine", True)]
+    assert got[2] == ("because", "Mine 30", False)
+    first = next(r for r in out.rows if r.because == "Mine 7").items
     assert [i.tmdb_id for i in first][:2] == [700, 701] and all(i.title_id is None for i in first)
-    # an admin: anyone's watching on any of the servers
-    assert servers.asked == [{"media_kind": None, "user_id": None, "user_name": None}]
+    # an admin: anyone's watching on any of the servers (and their Continue Watching)
+    assert servers.asked == [ANYONE]
+
+
+async def test_three_picked_at_random_the_same_all_day() -> None:
+    servers = Servers([watched(f"W{n}", f"tmdb://{n}", days=n) for n in range(1, 21)])
+    e = explore([], servers)
+    assert e.personal is not None
+    picks = []
+    for day in range(6):
+        e.personal.today = lambda day=day: TODAY + timedelta(days=day)
+        first = [r.because for r in (await e.get("movie", Who(everyone=True))).rows
+                 if r.key == "because"]  # fmt: skip
+        again = [r.because for r in (await e.get("movie", Who(everyone=True))).rows
+                 if r.key == "because"]  # fmt: skip
+        assert first == again and len(set(first)) == 3  # (all day: the same three)
+        picks.append(first)
+    assert len({tuple(p) for p in picks}) > 1  # (another day: others)
+    assert any(p != ["W1", "W2", "W3"] for p in picks)  # (not only the latest)
 
 
 async def test_a_friend_sees_only_their_own_watching() -> None:
@@ -133,7 +154,8 @@ async def test_a_friend_sees_only_their_own_watching() -> None:
     e = explore([title("a", 7)], servers)
     out = await e.get("movie", Who(media_kind="plex", user_id="9", user_name="sam"))
     assert mine(out)[0] == ("because", "Theirs", True)
-    assert servers.asked == [{"media_kind": "plex", "user_id": "9", "user_name": "sam"}]
+    assert servers.asked == [{"media_kind": "plex", "user_id": "9", "user_name": "sam",
+                              "limit": 25, "resume": True}]  # fmt: skip
     # no account linked: none of anyone's (only the titles added last)
     servers.asked.clear()
     out = await e.get("movie", Who())
@@ -281,6 +303,61 @@ async def test_plex_recently_watched() -> None:
     assert shows[0].when == datetime.fromtimestamp(1765400000, UTC)
     assert [(w.name, w.guids) for w in movies] == [("Dune", ["tmdb://438631"])]  # (gone: left out)
     assert nobody == []
+
+
+async def test_plex_continue_watching_the_owners_only() -> None:
+    def handle(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/library/onDeck":
+            return httpx.Response(200, json={"MediaContainer": {"Metadata": [
+                {"type": "episode", "ratingKey": "e1", "grandparentRatingKey": "s1",
+                 "grandparentTitle": "Severance", "lastViewedAt": 1765400000},
+                {"type": "episode", "ratingKey": "e9", "grandparentRatingKey": "s1",
+                 "grandparentTitle": "Severance", "addedAt": 1765000000},
+                {"type": "movie", "ratingKey": "m1", "title": "Dune", "addedAt": 1765300000},
+            ]}})  # fmt: skip
+        if req.url.path == "/accounts":
+            return httpx.Response(200, json={"MediaContainer": {"Account": [
+                {"id": 1, "name": "Owner"}, {"id": 7, "name": "Sam"}]}})  # fmt: skip
+        guids = {
+            "/library/metadata/s1": ["tmdb://95396"],
+            "/library/metadata/m1": ["tmdb://438631"],
+        }
+        if req.url.path in guids:
+            return httpx.Response(200, json={"MediaContainer": {"Metadata": [
+                {"title": "x", "Guid": [{"id": g} for g in guids[req.url.path]]}]}})  # fmt: skip
+        return httpx.Response(404)
+
+    p = PlexProvider(PlexSettings(url="http://plex:32400", token="t"),
+                     transport=httpx.MockTransport(handle))  # fmt: skip
+    try:
+        shows = await p.continue_watching("series")
+        movies = await p.continue_watching("movie", user_name="owner")
+        friend = await p.continue_watching("movie", user_name="Sam")
+    finally:
+        await p.aclose()
+    assert [(w.name, w.guids, w.when) for w in shows] == [
+        ("Severance", ["tmdb://95396"], datetime.fromtimestamp(1765400000, UTC))
+    ]  # (once)
+    assert [w.name for w in movies] == ["Dune"]
+    assert friend == []  # (Plex keeps a friend's under their own sign-in)
+
+
+async def test_jellyfin_continue_watching() -> None:
+    def handle(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/Users/u1/Items/Resume":
+            assert req.url.params["IncludeItemTypes"] == "Movie"
+            return httpx.Response(200, json={"Items": [
+                {"Id": "m1", "Name": "Dune", "ProviderIds": {"Tmdb": "438631"},
+                 "UserData": {"LastPlayedDate": "2026-12-09T20:00:00Z"}}]})  # fmt: skip
+        return httpx.Response(404)
+
+    p = JellyfinProvider(JellyfinSettings(url="http://jf:8096", api_key="k"),
+                         transport=httpx.MockTransport(handle))  # fmt: skip
+    try:
+        movies = await p.continue_watching("movie", user_id="u1")
+    finally:
+        await p.aclose()
+    assert [(w.name, w.guids) for w in movies] == [("Dune", ["tmdb://438631"])]
 
 
 async def test_jellyfin_recently_watched() -> None:

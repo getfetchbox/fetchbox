@@ -251,6 +251,20 @@ class JellyfinProvider(MediaServerProvider):
     async def recently_watched(
         self, kind: str, user_id: str | None = None, user_name: str | None = None, limit: int = 10
     ) -> list[Watched]:
+        params = {"Filters": "IsPlayed", "SortBy": "DatePlayed", "SortOrder": "Descending",
+                  "Limit": limit * (5 if kind == "series" else 1)}  # fmt: skip
+        return await self._played(kind, user_id, "Items", params, limit)
+
+    async def continue_watching(
+        self, kind: str, user_id: str | None = None, user_name: str | None = None, limit: int = 10
+    ) -> list[Watched]:
+        return await self._played(kind, user_id, "Items/Resume", {"Limit": limit * 2}, limit)
+
+    async def _played(
+        self, kind: str, user_id: str | None, path: str, extra: dict[str, Any], limit: int
+    ) -> list[Watched]:
+        """Each user's movies or shows from ``/Users/{id}/{path}`` (each once, a show by its
+        episodes), the last played first."""
         item_type = {"movie": "Movie", "series": "Episode"}.get(kind)
         if item_type is None:
             return []
@@ -262,14 +276,13 @@ class JellyfinProvider(MediaServerProvider):
                          if u.get("Id")]  # fmt: skip
             except (MediaServerError, ValueError, AttributeError, TypeError):
                 return []
-        params = {"IncludeItemTypes": item_type, "Recursive": "true", "Filters": "IsPlayed",
-                  "SortBy": "DatePlayed", "SortOrder": "Descending", "Fields": "ProviderIds",
-                  "Limit": limit * (5 if kind == "series" else 1)}  # fmt: skip
+        params = {"IncludeItemTypes": item_type, "Recursive": "true", "Fields": "ProviderIds",
+                  **extra}  # fmt: skip
         # the movie's (or the show's) id -> its name, when, and ids (a show's: read after)
         latest: dict[str, tuple[str, datetime, list[str]]] = {}
         for uid in users:
             try:
-                r = await self._call("GET", f"/Users/{uid}/Items", params=params)
+                r = await self._call("GET", f"/Users/{uid}/{path}", params=params)
                 rows = r.json().get("Items") or []
             except (MediaServerError, ValueError, AttributeError, TypeError):
                 continue

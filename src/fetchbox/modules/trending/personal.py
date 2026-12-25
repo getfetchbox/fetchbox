@@ -1,10 +1,12 @@
 """Explore's rows for you, beside everyone's: more like what you watched lately, and what's
 missing from the film series and shows you have.
 
-"Because you watched": your media server's history (Plex, Jellyfin, Emby: a friend's own
-account; an admin's: anyone's on the servers), made up to a few rows with the titles added
-to the library last ("Because you have"); TMDB's recommendations for each (a TMDB key's
-only), without what's in the library or in a row above.
+"Because you watched": a few picked at random from your media server's Continue Watching
+and the titles watched last (Plex, Jellyfin, Emby: a friend's own account; an admin's:
+anyone's on the servers), each show once; picked again each day, so the rows stay put
+while you browse. Made up with the titles added to the library last ("Because you have");
+TMDB's recommendations for each (a TMDB key's only), without what's in the library or in a
+row above.
 
 "Complete it": the films missing from the series of the movies you have (TMDB's
 collections; without a key, Wikidata's series), or the sequels, prequels and spin-offs of
@@ -19,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -44,6 +47,7 @@ COMPLETE_KEEP = 24 * 3600.0  # the gaps, looked for again after (or when the lib
 FAILED_KEEP = 300.0  # something that couldn't be read: asked again after
 WAIT = 3.0  # s: the most the page waits on the history or the recommendations
 SEEDS = 3  # "because" rows at most
+POOL = 25  # the titles watched last (from each server) the rows are picked from
 SCAN = 400  # the library's titles looked at for gaps, the latest added first
 AT_ONCE = 4  # titles' series looked up at a time
 
@@ -178,7 +182,7 @@ class Personal:
                 return self._watched(kind, who, titles)
 
             watched = await self._cached(("watched", kind, *who.key()), history) or []
-        seeds = [(i, n, True) for i, n in watched]
+        seeds = [(i, n, True) for i, n in self._pick(kind, who, watched)]
         for t in sorted(titles, key=lambda t: t.added_at, reverse=True):
             if len(seeds) >= SEEDS:
                 break
@@ -203,14 +207,25 @@ class Personal:
             rows.append(ExploreRow(key="because", because=name, watched=was_watched, items=mine))
         return rows
 
+    def _pick(self, kind: Video, who: Who, watched: list[tuple[int, str]]) -> list[tuple[int, str]]:
+        """SEEDS of them at random, the same all day (a title watched meanwhile takes a
+        place only if it would have been picked)."""
+        day = f"{self.today().isoformat()}:{kind}:{'|'.join(who.key())}"
+
+        def rank(w: tuple[int, str]) -> bytes:
+            return hashlib.sha256(f"{day}:{w[0]}".encode()).digest()
+
+        return sorted(watched, key=rank)[:SEEDS]
+
     async def _watched(self, kind: Video, who: Who, titles: list[Any]) -> list[tuple[int, str]]:
-        """The movies or shows watched lately (TMDB id, name), the latest first: by the
-        library's own ids when it has them (its name), else the server's TMDB id."""
+        """The movies or shows on Continue Watching and watched lately (TMDB id, name), each
+        once: by the library's own ids when it has them (its name), else the server's TMDB
+        id."""
         assert self.integrations is not None
         got = await self.integrations.recently_watched(
             kind, media_kind=None if who.everyone else who.media_kind,
             user_id=None if who.everyone else who.user_id,
-            user_name=None if who.everyone else who.user_name,
+            user_name=None if who.everyone else who.user_name, limit=POOL, resume=True,
         )  # fmt: skip
         mine: dict[str, tuple[int, str]] = {}
         for t in titles:

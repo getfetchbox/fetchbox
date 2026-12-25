@@ -464,7 +464,8 @@ async def explore(
     request: Request, p: CurrentPrincipal, kind: Literal["movie", "series"] = "movie"
 ) -> ExploreOut:
     """Movies or shows to browse: a banner, rows and genre tiles. With a TMDB key: trending,
-    more like what you watched lately (your media server's history; else the titles added
+    more like what you watched lately (picked each day from your media server's Continue
+    Watching and history; else the titles added
     last), popular on each big streaming service in the country, in
     cinemas or on the air, coming soon, top rated. Without one: shows with new episodes this
     week (TVmaze: by popularity, by streaming service, on TV), films out lately and coming

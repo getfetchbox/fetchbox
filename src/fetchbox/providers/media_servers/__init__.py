@@ -189,6 +189,14 @@ class MediaServerProvider(Provider):
         or the server can't say (never raises)."""
         return []
 
+    async def continue_watching(
+        self, kind: str, user_id: str | None = None, user_name: str | None = None, limit: int = 10
+    ) -> list[Watched]:
+        """Titles of a kind this user is partway through (Continue Watching), the latest
+        first, each once: by this user, or by anyone when none is given. Empty: none, or the
+        server can't say (never raises)."""
+        return []
+
     async def machine_id(self) -> str | None:
         """Plex: the server's own id. Others: None."""
         return None
