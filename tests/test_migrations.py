@@ -544,3 +544,36 @@ def test_episodes_get_a_running_time(tmp_path: Path) -> None:
         assert "runtime" not in cols
     finally:
         engine.dispose()
+
+
+def test_reused_downloads_that_finished_seeding_before_they_began_are_stopped_again(
+    tmp_path: Path,
+) -> None:
+    """0051: a download reused for the same torrent grabbed again kept its old "finished
+    seeding" time (so it was never stopped): cleared. One that really finished seeding, or
+    is gone, is left as it is."""
+    url = f"sqlite+aiosqlite:///{(tmp_path / 'reseed.db').as_posix()}"
+    migrations.upgrade(url, "0050_episode_runtime")
+    engine = create_engine(url.replace("+aiosqlite", ""))
+    try:
+        with engine.begin() as conn:
+            client = _insert(conn, "download_client", id="c1", kind="builtin", name="Built-in")
+            grab = _insert(conn, "grab", id="g1", release="{}", release_title="X",
+                           reason="manual", actor="t")  # fmt: skip
+
+            def download(i: str, status: str, created: str, seeded: str | None) -> str:
+                return _insert(conn, "download", id=i, grab_id=grab, client_id=client,
+                               client_ref=i * 40, name=i, media_kind="series", status=status,
+                               created_at=created, seeded_at=seeded)  # fmt: skip
+
+            stale = download("a", "completed", "2026-12-25 09:49:10", "2026-12-25 09:14:22")
+            done = download("b", "completed", "2026-12-25 09:48:03", "2026-12-25 10:39:41")
+            gone = download("c", "removed", "2026-12-25 09:41:25", "2026-12-25 09:07:15")
+        engine.dispose()
+        migrations.upgrade(url)
+        with engine.connect() as conn:
+            got = dict(conn.exec_driver_sql("SELECT id, seeded_at FROM download").all())
+        assert got[stale] is None
+        assert got[done] is not None and got[gone] is not None
+    finally:
+        engine.dispose()

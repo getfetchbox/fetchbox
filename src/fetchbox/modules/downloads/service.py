@@ -942,7 +942,10 @@ class DownloadsService:
             d.grab_id, d.name, d.media_kind = grab.id, grab.release_title, media_kind
             d.status, d.progress, d.error, d.attempts = "queued", 0.0, None, 0
             d.save_path, d.last_progress_at, d.created_at = (str(save) if save else None), now, now
-            d.started_at = d.completed_at = d.removed_at = None
+            # (a reused download starts over: its old seeding, done, would else keep the
+            # torrent from ever being stopped, and its copy from going)
+            d.started_at = d.completed_at = d.removed_at = d.seeded_at = None
+            d.ratio = d.seed_seconds = None
             d.import_status = d.import_error = d.import_retry_at = d.imported_at = None
             d.import_attempts = 0
             if existing is None:
@@ -1051,7 +1054,10 @@ class DownloadsService:
             d.grab_id, d.name, d.media_kind = grab.id, grab.release_title, kind[:10]
             d.status, d.progress, d.error, d.attempts = "queued", 0.0, None, 0
             d.save_path, d.last_progress_at, d.created_at = (str(save) if save else None), now, now
-            d.started_at = d.completed_at = d.removed_at = None
+            # (a reused download starts over: its old seeding, done, would else keep the
+            # torrent from ever being stopped, and its copy from going)
+            d.started_at = d.completed_at = d.removed_at = d.seeded_at = None
+            d.ratio = d.seed_seconds = None
             d.import_status, d.import_error, d.import_retry_at, d.imported_at = (
                 OTHER,
                 None,
