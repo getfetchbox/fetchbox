@@ -464,7 +464,8 @@ async def explore(
     request: Request, p: CurrentPrincipal, kind: Literal["movie", "series"] = "movie"
 ) -> ExploreOut:
     """Movies or shows to browse: a banner, rows and genre tiles. With a TMDB key: trending,
-    more like what you watched lately (your media server's history; else the titles added
+    more like what you watched lately (picked each day from your media server's Continue
+    Watching and history; else the titles added
     last), popular on each big streaming service in the country, in
     cinemas or on the air, coming soon, top rated. Without one: shows with new episodes this
     week (TVmaze: by popularity, by streaming service, on TV), films out lately and coming
@@ -527,15 +528,22 @@ async def explore_genre(
 @router.get("/shelves", response_model=ShelvesOut, dependencies=_read)
 async def shelves(
     request: Request,
+    p: CurrentPrincipal,
     kind: str = Query("music", max_length=40),
     language: str = Query("en", max_length=10, description="Music's genres named in it"),
 ) -> ShelvesOut:
     """Music's or a plugin kind's Explore: a banner, rows, genre and mood tiles. Music:
-    ListenBrainz's most listened albums (this week, this year) and Deezer's charts, genres
-    and moods (blends of its genres). A plugin's kind: its explore() (plugin API 1.9).
+    ListenBrainz's most listened albums (this week, this year), more like the artists you
+    listened to lately (picked each day from your media server's history; else the artists
+    added last), and Deezer's charts, genres and moods (blends of its genres). A plugin's
+    kind: its explore() (plugin API 1.9).
     ``available`` false: none (Trending's Popular list is the one)."""
     sh: Shelves = request.app.state.shelves
-    return await sh.get(kind, language)
+    personal = getattr(getattr(request.app.state, "explore", None), "personal", None)
+    if kind != "music" or personal is None:
+        return await sh.get(kind, language)
+    who = await _who(request, p)
+    return await sh.get(kind, language, lambda: personal.music_rows(who))
 
 
 @router.get("/shelves/tile", response_model=list[ShelfItem], dependencies=_read)

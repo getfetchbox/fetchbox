@@ -1,10 +1,16 @@
 """Explore's rows for you, beside everyone's: more like what you watched lately, and what's
 missing from the film series and shows you have.
 
-"Because you watched": your media server's history (Plex, Jellyfin, Emby: a friend's own
-account; an admin's: anyone's on the servers), made up to a few rows with the titles added
-to the library last ("Because you have"); TMDB's recommendations for each (a TMDB key's
-only), without what's in the library or in a row above.
+"Because you watched": a few picked at random from your media server's Continue Watching
+and the titles watched last (Plex, Jellyfin, Emby: a friend's own account; an admin's:
+anyone's on the servers), each show once; picked again each day, so the rows stay put
+while you browse. Made up with the titles added to the library last ("Because you have");
+TMDB's recommendations for each (a TMDB key's only), without what's in the library or in a
+row above.
+
+Music's the same way: "Because you listened to", artists picked from what was played last
+(or the artists added last), each row the albums of Deezer's artists like them (each
+artist's most played), without the artists in the library.
 
 "Complete it": the films missing from the series of the movies you have (TMDB's
 collections; without a key, Wikidata's series), or the sequels, prequels and spin-offs of
@@ -19,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -27,6 +34,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import structlog
 
+from fetchbox.providers.metadata.deezer import Deezer, plain
 from fetchbox.providers.metadata.tmdb import TmdbProvider
 
 if TYPE_CHECKING:
@@ -35,6 +43,7 @@ if TYPE_CHECKING:
     from fetchbox.modules.integrations.service import IntegrationsService
     from fetchbox.modules.media.service import MediaService
     from fetchbox.modules.trending.explore import ExploreItem, ExploreRow
+    from fetchbox.modules.trending.shelves import ShelfItem, ShelfRow
 
 log = structlog.get_logger(__name__)
 Video = Literal["movie", "series"]
@@ -44,8 +53,11 @@ COMPLETE_KEEP = 24 * 3600.0  # the gaps, looked for again after (or when the lib
 FAILED_KEEP = 300.0  # something that couldn't be read: asked again after
 WAIT = 3.0  # s: the most the page waits on the history or the recommendations
 SEEDS = 3  # "because" rows at most
+POOL = 25  # the titles watched last (from each server) the rows are picked from
 SCAN = 400  # the library's titles looked at for gaps, the latest added first
 AT_ONCE = 4  # titles' series looked up at a time
+LIKE = 15  # artists in a music row at most (Deezer's like the one picked)
+NOT_AN_ARTIST = {"various artists", "various", "soundtrack", "unknown artist"}
 
 
 @dataclass(frozen=True)
@@ -178,7 +190,7 @@ class Personal:
                 return self._watched(kind, who, titles)
 
             watched = await self._cached(("watched", kind, *who.key()), history) or []
-        seeds = [(i, n, True) for i, n in watched]
+        seeds = [(i, n, True) for i, n in self._pick(kind, who, watched)]
         for t in sorted(titles, key=lambda t: t.added_at, reverse=True):
             if len(seeds) >= SEEDS:
                 break
@@ -203,14 +215,25 @@ class Personal:
             rows.append(ExploreRow(key="because", because=name, watched=was_watched, items=mine))
         return rows
 
+    def _pick[T: tuple[Any, str]](self, kind: str, who: Who, watched: list[T]) -> list[T]:
+        """SEEDS of them at random, the same all day (a title watched meanwhile takes a
+        place only if it would have been picked)."""
+        day = f"{self.today().isoformat()}:{kind}:{'|'.join(who.key())}"
+
+        def rank(w: T) -> bytes:
+            return hashlib.sha256(f"{day}:{w[0]}".encode()).digest()
+
+        return sorted(watched, key=rank)[:SEEDS]
+
     async def _watched(self, kind: Video, who: Who, titles: list[Any]) -> list[tuple[int, str]]:
-        """The movies or shows watched lately (TMDB id, name), the latest first: by the
-        library's own ids when it has them (its name), else the server's TMDB id."""
+        """The movies or shows on Continue Watching and watched lately (TMDB id, name), each
+        once: by the library's own ids when it has them (its name), else the server's TMDB
+        id."""
         assert self.integrations is not None
         got = await self.integrations.recently_watched(
             kind, media_kind=None if who.everyone else who.media_kind,
             user_id=None if who.everyone else who.user_id,
-            user_name=None if who.everyone else who.user_name,
+            user_name=None if who.everyone else who.user_name, limit=POOL, resume=True,
         )  # fmt: skip
         mine: dict[str, tuple[int, str]] = {}
         for t in titles:
@@ -228,6 +251,89 @@ class Personal:
             if hit and all(hit[0] != o[0] for o in out):
                 out.append(hit)
         return out
+
+    # ---- music's ------------------------------------------------------------------------------
+
+    async def music_rows(self, who: Who) -> list[ShelfRow]:
+        """Up to SEEDS "because" rows: artists picked from what this person played last
+        (made up with the artists added last), each the albums of Deezer's artists like
+        them; without the artists in the library or in a row above."""
+        from fetchbox.modules.trending.shelves import MIN_ROW, ShelfRow
+
+        titles = [t for t in await self.media.all_titles() if t.kind == "music"]
+        heard: list[tuple[str, str]] = []
+        if who.any and self.integrations is not None:
+
+            def history() -> Awaitable[list[tuple[str, str]]]:
+                return self._listened(who)
+
+            heard = await self._cached(("watched", "music", *who.key()), history) or []
+        seeds = [(n, True) for _, n in self._pick("music", who, heard)]
+        for t in sorted(titles, key=lambda t: t.added_at, reverse=True):
+            if len(seeds) >= SEEDS:
+                break
+            if all(t.name.casefold() != s[0].casefold() for s in seeds):
+                seeds.append((t.name, False))
+
+        def like(name: str) -> Callable[[], Awaitable[list[ShelfItem]]]:
+            return lambda: self._like(name)
+
+        lists = await asyncio.gather(
+            *(self._cached(("recs", "music", n.casefold()), like(n)) for n, _ in seeds)
+        )
+        shown = {t.name.casefold() for t in titles}
+        rows: list[ShelfRow] = []
+        for (name, played), items in zip(seeds, lists, strict=True):
+            skip = shown | {name.casefold()}
+            mine = [x.model_copy(deep=True) for x in items or [] if x.byline.casefold() not in skip]
+            if len(mine) < MIN_ROW:
+                continue
+            shown |= {x.byline.casefold() for x in mine}
+            rows.append(ShelfRow(key="because", because=name, watched=played, items=mine))
+        return rows
+
+    async def _listened(self, who: Who) -> list[tuple[str, str]]:
+        """The artists played last (name casefolded, name), each once."""
+        assert self.integrations is not None
+        got = await self.integrations.recently_watched(
+            "music", media_kind=None if who.everyone else who.media_kind,
+            user_id=None if who.everyone else who.user_id,
+            user_name=None if who.everyone else who.user_name, limit=POOL,
+        )  # fmt: skip
+        out: dict[str, str] = {}
+        for w in got:
+            k = w.name.casefold().strip()
+            if k and k not in NOT_AN_ARTIST:
+                out.setdefault(k, w.name)
+        return list(out.items())
+
+    async def _like(self, name: str) -> list[ShelfItem]:
+        """Albums of the artists like ``name`` (Deezer's: found by its name), each artist's
+        most played; none when Deezer doesn't know them."""
+        from fetchbox.modules.trending.shelves import Shelves
+
+        dz = Deezer()
+        try:
+            want = plain(name).casefold()
+            found = [a for a in await dz.artists(name, 5)
+                     if a.id and plain(a.name).casefold() == want]  # fmt: skip
+            if not found:
+                return []
+            alike = await dz.related_to(found[0].id, LIKE)
+            gate = asyncio.Semaphore(AT_ONCE)
+
+            async def best(artist: int) -> ShelfItem | None:
+                async with gate:
+                    with contextlib.suppress(Exception):
+                        albums = await dz.artist_albums(artist, 5)
+                        top = next((a for a in albums if a.cover), None)
+                        return Shelves._deezer_item(top) if top else None
+                return None
+
+            got = await asyncio.gather(*(best(i) for i, _, _ in alike))
+        finally:
+            await dz.aclose()
+        return [i for i in got if i is not None]
 
     def _complete(self, kind: Video, titles: list[Any], owned: set[int]) -> list[ExploreItem]:
         """The gaps found (none yet: looked for in the background, shown once found)."""

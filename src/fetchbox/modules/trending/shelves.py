@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from functools import partial
 from typing import TYPE_CHECKING, Any
@@ -76,8 +77,13 @@ class ShelfItem(BaseModel):
 
 
 class ShelfRow(BaseModel):
-    key: str = Field(description="most_listened, top_albums, year_listened; a plugin's: its own")
+    key: str = Field(
+        description="most_listened, top_albums, year_listened, because (music: "
+        "more like an artist listened to or added lately); a plugin's: its own"
+    )
     name: str = Field("", description="A plugin's row: its name (in English: the page translates)")
+    because: str = Field("", description="because: the artist it's like")
+    watched: bool = Field(False, description="because: an artist listened to lately (else: added)")
     items: list[ShelfItem]
 
 
@@ -177,11 +183,20 @@ class Shelves:
 
     # ---- the API's ----------------------------------------------------------------------------
 
-    async def get(self, kind: str, language: str = "en") -> ShelvesOut:
+    async def get(
+        self, kind: str, language: str = "en",
+        mine: Callable[[], Awaitable[list[ShelfRow]]] | None = None,
+    ) -> ShelvesOut:  # fmt: skip
+        """``mine``: the rows for this person (music's "because"), after the first."""
         if kind != "music" and not self._explores(kind):
             return ShelvesOut(available=False)
         kept = await self._kept_for(kind)
         out = kept.out.model_copy(deep=True)
+        if mine is not None and out.rows:
+            try:
+                out.rows[1:1] = await mine()
+            except Exception as exc:  # (none this time)
+                log.warning("shelves.mine_failed", kind=kind, error=repr(exc))
         if kind == "music" and language != "en":  # (Deezer's genres in the reader's language)
             names = await self._genres_in(language)
             for g in out.genres:

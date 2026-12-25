@@ -4875,7 +4875,8 @@ export interface paths {
         /**
          * Explore
          * @description Movies or shows to browse: a banner, rows and genre tiles. With a TMDB key: trending,
-         *     more like what you watched lately (your media server's history; else the titles added
+         *     more like what you watched lately (picked each day from your media server's Continue
+         *     Watching and history; else the titles added
          *     last), popular on each big streaming service in the country, in
          *     cinemas or on the air, coming soon, top rated. Without one: shows with new episodes this
          *     week (TVmaze: by popularity, by streaming service, on TV), films out lately and coming
@@ -5051,8 +5052,10 @@ export interface paths {
         /**
          * Shelves
          * @description Music's or a plugin kind's Explore: a banner, rows, genre and mood tiles. Music:
-         *     ListenBrainz's most listened albums (this week, this year) and Deezer's charts, genres
-         *     and moods (blends of its genres). A plugin's kind: its explore() (plugin API 1.9).
+         *     ListenBrainz's most listened albums (this week, this year), more like the artists you
+         *     listened to lately (picked each day from your media server's history; else the artists
+         *     added last), and Deezer's charts, genres and moods (blends of its genres). A plugin's
+         *     kind: its explore() (plugin API 1.9).
          *     ``available`` false: none (Trending's Popular list is the one).
          */
         get: operations["shelves_api_v1_trending_shelves_get"];
@@ -12134,11 +12137,17 @@ export interface components {
         };
         /** ShelfRow */
         ShelfRow: {
+            /**
+             * Because
+             * @description because: the artist it's like
+             * @default
+             */
+            because: string;
             /** Items */
             items: components["schemas"]["ShelfItem"][];
             /**
              * Key
-             * @description most_listened, top_albums, year_listened; a plugin's: its own
+             * @description most_listened, top_albums, year_listened, because (music: more like an artist listened to or added lately); a plugin's: its own
              */
             key: string;
             /**
@@ -12147,6 +12156,12 @@ export interface components {
              * @default
              */
             name: string;
+            /**
+             * Watched
+             * @description because: an artist listened to lately (else: added)
+             * @default false
+             */
+            watched: boolean;
         };
         /** ShelfTile */
         ShelfTile: {

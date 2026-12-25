@@ -15450,6 +15450,12 @@
    },
    "ShelfRow": {
     "properties": {
+     "because": {
+      "default": "",
+      "description": "because: the artist it's like",
+      "title": "Because",
+      "type": "string"
+     },
      "items": {
       "items": {
        "$ref": "#/components/schemas/ShelfItem"
@@ -15458,7 +15464,7 @@
       "type": "array"
      },
      "key": {
-      "description": "most_listened, top_albums, year_listened; a plugin's: its own",
+      "description": "most_listened, top_albums, year_listened, because (music: more like an artist listened to or added lately); a plugin's: its own",
       "title": "Key",
       "type": "string"
      },
@@ -15467,6 +15473,12 @@
       "description": "A plugin's row: its name (in English: the page translates)",
       "title": "Name",
       "type": "string"
+     },
+     "watched": {
+      "default": false,
+      "description": "because: an artist listened to lately (else: added)",
+      "title": "Watched",
+      "type": "boolean"
      }
     },
     "required": [
@@ -20175,7 +20187,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.21.61"
+  "version": "0.21.62"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -40887,7 +40899,7 @@
   },
   "/api/v1/trending/explore": {
    "get": {
-    "description": "Movies or shows to browse: a banner, rows and genre tiles. With a TMDB key: trending,\nmore like what you watched lately (your media server's history; else the titles added\nlast), popular on each big streaming service in the country, in\ncinemas or on the air, coming soon, top rated. Without one: shows with new episodes this\nweek (TVmaze: by popularity, by streaming service, on TV), films out lately and coming\n(Wikidata, with Wikipedia's posters). Either way, after the first row: what's missing\nfrom the film series (or the shows' sequels and spin-offs) in the library. What's in\nthe library is marked. ``available`` false: nothing could be read (Trending's Popular\nlist is the one).",
+    "description": "Movies or shows to browse: a banner, rows and genre tiles. With a TMDB key: trending,\nmore like what you watched lately (picked each day from your media server's Continue\nWatching and history; else the titles added\nlast), popular on each big streaming service in the country, in\ncinemas or on the air, coming soon, top rated. Without one: shows with new episodes this\nweek (TVmaze: by popularity, by streaming service, on TV), films out lately and coming\n(Wikidata, with Wikipedia's posters). Either way, after the first row: what's missing\nfrom the film series (or the shows' sequels and spin-offs) in the library. What's in\nthe library is marked. ``available`` false: nothing could be read (Trending's Popular\nlist is the one).",
     "operationId": "explore_api_v1_trending_explore_get",
     "parameters": [
      {
@@ -41401,7 +41413,7 @@
   },
   "/api/v1/trending/shelves": {
    "get": {
-    "description": "Music's or a plugin kind's Explore: a banner, rows, genre and mood tiles. Music:\nListenBrainz's most listened albums (this week, this year) and Deezer's charts, genres\nand moods (blends of its genres). A plugin's kind: its explore() (plugin API 1.9).\n``available`` false: none (Trending's Popular list is the one).",
+    "description": "Music's or a plugin kind's Explore: a banner, rows, genre and mood tiles. Music:\nListenBrainz's most listened albums (this week, this year), more like the artists you\nlistened to lately (picked each day from your media server's history; else the artists\nadded last), and Deezer's charts, genres and moods (blends of its genres). A plugin's\nkind: its explore() (plugin API 1.9).\n``available`` false: none (Trending's Popular list is the one).",
     "operationId": "shelves_api_v1_trending_shelves_get",
     "parameters": [
      {

@@ -138,6 +138,8 @@
 				return tx.explore_top_albums;
 			case 'year_listened':
 				return tx.explore_year_listened;
+			case 'because':
+				return r.watched ? tx.explore_because_listened(r.because) : tx.explore_because(r.because);
 		}
 		return srv(r.name);
 	}

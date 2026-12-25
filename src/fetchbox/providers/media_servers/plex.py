@@ -30,6 +30,7 @@ from fetchbox.providers.media_servers import (
 TIMEOUT = httpx.Timeout(20.0, connect=10.0)
 KINDS = {"movie": "movie", "show": "series", "artist": "music"}
 ITEM_TYPES = {"movie": 1, "series": 4, "music": 10}  # movies, episodes, tracks: what has files
+OWNER = "1"  # the server owner's account number on their Plex server
 
 
 log = structlog.get_logger(__name__)
@@ -337,7 +338,7 @@ class PlexProvider(MediaServerProvider):
     async def recently_watched(
         self, kind: str, user_id: str | None = None, user_name: str | None = None, limit: int = 10
     ) -> list[Watched]:
-        want = {"movie": "movie", "series": "episode"}.get(kind)
+        want = {"movie": "movie", "series": "episode", "music": "track"}.get(kind)
         if want is None:
             return []
         params: dict[str, Any] = {}
@@ -350,6 +351,14 @@ class PlexProvider(MediaServerProvider):
         for r in await self._history(**params):
             if r.get("type") != want:
                 continue
+            if want == "track":  # (an artist: by name, the song's own on a compilation)
+                name = str(r.get("originalTitle") or r.get("grandparentTitle") or "")
+                when = self._when([r])
+                if name and when and name.casefold() not in latest:
+                    latest[name.casefold()] = (name, when)
+                if len(latest) >= limit:
+                    break
+                continue
             show = want == "episode"
             key = str(r.get("grandparentRatingKey" if show else "ratingKey") or "")
             when = self._when([r])
@@ -358,6 +367,42 @@ class PlexProvider(MediaServerProvider):
             latest[key] = (str(r.get("grandparentTitle" if show else "title") or ""), when)
             if len(latest) >= limit:
                 break
+        if want == "track":  # (artists: their names only)
+            return [Watched(guids=[], name=n, when=w) for n, w in latest.values()]
+        return await self._watched(latest)
+
+    async def continue_watching(
+        self, kind: str, user_id: str | None = None, user_name: str | None = None, limit: int = 10
+    ) -> list[Watched]:
+        """The server owner's Continue Watching (Plex's On Deck: what they're partway
+        through, and the next episode of shows they're watching). Someone else's: Plex
+        keeps it under their own sign-in, so none."""
+        want = {"movie": "movie", "series": "episode"}.get(kind)
+        if want is None or (user_name and await self._account(user_name) != OWNER):
+            return []
+        try:
+            r = await self._get("/library/onDeck")
+            rows = list(r.json()["MediaContainer"].get("Metadata") or [])
+        except (MediaServerError, ValueError, KeyError, TypeError) as exc:
+            log.info("plex.on_deck", error=str(exc))
+            return []
+        latest: dict[str, tuple[str, datetime]] = {}
+        for r in rows:
+            if r.get("type") != want:
+                continue
+            show = want == "episode"
+            key = str(r.get("grandparentRatingKey" if show else "ratingKey") or "")
+            at = r.get("lastViewedAt") or r.get("addedAt")
+            if not key or key in latest or not isinstance(at, int):
+                continue
+            latest[key] = (str(r.get("grandparentTitle" if show else "title") or ""),
+                           datetime.fromtimestamp(at, UTC))  # fmt: skip
+            if len(latest) >= limit:
+                break
+        return await self._watched(latest)
+
+    async def _watched(self, latest: dict[str, tuple[str, datetime]]) -> list[Watched]:
+        """The movies or shows (their keys -> name, when) with their ids (gone: left out)."""
         out: list[Watched] = []
         for key, (name, when) in latest.items():
             try:

@@ -1431,6 +1431,7 @@ export const messages: Messages = {
 	ready_seen: (when: string) => `проверено ${when}`,
 	explore_because: (name: unknown) => `Потому что у вас есть ${sv(name)}`,
 	explore_because_watched: (name: unknown) => `Потому что вы смотрели ${sv(name)}`,
+	explore_because_listened: (name: unknown) => `Потому что вы слушали ${sv(name)}`,
 	explore_complete_movie: 'Недостающие фильмы ваших франшиз',
 	explore_complete_series: 'Продолжения и спин-оффы ваших сериалов',
 	explore_on: (service: unknown) => `Популярное на ${sv(service)}`,
