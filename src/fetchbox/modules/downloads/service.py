@@ -53,6 +53,7 @@ from fetchbox.modules.releases.torrents import UPLOAD_PREFIX, kept
 from fetchbox.modules.sources.service import SourcesService
 from fetchbox.providers.download_clients import (
     AddOptions,
+    ClientFile,
     ClientTorrent,
     DownloadClientError,
     DownloadClientProvider,
@@ -131,23 +132,61 @@ def _remove_job_folder(folder: str, name: str, keep: set[str]) -> None:
     shutil.rmtree(path, ignore_errors=True)
 
 
-def _remove_torrent_copy(save_path: str, name: str, keep: set[str]) -> bool:
-    """A finished torrent's files in the download folder (``save_path``/``name``: its
-    folder, or its one file), once the engine no longer has it. Never a library folder or
-    what holds one. True: something was deleted."""
-    if not save_path or not name or name in (".", "..") or "/" in name or "\\" in name:
-        return False
-    path = Path(save_path) / name
-    norm = path.as_posix().rstrip("/")
-    if any(k == norm or k.startswith(norm + "/") for k in keep):
-        return False
+def _copy_paths(save_path: str, names: list[str], keep: set[str]) -> list[Path]:
+    """Where a torrent's copy is in the download folder (``save_path``/each top-level name:
+    its folder, or its files): only names that are plainly one entry, never a library
+    folder, what holds one, or anything inside one."""
+    if not save_path:
+        return []
+    out = []
+    for name in names:
+        if not name or name in (".", "..") or "/" in name or "\\" in name:
+            continue
+        path = Path(save_path) / name
+        norm = path.as_posix().rstrip("/")
+        if any(k == norm or k.startswith(norm + "/") or norm.startswith(k + "/") for k in keep):
+            continue
+        out.append(path)
+    return out
+
+
+def _remove_torrent_copy(save_path: str, names: list[str], keep: set[str]) -> bool:
+    """A torrent's files in the download folder (see _copy_paths), deleted. True:
+    something was deleted."""
+    deleted = False
+    for path in _copy_paths(save_path, names, keep):
+        deleted = _remove_one(path) or deleted
+    return deleted
+
+
+def _copy_left(save_path: str, names: list[str], keep: set[str]) -> bool:
+    """Is any of a torrent's copy still in the download folder?"""
+    return any(os.path.lexists(p) for p in _copy_paths(save_path, names, keep))
+
+
+def _remove_one(path: Path) -> bool:
     if path.is_dir() and not path.is_symlink():
         shutil.rmtree(path, ignore_errors=True)
         return True
-    if path.is_file():
+    if path.is_symlink() or path.is_file():
         path.unlink(missing_ok=True)
         return True
     return False
+
+
+def roots_of(d: Download) -> list[str]:
+    """What a download is on disk in its save path: its top-level folder or files, as the
+    client said (else, not known yet, the release name)."""
+    return list(d.content) if d.content else [d.name]
+
+
+def _top_names(files: list[ClientFile]) -> list[str]:
+    tops = {
+        PurePosixPath(f.path.replace("\\", "/")).parts[0]
+        for f in files
+        if f.path and not Path(f.path).is_absolute()
+    }
+    return sorted(t for t in tops if t not in ("", ".", ".."))
 
 
 def _norm_name(name: str) -> str:
@@ -219,6 +258,7 @@ def in_library(d: Download) -> bool:
     return bool(path) and PurePosixPath(path).name == INCOMPLETE
 
 
+OWN = ("builtin", "direct")  # Fetchbox's own clients
 BUILTIN_NAME = "Built-in"
 DIRECT_NAME = "Direct downloads"
 
@@ -253,6 +293,22 @@ def _fresh(p: Path) -> bool:
         return time.time() - p.lstat().st_mtime < FRESH_SECONDS
     except OSError:
         return True
+
+
+def _on_disk(paths: list[Path], limit: int = 5000) -> list[dict[str, Any]]:
+    """The files in these (each a file or a folder), with their sizes."""
+    out: list[dict[str, Any]] = []
+    for p in paths:
+        if p.is_file() or p.is_symlink():
+            out.append({"path": str(p), "size": _entry_size(p), "progress": None})
+            continue
+        for root, _dirs, files in os.walk(p):
+            for f in sorted(files):
+                if len(out) >= limit:
+                    return out
+                fp = Path(root) / f
+                out.append({"path": str(fp), "size": _entry_size(fp), "progress": None})
+    return out
 
 
 def _delete_entry(p: Path) -> None:
@@ -445,6 +501,9 @@ class DownloadsService:
             "uploads"
         )  # .torrent files given with Upload torrent (the app sets it)
         self.live: dict[str, ClientTorrent] = {}  # download id -> last client status
+        # Fetchbox's own clients (built-in, direct): client id -> everything each has (info
+        # hash -> its status), as of the last poll
+        self.engine: dict[str, dict[str, ClientTorrent]] = {}
         self._wake = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         self._sub_task: asyncio.Task[None] | None = None
@@ -942,7 +1001,10 @@ class DownloadsService:
             d.grab_id, d.name, d.media_kind = grab.id, grab.release_title, media_kind
             d.status, d.progress, d.error, d.attempts = "queued", 0.0, None, 0
             d.save_path, d.last_progress_at, d.created_at = (str(save) if save else None), now, now
-            d.started_at = d.completed_at = d.removed_at = None
+            # (a reused download starts over: its old seeding, done, would else keep the
+            # torrent from ever being stopped, and its copy from going)
+            d.started_at = d.completed_at = d.removed_at = d.seeded_at = None
+            d.ratio = d.seed_seconds = d.content = None
             d.import_status = d.import_error = d.import_retry_at = d.imported_at = None
             d.import_attempts = 0
             if existing is None:
@@ -1051,7 +1113,10 @@ class DownloadsService:
             d.grab_id, d.name, d.media_kind = grab.id, grab.release_title, kind[:10]
             d.status, d.progress, d.error, d.attempts = "queued", 0.0, None, 0
             d.save_path, d.last_progress_at, d.created_at = (str(save) if save else None), now, now
-            d.started_at = d.completed_at = d.removed_at = None
+            # (a reused download starts over: its old seeding, done, would else keep the
+            # torrent from ever being stopped, and its copy from going)
+            d.started_at = d.completed_at = d.removed_at = d.seeded_at = None
+            d.ratio = d.seed_seconds = d.content = None
             d.import_status, d.import_error, d.import_retry_at, d.imported_at = (
                 OTHER,
                 None,
@@ -1180,24 +1245,40 @@ class DownloadsService:
             by_client: dict[str, list[Download]] = {}
             for d in rows:
                 by_client.setdefault(d.client_id or "", []).append(d)
+            for c in clients.values():  # Fetchbox's own clients: looked at even when idle
+                if c.kind in OWN and c.id in self.clients:
+                    by_client.setdefault(c.id, [])
             for client_id, downloads in by_client.items():
                 client = self.clients.get(client_id)
                 row = clients.get(client_id)
                 if client is None or row is None:
                     continue
+                own = row.kind in OWN
                 try:
+                    # Fetchbox's own: everything it has (what it's really doing is the truth,
+                    # whatever a download's row says); another client: just ours
                     statuses = {
-                        t.ref: t for t in await client.status([d.client_ref for d in downloads])
+                        t.ref: t
+                        for t in await client.status(
+                            None if own else [d.client_ref for d in downloads]
+                        )
                     }
                 except DownloadClientError as exc:
                     log.warning("downloads.client_unavailable", client=row.name, error=exc.message)
                     continue
+                if own:
+                    self.engine[client_id] = statuses
                 for d in downloads:
                     t = statuses.get(d.client_ref)
                     if d.status == "completed":
                         await self._seed(d, t, row, client)
                     else:
                         await self._observe(d, t, row, client)
+                if own:
+                    known = {d.client_ref for d in downloads}
+                    await self._recheck_finished(
+                        {r: t for r, t in statuses.items() if r not in known}, row, client
+                    )
                 await self._schedule(row, client)
 
     async def _observe(
@@ -1212,6 +1293,8 @@ class DownloadsService:
             await self.fail(d.id, "the torrent disappeared from the download client")
             return
         self.live[d.id] = t
+        if t.size is not None:  # (a magnet link: once it has its metadata)
+            await self._learn_content(d, client)
         changes: dict[str, Any] = {}
         if t.save_path and row.kind not in ("builtin", "direct"):
             local = self.policy(row).to_local(t.save_path)  # the client may have moved it
@@ -1303,9 +1386,10 @@ class DownloadsService:
                 and not await self._symlinked(d)
                 and not await self._shared(d)
             ):
-                keep = {p.replace("\\", "/").rstrip("/") for p in await self._library_roots()}
                 local = self.policy(row).to_local(d.save_path) if d.save_path else ""
-                deleted = await asyncio.to_thread(_remove_torrent_copy, local, d.name, keep)
+                deleted = await asyncio.to_thread(
+                    _remove_torrent_copy, local, roots_of(d), await self._keep()
+                )
             await self._update(d.id, {"seeded_at": utcnow()})
             self.live.pop(d.id, None)
             if deleted:
@@ -1315,6 +1399,7 @@ class DownloadsService:
                                  action="remove", deleted_data=True)  # fmt: skip
             return
         self.live[d.id] = t
+        await self._learn_content(d, client)
         if (t.ratio, t.seed_seconds) != (d.ratio, d.seed_seconds):
             await self._update(d.id, {"ratio": t.ratio, "seed_seconds": t.seed_seconds})
         policy = self.policy(row)
@@ -1337,6 +1422,7 @@ class DownloadsService:
         try:
             if action == "remove":
                 await client.remove(d.client_ref, delete_data)
+                await self._make_sure_gone(d, row, delete_data)
                 await asyncio.to_thread(_remove_leftovers, leftovers, d.save_path)
                 if client.protocol == "usenet" and delete_data and d.save_path:
                     keep = {p.replace("\\", "/").rstrip("/") for p in await self._library_roots()}
@@ -1399,6 +1485,64 @@ class DownloadsService:
                     full = str(Path(root) / rel) if root else rel
                     out[did] = (full, str(data.get("link_mode") or ""))
             return out
+
+    async def _recheck_finished(
+        self,
+        extra: dict[str, ClientTorrent],
+        row: DownloadClient,
+        client: DownloadClientProvider,
+    ) -> None:
+        """Torrents Fetchbox's own client still runs for downloads whose rows say they were
+        stopped: one still sharing (not paused) is taken through its seeding goal again, so
+        it stops as it should and its copy goes. (A row that said "done" while its torrent
+        ran on kept a copy in the download folder for good.) Those no download owns stay
+        as they are, listed as not linked to anything."""
+        if not extra:
+            return
+        async with self.db.sessionmaker() as s:
+            rows = list(
+                (
+                    await s.execute(
+                        select(Download).where(
+                            Download.client_id == row.id,
+                            Download.client_ref.in_(list(extra)),
+                            Download.status == "completed",
+                            Download.seeded_at.is_not(None),
+                        )
+                    )
+                ).scalars()
+            )
+        for d in rows:
+            t = extra[d.client_ref]
+            if t.state in ("paused", "checking", "metadata"):
+                continue  # (paused at its goal, as a policy can ask; or busy checking)
+            # (sharing, in error, or downloading again: its files deleted by hand, say)
+            log.warning("downloads.still_seeding", download=d.id, name=d.name)
+            await self._update(d.id, {"seeded_at": None})
+            d.seeded_at = None
+            await self._seed(d, t, row, client)
+
+    async def _keep(self) -> set[str]:
+        """Library folders, as compared with paths (never deleted, nor what's in them)."""
+        return {p.replace("\\", "/").rstrip("/") for p in await self._library_roots()}
+
+    async def _learn_content(self, d: Download, client: DownloadClientProvider) -> None:
+        """Note what the torrent is on disk (its top-level folder or files), once."""
+        if d.content or client.protocol == "usenet":
+            return
+        with contextlib.suppress(DownloadClientError):
+            if names := _top_names(await client.files(d.client_ref)):
+                d.content = names
+                await self._update(d.id, {"content": names})
+
+    async def _make_sure_gone(self, d: Download, row: DownloadClient, delete_data: bool) -> None:
+        """Fetchbox's own client, told to delete a torrent's files: they're deleted here too.
+        (The engine deletes them in the background and says nothing when it can't, a file
+        busy on a network or external drive, say: its copy would stay for good.)"""
+        if not delete_data or not staged(d, row) or not d.save_path or await self._shared(d):
+            return
+        local = self.policy(row).to_local(d.save_path)
+        await asyncio.to_thread(_remove_torrent_copy, local, roots_of(d), await self._keep())
 
     async def _shared(self, d: Download) -> bool:
         """Another download still uses the same files (the same torrent again, say)."""
@@ -1545,6 +1689,11 @@ class DownloadsService:
 
     async def pause(self, download_id: str, *, actor: Actor) -> Download:
         d = await self.get(download_id)
+        if d.status == "completed":  # finished, still sharing: it stops sharing for now
+            await self._in_client(d, "paused")
+            await self._client_for(d).pause(d.client_ref)
+            await self._emit("download.seeding_paused", d, actor=actor, name=d.name)
+            return d
         if d.status not in ("queued", "downloading"):
             raise ConflictError(f"a {d.status} download can't be paused")
         await self._client_for(d).pause(d.client_ref)
@@ -1553,15 +1702,216 @@ class DownloadsService:
 
     async def resume(self, download_id: str, *, actor: Actor) -> Download:
         d = await self.get(download_id)
+        if d.status == "completed":  # finished, sharing paused: it shares again
+            await self._in_client(d, "resumed")
+            await self._client_for(d).resume(d.client_ref)
+            await self._emit("download.seeding_resumed", d, actor=actor, name=d.name)
+            return d
         if d.status != "paused":
             raise ConflictError(f"a {d.status} download can't be resumed")
         await self._set_status(d, "queued", actor)  # the queue manager starts it
         self._wake.set()
         return await self.get(download_id)
 
+    async def _in_client(self, d: Download, what: str) -> ClientTorrent:
+        """A finished download's torrent, still in its client (and not stopped at its goal)."""
+        if d.seeded_at is not None:
+            raise ConflictError(f"{d.name} was already stopped: it can't be {what}")
+        try:
+            [t] = await self._client_for(d).status([d.client_ref])
+        except (ValueError, DownloadClientError):
+            raise ConflictError(f"{d.name} is no longer in its download client") from None
+        return t
+
     async def recheck(self, download_id: str) -> None:
         d = await self.get(download_id)
-        await self._client_for(d).recheck(d.client_ref)
+        client = self._client_for(d)
+        try:
+            if not await client.status([d.client_ref]):
+                raise ConflictError(f"{d.name} is no longer in its download client")
+            await client.recheck(d.client_ref)
+        except DownloadClientError as exc:
+            raise ConflictError(exc.message) from None
+
+    # ---- what Fetchbox's own client is really doing -------------------------------------------
+
+    async def own_ids(self) -> set[str]:
+        return {r.id for r in await self.client_rows() if r.kind in OWN}
+
+    def state_now(self, d: Download, own: set[str]) -> str | None:
+        """A finished download, as its client has it now: seeding, paused, checking...
+        or gone (no longer in it). None: not finished, or can't be told (another client's,
+        once stopped; or not looked at yet)."""
+        if d.status != "completed":
+            return None
+        if d.client_id in own:
+            snap = self.engine.get(d.client_id or "")
+            if snap is None:
+                return None
+            t = snap.get(d.client_ref)
+            return "gone" if t is None else t.state
+        t = self.live.get(d.id)
+        return t.state if t is not None and d.seeded_at is None else None
+
+    async def copies_left(self, rows: list[Download], own: set[str]) -> set[str]:
+        """Downloads that are over (no longer in Fetchbox's own client) whose copy is still
+        in the download folder: theirs to delete."""
+        keep = await self._keep()
+        clients = {r.id: r for r in await self.client_rows()}
+        look: list[tuple[str, str, list[str]]] = []
+        for d in rows:
+            row = clients.get(d.client_id or "")
+            if (
+                d.status in ACTIVE
+                or row is None
+                or d.client_id not in own
+                or not staged(d, row)
+                or not d.save_path
+                or d.client_id not in self.engine
+                or d.client_ref in self.engine[d.client_id]
+            ):
+                continue
+            look.append((d.id, self.policy(row).to_local(d.save_path), roots_of(d)))
+        if not look:
+            return set()
+
+        def left() -> set[str]:  # (one trip to the disk for all of them)
+            return {i for i, local, names in look if _copy_left(local, names, keep)}
+
+        return await asyncio.to_thread(left)
+
+    async def _deletable(self, d: Download) -> tuple[DownloadClient, list[Path]]:
+        """A download's copy in the download folder, when it may be deleted by hand: the
+        download is over, Fetchbox's own client no longer has it, and the files are the
+        download folder's (not the library's, nor what a library file links to)."""
+        if d.status in ACTIVE:
+            raise ConflictError(f"{d.name} is still downloading: remove it instead")
+        row = await self.client_of(d.client_id)
+        if row is None or row.kind not in OWN:
+            raise ConflictError(f"{d.name}'s files are its download client's to delete")
+        if not staged(d, row) or not d.save_path:
+            raise ConflictError(f"{d.name}'s files are in the library: they stay")
+        client = self.clients.get(row.id)
+        if client is None:
+            raise ConflictError("the download's client is not running")
+        try:
+            if await client.status([d.client_ref]):
+                raise ConflictError(f"{d.name} is still in the downloader: stop it first")
+        except DownloadClientError as exc:
+            raise ConflictError(exc.message) from None
+        if await self._symlinked(d):
+            raise ConflictError(f"{d.name}'s library file links to these files: they stay")
+        if await self._shared(d):
+            raise ConflictError(f"another download uses {d.name}'s files")
+        local = self.policy(row).to_local(d.save_path)
+        paths = _copy_paths(local, roots_of(d), await self._keep())
+        return row, [p for p in paths if await asyncio.to_thread(os.path.lexists, p)]
+
+    async def delete_files(self, download_id: str, *, actor: Actor) -> dict[str, Any]:
+        """Delete a download's copy left in the download folder (see _deletable)."""
+        d = await self.get(download_id)
+        _row, paths = await self._deletable(d)
+        if not paths:
+            raise ConflictError(f"{d.name} has no files left in the download folder")
+        freed, failed = 0, []
+        for p in paths:
+            size = await asyncio.to_thread(_entry_size, p)
+            try:
+                await asyncio.to_thread(_delete_entry, p)
+                freed += size
+            except OSError as exc:
+                failed.append(f"{p}: {exc.strerror or exc}")
+        if freed or not failed:
+            await self._emit("download.files_deleted", d, actor=actor, name=d.name,
+                             size=_gb(freed))  # fmt: skip
+        return {"freed": freed, "failed": failed}
+
+    async def files_of(self, download_id: str) -> list[dict[str, Any]]:
+        """A download's files: as its client has them (with how far each is), else, once
+        it's gone from the client, what's left of it on disk."""
+        d = await self.get(download_id)
+        row = await self.client_of(d.client_id)
+        client = self.clients.get(d.client_id or "")
+        local = self.policy(row).to_local(d.save_path) if row and d.save_path else d.save_path
+        if client is not None:
+            with contextlib.suppress(DownloadClientError):
+                if await client.status([d.client_ref]):
+                    files = await client.files(d.client_ref)
+                    return [
+                        {"path": f.path if Path(f.path).is_absolute()
+                         else str(Path(local or "") / f.path),
+                         "size": f.size, "progress": f.progress}
+                        for f in files
+                    ]  # fmt: skip
+        if not local or row is None or row.kind not in OWN or not staged(d, row):
+            return []
+        paths = _copy_paths(local, roots_of(d), await self._keep())
+        return await asyncio.to_thread(_on_disk, paths)
+
+    async def unlinked(self) -> list[dict[str, Any]]:
+        """What Fetchbox's own clients have that no download owns (none, or one removed or
+        failed): left as it is, for you to remove."""
+        out: list[dict[str, Any]] = []
+        if not any(self.engine.values()):
+            return out
+        async with self.db.sessionmaker() as s:
+            owned = {
+                (c, r)
+                for c, r in (
+                    await s.execute(
+                        select(Download.client_id, Download.client_ref).where(
+                            Download.status.in_((*ACTIVE, "completed"))
+                        )
+                    )
+                ).all()
+            }
+        keep = await self._keep()
+        clients = {r.id: r for r in await self.client_rows()}
+        for client_id, snap in self.engine.items():
+            row = clients.get(client_id)
+            if row is None:
+                continue
+            for ref, t in snap.items():
+                if (client_id, ref) in owned:
+                    continue
+                local = self.policy(row).to_local(t.save_path) if t.save_path else ""
+                out.append({
+                    "client_id": client_id, "info_hash": ref, "name": t.name, "state": t.state,
+                    "size": t.size, "progress": t.progress, "save_path": local or None,
+                    "can_delete_files": bool(local) and not any(overlaps(local, k) for k in keep),
+                })  # fmt: skip
+        return sorted(out, key=lambda x: str(x["name"]).casefold())
+
+    async def remove_unlinked(
+        self, client_id: str, ref: str, *, delete_files: bool, actor: Actor
+    ) -> None:
+        """Take a torrent no download owns out of Fetchbox's own client; with its files
+        only when they're the download folder's (never what's in a library folder)."""
+        found = {x["info_hash"]: x for x in await self.unlinked() if x["client_id"] == client_id}
+        it = found.get(ref)
+        client = self.clients.get(client_id)
+        if it is None or client is None:
+            raise ConflictError("that torrent isn't in the downloader unlinked any more")
+        if delete_files and not it["can_delete_files"]:
+            raise ConflictError(f"{it['name']} is in a library folder: its files stay")
+        names: list[str] = []
+        if delete_files:
+            with contextlib.suppress(DownloadClientError):
+                names = _top_names(await client.files(ref))
+        async with self._lock:
+            try:
+                await client.remove(ref, delete_files)
+            except DownloadClientError as exc:
+                raise ConflictError(exc.message) from None
+            self.engine.get(client_id, {}).pop(ref, None)
+        if delete_files and it["save_path"]:
+            await asyncio.to_thread(
+                _remove_torrent_copy, it["save_path"], names or [it["name"]], await self._keep()
+            )
+        await self.bus.emit(
+            "download.unlinked_removed", actor=actor, name=it["name"],
+            deleted_data=delete_files,
+        )  # fmt: skip
 
     async def _set_status(self, d: Download, status: str, actor: Actor) -> None:
         async with self._lock, self.db.sessionmaker() as s:
@@ -1637,12 +1987,15 @@ class DownloadsService:
         ):
             delete_data = True
         client = self.clients.get(d.client_id or "")
+        client_row = await self.client_of(d.client_id)
         # Under the poll lock: a poll that already listed this download would otherwise
         # find the torrent gone from the client and fail it.
         async with self._lock, self.db.sessionmaker() as s:
             if client is not None:
                 with contextlib.suppress(DownloadClientError):
                     await client.remove(d.client_ref, delete_data)
+            if client_row is not None:  # (also when the engine no longer had it)
+                await self._make_sure_gone(d, client_row, delete_data)
             row = await s.get(Download, d.id)
             grab = await s.get(Grab, d.grab_id)
             assert row is not None and grab is not None
@@ -2074,7 +2427,8 @@ class DownloadsService:
                 and d.seeded_at is not None
             )
             if not done and d.save_path:  # (its torrent may be gone: hold it by its name)
-                hold(d.save_path, d.name)
+                for name in roots_of(d):
+                    hold(d.save_path, name)
         out: list[Path] = []
         for folder in folders:
             if any(overlaps(folder, t) for t in theirs):
@@ -2188,8 +2542,8 @@ class DownloadsService:
         left = await self._leftover_paths()
         if left:
             warnings.append(
-                f"{len(left)} leftover download file(s) or folder(s): clean them up in "
-                "Settings > Downloads"
+                f"{len(left)} leftover download file(s) or folder(s): clean them up in the "
+                "Queue, under Not linked to anything"
             )
         if warnings:
             return HealthStatus(status="warning", message="; ".join(warnings))

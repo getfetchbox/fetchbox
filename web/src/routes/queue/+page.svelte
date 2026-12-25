@@ -3,6 +3,8 @@
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import Path from '#lib/Path.svelte';
+	import RowMenu, { type RowItem } from '#lib/RowMenu.svelte';
+	import DownloadFilesDialog from '#lib/DownloadFilesDialog.svelte';
 	import { ago, ApiError, bytes, del, duration, get, post, rate, type Download, type S } from '#lib/api.ts';
 
 	let downloads = $state<Download[] | null>(null);
@@ -15,15 +17,29 @@
 	let notice = $state('');
 	let busy = $state('');
 	let showDone = $state(false);
+	// What the built-in downloader has that no download owns, and files in the download
+	// folders no download uses: shown only when there are any
+	let unlinked = $state<S['UnlinkedOut'][]>([]);
+	let leftovers = $state<S['LeftoverOut'][]>([]);
+	let filesOf = $state<{ id: string; name: string } | null>(null);
+	let showAllLeft = $state(false);
+	const SHOWN = 8;
+	let ticks = 0;
 
 	async function load() {
 		try {
 			let clients: S['ClientOut'][];
-			[downloads, imports, clients] = await Promise.all([
+			// (leftovers: a walk through the folders, so now and then, not every two seconds)
+			const scan = ticks++ % 15 === 0;
+			let left: S['LeftoverOut'][] | null;
+			[downloads, imports, clients, unlinked, left] = await Promise.all([
 				get<Download[]>('/downloads'),
 				get<S['ImportOut'][]>('/imports'),
-				get<S['ClientOut'][]>('/download-clients')
+				get<S['ClientOut'][]>('/download-clients'),
+				get<S['UnlinkedOut'][]>('/downloads/unlinked'),
+				scan ? get<S['LeftoverOut'][]>('/downloads/leftovers') : Promise.resolve(null)
 			]);
+			if (left) leftovers = left;
 			seeds = new Set(clients.filter((c) => c.policy.seed).map((c) => c.id));
 			usenet = new Set(clients.filter((c) => c.kind === 'sabnzbd' || c.kind === 'nzbget').map((c) => c.id));
 			error = '';
@@ -42,6 +58,7 @@
 		busy = key;
 		try {
 			await fn();
+			ticks = 0; // (what's left may have changed)
 			await load();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : String(e);
@@ -75,6 +92,70 @@
 		});
 	}
 
+	async function deleteFiles(d: Download) {
+		const only = !d.in_library || !d.imported_to;
+		if (!(await ask(tx.delete_download_files_confirm(d.name, only), tx.delete_download_files, true))) return;
+		act(d.id, async () => {
+			const r = await post<S['FilesDeletedOut']>(`/downloads/${d.id}/delete-files`);
+			notice = tx.download_files_deleted(d.name, bytes(r.freed));
+			if (r.failed.length) error = r.failed.join('\n');
+		});
+	}
+
+	function check(d: Download) {
+		act(d.id, async () => {
+			await post(`/downloads/${d.id}/recheck`);
+			notice = tx.checking_files_of(d.name);
+		});
+	}
+
+	// first in the queue: the others keep their order after it
+	function toTop(d: Download) {
+		act(d.id, () => post('/downloads/reorder', { ids: [d.id, ...active.filter((x) => x.id !== d.id).map((x) => x.id)] }));
+	}
+
+	async function removeUnlinked(u: S['UnlinkedOut'], files: boolean) {
+		if (!(await ask(tx.unlinked_remove_confirm(u.name, files), files ? tx.remove_with_files : tx.remove_keep_files, files))) return;
+		act(u.info_hash, async () => {
+			await post('/downloads/unlinked/remove', { client_id: u.client_id, info_hash: u.info_hash, delete_files: files });
+			notice = tx.unlinked_removed(u.name);
+		});
+	}
+
+	const leftoverTotal = $derived(leftovers.reduce((n, l) => n + l.size, 0));
+	async function cleanLeftovers() {
+		if (!leftovers.length) return;
+		if (!(await ask(tx.clean_up_confirm(leftovers.length, bytes(leftoverTotal)), tx.clean_up, true))) return;
+		act('clean', async () => {
+			const r = await post<{ deleted: number; freed: number; failed: string[] }>('/downloads/leftovers/clean', {
+				paths: leftovers.map((l) => l.path)
+			});
+			notice = tx.cleaned_up(r.deleted, bytes(r.freed));
+			if (r.failed.length) error = r.failed.join('\n');
+		});
+	}
+
+	// A finished download that's still in its client (sharing, paused, being checked):
+	// stopping it removes the torrent, and its download-folder copy with it
+	const inClient = (d: Download) => d.status === 'completed' && !!d.now && d.now !== 'gone';
+	const sharing = (d: Download) => d.status === 'completed' && d.now === 'seeding';
+	const finishedMenu = (d: Download): RowItem[] => [
+		sharing(d) && { label: tx.pause_seeding, run: () => act(d.id, () => post(`/downloads/${d.id}/pause`)) },
+		d.status === 'completed' && d.now === 'paused' && !d.seeded_at && { label: tx.resume_seeding, run: () => act(d.id, () => post(`/downloads/${d.id}/resume`)) },
+		inClient(d) && !sharing(d) && { label: tx.stop_seeding, run: () => remove(d) },
+		'-',
+		inClient(d) && { label: tx.check_files, run: () => check(d) },
+		(inClient(d) || d.files_left) && { label: tx.show_files, run: () => (filesOf = { id: d.id, name: d.name }) },
+		'-',
+		d.files_left && { label: tx.delete_download_files, danger: true, run: () => deleteFiles(d) }
+	];
+	const activeMenu = (d: Download): RowItem[] => [
+		active[0]?.id !== d.id && { label: tx.move_to_top, run: () => toTop(d) },
+		'-',
+		d.live && d.size != null && { label: tx.check_files, run: () => check(d) },
+		d.size != null && { label: tx.show_files, run: () => (filesOf = { id: d.id, name: d.name }) }
+	];
+
 	const LABEL: Record<string, string> = $derived({
 		queued: tx.dl_queued,
 		downloading: tx.dl_downloading,
@@ -93,10 +174,21 @@
 		(downloads ?? []).filter((d) => !['queued', 'downloading', 'paused'].includes(d.status)).sort((a, b) => finishedAt(b) - finishedAt(a))
 	);
 	const attention = $derived(imports.filter((i) => i.status === 'needs_attention'));
-	// Finished is "Downloaded", whatever happened to the file since (it may have been moved).
-	const seeding = (d: Download) => d.status === 'completed' && !d.seeded_at && seeds.has(d.client_id ?? '');
-	const label = (d: Download) =>
-		d.completed_at ? (seeding(d) ? tx.downloaded_seeding : tx.downloaded_word) : (LABEL[d.status] ?? d.status);
+	// Finished is "Downloaded", whatever happened to the file since (it may have been moved),
+	// with what its client is doing with it now: still sharing it, paused, checking it. (The
+	// downloader's own word, not the row's: a row that said "stopped" while its torrent
+	// shared on kept its copy for good.)
+	const seeding = (d: Download) =>
+		d.status === 'completed' && (d.now ? d.now === 'seeding' : !d.seeded_at && seeds.has(d.client_id ?? ''));
+	const label = (d: Download) => {
+		if (!d.completed_at) return LABEL[d.status] ?? d.status;
+		if (seeding(d)) return tx.downloaded_seeding;
+		if (d.now === 'paused' && !d.seeded_at) return tx.downloaded_paused;
+		if (d.now === 'checking' || d.now === 'downloading' || d.now === 'metadata') return tx.checking_files_now;
+		if (d.now === 'error') return tx.downloader_error;
+		return tx.downloaded_word;
+	};
+	const doneTone = (d: Download) => (d.status === 'completed' && d.now === 'error' ? 'error' : tone(d));
 
 	// Ticked downloads (the active list), for pausing, resuming or removing several at once.
 	let picked = $state<Set<string>>(new Set());
@@ -113,6 +205,51 @@
 		if (on) next.add(id);
 		else next.delete(id);
 		picked = next;
+	}
+
+	// Ticked finished downloads: those still in their client (to stop) or with a copy
+	// left in the download folder (to delete)
+	const pickable = (d: Download) => inClient(d) || d.files_left;
+	let pickedDone = $state<Set<string>>(new Set());
+	$effect(() => {
+		const can = new Set(done.filter(pickable).map((d) => d.id));
+		if ([...pickedDone].some((id) => !can.has(id))) pickedDone = new Set([...pickedDone].filter((id) => can.has(id)));
+	});
+	const chosenDone = $derived(done.filter((d) => pickedDone.has(d.id)));
+	const toStop = $derived(chosenDone.filter(inClient));
+	const toDelete = $derived(chosenDone.filter((d) => d.files_left));
+
+	function pickDone(id: string, on: boolean) {
+		const next = new Set(pickedDone);
+		if (on) next.add(id);
+		else next.delete(id);
+		pickedDone = next;
+	}
+
+	async function batchDone(what: 'stop' | 'delete') {
+		const list = what === 'stop' ? toStop : toDelete;
+		if (!list.length) return;
+		if (!(await ask(what === 'stop' ? tx.stop_seeding_n_confirm(list.length) : tx.delete_files_n_confirm(list.length), what === 'stop' ? tx.stop_seeding : tx.delete_download_files, true)))
+			return;
+		busy = 'batch';
+		const failed: string[] = [];
+		try {
+			for (const d of list) {
+				try {
+					// (an Other download, with no title: its finished files are the only copy, so stopping keeps them)
+					if (what === 'stop') await del(`/downloads/${d.id}`, { delete_data: d.in_library, blocklist: false });
+					else await post(`/downloads/${d.id}/delete-files`);
+				} catch (e) {
+					failed.push(`${d.name}: ${e instanceof ApiError ? e.message : String(e)}`);
+				}
+			}
+			error = failed.length ? tx.not_done_for(failed.length, failed.join('; ')) : '';
+			pickedDone = new Set();
+			ticks = 0;
+			await load();
+		} finally {
+			busy = '';
+		}
 	}
 
 	async function batch(what: 'pause' | 'resume' | 'remove') {
@@ -221,6 +358,7 @@
 								<button onclick={() => act(d.id, () => post(`/downloads/${d.id}/pause`))} disabled={!!busy}>{tx.pause}</button>
 							{/if}
 							<button class="danger" onclick={() => remove(d)} disabled={!!busy}>{tx.remove}</button>
+							<RowMenu items={activeMenu(d)} disabled={!!busy} />
 						</div>
 					</div>
 					<div class="progress" aria-label={tx.progress}><div style="width: {Math.round(d.progress * 100)}%"></div></div>
@@ -250,12 +388,31 @@
 		</button>
 	</h2>
 	{#if showDone}
+		{#if chosenDone.length}
+			<div class="row selectbar done-bar">
+				<span class="small">{tx.n_selected(chosenDone.length)}</span>
+				{#if toStop.length}<button onclick={() => batchDone('stop')} disabled={!!busy}>{tx.stop_seeding} ({toStop.length})</button>{/if}
+				{#if toDelete.length}<button class="danger" onclick={() => batchDone('delete')} disabled={!!busy}>{tx.delete_download_files} ({toDelete.length})</button>{/if}
+				<button class="link small" onclick={() => (pickedDone = new Set())} disabled={!!busy}>{tx.clear}</button>
+			</div>
+		{/if}
 		<div class="card table-wrap">
 			<table class="finished">
-				<thead><tr><th>{tx.name}</th><th>{tx.status}</th><th>{tx.size}</th><th>{tx.ratio}</th><th>{tx.finished_2}</th><th></th></tr></thead>
+				<thead><tr><th class="pick"></th><th>{tx.name}</th><th>{tx.status}</th><th>{tx.size}</th><th>{tx.ratio}</th><th>{tx.finished_2}</th><th></th></tr></thead>
 				<tbody>
 					{#each done as d (d.id)}
-						<tr>
+						<tr class:picked={pickedDone.has(d.id)}>
+							<td class="pick">
+								{#if pickable(d)}
+									<input
+										type="checkbox"
+										aria-label={tx.select(d.name)}
+										checked={pickedDone.has(d.id)}
+										onchange={(e) => pickDone(d.id, e.currentTarget.checked)}
+										disabled={!!busy}
+									/>
+								{/if}
+							</td>
 							<td class="name">
 								{@render named(d.name, d.title_id)}
 								{#if !d.in_library}<span class="badge">{tx.not_in_your_library}</span>{/if}
@@ -273,7 +430,10 @@
 								{/if}
 								{#if d.error}<div class="small err">{d.error}</div>{/if}
 							</td>
-							<td class="status"><span class="badge {tone(d)}">{label(d)}</span></td>
+							<td class="status">
+								<span class="badge {doneTone(d)}">{label(d)}</span>
+								{#if d.files_left}<span class="badge warn" title={tx.files_left_hint}>{tx.files_left}</span>{/if}
+							</td>
 							<td class="size">{bytes(d.size)}</td>
 							<td class="ratio" data-label={tx.ratio}>{usenet.has(d.client_id ?? '') ? '—' : (d.ratio?.toFixed(2) ?? '—')}</td>
 							<td class="when muted small">{ago(d.completed_at ?? d.removed_at)}</td>
@@ -285,6 +445,7 @@
 									{#if d.in_library && (d.completed_at || d.status === 'failed')}
 										<button class="small" onclick={() => again(d)} disabled={!!busy}>{tx.download_again}</button>
 									{/if}
+									<RowMenu items={finishedMenu(d)} disabled={!!busy} />
 								</div>
 							</td>
 						</tr>
@@ -294,6 +455,54 @@
 		</div>
 	{/if}
 	{/if}
+
+	<!-- only when there's something: what no download owns -->
+	{#if unlinked.length || leftovers.length}
+		<section class="card stack unlinked" id="unlinked">
+			<h2>{tx.unlinked_heading}</h2>
+			<p class="small muted">{tx.not_linked_intro}</p>
+			{#if unlinked.length}
+				<h3>{tx.in_the_downloader}</h3>
+				<ul class="plain">
+					{#each unlinked as u (u.client_id + u.info_hash)}
+						<li>
+							<div class="what">
+								<strong>{u.name}</strong>
+								<div class="small muted">
+									{bytes(u.size)} · {Math.floor(u.progress * 100)}%{#if u.save_path}{' · '}<Path path={u.save_path} />{/if}
+								</div>
+								{#if !u.can_delete_files}<div class="small muted">{tx.in_library_files_stay}</div>{/if}
+							</div>
+							<div class="row">
+								<button class="small" onclick={() => removeUnlinked(u, false)} disabled={!!busy}>{tx.remove_keep_files}</button>
+								{#if u.can_delete_files}
+									<button class="small danger" onclick={() => removeUnlinked(u, true)} disabled={!!busy}>{tx.remove_with_files}</button>
+								{/if}
+							</div>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+			{#if leftovers.length}
+				<h3>{tx.leftover_downloads}</h3>
+				<p class="small muted">{tx.leftovers_intro}</p>
+				<ul class="plain left">
+					{#each showAllLeft ? leftovers : leftovers.slice(0, SHOWN) as l (l.path)}
+						<li><span class="what"><Path path={l.path} /></span> <span class="muted small">{bytes(l.size)}</span></li>
+					{/each}
+				</ul>
+				{#if leftovers.length > SHOWN}
+					<button class="link small more" onclick={() => (showAllLeft = !showAllLeft)}>{showAllLeft ? tx.show_fewer : tx.show_all_n(leftovers.length)}</button>
+				{/if}
+				<div class="row">
+					<button class="danger" onclick={cleanLeftovers} disabled={!!busy}>{tx.clean_up}</button>
+					<span class="small muted">{tx.leftovers_total(leftovers.length, bytes(leftoverTotal))}</span>
+				</div>
+			{/if}
+		</section>
+	{/if}
+
+	<DownloadFilesDialog download={filesOf} onclose={() => (filesOf = null)} />
 </main>
 
 <style>
@@ -342,6 +551,58 @@
 	.err {
 		color: var(--error);
 	}
+	.finished .pick {
+		width: 1.75rem;
+		padding-right: 0;
+	}
+	.finished tr.picked td {
+		background: var(--surface-2);
+	}
+	.finished td.status .badge + .badge {
+		margin-left: 0.3rem;
+	}
+	.done-bar {
+		padding: 0 0.25rem;
+	}
+	.unlinked {
+		margin-top: 1.5rem;
+	}
+	.unlinked h2,
+	.unlinked h3,
+	.unlinked p {
+		margin: 0;
+	}
+	.unlinked h3 {
+		font-size: 0.95rem;
+		margin-top: 0.4rem;
+	}
+	.plain {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 0.6rem;
+	}
+	.plain li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.4rem 0.75rem;
+		min-width: 0;
+	}
+	.plain .what {
+		flex: 1 1 16rem;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.left li {
+		font-size: 0.85rem;
+		gap: 0.2rem 0.75rem;
+	}
+	.more {
+		justify-self: start;
+	}
 	/* a phone: each finished download a card, its name across the width, then its status,
 	   size, ratio and when on one line, then its buttons (a table's narrow columns made
 	   the name a letter or two wide) */
@@ -371,7 +632,17 @@
 			border: 0;
 		}
 		.finished td.name {
-			flex: 1 1 100%;
+			flex: 1 1 calc(100% - 2.5rem);
+			min-width: 0;
+		}
+		.finished td.pick {
+			width: auto;
+			flex: none;
+			align-self: flex-start;
+			padding-top: 0.2rem;
+		}
+		.finished td.pick:empty {
+			display: none;
 		}
 		.finished td.ratio::before {
 			content: attr(data-label) ' ';

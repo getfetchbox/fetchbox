@@ -3060,6 +3060,39 @@
     "title": "DownloadAgainOut",
     "type": "object"
    },
+   "DownloadFileOut": {
+    "properties": {
+     "path": {
+      "description": "Where it is, as Fetchbox sees it",
+      "title": "Path",
+      "type": "string"
+     },
+     "progress": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "0..1, from the client; null: from disk",
+      "title": "Progress"
+     },
+     "size": {
+      "description": "Bytes",
+      "title": "Size",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "path",
+     "size",
+     "progress"
+    ],
+    "title": "DownloadFileOut",
+    "type": "object"
+   },
    "DownloadFolderOut": {
     "properties": {
      "custom": {
@@ -3164,6 +3197,12 @@
       "title": "Etag",
       "type": "string"
      },
+     "files_left": {
+      "default": false,
+      "description": "Over and gone from Fetchbox's own client, but its copy is still in the download folder (POST /downloads/{id}/delete-files deletes it)",
+      "title": "Files Left",
+      "type": "boolean"
+     },
      "grab_id": {
       "title": "Grab Id",
       "type": "string"
@@ -3224,6 +3263,27 @@
      "name": {
       "title": "Name",
       "type": "string"
+     },
+     "now": {
+      "anyOf": [
+       {
+        "enum": [
+         "metadata",
+         "checking",
+         "downloading",
+         "seeding",
+         "paused",
+         "error",
+         "gone"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A finished download, as its client has it now (gone: no longer in it). null: not finished, or can't be told (another client's, once stopped)",
+      "title": "Now"
      },
      "progress": {
       "title": "Progress",
@@ -4343,6 +4403,28 @@
      "imported_at"
     ],
     "title": "FileOut",
+    "type": "object"
+   },
+   "FilesDeletedOut": {
+    "properties": {
+     "failed": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Failed",
+      "type": "array"
+     },
+     "freed": {
+      "description": "Bytes",
+      "title": "Freed",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "freed",
+     "failed"
+    ],
+    "title": "FilesDeletedOut",
     "type": "object"
    },
    "FindIn": {
@@ -18290,6 +18372,93 @@
     "title": "TryOut",
     "type": "object"
    },
+   "UnlinkedOut": {
+    "properties": {
+     "can_delete_files": {
+      "description": "False: its files are in a library folder (they stay)",
+      "title": "Can Delete Files",
+      "type": "boolean"
+     },
+     "client_id": {
+      "title": "Client Id",
+      "type": "string"
+     },
+     "info_hash": {
+      "title": "Info Hash",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "progress": {
+      "title": "Progress",
+      "type": "number"
+     },
+     "save_path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Save Path"
+     },
+     "size": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Size"
+     },
+     "state": {
+      "title": "State",
+      "type": "string"
+     }
+    },
+    "required": [
+     "client_id",
+     "info_hash",
+     "name",
+     "state",
+     "size",
+     "progress",
+     "save_path",
+     "can_delete_files"
+    ],
+    "title": "UnlinkedOut",
+    "type": "object"
+   },
+   "UnlinkedRemove": {
+    "properties": {
+     "client_id": {
+      "title": "Client Id",
+      "type": "string"
+     },
+     "delete_files": {
+      "default": false,
+      "description": "Its files too (only the download folder's)",
+      "title": "Delete Files",
+      "type": "boolean"
+     },
+     "info_hash": {
+      "title": "Info Hash",
+      "type": "string"
+     }
+    },
+    "required": [
+     "client_id",
+     "info_hash"
+    ],
+    "title": "UnlinkedRemove",
+    "type": "object"
+   },
    "UnlockIn": {
     "properties": {
      "delete_file": {
@@ -20187,7 +20356,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.21.63"
+  "version": "0.21.64"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -25200,6 +25369,101 @@
     ]
    }
   },
+  "/api/v1/downloads/unlinked": {
+   "get": {
+    "description": "Torrents in Fetchbox's own client that no download owns (none, or one removed or\nfailed). They're left as they are, for you to remove.",
+    "operationId": "unlinked_api_v1_downloads_unlinked_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/UnlinkedOut"
+         },
+         "title": "Response Unlinked Api V1 Downloads Unlinked Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Unlinked",
+    "tags": [
+     "downloads"
+    ]
+   }
+  },
+  "/api/v1/downloads/unlinked/remove": {
+   "post": {
+    "description": "Take one out of the client; with its files only when they're the download folder's\n(409 for one in a library folder, or one that's no longer unlinked).",
+    "operationId": "remove_unlinked_api_v1_downloads_unlinked_remove_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UnlinkedRemove"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Remove Unlinked",
+    "tags": [
+     "downloads"
+    ]
+   }
+  },
   "/api/v1/downloads/{download_id}": {
    "delete": {
     "description": "Remove from the client. An unfinished download's items go back to `missing`.",
@@ -25446,6 +25710,82 @@
     ]
    }
   },
+  "/api/v1/downloads/{download_id}/delete-files": {
+   "post": {
+    "description": "Delete a download's copy left in the download folder (for good). Only once it's\nover and no longer in Fetchbox's own client (409 otherwise), and never a library\nfolder's files or what a library file links to.",
+    "operationId": "delete_download_files_api_v1_downloads__download_id__delete_files_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "download_id",
+      "required": true,
+      "schema": {
+       "title": "Download Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FilesDeletedOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Delete Download Files",
+    "tags": [
+     "downloads"
+    ]
+   }
+  },
   "/api/v1/downloads/{download_id}/download-again": {
    "post": {
     "description": "Want what this download was for again (the movie, or each episode in it) and\nsearch now. Nothing is deleted or blocklisted: you may have moved or deleted the\nfile since, and the same release may be grabbed again.",
@@ -25506,6 +25846,75 @@
      }
     ],
     "summary": "Download Again",
+    "tags": [
+     "downloads"
+    ]
+   }
+  },
+  "/api/v1/downloads/{download_id}/files": {
+   "get": {
+    "description": "A download's files: as its client has them, else (gone from Fetchbox's own client)\nwhat's left of it in the download folder.",
+    "operationId": "download_files_api_v1_downloads__download_id__files_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "download_id",
+      "required": true,
+      "schema": {
+       "title": "Download Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/DownloadFileOut"
+         },
+         "title": "Response Download Files Api V1 Downloads  Download Id  Files Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Download Files",
     "tags": [
      "downloads"
     ]
@@ -25588,7 +25997,7 @@
   },
   "/api/v1/downloads/{download_id}/recheck": {
    "post": {
-    "description": "Verify the downloaded data against the torrent's hashes.",
+    "description": "Verify the downloaded data against the torrent's hashes (409: no longer in its\nclient).",
     "operationId": "recheck_api_v1_downloads__download_id__recheck_post",
     "parameters": [
      {

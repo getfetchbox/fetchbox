@@ -604,6 +604,49 @@ async def test_no_seeding_by_default_the_torrent_stops_once_filed(
     assert files == [settings.downloads_dir / "Movies" / EXPECTED], files
 
 
+async def test_the_same_torrent_downloaded_again_stops_again_once_filed(
+    c: httpx.AsyncClient,
+    fakes: Fakes,
+    server: Running,
+    made: Made,
+    seed: BuiltinClient,
+    settings: Any,
+) -> None:
+    """Downloaded, filed and stopped; then the same release grabbed again (Download again,
+    not blocklisted): its download is reused, and it stops again once filed. (Its old
+    "finished seeding" time was kept: the torrent then seeded on, its copy left behind.)"""
+    movie = await _acquire(c, fakes, server, made, seed)
+
+    async def stopped() -> bool:
+        [d] = (await c.get("/downloads")).json()
+        return bool(d["seeded_at"]) and await _engine(server).status() == []
+
+    await until(stopped, within=20)
+    wid = movie["wanted"][0]["id"]
+    r = await c.post(f"/wanted/{wid}/redownload", json={"blocklist": False, "delete_file": False})
+    assert r.status_code == 200, r.text
+    await _job_done(c, r.json()["search_job_id"])
+
+    async def stopped_again() -> bool:
+        with contextlib.suppress(DownloadClientError):
+            _engine(server).connect_peer(made.info_hash, "127.0.0.1", seed.listen_port or 0)
+        [d] = (await c.get("/downloads")).json()
+        return bool(
+            d["status"] == "completed"
+            and d["seeded_at"]
+            and d["seeded_at"] > d["created_at"]
+            and await _engine(server).status() == []
+        )
+
+    await until(stopped_again, within=90)
+
+    async def emptied() -> bool:
+        return not (settings.downloads_dir / "Torrents" / "Movies" / NAME).exists()
+
+    await until(emptied, within=10)
+    assert (settings.downloads_dir / "Movies" / EXPECTED).is_file()
+
+
 async def test_stop_seeding_keeps_files_that_were_not_imported(
     c: httpx.AsyncClient, server: Running, settings: Any
 ) -> None:
