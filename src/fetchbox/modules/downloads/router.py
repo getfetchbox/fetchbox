@@ -92,6 +92,18 @@ class DownloadOut(_Versioned):
         description="False: downloaded as it is with no title (Other downloads): never "
         "imported, its files stay where it downloaded",
     )
+    now: (
+        Literal["metadata", "checking", "downloading", "seeding", "paused", "error", "gone"] | None
+    ) = Field(
+        default=None,
+        description="A finished download, as its client has it now (gone: no longer in it). "
+        "null: not finished, or can't be told (another client's, once stopped)",
+    )
+    files_left: bool = Field(
+        default=False,
+        description="Over and gone from Fetchbox's own client, but its copy is still in the "
+        "download folder (POST /downloads/{id}/delete-files deletes it)",
+    )
 
 
 def _out(
@@ -100,6 +112,8 @@ def _out(
     response: Response | None = None,
     imported: dict[str, tuple[str, str]] | None = None,
     titles: dict[str, str] | None = None,
+    own: set[str] | None = None,
+    left: set[str] | None = None,
 ) -> DownloadOut:
     t = svc.live.get(d.id)
     where, how = (imported or {}).get(d.id, (None, None))
@@ -134,6 +148,8 @@ def _out(
         in_library=d.import_status != OTHER,
         waiting=svc.waiting_room.get(d.id) if d.status == "queued" else None,
         copying=svc.copying.get(d.id) if d.import_status == "importing" else None,
+        now=svc.state_now(d, own or set()),
+        files_left=d.id in (left or set()),
     )
     if response is not None:
         response.headers["ETag"] = out.etag
@@ -170,7 +186,9 @@ async def list_downloads(
     rows = await svc.downloads(status)
     imported = await svc.imported_to([d.id for d in rows if d.import_status == "imported"])
     titles = await svc.titles_of([d.grab_id for d in rows])
-    return [_out(svc, d, imported=imported, titles=titles) for d in rows]
+    own = await svc.own_ids()
+    left = await svc.copies_left(rows, own)
+    return [_out(svc, d, imported=imported, titles=titles, own=own, left=left) for d in rows]
 
 
 class OtherIn(BaseModel):
@@ -292,12 +310,54 @@ async def clean_leftovers(
     return CleanedOut(**await _svc(request).clean_leftovers(body.paths, actor=p.actor()))
 
 
+class UnlinkedOut(BaseModel):
+    client_id: str
+    info_hash: str
+    name: str
+    state: str
+    size: int | None
+    progress: float
+    save_path: str | None
+    can_delete_files: bool = Field(
+        description="False: its files are in a library folder (they stay)"
+    )
+
+
+class UnlinkedRemove(BaseModel):
+    client_id: str
+    info_hash: str
+    delete_files: bool = Field(
+        default=False, description="Its files too (only the download folder's)"
+    )
+
+
+@router.get("/downloads/unlinked", response_model=list[UnlinkedOut], dependencies=_read)
+async def unlinked(request: Request) -> list[UnlinkedOut]:
+    """Torrents in Fetchbox's own client that no download owns (none, or one removed or
+    failed). They're left as they are, for you to remove."""
+    return [UnlinkedOut(**x) for x in await _svc(request).unlinked()]
+
+
+@router.post(
+    "/downloads/unlinked/remove", status_code=204, dependencies=_write, responses=pr(409, 422)
+)
+async def remove_unlinked(body: UnlinkedRemove, request: Request, p: CurrentPrincipal) -> Response:
+    """Take one out of the client; with its files only when they're the download folder's
+    (409 for one in a library folder, or one that's no longer unlinked)."""
+    await _svc(request).remove_unlinked(
+        body.client_id, body.info_hash, delete_files=body.delete_files, actor=p.actor()
+    )
+    return Response(status_code=204)
+
+
 @router.get(
     "/downloads/{download_id}", response_model=DownloadOut, dependencies=_read, responses=pr(404)
 )
 async def get_download(download_id: str, request: Request, response: Response) -> DownloadOut:
     svc = _svc(request)
-    return _out(svc, await svc.get(download_id), response)
+    d = await svc.get(download_id)
+    own = await svc.own_ids()
+    return _out(svc, d, response, own=own, left=await svc.copies_left([d], own))
 
 
 @router.patch(
@@ -389,9 +449,48 @@ async def resume(download_id: str, request: Request, p: CurrentPrincipal) -> Dow
     "/downloads/{download_id}/recheck", status_code=202, dependencies=_write, responses=pr(404, 409)
 )
 async def recheck(download_id: str, request: Request) -> Response:
-    """Verify the downloaded data against the torrent's hashes."""
+    """Verify the downloaded data against the torrent's hashes (409: no longer in its
+    client)."""
     await _svc(request).recheck(download_id)
     return Response(status_code=202)
+
+
+class DownloadFileOut(BaseModel):
+    path: str = Field(description="Where it is, as Fetchbox sees it")
+    size: int = Field(description="Bytes")
+    progress: float | None = Field(description="0..1, from the client; null: from disk")
+
+
+@router.get(
+    "/downloads/{download_id}/files",
+    response_model=list[DownloadFileOut],
+    dependencies=_read,
+    responses=pr(404),
+)
+async def download_files(download_id: str, request: Request) -> list[DownloadFileOut]:
+    """A download's files: as its client has them, else (gone from Fetchbox's own client)
+    what's left of it in the download folder."""
+    return [DownloadFileOut(**f) for f in await _svc(request).files_of(download_id)]
+
+
+class FilesDeletedOut(BaseModel):
+    freed: int = Field(description="Bytes")
+    failed: list[str]
+
+
+@router.post(
+    "/downloads/{download_id}/delete-files",
+    response_model=FilesDeletedOut,
+    dependencies=_write,
+    responses=pr(404, 409),
+)
+async def delete_download_files(
+    download_id: str, request: Request, p: CurrentPrincipal
+) -> FilesDeletedOut:
+    """Delete a download's copy left in the download folder (for good). Only once it's
+    over and no longer in Fetchbox's own client (409 otherwise), and never a library
+    folder's files or what a library file links to."""
+    return FilesDeletedOut(**await _svc(request).delete_files(download_id, actor=p.actor()))
 
 
 # ---- clients ------------------------------------------------------------------------------

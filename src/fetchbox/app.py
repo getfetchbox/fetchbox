@@ -400,9 +400,7 @@ def create_app(
         # Replaces the core "bindings import" check with the running engine's state.
         state.health.register("torrent_engine", downloads.health, fix_url="/settings/downloads")
         state.health.register("storage", storage.health, fix_url="/settings/library")
-        state.health.register(
-            "download_folder", downloads.folder_health, fix_url="/settings/downloads#leftovers"
-        )
+        state.health.register("download_folder", downloads.folder_health, fix_url="/queue#unlinked")
         app.state.fb = state
         system_jobs.register(state)
         for hook in job_handler_hooks:

@@ -78,6 +78,9 @@ class Download(IdMixin, VersionMixin, Base):
     imported_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     # Seeding goal met (policy seed_ratio / seed_minutes): the torrent was stopped.
     seeded_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    # What the torrent is on disk, in save_path: its top-level folder or files (not always
+    # named as the release is): what's deleted when its copy goes. None: not known yet.
+    content: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
 
     __table_args__ = (
         CheckConstraint(

@@ -252,7 +252,7 @@ async def test_leftovers_are_listed_and_cleaned_never_what_a_download_still_has(
         h,
         (await c.get("/downloads/leftovers")).json(),
     )
-    assert h["fix_url"] == "/settings/downloads#leftovers"
+    assert h["fix_url"] == "/queue#unlinked"  # (the Queue: "Not linked to anything")
 
     # only what's still a leftover goes, whatever is asked (a library file, a busy one)
     r = await c.post("/downloads/leftovers/clean", json={"paths": [

@@ -551,7 +551,10 @@ def test_reused_downloads_that_finished_seeding_before_they_began_are_stopped_ag
 ) -> None:
     """0051: a download reused for the same torrent grabbed again kept its old "finished
     seeding" time (so it was never stopped): cleared. One that really finished seeding, or
-    is gone, is left as it is."""
+    is gone, is left as it is. Each download gets a place for what it is on disk; going
+    back drops it."""
+    from alembic import command
+
     url = f"sqlite+aiosqlite:///{(tmp_path / 'reseed.db').as_posix()}"
     migrations.upgrade(url, "0050_episode_runtime")
     engine = create_engine(url.replace("+aiosqlite", ""))
@@ -575,5 +578,9 @@ def test_reused_downloads_that_finished_seeding_before_they_began_are_stopped_ag
             got = dict(conn.exec_driver_sql("SELECT id, seeded_at FROM download").all())
         assert got[stale] is None
         assert got[done] is not None and got[gone] is not None
+        assert "content" in {c["name"] for c in sa_inspect(engine).get_columns("download")}
+        engine.dispose()
+        command.downgrade(migrations.alembic_config(url), "0050_episode_runtime")
+        assert "content" not in {c["name"] for c in sa_inspect(engine).get_columns("download")}
     finally:
         engine.dispose()

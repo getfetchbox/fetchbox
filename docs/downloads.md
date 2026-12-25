@@ -72,8 +72,33 @@ With seeding on and a library on another drive, the file takes up room twice whi
 seeds (the library's copy, and the torrent's). Set a goal to keep that short: with no
 limit, the second copy stays for as long as it seeds, and Settings warns you of it.
 
-Stopping a finished download yourself (the queue's **Remove**) works the same way: the
-torrent stops, its files in the download folder go, and the library's file stays.
+Stopping a finished download yourself (the queue's **Stop seeding**) works the same way:
+the torrent stops, its files in the download folder go, and the library's file stays.
+
+## Managing downloads in the Queue
+
+The Queue's **Finished** list shows what the built-in downloader is really doing with
+each download: **Downloaded · seeding** while it still shares, **seeding paused**,
+**Checking files**, or just **Downloaded** once the torrent is gone. A download whose
+torrent is gone but whose files are still in the download folder says **Files left**.
+
+Each row's **⋯** menu has what fits it:
+
+- **Pause seeding** / **Resume seeding**, and **Stop seeding** (the torrent is removed
+  and its download-folder copy deleted).
+- **Check files**: verifies the data against the torrent.
+- **Show files**: each file, its size and where it is.
+- **Delete download files**: a copy left in the download folder once the torrent is gone.
+  The library's copy stays. If the download isn't in your library, you're told it's the
+  only copy first.
+
+Tick several finished downloads to stop them or delete their files at once. A download
+still under way has **Move to top**, **Check files** and **Show files** too.
+
+Fetchbox checks the downloader's own list on every pass: a torrent still sharing for a
+download that was meant to have stopped is taken through its seeding goal again, so it
+stops (and its copy goes) as it should. When it deletes a copy it makes sure the files
+are gone, by the torrent's real folder on disk, not the release's name.
 
 ## Deleting from your library
 
@@ -123,16 +148,19 @@ Keep the download folder on a mapped volume. Inside the container it would fill 
 container's disk, and downloads would be lost when the container is recreated; Health
 warns if that's the case.
 
-## Leftover download files
+## Not linked to anything
 
-What a download that's over can leave behind (samples, `.nfo` files, pictures, unfinished
-pieces): in the download folder, or in the hidden `.incomplete` folder an install from
-before 0.21.0 used inside each library folder.
+At the bottom of the Queue, shown only when there's something in it:
 
-Health tells you when there are any, and Settings > Downloads then shows **Leftover
-download files** with their sizes (the card is only there when there's something to
-clean up). **Clean up** deletes them, after you
-confirm. They're deleted for good, not recycled.
+- **In the downloader:** torrents the built-in downloader has that no download owns (one
+  you removed whose torrent stayed, say). **Remove, keep files** or **Remove with files**.
+  One in a library folder can only be removed with its files kept.
+- **Leftover download files:** what a download that's over left behind (samples, `.nfo`
+  files, pictures, unfinished pieces), in the download folder or in the hidden
+  `.incomplete` folder an install from before 0.21.0 used inside each library folder.
+  **Clean up** deletes them, after you confirm. They're deleted for good, not recycled.
+
+Health tells you when there are leftovers, and links here.
 
 Only real leftovers are listed. Never:
 

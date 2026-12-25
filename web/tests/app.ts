@@ -31,6 +31,8 @@ const BASE: Api = {
 	'media-servers/have': { app: '', tmdb_ids: [], imdb_ids: [] },
 	'plugins/kinds': [],
 	downloads: [],
+	'downloads/unlinked': [],
+	'downloads/leftovers': [],
 	imports: [],
 	titles: [],
 	destinations: [],

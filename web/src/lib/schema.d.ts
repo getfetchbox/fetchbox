@@ -1124,6 +1124,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/downloads/unlinked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Unlinked
+         * @description Torrents in Fetchbox's own client that no download owns (none, or one removed or
+         *     failed). They're left as they are, for you to remove.
+         */
+        get: operations["unlinked_api_v1_downloads_unlinked_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/unlinked/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove Unlinked
+         * @description Take one out of the client; with its files only when they're the download folder's
+         *     (409 for one in a library folder, or one that's no longer unlinked).
+         */
+        post: operations["remove_unlinked_api_v1_downloads_unlinked_remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads/{download_id}": {
         parameters: {
             query?: never;
@@ -1146,6 +1188,28 @@ export interface paths {
         patch: operations["patch_download_api_v1_downloads__download_id__patch"];
         trace?: never;
     };
+    "/api/v1/downloads/{download_id}/delete-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete Download Files
+         * @description Delete a download's copy left in the download folder (for good). Only once it's
+         *     over and no longer in Fetchbox's own client (409 otherwise), and never a library
+         *     folder's files or what a library file links to.
+         */
+        post: operations["delete_download_files_api_v1_downloads__download_id__delete_files_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads/{download_id}/download-again": {
         parameters: {
             query?: never;
@@ -1162,6 +1226,27 @@ export interface paths {
          *     file since, and the same release may be grabbed again.
          */
         post: operations["download_again_api_v1_downloads__download_id__download_again_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/{download_id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Files
+         * @description A download's files: as its client has them, else (gone from Fetchbox's own client)
+         *     what's left of it in the download folder.
+         */
+        get: operations["download_files_api_v1_downloads__download_id__files_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1196,7 +1281,8 @@ export interface paths {
         put?: never;
         /**
          * Recheck
-         * @description Verify the downloaded data against the torrent's hashes.
+         * @description Verify the downloaded data against the torrent's hashes (409: no longer in its
+         *     client).
          */
         post: operations["recheck_api_v1_downloads__download_id__recheck_post"];
         delete?: never;
@@ -6877,6 +6963,24 @@ export interface components {
              */
             skipped: string[];
         };
+        /** DownloadFileOut */
+        DownloadFileOut: {
+            /**
+             * Path
+             * @description Where it is, as Fetchbox sees it
+             */
+            path: string;
+            /**
+             * Progress
+             * @description 0..1, from the client; null: from disk
+             */
+            progress: number | null;
+            /**
+             * Size
+             * @description Bytes
+             */
+            size: number;
+        };
         /** DownloadFolderOut */
         DownloadFolderOut: {
             /**
@@ -6928,6 +7032,12 @@ export interface components {
             error: string | null;
             /** Etag */
             readonly etag: string;
+            /**
+             * Files Left
+             * @description Over and gone from Fetchbox's own client, but its copy is still in the download folder (POST /downloads/{id}/delete-files deletes it)
+             * @default false
+             */
+            files_left: boolean;
             /** Grab Id */
             grab_id: string;
             /** Id */
@@ -6956,6 +7066,11 @@ export interface components {
             media_kind: string;
             /** Name */
             name: string;
+            /**
+             * Now
+             * @description A finished download, as its client has it now (gone: no longer in it). null: not finished, or can't be told (another client's, once stopped)
+             */
+            now?: ("metadata" | "checking" | "downloading" | "seeding" | "paused" | "error" | "gone") | null;
             /** Progress */
             progress: number;
             /** Queue Priority */
@@ -7344,6 +7459,16 @@ export interface components {
             size: number;
             /** Wanted Item Ids */
             wanted_item_ids: string[];
+        };
+        /** FilesDeletedOut */
+        FilesDeletedOut: {
+            /** Failed */
+            failed: string[];
+            /**
+             * Freed
+             * @description Bytes
+             */
+            freed: number;
         };
         /** FindIn */
         FindIn: {
@@ -13299,6 +13424,41 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** UnlinkedOut */
+        UnlinkedOut: {
+            /**
+             * Can Delete Files
+             * @description False: its files are in a library folder (they stay)
+             */
+            can_delete_files: boolean;
+            /** Client Id */
+            client_id: string;
+            /** Info Hash */
+            info_hash: string;
+            /** Name */
+            name: string;
+            /** Progress */
+            progress: number;
+            /** Save Path */
+            save_path: string | null;
+            /** Size */
+            size: number | null;
+            /** State */
+            state: string;
+        };
+        /** UnlinkedRemove */
+        UnlinkedRemove: {
+            /** Client Id */
+            client_id: string;
+            /**
+             * Delete Files
+             * @description Its files too (only the download folder's)
+             * @default false
+             */
+            delete_files: boolean;
+            /** Info Hash */
+            info_hash: string;
+        };
         /** UnlockIn */
         UnlockIn: {
             /**
@@ -17038,6 +17198,68 @@ export interface operations {
             };
         };
     };
+    unlinked_api_v1_downloads_unlinked_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnlinkedOut"][];
+                };
+            };
+        };
+    };
+    remove_unlinked_api_v1_downloads_unlinked_remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnlinkedRemove"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
     get_download_api_v1_downloads__download_id__get: {
         parameters: {
             query?: never;
@@ -17182,6 +17404,57 @@ export interface operations {
             };
         };
     };
+    delete_download_files_api_v1_downloads__download_id__delete_files_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                download_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilesDeletedOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     download_again_api_v1_downloads__download_id__download_again_post: {
         parameters: {
             query?: never;
@@ -17200,6 +17473,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DownloadAgainOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_files_api_v1_downloads__download_id__files_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                download_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadFileOut"][];
                 };
             };
             /** @description Not Found */
