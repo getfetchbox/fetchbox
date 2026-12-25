@@ -410,3 +410,145 @@ async def preview_rules(body: RulesPreviewIn, request: Request) -> list[RulesPre
     rules = body.rules or request.app.state.config.current.rules
     titles = body.titles if body.titles is not None else await svc.recent_names(body.kind)
     return [RulesPreviewRow(**r) for r in preview(rules, body.kind, titles)]
+
+
+# ---- upgrades waiting to be confirmed (Settings > Searching > Look for upgrades: Ask first)
+
+upgrades_router = APIRouter(prefix="/upgrades", tags=["releases"])
+
+
+class UpgradeOfferOut(BaseModel):
+    id: str
+    title_id: str
+    title_name: str
+    kind: str
+    items: list[str] = Field(description="The wanted items it's for")
+    label: str | None = Field(
+        description="What of the title: S01E03, S01E01-E10, an album, an item (None: a movie)"
+    )
+    have: str | None = Field(description="The quality of the file there now")
+    quality: str = Field(description="The better copy's")
+    release_title: str
+    size: int | None
+    indexer: str
+    found_at: datetime
+    busy: bool = Field(description="Being downloaded right now: confirm once it's done")
+
+
+class OfferIds(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=500)
+
+
+class ConfirmedOut(BaseModel):
+    grabbed: list[str] = Field(description="The grabs made")
+    failed: list[str] = Field(description="Those that couldn't be, and why")
+
+
+class DismissedOut(BaseModel):
+    dismissed: int
+
+
+@upgrades_router.get("", response_model=list[UpgradeOfferOut], dependencies=_read)
+async def list_upgrade_offers(request: Request, state: State) -> list[UpgradeOfferOut]:
+    """Better copies found while Look for upgrades is Ask first, waiting for somebody to
+    confirm them (newest first)."""
+    from sqlalchemy import select
+
+    from fetchbox.modules.library.models import MediaFile, MediaFileItem
+    from fetchbox.modules.media.models import (
+        Album,
+        Episode,
+        PluginItem,
+        Season,
+        Title,
+        WantedItem,
+    )
+    from fetchbox.modules.releases.grabs import BUSY
+
+    offers = await _grabs(request).offers()
+    if not offers:
+        return []
+    ids = {i for o in offers for i in o.items}
+    async with state.db.sessionmaker() as s:
+        rows = (
+            await s.execute(
+                select(WantedItem, Season.number, Episode.number, Album.name, PluginItem)
+                .outerjoin(Episode, Episode.id == WantedItem.episode_id)
+                .outerjoin(Season, Season.id == Episode.season_id)
+                .outerjoin(Album, Album.id == WantedItem.album_id)
+                .outerjoin(PluginItem, PluginItem.id == WantedItem.plugin_item_id)
+                .where(WantedItem.id.in_(ids))
+            )
+        ).all()
+        titles = {
+            t.id: t
+            for t in (
+                await s.execute(select(Title).where(Title.id.in_({o.title_id for o in offers})))
+            ).scalars()
+        }
+        quality = {
+            wid: str((q or {}).get("name") or "")
+            for wid, q in (
+                await s.execute(
+                    select(MediaFileItem.wanted_item_id, MediaFile.quality)
+                    .join(MediaFile, MediaFile.id == MediaFileItem.media_file_id)
+                    .where(MediaFileItem.wanted_item_id.in_(ids))
+                )
+            ).all()
+        }
+    item = {w.id: (w, sn, en, album, pi) for w, sn, en, album, pi in rows}
+    out: list[UpgradeOfferOut] = []
+    for o in offers:
+        t = titles.get(o.title_id)
+        if t is None:
+            continue
+        mine = [item[i] for i in o.items if i in item]
+        out.append(
+            UpgradeOfferOut(
+                id=o.id, title_id=o.title_id, title_name=t.name, kind=t.kind, items=o.items,
+                label=_offer_label(mine), have=next((quality[i] for i in o.items
+                                                     if quality.get(i)), None),
+                quality=o.quality, release_title=o.release_title, size=o.size,
+                indexer=str((o.release.get("candidate") or {}).get("source_name") or ""),
+                found_at=o.found_at, busy=any(w.state in BUSY for w, *_ in mine),
+            )
+        )  # fmt: skip
+    return out
+
+
+def _offer_label(mine: list[tuple[Any, Any, Any, Any, Any]]) -> str | None:
+    eps = sorted((sn, en) for _w, sn, en, _a, _p in mine if sn is not None and en is not None)
+    if eps:
+        (s0, e0), (s1, e1) = eps[0], eps[-1]
+        if len(eps) == 1:
+            return f"S{s0:02d}E{e0:02d}"
+        end = f"E{e1:02d}" if s0 == s1 else f"S{s1:02d}E{e1:02d}"
+        return f"S{s0:02d}E{e0:02d}-{end}"
+    albums = [a for _w, _s, _e, a, _p in mine if a]
+    if albums:
+        return ", ".join(albums)
+    items = [p for *_rest, p in mine if p is not None]
+    if items:
+        p = items[0]
+        num = f"#{p.number:g}" if p.number is not None else ""
+        return " ".join(x for x in (num, p.name or "") if x) or None
+    return None
+
+
+@upgrades_router.post("/confirm", response_model=ConfirmedOut, dependencies=_write,
+                      responses=pr(422))  # fmt: skip
+async def confirm_upgrade_offers(
+    body: OfferIds, request: Request, p: CurrentPrincipal
+) -> ConfirmedOut:
+    """Download these better copies (each its own grab)."""
+    r = await _grabs(request).confirm_offers(body.ids, actor=p.actor())
+    return ConfirmedOut(**r)
+
+
+@upgrades_router.post("/dismiss", response_model=DismissedOut, dependencies=_write,
+                      responses=pr(422))  # fmt: skip
+async def dismiss_upgrade_offers(
+    body: OfferIds, request: Request, p: CurrentPrincipal
+) -> DismissedOut:
+    """Not these: they go, and the same release isn't offered for them again."""
+    return DismissedOut(dismissed=await _grabs(request).dismiss_offers(body.ids, actor=p.actor()))

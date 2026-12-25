@@ -50,6 +50,10 @@ class TvdbConfig(BaseModel):
     pin: SecretStr | None = Field(default=None, description="Subscriber PIN, for user keys")
 
 
+# Look for upgrades, until set (the tests written before it was there run with "auto")
+UPGRADES_DEFAULT: Literal["off", "ask", "auto"] = "off"
+
+
 class SearchConfig(BaseModel):
     min_seeders: int = Field(default=1, ge=0, description="Reject torrents with fewer seeders")
     live_seeders: bool = Field(
@@ -68,6 +72,13 @@ class SearchConfig(BaseModel):
     )
     missing_every_hours: int = Field(
         default=6, ge=1, le=24 * 30, description="How often each missing item is searched"
+    )
+    upgrades: Literal["off", "ask", "auto"] = Field(
+        default_factory=lambda: UPGRADES_DEFAULT,
+        description="Look for better copies of what you already have (on a schedule and in "
+        "RSS): off (a downloaded file stays as it is; a better copy only when you ask for "
+        "one: Unlock, Choose a release, Download a different release), ask (found, then "
+        "downloaded once you confirm it in the Queue), auto (downloaded straight away)",
     )
     upgrade_every_hours: int = Field(
         default=24, ge=1, le=24 * 30, description="How often each upgradable item is searched"
@@ -450,7 +461,7 @@ class RequestsConfig(BaseModel):
 class SystemConfig(BaseModel):
     tmdb: TmdbConfig = TmdbConfig()
     tvdb: TvdbConfig = TvdbConfig()
-    search: SearchConfig = SearchConfig()
+    search: SearchConfig = Field(default_factory=SearchConfig)
     storage: StorageConfig = StorageConfig()
     updates: UpdatesConfig = UpdatesConfig()
     network: NetworkConfig = NetworkConfig()

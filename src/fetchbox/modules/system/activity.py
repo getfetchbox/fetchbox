@@ -97,6 +97,9 @@ MESSAGES: dict[str, str] = {
     "import.failed": "Import of {name} needs attention: {error}",
     "import.refused": "Didn't import {name}: {why}. Searching for another copy",
     "file.upgraded": "Upgraded {name}: {path}",
+    "upgrade.offered": "Found a better copy of {name}: {release_title} ({quality}), "
+    "waiting to be confirmed in the Queue",
+    "upgrade.dismissed": "Dismissed the better copy of {name}: {release_title}",
     "file.deleted": "Deleted file {path}",
     "storage.offline": "Destination {name} is offline: {message}",
     "storage.online": "Destination {name} is online",

@@ -112,6 +112,7 @@ API_ROUTERS: tuple[APIRouter, ...] = (
     releases_router.router,
     releases_router.grabs_router,
     releases_router.rules_router,
+    releases_router.upgrades_router,
     downloads_router.router,
     storage_router.router,
     library_router.router,
@@ -450,6 +451,7 @@ def create_app(
         )
         app.state.plugin_pipeline = pipeline
         pipeline.rules = lambda: config.current.rules
+        pipeline.upgrades = lambda: config.current.search.upgrades
         library.plugin_import = pipeline.import_download
         app.state.existing.plugins = pipeline  # (Rescan folder, Library check: their files)
         library.plugin_namer = pipeline.name_for  # (Rename: their files, by their naming)

@@ -2353,6 +2353,32 @@
     "title": "ConfigOut",
     "type": "object"
    },
+   "ConfirmedOut": {
+    "properties": {
+     "failed": {
+      "description": "Those that couldn't be, and why",
+      "items": {
+       "type": "string"
+      },
+      "title": "Failed",
+      "type": "array"
+     },
+     "grabbed": {
+      "description": "The grabs made",
+      "items": {
+       "type": "string"
+      },
+      "title": "Grabbed",
+      "type": "array"
+     }
+    },
+    "required": [
+     "grabbed",
+     "failed"
+    ],
+    "title": "ConfirmedOut",
+    "type": "object"
+   },
    "ContributionOut": {
     "properties": {
      "id": {
@@ -3035,6 +3061,19 @@
      "until_watched"
     ],
     "title": "DiscoverOptions",
+    "type": "object"
+   },
+   "DismissedOut": {
+    "properties": {
+     "dismissed": {
+      "title": "Dismissed",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "dismissed"
+    ],
+    "title": "DismissedOut",
     "type": "object"
    },
    "DownloadAgainOut": {
@@ -9230,6 +9269,24 @@
     "title": "Notices",
     "type": "object"
    },
+   "OfferIds": {
+    "properties": {
+     "ids": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "title": "Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "ids"
+    ],
+    "title": "OfferIds",
+    "type": "object"
+   },
    "OfferedList": {
     "properties": {
      "folder": {
@@ -15195,6 +15252,17 @@
       "description": "An update to this version is on its way: back in a moment",
       "title": "Updating To"
      },
+     "upgrades": {
+      "default": "off",
+      "description": "Look for upgrades: off, ask (found, then confirmed in the Queue), auto",
+      "enum": [
+       "off",
+       "ask",
+       "auto"
+      ],
+      "title": "Upgrades",
+      "type": "string"
+     },
      "version": {
       "title": "Version",
       "type": "string"
@@ -18601,6 +18669,109 @@
     "title": "UpdateOut",
     "type": "object"
    },
+   "UpgradeOfferOut": {
+    "properties": {
+     "busy": {
+      "description": "Being downloaded right now: confirm once it's done",
+      "title": "Busy",
+      "type": "boolean"
+     },
+     "found_at": {
+      "format": "date-time",
+      "title": "Found At",
+      "type": "string"
+     },
+     "have": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The quality of the file there now",
+      "title": "Have"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "indexer": {
+      "title": "Indexer",
+      "type": "string"
+     },
+     "items": {
+      "description": "The wanted items it's for",
+      "items": {
+       "type": "string"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "label": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What of the title: S01E03, S01E01-E10, an album, an item (None: a movie)",
+      "title": "Label"
+     },
+     "quality": {
+      "description": "The better copy's",
+      "title": "Quality",
+      "type": "string"
+     },
+     "release_title": {
+      "title": "Release Title",
+      "type": "string"
+     },
+     "size": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Size"
+     },
+     "title_id": {
+      "title": "Title Id",
+      "type": "string"
+     },
+     "title_name": {
+      "title": "Title Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "title_id",
+     "title_name",
+     "kind",
+     "items",
+     "label",
+     "have",
+     "quality",
+     "release_title",
+     "size",
+     "indexer",
+     "found_at",
+     "busy"
+    ],
+    "title": "UpgradeOfferOut",
+    "type": "object"
+   },
    "UserCreated": {
     "properties": {
      "auto_approve": {
@@ -20356,7 +20527,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.21.64"
+  "version": "0.21.65"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -41971,6 +42142,151 @@
     "summary": "Shelves Tile",
     "tags": [
      "trending"
+    ]
+   }
+  },
+  "/api/v1/upgrades": {
+   "get": {
+    "description": "Better copies found while Look for upgrades is Ask first, waiting for somebody to\nconfirm them (newest first).",
+    "operationId": "list_upgrade_offers_api_v1_upgrades_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/UpgradeOfferOut"
+         },
+         "title": "Response List Upgrade Offers Api V1 Upgrades Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "List Upgrade Offers",
+    "tags": [
+     "releases"
+    ]
+   }
+  },
+  "/api/v1/upgrades/confirm": {
+   "post": {
+    "description": "Download these better copies (each its own grab).",
+    "operationId": "confirm_upgrade_offers_api_v1_upgrades_confirm_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OfferIds"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConfirmedOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Confirm Upgrade Offers",
+    "tags": [
+     "releases"
+    ]
+   }
+  },
+  "/api/v1/upgrades/dismiss": {
+   "post": {
+    "description": "Not these: they go, and the same release isn't offered for them again.",
+    "operationId": "dismiss_upgrade_offers_api_v1_upgrades_dismiss_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OfferIds"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DismissedOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Dismiss Upgrade Offers",
+    "tags": [
+     "releases"
     ]
    }
   },

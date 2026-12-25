@@ -5173,6 +5173,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/upgrades": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Upgrade Offers
+         * @description Better copies found while Look for upgrades is Ask first, waiting for somebody to
+         *     confirm them (newest first).
+         */
+        get: operations["list_upgrade_offers_api_v1_upgrades_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/upgrades/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Upgrade Offers
+         * @description Download these better copies (each its own grab).
+         */
+        post: operations["confirm_upgrade_offers_api_v1_upgrades_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/upgrades/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dismiss Upgrade Offers
+         * @description Not these: they go, and the same release isn't offered for them again.
+         */
+        post: operations["dismiss_upgrade_offers_api_v1_upgrades_dismiss_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users": {
         parameters: {
             query?: never;
@@ -6664,6 +6725,19 @@ export interface components {
              */
             overridden: string[];
         };
+        /** ConfirmedOut */
+        ConfirmedOut: {
+            /**
+             * Failed
+             * @description Those that couldn't be, and why
+             */
+            failed: string[];
+            /**
+             * Grabbed
+             * @description The grabs made
+             */
+            grabbed: string[];
+        };
         /** ContributionOut */
         ContributionOut: {
             /** Id */
@@ -6949,6 +7023,11 @@ export interface components {
              * @default []
              */
             version_profiles: string[];
+        };
+        /** DismissedOut */
+        DismissedOut: {
+            /** Dismissed */
+            dismissed: number;
         };
         /** DownloadAgainOut */
         DownloadAgainOut: {
@@ -9500,6 +9579,11 @@ export interface components {
             items: components["schemas"]["NoticeOut"][];
             /** Unread */
             unread: number;
+        };
+        /** OfferIds */
+        OfferIds: {
+            /** Ids */
+            ids: string[];
         };
         /** OfferedList */
         OfferedList: {
@@ -12106,6 +12190,13 @@ export interface components {
              * @description An update to this version is on its way: back in a moment
              */
             updating_to?: string | null;
+            /**
+             * Upgrades
+             * @description Look for upgrades: off, ask (found, then confirmed in the Queue), auto
+             * @default off
+             * @enum {string}
+             */
+            upgrades: "off" | "ask" | "auto";
             /** Version */
             version: string;
         };
@@ -13522,6 +13613,53 @@ export interface components {
              * @description The release page
              */
             url: string | null;
+        };
+        /** UpgradeOfferOut */
+        UpgradeOfferOut: {
+            /**
+             * Busy
+             * @description Being downloaded right now: confirm once it's done
+             */
+            busy: boolean;
+            /**
+             * Found At
+             * Format: date-time
+             */
+            found_at: string;
+            /**
+             * Have
+             * @description The quality of the file there now
+             */
+            have: string | null;
+            /** Id */
+            id: string;
+            /** Indexer */
+            indexer: string;
+            /**
+             * Items
+             * @description The wanted items it's for
+             */
+            items: string[];
+            /** Kind */
+            kind: string;
+            /**
+             * Label
+             * @description What of the title: S01E03, S01E01-E10, an album, an item (None: a movie)
+             */
+            label: string | null;
+            /**
+             * Quality
+             * @description The better copy's
+             */
+            quality: string;
+            /** Release Title */
+            release_title: string;
+            /** Size */
+            size: number | null;
+            /** Title Id */
+            title_id: string;
+            /** Title Name */
+            title_name: string;
         };
         /** UserCreated */
         UserCreated: {
@@ -26636,6 +26774,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_upgrade_offers_api_v1_upgrades_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpgradeOfferOut"][];
+                };
+            };
+        };
+    };
+    confirm_upgrade_offers_api_v1_upgrades_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferIds"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmedOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    dismiss_upgrade_offers_api_v1_upgrades_dismiss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferIds"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DismissedOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
                 };
             };
         };

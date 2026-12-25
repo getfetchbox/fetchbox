@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, CheckConstraint, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import JSON, BigInteger, CheckConstraint, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from fetchbox.core.db import Base, IdMixin, UTCDateTime, utcnow
@@ -69,4 +69,27 @@ class BlocklistEntry(IdMixin, Base):
         ),
         Index("ix_blocklist_title_id", "title_id"),
         Index("ix_blocklist_info_hash", "info_hash"),
+    )
+
+
+class UpgradeOffer(IdMixin, Base):
+    """A better copy found while Look for upgrades is Ask first: downloaded only once
+    somebody confirms it (or dismissed: not offered again)."""
+
+    __tablename__ = "upgrade_offer"
+
+    title_id: Mapped[str] = mapped_column(ForeignKey("title.id", ondelete="CASCADE"))
+    items: Mapped[list[str]] = mapped_column(JSON)  # the wanted items it covers
+    key: Mapped[str] = mapped_column(Text)  # those items, sorted and joined
+    release: Mapped[dict[str, Any]] = mapped_column(JSON)  # the decision, as a grab keeps it
+    release_title: Mapped[str] = mapped_column(Text)
+    info_hash: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    quality: Mapped[str] = mapped_column(String(60))
+    size: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    found_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    dismissed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+    __table_args__ = (
+        Index("ix_upgrade_offer_title_id", "title_id"),
+        Index("ix_upgrade_offer_key", "key"),
     )
