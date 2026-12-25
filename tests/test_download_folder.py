@@ -376,3 +376,57 @@ async def test_another_clients_folder_is_never_looked_at(
     assert (await c.get("/downloads/leftovers")).json() == []
     await c.post("/downloads/leftovers/clean", json={"paths": [str(theirs / "Their.Release.mkv")]})
     assert (theirs / "Their.Release.mkv").exists()
+
+
+async def test_another_drive_not_seeding_the_download_folders_copy_goes_once_filed(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running, made: Made, seed: BuiltinClient,
+    settings: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """A library on another drive gets a copy; with seeding off (the default) the
+    download folder's copy is deleted as soon as the library has its own: one copy."""
+    local = server.app.state.storage.local
+
+    async def no_link(src: str, dst: str) -> None:
+        raise StorageError("cross_device", "hardlink: another drive")
+
+    monkeypatch.setattr(local, "hardlink", no_link)
+    await _acquire(c, fakes, server, made, seed)
+    placed = settings.downloads_dir / "Movies" / EXPECTED
+    folder = settings.downloads_dir / "Torrents" / "Movies" / NAME
+
+    async def emptied() -> bool:
+        return not folder.exists()
+
+    await until(emptied, within=15)
+    assert digest(placed.read_bytes()) == digest(made.payload[f"{NAME}.mkv"])
+
+
+async def test_a_torrent_gone_from_the_engine_after_import_still_leaves_one_copy(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running, made: Made, seed: BuiltinClient,
+    settings: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    """Fetchbox stopping just after an import (an update) can leave a finished torrent
+    the engine no longer has once it's back: its copy in the download folder still goes
+    (the library has its own), said in Activity, never the library's."""
+    local = server.app.state.storage.local
+
+    async def no_link(src: str, dst: str) -> None:
+        raise StorageError("cross_device", "hardlink: another drive")
+
+    monkeypatch.setattr(local, "hardlink", no_link)
+    await _acquire(c, fakes, server, made, seed, seeding=True)  # (kept: still seeding)
+    placed = settings.downloads_dir / "Movies" / EXPECTED
+    folder = settings.downloads_dir / "Torrents" / "Movies" / NAME
+    assert folder.is_dir()
+    [dl] = (await c.get("/downloads")).json()
+    engine = next(x for x in server.app.state.downloads.clients.values()
+                  if isinstance(x, BuiltinClient))  # fmt: skip
+    await engine.remove(dl["info_hash"], False)  # (gone, its files left behind)
+
+    async def emptied() -> bool:
+        return not folder.exists()
+
+    await until(emptied, within=15)
+    assert digest(placed.read_bytes()) == digest(made.payload[f"{NAME}.mkv"])
+    acts = (await c.get("/activity", params={"limit": 50})).json()["items"]
+    assert any(a["message"].startswith(f"Finished seeding {NAME}") for a in acts)
