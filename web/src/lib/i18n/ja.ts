@@ -1433,6 +1433,7 @@ export const messages: Messages = {
 	ready_seen: (when: string) => `確認: ${when}`,
 	explore_because: (name: unknown) => `${sv(name)} を持っているあなたに`,
 	explore_because_watched: (name: unknown) => `${sv(name)} を観たあなたに`,
+	explore_because_listened: (name: unknown) => `${sv(name)} を聴いたあなたに`,
 	explore_complete_movie: 'お持ちのシリーズで足りない映画',
 	explore_complete_series: 'お持ちの番組の続編・スピンオフ',
 	explore_on: (service: unknown) => `${sv(service)} で人気`,

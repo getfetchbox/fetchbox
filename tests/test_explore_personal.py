@@ -407,3 +407,124 @@ async def test_the_gaps_keep_their_titles_the_because_rows_go_without() -> None:
     rows = {r.key: [i.tmdb_id for i in r.items] for r in out.rows}
     assert rows["complete"] == [100, 101, 102, 103]
     assert rows["because"] == [104, 105, 106, 107, 108, 109]
+
+
+# ---- music's ----------------------------------------------------------------------------------
+
+
+def album(artist: str, n: int) -> Any:
+    from fetchbox.modules.trending.shelves import ShelfItem
+
+    return ShelfItem(key=f"dz:{artist}|{n}".casefold(), name=f"Album {n}", byline=artist)
+
+
+def artist_title(name: str, days: int = 0) -> Any:
+    when = datetime(2026, 1, 1, tzinfo=UTC) + timedelta(days=days)
+    return SimpleNamespace(id=f"t-{name}", kind="music", tmdb_id=None, name=name, added_at=when)
+
+
+async def test_because_you_listened_to_three_artists_the_same_all_day() -> None:
+    servers = Servers([watched(f"Band {n}", days=n) for n in range(1, 21)]
+                      + [watched("Various Artists")])  # fmt: skip
+    e = explore([artist_title("Mine", days=3)], servers)
+    p = e.personal
+    assert p is not None
+    asked: list[str] = []
+
+    async def like(name: str) -> list[Any]:  # (each like it: five others, one in the library)
+        asked.append(name)
+        return [album(f"{name} like {n}", n) for n in range(5)] + [album("Mine", 9)]
+
+    p._like = like  # type: ignore[method-assign]
+    who = Who(everyone=True)
+    rows = await p.music_rows(who)
+    assert [r.key for r in rows] == ["because"] * 3 and all(r.watched for r in rows)
+    assert len({r.because for r in rows}) == 3 and "Various Artists" not in asked
+    assert all("Mine" not in [i.byline for i in r.items] for r in rows)  # (in the library)
+    assert [r.because for r in await p.music_rows(who)] == [r.because for r in rows]
+    assert servers.asked[0] == {"media_kind": None, "user_id": None, "user_name": None,
+                                "limit": 25}  # fmt: skip
+    days = set()
+    for d in range(6):
+        p.today = lambda d=d: TODAY + timedelta(days=d)
+        days.add(tuple(r.because for r in await p.music_rows(who)))
+    assert len(days) > 1  # (another day: others)
+
+
+async def test_because_you_have_the_artists_added_last_without_history() -> None:
+    e = explore([artist_title("Old"), artist_title("New", days=5)])
+    p = e.personal
+    assert p is not None
+
+    async def like(name: str) -> list[Any]:
+        return [album(f"{name} like {n}", n) for n in range(5)]
+
+    p._like = like  # type: ignore[method-assign]
+    rows = await p.music_rows(Who())
+    assert [(r.because, r.watched) for r in rows] == [("New", False), ("Old", False)]
+
+
+async def test_music_rows_go_after_the_first() -> None:
+    from fetchbox.modules.trending.shelves import ShelfRow, Shelves, ShelvesOut, _Kept
+
+    sh = Shelves(Media([]))  # type: ignore[arg-type]
+    first = [album(f"Chart {n}", n) for n in range(5)]
+    sh._kept["music"] = _Kept(at=time_now(), out=ShelvesOut(
+        square=True, rows=[ShelfRow(key="most_listened", items=first),
+                           ShelfRow(key="top_albums", items=first)]))  # fmt: skip
+
+    async def mine() -> list[ShelfRow]:
+        return [ShelfRow(key="because", because="Band", watched=True,
+                         items=[album(f"Like {n}", n) for n in range(5)])]  # fmt: skip
+
+    out = await sh.get("music", mine=mine)
+    assert [r.key for r in out.rows] == ["most_listened", "because", "top_albums"]
+
+    async def broken() -> list[ShelfRow]:
+        raise RuntimeError("down")
+
+    out = await sh.get("music", mine=broken)  # (none this time: the rest still)
+    assert [r.key for r in out.rows] == ["most_listened", "top_albums"]
+
+
+def time_now() -> float:
+    import time
+
+    return time.monotonic()
+
+
+async def test_plex_and_jellyfin_artists_listened_to() -> None:
+    def plex(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/status/sessions/history/all":
+            return httpx.Response(200, json={"MediaContainer": {"Metadata": [
+                {"type": "track", "grandparentTitle": "Radiohead", "viewedAt": 1765400000},
+                {"type": "track", "grandparentTitle": "Various Artists",
+                 "originalTitle": "Björk", "viewedAt": 1765300000},
+                {"type": "track", "grandparentTitle": "radiohead", "viewedAt": 1765200000},
+                {"type": "movie", "title": "Dune", "ratingKey": "m1", "viewedAt": 1765100000},
+            ]}})  # fmt: skip
+        return httpx.Response(404)
+
+    def jf(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/Users/u1/Items":
+            assert req.url.params["IncludeItemTypes"] == "Audio"
+            return httpx.Response(200, json={"Items": [
+                {"Id": "a1", "Artists": ["Björk"], "AlbumArtist": "Various Artists",
+                 "UserData": {"LastPlayedDate": "2026-12-09T20:00:00Z"}},
+                {"Id": "a2", "AlbumArtist": "Radiohead",
+                 "UserData": {"LastPlayedDate": "2026-12-08T20:00:00Z"}},
+            ]})  # fmt: skip
+        return httpx.Response(404)
+
+    p = PlexProvider(PlexSettings(url="http://plex:32400", token="t"),
+                     transport=httpx.MockTransport(plex))  # fmt: skip
+    j = JellyfinProvider(JellyfinSettings(url="http://jf:8096", api_key="k"),
+                         transport=httpx.MockTransport(jf))  # fmt: skip
+    try:
+        heard = await p.recently_watched("music")
+        jheard = await j.recently_watched("music", user_id="u1")
+    finally:
+        await p.aclose()
+        await j.aclose()
+    assert [w.name for w in heard] == ["Radiohead", "Björk"]  # (once each)
+    assert [w.name for w in jheard] == ["Björk", "Radiohead"]

@@ -1419,6 +1419,7 @@ export const en = {
 	ready_seen: (when: string) => `seen ${when}`,
 	explore_because: (name: unknown) => `Because you have ${sv(name)}`,
 	explore_because_watched: (name: unknown) => `Because you watched ${sv(name)}`,
+	explore_because_listened: (name: unknown) => `Because you listened to ${sv(name)}`,
 	explore_complete_movie: 'Missing from your film series',
 	explore_complete_series: 'Sequels and spin-offs of your shows',
 	explore_on: (service: unknown) => `Popular on ${sv(service)}`,

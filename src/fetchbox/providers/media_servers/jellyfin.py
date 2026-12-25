@@ -252,7 +252,7 @@ class JellyfinProvider(MediaServerProvider):
         self, kind: str, user_id: str | None = None, user_name: str | None = None, limit: int = 10
     ) -> list[Watched]:
         params = {"Filters": "IsPlayed", "SortBy": "DatePlayed", "SortOrder": "Descending",
-                  "Limit": limit * (5 if kind == "series" else 1)}  # fmt: skip
+                  "Limit": limit * {"series": 5, "music": 10}.get(kind, 1)}  # fmt: skip
         return await self._played(kind, user_id, "Items", params, limit)
 
     async def continue_watching(
@@ -265,7 +265,7 @@ class JellyfinProvider(MediaServerProvider):
     ) -> list[Watched]:
         """Each user's movies or shows from ``/Users/{id}/{path}`` (each once, a show by its
         episodes), the last played first."""
-        item_type = {"movie": "Movie", "series": "Episode"}.get(kind)
+        item_type = {"movie": "Movie", "series": "Episode", "music": "Audio"}.get(kind)
         if item_type is None:
             return []
         if user_id:
@@ -288,6 +288,12 @@ class JellyfinProvider(MediaServerProvider):
                 continue
             for i in rows:
                 when = self._date((i.get("UserData") or {}).get("LastPlayedDate"))
+                if kind == "music":  # (an artist: by name, the song's own on a compilation)
+                    name = str((i.get("Artists") or [""])[0] or i.get("AlbumArtist") or "")
+                    k = name.casefold()
+                    if name and when and (k not in latest or when > latest[k][1]):
+                        latest[k] = (name, when, [])
+                    continue
                 show = kind == "series"
                 key = str(i.get("SeriesId" if show else "Id") or "")
                 if not key or when is None:
@@ -305,7 +311,8 @@ class JellyfinProvider(MediaServerProvider):
             except (MediaServerError, ValueError, AttributeError, TypeError):
                 return []
         got = sorted(latest.values(), key=lambda x: x[1], reverse=True)
-        return [Watched(guids=g, name=n, when=w) for n, w, g in got if g][:limit]
+        return [Watched(guids=g, name=n, when=w) for n, w, g in got
+                if g or kind == "music"][:limit]  # fmt: skip
 
     async def watched_episodes(
         self, link: MediaLink, user_id: str | None = None, user_name: str | None = None
