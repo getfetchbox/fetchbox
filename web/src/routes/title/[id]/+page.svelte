@@ -651,8 +651,11 @@
 	const itemLabel = (i: S['PluginItemOut']) => [i.number != null ? `#${i.number}` : '', i.name ?? ''].filter(Boolean).join(' · ');
 	const chooseItem = (i: S['PluginItemOut']) =>
 		choose(itemLabel(i), { load: () => get<S['InteractiveOut']>(`/plugins/titles/${id}/releases`, { wanted_item_id: i.id }) }, { have: haveLine(i.id) });
-	const grab = (r: S['ReleaseOut'], result: S['InteractiveOut']) =>
-		act('grab', async () => {
+	// (one that can't start throws: the window says why, and stays open to pick another)
+	const grab = async (r: S['ReleaseOut'], result: S['InteractiveOut']) => {
+		busy = 'grab';
+		error = message = '';
+		try {
 			const item = result.wanted_item_id;
 			await post('/grabs', {
 				release_id: r.release_id,
@@ -660,7 +663,12 @@
 				allow_rejected: !r.accepted
 			});
 			choosing = null;
-		}, tx.grabbed_title(r.candidate.title));
+			message = tx.grabbed_title(r.candidate.title);
+			await load().catch(() => {});
+		} finally {
+			busy = '';
+		}
+	};
 	// Download a different release: the one you have blocklisted, its files recycled, the
 	// best other one fetched (a movie, an episode, a whole season, an album, an item)
 	const differentRelease = async (name: string, path: string) => {
