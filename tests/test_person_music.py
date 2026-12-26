@@ -12,10 +12,11 @@ from types import SimpleNamespace
 from typing import Any
 
 import httpx
+import pytest
 
 from fetchbox.modules.trending.explore import PersonInfo, PersonOut
 from fetchbox.providers.metadata import MetadataError
-from fetchbox.providers.metadata.musicbrainz import MusicBrainzClient, band_people
+from fetchbox.providers.metadata.musicbrainz import MusicBrainzClient, MusicBrainzError, band_people
 from fetchbox.providers.metadata.tmdb import TmdbProvider, TmdbSettings
 from tests.conftest import Running
 
@@ -47,6 +48,20 @@ GROUPS = [
     group(10, "Remixed", "2021-01-01", "Remix"),  # (remixes, demos, interviews: not listed)
     group(11, "Second Album", "2023-06-01"),
 ]
+VARIOUS = "89ad4ac3-39f7-470e-963a-56509c546377"
+ED, POST = "b8a7c51f-362c-4dcb-a259-bc6e0095f0a6", "b1e26560-60e5-4236-bbdb-9aa5a8d5ee19"
+
+
+def credit(*people: tuple[str, str]) -> list[dict[str, Any]]:
+    return [{"name": n, "joinphrase": " & ", "artist": {"id": i, "name": n}} for i, n in people]
+
+
+# who each is credited to (the feats, the duets): Ed on two, Post on one, Various Artists
+CREDITS = {
+    8: credit((ZIMMER, "Hans Zimmer"), (ED, "Ed Sheeran")),
+    9: credit((ZIMMER, "Hans Zimmer"), (ED, "Ed Sheeran"), (POST, "Post Malone")),
+    5: credit((VARIOUS, "Various Artists"), (ZIMMER, "Hans Zimmer")),
+}
 
 
 def member(
@@ -104,7 +119,11 @@ class Fakes:
                 return httpx.Response(200, json={"urls": urls})
             if p == "/release-group":
                 assert "type" not in req.url.params  # (every kind: a row each)
-                return httpx.Response(200, json={"release-groups": GROUPS,
+                # (credits, not links: MusicBrainz refuses both at once)
+                assert req.url.params["inc"] == "artist-credits"
+                groups = [{**g, "artist-credit": CREDITS.get(n + 1, [])}
+                          for n, g in enumerate(GROUPS)]  # fmt: skip
+                return httpx.Response(200, json={"release-groups": groups,
                                                  "release-group-count": len(GROUPS)})  # fmt: skip
             if p.startswith("/artist/"):
                 mbid = p.rsplit("/", 1)[-1]
@@ -430,3 +449,76 @@ async def test_musicbrainz_and_tmdb_by_wikidata() -> None:
         assert await mb.artist_by_wikidata(QID) is None
     finally:
         await mb.aclose()
+
+
+async def test_who_they_worked_with(c: httpx.AsyncClient, server: Running) -> None:
+    """Everyone else credited on what they're credited on, the most often first (then the
+    latest); not themselves, not Various Artists; in the library: their title."""
+    setup(server)
+
+    async def artists() -> list[Any]:
+        return [SimpleNamespace(id="t-ed", mbid=ED, name="Ed Sheeran", sort_name="Sheeran")]
+
+    server.app.state.music.artists = artists
+    r = await c.get(f"/trending/explore/artist/{ZIMMER}/worked-with")
+    assert r.status_code == 200, r.text
+    assert r.json()["people"] == [
+        {"mbid": ED, "name": "Ed Sheeran", "releases": 2, "in_library": "t-ed"},
+        {"mbid": POST, "name": "Post Malone", "releases": 1, "in_library": None},
+    ]
+    # the same read as their page's music (kept: asked once)
+    f = setup(server)
+    server.app.state.music.artists = artists
+    await c.get(f"/trending/explore/artist/{ZIMMER}/worked-with")
+    await c.get(f"/trending/explore/artist/{ZIMMER}")
+    assert sum(1 for x in f.seen if x == "mb /release-group") == 1
+    # MusicBrainz down: none
+    f = setup(server)
+    f.down = True
+    assert (await c.get(f"/trending/explore/artist/{ZIMMER}/worked-with")).json() == {"people": []}
+    assert (await c.get("/trending/explore/artist/nope/worked-with")).status_code == 422
+
+
+async def test_a_long_list_refused_part_way_shows_what_was_read() -> None:
+    """MusicBrainz refusing a later page (busy): the pages read so far, and not all; the
+    first refused: an error, as before."""
+    pages: list[int] = []
+
+    def handle(req: httpx.Request) -> httpx.Response:
+        offset = int(req.url.params["offset"])
+        pages.append(offset)
+        if offset >= 100:
+            return httpx.Response(503, json={"error": "busy"})
+        groups = [group(n, f"G{n}", "2020-01-01") for n in range(100)]
+        groups[0]["artist-credit"] = credit((ZIMMER, "Hans Zimmer"), (ED, "Ed Sheeran"))
+        return httpx.Response(200, json={"release-groups": groups, "release-group-count": 250})
+
+    mb = MusicBrainzClient(transport=httpx.MockTransport(handle), interval=0)
+    try:
+        got, whole = await mb.albums_some(ZIMMER, pages=5, credits=True)
+        assert len(got) == 100 and not whole
+        assert got[0].credits == [(ZIMMER, "Hans Zimmer"), (ED, "Ed Sheeran")]
+        # the plain list: all or an error, as before
+        with pytest.raises(MusicBrainzError, match="busy"):
+            await mb.albums(ZIMMER)
+    finally:
+        await mb.aclose()
+
+
+def test_a_collaboration_is_a_band_of_a_few() -> None:
+    """A duo's project (The Throne): its collaborators as its members; someone's projects
+    among their bands."""
+    from fetchbox.providers.metadata.musicbrainz import credited
+
+    e = {"relations": [
+        {"type": "collaboration", "direction": "backward", "artist": {"id": "j", "name": "Jay-Z"}},
+        {"type": "collaboration", "direction": "backward", "artist": {"id": "k", "name": "Kanye"}},
+        {"type": "collaboration", "direction": "forward", "artist": {"id": "p", "name": "Proj"}},
+    ]}  # fmt: skip
+    assert [p.name for p in band_people(e, "backward")] == ["Jay-Z", "Kanye"]
+    assert [p.name for p in band_people(e, "forward")] == ["Proj"]
+    g = {"artist-credit": [
+        {"artist": {"id": "a", "name": "A"}}, "junk", {"artist": {"id": "a", "name": "A"}},
+        {"artist": {"id": "b", "name": "B"}}, {"artist": {"name": "no id"}},
+    ]}  # fmt: skip
+    assert credited(g) == [("a", "A"), ("b", "B")]

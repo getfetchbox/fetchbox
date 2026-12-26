@@ -1476,6 +1476,8 @@ export const en = {
 	person_works: (name: unknown) => `${sv(name)}: their movies and shows`,
 	cast_director: 'Director',
 	cast_creator: 'Creator',
+	worked_with: 'Worked with',
+	worked_on: (n: number) => (n === 1 ? 'On 1 release' : `On ${n} releases`),
 	band_artist: 'Artist',
 	band_artist_bands: 'Artist & bands',
 	band_solo_artist: 'Solo artist',

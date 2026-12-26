@@ -20556,6 +20556,59 @@
     "title": "WatchlistTitle",
     "type": "object"
    },
+   "WorkedWithOut": {
+    "properties": {
+     "people": {
+      "description": "Who's credited with them most (feats, duets), the most often first",
+      "items": {
+       "$ref": "#/components/schemas/WorkedWithPerson"
+      },
+      "title": "People",
+      "type": "array"
+     }
+    },
+    "required": [
+     "people"
+    ],
+    "title": "WorkedWithOut",
+    "type": "object"
+   },
+   "WorkedWithPerson": {
+    "properties": {
+     "in_library": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Their title, when they're in Music",
+      "title": "In Library"
+     },
+     "mbid": {
+      "title": "Mbid",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "releases": {
+      "description": "How many of theirs credit both",
+      "title": "Releases",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "mbid",
+     "name",
+     "releases"
+    ],
+    "title": "WorkedWithPerson",
+    "type": "object"
+   },
    "YouTubeOut": {
     "properties": {
      "later": {
@@ -20756,7 +20809,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.21.70"
+  "version": "0.21.71"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -41942,6 +41995,61 @@
      }
     ],
     "summary": "Explore Artist Person",
+    "tags": [
+     "trending"
+    ]
+   }
+  },
+  "/api/v1/trending/explore/artist/{mbid}/worked-with": {
+   "get": {
+    "description": "Who a musician has made music with (their MusicBrainz id): everyone else credited on\nwhat MusicBrainz credits them on (feats, duets), the most often first; by id. Asked\nafter their page (nothing waits); MusicBrainz not answering: none.",
+    "operationId": "explore_artist_worked_with_api_v1_trending_explore_artist__mbid__worked_with_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "mbid",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+       "title": "Mbid",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WorkedWithOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Explore Artist Worked With",
     "tags": [
      "trending"
     ]

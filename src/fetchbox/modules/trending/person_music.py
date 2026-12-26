@@ -38,6 +38,12 @@ MAX_SONGS = 20
 ALBUM_PAGES = 5  # MusicBrainz requests for someone's music at most (100 each)
 P_MUSICBRAINZ_ARTIST, P_TMDB_PERSON = "P434", "P4985"
 MBID_SHAPE = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+MAX_WORKED_WITH = 20
+# credited on many, by no one: MusicBrainz's Various Artists, [unknown], [anonymous], ...
+NOT_PEOPLE = frozenset({
+    "89ad4ac3-39f7-470e-963a-56509c546377", "125ec42a-7229-4250-afc5-e057484327fe",
+    "f731ccc4-e22a-43af-a747-64213329e088", "33cf029c-63b0-41a0-9855-be2a3665fb3b",
+})  # fmt: skip
 
 
 class PersonMusicOut(BaseModel):
@@ -57,6 +63,19 @@ class ArtistPageOut(PersonMusicOut):
     (``person_tmdb_id``): their person page is theirs (movies, shows and music), no rows."""
 
     person_tmdb_id: int | None = Field(None, description="The same person on TMDB")
+
+
+class WorkedWithPerson(BaseModel):
+    mbid: str
+    name: str
+    releases: int = Field(description="How many of theirs credit both")
+    in_library: str | None = Field(None, description="Their title, when they're in Music")
+
+
+class WorkedWithOut(BaseModel):
+    people: list[WorkedWithPerson] = Field(
+        description="Who's credited with them most (feats, duets), the most often first"
+    )
 
 
 class ArtistPersonOut(BaseModel):
@@ -105,6 +124,8 @@ class PersonMusic:
         if time.monotonic() - at > (KEEP_FAILED if failed else KEEP):
             self._kept.pop(key, None)
             return False, None
+        if isinstance(value, _Some):
+            return True, value.got
         return (False, None) if failed else (True, value)
 
     def _put(self, key: str, value: Any) -> None:
@@ -248,22 +269,57 @@ class PersonMusic:
                 out.setdefault(key, []).append(self._item(artist, a.mbid, a.name, year))
         return out
 
+    async def _catalogue(self, mbid: str) -> list[AlbumResult] | None:
+        """Everything MusicBrainz credits them on (up to 500), with who else each credits;
+        kept; None: MusicBrainz not answering (asked again shortly)."""
+        key = f"albums:{mbid}"
+        found, got = self._get(key)
+        if found:
+            return got  # type: ignore[no-any-return]
+        mb = self.music.client()
+        try:
+            got, whole = await mb.albums_some(mbid, pages=ALBUM_PAGES, credits=True)
+        except MusicBrainzError as exc:
+            log.info("person_music.albums_failed", mbid=mbid, error=exc.message)
+            self._put(key, _Failed())
+            return None
+        finally:
+            await mb.aclose()
+        # (MusicBrainz refusing a later page: what was read, kept only a few minutes)
+        self._put(key, got if whole else _Some(got))
+        return got
+
+    async def worked_with(self, mbid: str) -> WorkedWithOut:
+        """Who they've made music with: everyone else credited on what they're credited on
+        (a feat., a duet), the most often first (then the latest), by id; none when
+        MusicBrainz doesn't answer."""
+        got = await self._catalogue(mbid)
+        if not got:
+            return WorkedWithOut(people=[])
+        count: dict[str, int] = {}
+        names: dict[str, str] = {}
+        latest: dict[str, int] = {}
+        for g in got:
+            when = g.release_date.toordinal() if g.release_date else 0
+            for who, name in g.credits:
+                if who == mbid or who in NOT_PEOPLE:
+                    continue
+                count[who] = count.get(who, 0) + 1
+                names.setdefault(who, name)
+                latest[who] = max(latest.get(who, 0), when)
+        have = {t.mbid: t.id for t in await self.music.artists()}
+        top = sorted(count, key=lambda w: (-count[w], -latest[w], names[w].casefold()))
+        return WorkedWithOut(people=[
+            WorkedWithPerson(mbid=w, name=names[w], releases=count[w], in_library=have.get(w))
+            for w in top[:MAX_WORKED_WITH]
+        ])  # fmt: skip
+
     async def _catalogue_rows(self, artist: TrendingArtist) -> dict[str, list[ShelfItem]]:
         """Their music from MusicBrainz, a row a kind: newest first (undated last); the same
         one entered twice (its name written two ways) once."""
-        key = f"albums:{artist.mbid}"
-        found, got = self._get(key)
-        if not found:
-            mb = self.music.client()
-            try:
-                got = await mb.albums(artist.mbid, pages=ALBUM_PAGES)
-            except MusicBrainzError as exc:
-                log.info("person_music.albums_failed", mbid=artist.mbid, error=exc.message)
-                self._put(key, _Failed())
-                return {}
-            finally:
-                await mb.aclose()
-            self._put(key, got)
+        got = await self._catalogue(artist.mbid)
+        if got is None:
+            return {}
 
         def newest(g: AlbumResult) -> int:
             return -(g.release_date.toordinal() if g.release_date else 0)
@@ -353,3 +409,10 @@ class PersonMusic:
 
 class _Failed:
     """A lookup that failed (asked again shortly, not kept for hours)."""
+
+
+class _Some(_Failed):
+    """Part of a list (MusicBrainz refused the rest): used, and asked again shortly."""
+
+    def __init__(self, got: list[Any]) -> None:
+        self.got = got

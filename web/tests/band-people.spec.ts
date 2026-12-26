@@ -171,3 +171,48 @@ test('MusicBrainz busy: said so, not a page left loading', async ({ page }) => {
 	await page.goto(`/add?artist=${JONNY}`);
 	await expect(page.getByText('MusicBrainz is busy right now: try again in a minute.')).toBeVisible();
 });
+
+test("who they've worked with: a row of its own, the most often first, not the members again", async ({ page }) => {
+	const ED = 'b8a7c51f-362c-4dcb-a259-bc6e0095f0a6';
+	await serve(page, {
+		...titlePage('t-thom', THOM, 'Thom Yorke'),
+		'music/members': { kind: 'solo', people: [who(THOM, 'Thom Yorke', { self: true, in_library: 't-thom' }), who(BAND, 'Radiohead')] },
+		'music/artist-photo': { photo: null },
+		[`trending/explore/artist/${THOM}/person`]: { tmdb_id: null, name: '' },
+		[`trending/explore/artist/${THOM}/worked-with`]: {
+			people: [
+				{ mbid: BAND, name: 'Radiohead', releases: 9, in_library: null }, // (in the row above: not again)
+				{ mbid: ED, name: 'Ed Sheeran', releases: 2, in_library: 't-ed' },
+				{ mbid: JONNY, name: 'Jonny Greenwood', releases: 1, in_library: null }
+			]
+		}
+	});
+	await page.goto('/title/t-thom');
+	await expect(page.getByRole('heading', { level: 2, name: 'Worked with' })).toBeVisible();
+	const row = page.locator('h2:has-text("Worked with") + .cast .person');
+	await expect(row).toHaveCount(2);
+	await expect(row.nth(0)).toContainText('Ed Sheeran');
+	await expect(row.nth(0)).toContainText('On 2 releases');
+	await expect(row.nth(0)).toHaveAttribute('href', '/title/t-ed');
+	await expect(row.nth(1)).toContainText('On 1 release');
+	await expect(row.nth(1)).toHaveAttribute('href', `/add?artist=${JONNY}`);
+});
+
+test("Add's dialog: the members, not who they worked with (Add's own look-ups first)", async ({ page }) => {
+	const asked: string[] = [];
+	await serve(page, {
+		...musicianApi(artistAsk('', [mrow('music_albums', [shelf('mb:1', 'An Album', { album: { mbid: 'mb-1', name: 'An Album', year: 2020, deezer_id: null } })])])),
+		'music/members': { kind: 'solo', people: [who(JONNY, 'Jonny Greenwood', { self: true }), who(BAND, 'Radiohead')] },
+		[`trending/explore/artist/${JONNY}/worked-with`]: () => (asked.push('worked-with'), { people: [] }),
+		destinations: []
+	});
+	await page.goto(`/add?artist=${JONNY}`);
+	await expect(page.getByRole('heading', { level: 3, name: 'Artist & bands' })).toBeVisible();
+	await expect.poll(() => asked.length).toBe(1); // (the page's own row)
+	await page.getByRole('button', { name: 'Add artist' }).click();
+	const dialog = page.locator('dialog[open]');
+	await expect(dialog.getByText('Artist & bands')).toBeVisible();
+	await expect(dialog.locator('.cast .person').first()).toContainText('Jonny Greenwood');
+	await page.waitForTimeout(400);
+	expect(asked.length).toBe(1);
+});

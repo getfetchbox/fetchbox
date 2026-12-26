@@ -5047,6 +5047,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/trending/explore/artist/{mbid}/worked-with": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Explore Artist Worked With
+         * @description Who a musician has made music with (their MusicBrainz id): everyone else credited on
+         *     what MusicBrainz credits them on (feats, duets), the most often first; by id. Asked
+         *     after their page (nothing waits); MusicBrainz not answering: none.
+         */
+        get: operations["explore_artist_worked_with_api_v1_trending_explore_artist__mbid__worked_with_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/trending/explore/genre": {
         parameters: {
             query?: never;
@@ -14423,6 +14445,31 @@ export interface components {
             state: string;
             /** Year */
             year: number | null;
+        };
+        /** WorkedWithOut */
+        WorkedWithOut: {
+            /**
+             * People
+             * @description Who's credited with them most (feats, duets), the most often first
+             */
+            people: components["schemas"]["WorkedWithPerson"][];
+        };
+        /** WorkedWithPerson */
+        WorkedWithPerson: {
+            /**
+             * In Library
+             * @description Their title, when they're in Music
+             */
+            in_library?: string | null;
+            /** Mbid */
+            mbid: string;
+            /** Name */
+            name: string;
+            /**
+             * Releases
+             * @description How many of theirs credit both
+             */
+            releases: number;
         };
         /** YouTubeOut */
         YouTubeOut: {
@@ -26770,6 +26817,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ArtistPersonOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    explore_artist_worked_with_api_v1_trending_explore_artist__mbid__worked_with_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mbid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkedWithOut"];
                 };
             };
             /** @description Validation Error */

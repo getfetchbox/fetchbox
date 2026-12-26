@@ -1488,6 +1488,8 @@ export const messages: Messages = {
 	person_works: (name: unknown) => `${sv(name)}: фильмы и сериалы`,
 	cast_director: 'Режиссёр',
 	cast_creator: 'Создатель',
+	worked_with: 'Совместные работы',
+	worked_on: (n: number) => `Релизов вместе: ${n}`,
 	band_artist: 'Исполнитель',
 	band_artist_bands: 'Исполнитель и группы',
 	band_solo_artist: 'Сольный исполнитель',

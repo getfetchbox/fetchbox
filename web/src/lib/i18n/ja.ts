@@ -1490,6 +1490,8 @@ export const messages: Messages = {
 	person_works: (name: unknown) => `${sv(name)} の映画と番組`,
 	cast_director: '監督',
 	cast_creator: 'クリエイター',
+	worked_with: '共演したアーティスト',
+	worked_on: (n: number) => `${n} 作品で共演`,
 	band_artist: 'アーティスト',
 	band_artist_bands: 'アーティストと所属バンド',
 	band_solo_artist: 'ソロアーティスト',

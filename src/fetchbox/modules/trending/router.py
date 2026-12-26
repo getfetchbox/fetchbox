@@ -24,6 +24,7 @@ from fetchbox.modules.trending.person_music import (
     ArtistPersonOut,
     PersonMusic,
     PersonMusicOut,
+    WorkedWithOut,
 )
 from fetchbox.modules.trending.personal import Who
 from fetchbox.modules.trending.popular import PopularLists
@@ -532,6 +533,18 @@ async def explore_artist(
     if out is None:
         raise ProblemError(404, "Not Found", f"MusicBrainz has no artist {mbid}")
     return out
+
+
+@router.get("/explore/artist/{mbid}/worked-with", response_model=WorkedWithOut,
+            dependencies=_read)  # fmt: skip
+async def explore_artist_worked_with(
+    request: Request, mbid: str = Path(pattern=f"^{MBID_SHAPE}$")
+) -> WorkedWithOut:
+    """Who a musician has made music with (their MusicBrainz id): everyone else credited on
+    what MusicBrainz credits them on (feats, duets), the most often first; by id. Asked
+    after their page (nothing waits); MusicBrainz not answering: none."""
+    pm: PersonMusic = request.app.state.person_music
+    return await pm.worked_with(mbid)
 
 
 @router.get("/explore/artist/{mbid}/person", response_model=ArtistPersonOut, dependencies=_read)
