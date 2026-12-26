@@ -96,9 +96,24 @@ def _year(raw: Any) -> int | None:
     return d.year if isinstance(raw, str) and (d := _date(raw)) else None
 
 
+def credited(g: dict[str, Any]) -> list[tuple[str, str]]:
+    """Everyone a release group credits (asked for with ``inc=artist-credits``), in order,
+    each once: (their id, their name)."""
+    out: dict[str, str] = {}
+    for c in g.get("artist-credit") or []:
+        a = c.get("artist") if isinstance(c, dict) else None
+        if isinstance(a, dict) and a.get("id") and a.get("name"):
+            out.setdefault(str(a["id"]), str(a["name"]))
+    return list(out.items())
+
+
+BAND_RELATIONS = ("member of band", "collaboration")  # (a duo's project: The Throne)
+
+
 def band_people(e: dict[str, Any], direction: str) -> list[BandPerson]:
-    """An artist's "member of band" relations one way (asked for with ``inc=artist-rels``):
-    "backward", a band's members; "forward", the bands someone is in. One person once
+    """An artist's "member of band" (and "collaboration": a project of a few) relations one
+    way (asked for with ``inc=artist-rels``): "backward", a band's members; "forward", the
+    bands someone is in. One person once
     (MusicBrainz lists them once per instrument, and again for each time they joined):
     still in it if any says so, from the first year to the last. Still in it first, then
     those who left; the earliest to join first."""
@@ -106,7 +121,7 @@ def band_people(e: dict[str, Any], direction: str) -> list[BandPerson]:
     order: list[str] = []
     for r in e.get("relations") or []:
         a = r.get("artist")
-        if r.get("type") != "member of band" or r.get("direction") != direction:
+        if r.get("type") not in BAND_RELATIONS or r.get("direction") != direction:
             continue
         if not isinstance(a, dict) or not a.get("id") or not a.get("name"):
             continue
@@ -199,6 +214,8 @@ class AlbumResult:
     release_date: date | None
     disambiguation: str = ""
     wikidata: str | None = None  # its Wikidata item ("Q1146914"): its Wikipedia article
+    # everyone credited on it, (id, name) (asked for: albums(credits=True)): the feats, duets
+    credits: list[tuple[str, str]] = field(default_factory=list)
 
     @property
     def kind(self) -> str:
@@ -447,38 +464,58 @@ class MusicBrainzClient:
         return None
 
     async def albums(
-        self, artist_id: str, *, types: str | None = None, pages: int | None = None
+        self,
+        artist_id: str,
+        *,
+        types: str | None = None,
+        pages: int | None = None,
+        credits: bool = False,
     ) -> list[AlbumResult]:
         """Every release group of the artist (paged: 100 a request); ``types``: only those
-        (MusicBrainz's filter: "album|ep"); ``pages``: at most so many requests."""
+        (MusicBrainz's filter: "album|ep"); ``pages``: at most so many requests; ``credits``:
+        with everyone credited on each (the same requests; their Wikidata items then not)."""
+        got, _ = await self._albums(artist_id, types=types, pages=pages, credits=credits)
+        return got
+
+    async def albums_some(
+        self, artist_id: str, *, pages: int, credits: bool = False
+    ) -> tuple[list[AlbumResult], bool]:
+        """As albums(), but MusicBrainz refusing a later page (busy: a long list, read fast)
+        gives the pages read so far, and False (not all of them); the first refused: raises."""
+        return await self._albums(artist_id, pages=pages, credits=credits, some=True)
+
+    async def _albums(
+        self,
+        artist_id: str,
+        *,
+        types: str | None = None,
+        pages: int | None = None,
+        credits: bool = False,
+        some: bool = False,
+    ) -> tuple[list[AlbumResult], bool]:
         out: list[AlbumResult] = []
         offset = 0
         asked = 0
         more: dict[str, Any] = {"type": types} if types else {}
         while True:
-            d = await self._get(
-                "/release-group", artist=artist_id, limit=100, offset=offset, inc="url-rels",
-                **more,
-            )  # fmt: skip
+            try:
+                d = await self._get(
+                    "/release-group", artist=artist_id, limit=100, offset=offset,
+                    # (credits instead of links: MusicBrainz refuses both at once, "busy")
+                    inc="artist-credits" if credits else "url-rels", **more,
+                )  # fmt: skip
+            except MusicBrainzError:
+                if some and out:
+                    return out, False
+                raise
             asked += 1
             groups = d.get("release-groups") or []
-            for g in groups:
-                out.append(
-                    AlbumResult(
-                        id=g["id"],
-                        title=g.get("title") or "?",
-                        primary_type=g.get("primary-type"),
-                        secondary_types=list(g.get("secondary-types") or []),
-                        release_date=_date(g.get("first-release-date")),
-                        disambiguation=g.get("disambiguation") or "",
-                        wikidata=wikidata_of(g),
-                    )
-                )
+            out += [_group(g) for g in groups]
             offset += len(groups)
             if not groups or offset >= int(d.get("release-group-count") or 0):
-                return out
+                return out, True
             if pages is not None and asked >= pages:
-                return out
+                return out, True
 
     async def editions(self, album_id: str) -> list[EditionResult]:
         """The album's official releases with their track lists."""
@@ -549,6 +586,7 @@ def _group(g: dict[str, Any]) -> AlbumResult:
         release_date=_date(g.get("first-release-date")),
         disambiguation=g.get("disambiguation") or "",
         wikidata=wikidata_of(g),
+        credits=credited(g),
     )
 
 
