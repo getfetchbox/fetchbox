@@ -75,7 +75,7 @@ for (const width of [1280, 360]) {
 			await page.getByRole('tab', { name: 'TV' }).click();
 			await expect(page.getByText('These settings are for TV only.')).toBeVisible();
 			await expect(heading(page, 'Season packs')).toBeVisible();
-			await expect(page.getByLabel('A season pack, when this share of its episodes is monitored')).toHaveValue('1');
+			await expect(page.getByLabel('A season pack, when at least this much of its season is monitored (%)')).toHaveValue('100');
 			await noSideScroll(page);
 
 			await page.getByRole('button', { name: 'Settings for every type are under All types.' }).click();

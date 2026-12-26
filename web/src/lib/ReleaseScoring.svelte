@@ -19,7 +19,7 @@
 	import { ApiError, get, post, type S } from './api.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 
-	let { kind, scoring = $bindable(), onsave, busy = false }: { kind: 'movie' | 'series'; scoring: Scoring; onsave: () => void; busy?: boolean } = $props();
+	let { kind, scoring = $bindable(), onsave, busy = false, upgrades = 'auto' }: { kind: 'movie' | 'series'; scoring: Scoring; onsave: () => void; busy?: boolean; upgrades?: 'off' | 'ask' | 'auto' } = $props();
 
 	let guides = $state<S['GuidesOut'] | null>(null);
 	let error = $state('');
@@ -212,17 +212,24 @@
 				><span>{tx.scoring_min}</span>
 				<input type="number" class="score" value={scoring.min_score ?? ''} placeholder={String(preset?.min_score ?? 0)} oninput={(e) => (scoring.min_score = e.currentTarget.value === '' ? null : Number(e.currentTarget.value))} /></label
 			>
-			<label class="check"
-				><input type="checkbox" bind:checked={scoring.upgrade_until} />
-				{tx.scoring_upgrade}</label
-			>
-			{#if scoring.upgrade_until}
+			{#if upgrades === 'off'}
+				<label class="check muted" title={tx.scoring_upgrade_needs_upgrades}
+					><input type="checkbox" checked={false} disabled />
+					{tx.scoring_upgrade}</label
+				>
+			{:else}
+				<label class="check"
+					><input type="checkbox" bind:checked={scoring.upgrade_until} />
+					{tx.scoring_upgrade}</label
+				>
+			{/if}
+			{#if scoring.upgrade_until && upgrades !== 'off'}
 				<label class="field"
 					><span>{tx.scoring_until}</span>
 					<input type="number" class="score" value={scoring.until_score ?? ''} placeholder={String(preset?.until_score ?? '')} oninput={(e) => (scoring.until_score = e.currentTarget.value === '' ? null : Number(e.currentTarget.value))} /></label
 				>
 			{/if}
-			{#if !scoring.upgrade_until}<p class="muted small hint">{tx.scoring_upgrade_off_hint}</p>{/if}
+			{#if !scoring.upgrade_until || upgrades === 'off'}<p class="muted small hint">{tx.scoring_upgrade_off_hint}</p>{/if}
 		</div>
 
 		<details>

@@ -236,6 +236,7 @@ class QbittorrentClient(_External):
             save_path=t.get("save_path", ""),
             error=t.get("state") if state == "error" else None,
             eta_seconds=eta if isinstance(eta, int) and 0 <= eta < 8640000 else None,
+            private=bool(t.get("private") or t.get("is_private")),  # (qBittorrent 5+)
         )
 
     async def _all(self) -> list[dict[str, Any]]:
@@ -313,7 +314,7 @@ _FIELDS = [
     "hashString", "name", "status", "percentDone", "metadataPercentComplete", "sizeWhenDone",
     "downloadedEver", "uploadedEver", "rateDownload", "rateUpload", "peersSendingToUs",
     "peersGettingFromUs", "uploadRatio", "secondsSeeding", "downloadDir", "error",
-    "errorString", "eta",
+    "errorString", "eta", "isPrivate",
 ]  # fmt: skip
 
 
@@ -411,6 +412,7 @@ class TransmissionClient(_External):
             save_path=t.get("downloadDir", ""),
             error=t.get("errorString") or None if state == "error" else None,
             eta_seconds=eta if isinstance(eta, int) and eta >= 0 else None,
+            private=bool(t.get("isPrivate")),
         )
 
     async def status(self, refs: list[ClientRef] | None = None) -> list[ClientTorrent]:
@@ -484,7 +486,7 @@ class TransmissionClient(_External):
 _DELUGE_FIELDS = [
     "name", "state", "progress", "total_wanted", "all_time_download", "total_uploaded",
     "download_payload_rate", "upload_payload_rate", "num_seeds", "num_peers", "ratio",
-    "seeding_time", "save_path", "eta", "message", "is_finished",
+    "seeding_time", "save_path", "eta", "message", "is_finished", "private",
 ]  # fmt: skip
 
 
@@ -588,6 +590,7 @@ class DelugeClient(_External):
             save_path=t.get("save_path", ""),
             error=t.get("message") if state == "error" else None,
             eta_seconds=int(eta) if isinstance(eta, int | float) and eta > 0 else None,
+            private=bool(t.get("private")),
         )
 
     async def status(self, refs: list[ClientRef] | None = None) -> list[ClientTorrent]:

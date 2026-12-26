@@ -55,7 +55,7 @@ async def test_config_masks_secrets_and_versions(
     r = await client.get("/system/config")
     assert r.status_code == 200 and r.headers["etag"] == '"v0"'
     assert r.json()["config"]["tmdb"] == {"api_key": None, "language": "en-US",
-                                          "include_adult": False}  # fmt: skip
+                                          "include_adult": False, "region": None}  # fmt: skip
 
     r = await client.patch(
         "/system/config", json={"tmdb": {"api_key": V3_KEY}}, headers={"If-Match": '"v0"'}

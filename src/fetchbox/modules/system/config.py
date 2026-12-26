@@ -36,6 +36,12 @@ class TmdbConfig(BaseModel):
     )
     language: str = Field(default="en-US", pattern=r"^[a-z]{2}(-[A-Z]{2})?$")
     include_adult: bool = False
+    region: str | None = Field(
+        default=None,
+        pattern=r"^[A-Z]{2}$",
+        description="Your country (ISO 3166-1, like GB): Explore's streaming services, "
+        "in cinemas, coming soon and TV schedule are for it; empty: the language's (US)",
+    )
 
 
 class TvdbConfig(BaseModel):
@@ -52,6 +58,9 @@ class TvdbConfig(BaseModel):
 
 # Look for upgrades, until set (the tests written before it was there run with "auto")
 UPGRADES_DEFAULT: Literal["off", "ask", "auto"] = "off"
+# Music: search for a new artist straight away, like movies and TV (it waited for the next
+# scheduled search before; the tests written then still do)
+MUSIC_SEARCH_ON_ADD = True
 
 
 class SearchConfig(BaseModel):
@@ -280,7 +289,7 @@ class RulesConfig(BaseModel):
     )
     movie: KindRules = KindRules()
     series: KindRules = KindRules()
-    music: KindRules = KindRules(search_on_add=False)  # (as adding an artist always was)
+    music: KindRules = Field(default_factory=lambda: KindRules(search_on_add=MUSIC_SEARCH_ON_ADD))
     kinds: dict[str, KindRules] = Field(default={}, description="A plugin's media types")
 
     @field_validator("never")

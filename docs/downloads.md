@@ -67,6 +67,11 @@ engine (Settings > Downloads > Built-in > Edit > **Keep seeding after download**
   **Stop at ratio** (say 1.0: you've uploaded as much as you downloaded) or **after
   minutes**, whichever comes first. Then it's removed, with its files in the download
   folder. Your library's file stays.
+- **Private trackers:** a torrent from a private tracker (one marked private) always seeds
+  until it has shared as much as it downloaded (ratio 1.0) or for 3 days, whichever comes
+  first, even with seeding off. That's those trackers' usual rule, so your account there
+  isn't put at risk. After that, the setting above applies. The built-in engine,
+  qBittorrent (5 or later), Transmission and Deluge all report the flag.
 
 With seeding on and a library on another drive, the file takes up room twice while it
 seeds (the library's copy, and the torrent's). Set a goal to keep that short: with no

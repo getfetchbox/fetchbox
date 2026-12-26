@@ -158,8 +158,11 @@ def tile_fit(gid: int, ids: list[int], clash: set[int]) -> tuple[bool, int, int]
     return (bool(clash & set(ids)), ids.index(gid) if gid in ids else len(ids), len(ids))
 
 
-def region_of(language: str) -> str:
-    """The country in TMDB's language setting ("en-GB": GB), else the US."""
+def region_of(language: str, region: str | None = None) -> str:
+    """The country chosen (Settings > Metadata), else the one in TMDB's language setting
+    ("en-GB": GB), else the US."""
+    if region:
+        return region
     return language.split("-")[1] if "-" in language else "US"
 
 
@@ -276,7 +279,12 @@ class Explore:
         p = self.discovery.provider()
         lang = self.discovery.config.current.tmdb.language
         source = "tmdb" if isinstance(p, TmdbProvider) else "open"
-        return (kind, source, lang)
+        chosen = self.discovery.config.current.tmdb.region  # (none chosen: as before)
+        return (kind, source, lang, chosen) if chosen else (kind, source, lang)
+
+    def _region(self) -> str:
+        tmdb = self.discovery.config.current.tmdb
+        return region_of(tmdb.language, tmdb.region)
 
     def _keep(self, key: tuple[str, ...]) -> float:
         return KEEP_TMDB if key[1] == "tmdb" else KEEP_OPEN[key[0]]
@@ -544,7 +552,7 @@ class Explore:
 
     async def _read_tmdb(self, tmdb: TmdbProvider, kind: Video) -> ExploreOut:
         what = "movie" if kind == "movie" else "tv"
-        region = region_of(self.discovery.config.current.tmdb.language)
+        region = self._region()
         try:
             services = await tmdb.watch_providers(kind, region)
         except MetadataError:
@@ -599,7 +607,7 @@ class Explore:
     # ---- without a key ------------------------------------------------------------------------
 
     async def _read_open(self, p: OpenProvider, kind: Video) -> _Kept:
-        region = region_of(self.discovery.config.current.tmdb.language)
+        region = self._region()
         today = self.today()
         if kind == "movie":
             # First what people are reading about (Wikipedia's most read: quick, needing only

@@ -11658,37 +11658,7 @@ export interface components {
              *     }
              */
             movie: components["schemas"]["KindRules"];
-            /**
-             * @default {
-             *       "album_kinds": [
-             *         "album"
-             *       ],
-             *       "choose_by": [
-             *         "kind",
-             *         "prefer",
-             *         "seeders",
-             *         "indexer",
-             *         "size"
-             *       ],
-             *       "minimum_availability": "released",
-             *       "must": [],
-             *       "never": [],
-             *       "patterns": [],
-             *       "prefer": [],
-             *       "qualities": [],
-             *       "scoring": {
-             *         "custom": [],
-             *         "groups": {},
-             *         "preset": "",
-             *         "scores": {},
-             *         "upgrade_until": false
-             *       },
-             *       "search_on_add": false,
-             *       "series_mode": "all",
-             *       "sizes": {}
-             *     }
-             */
-            music: components["schemas"]["KindRules"];
+            music?: components["schemas"]["KindRules"];
             /**
              * Never
              * @description Everything: releases whose names contain any of these are never taken, for every media type (no exceptions)

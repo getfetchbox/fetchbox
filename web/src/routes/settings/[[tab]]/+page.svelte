@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { localUrl } from '#lib/i18n/links.ts';
 	import { srv } from '#lib/i18n/serverText.ts';
-	import { tx } from '#lib/i18n/index.svelte.ts';
+	import { i18n, tx } from '#lib/i18n/index.svelte.ts';
 	import { ask } from '#lib/dialogs.svelte.ts';
 	import RowMenu from '#lib/RowMenu.svelte';
 	const CLIENT_KINDS: Record<string, string> = $derived({ builtin: tx.ck_builtin, direct: tx.ck_direct, qbittorrent: 'qBittorrent', transmission: 'Transmission', deluge: 'Deluge', sabnzbd: 'SABnzbd', nzbget: 'NZBGet' });
@@ -63,6 +63,7 @@
 		logs: 'system',
 		'api-keys': 'apps',
 		tmdb: 'metadata',
+		country: 'metadata',
 		indexers: 'indexers',
 		'download-clients': 'downloads',
 		library: 'library',
@@ -111,6 +112,7 @@
 		[tx.seeding, 'seeding ratio upload share seed time', '/settings/downloads'],
 		[tx.tmdb_api_key, 'tmdb key posters metadata movie info language', '/settings/metadata'],
 		[tx.tvdb_api_key, 'tvdb anime absolute episodes pin', '/settings/metadata'],
+		[tx.your_country, 'country region streaming services netflix cinemas explore', '/settings/metadata#country'],
 		[tx.media_servers, 'media servers plex jellyfin emby refresh library', '/settings/media-servers'],
 		[tx.watchlists, 'watchlists plex trakt', '/settings/media-servers#watchlist'],
 		[tx.notifications, 'notifications email smtp discord telegram pushover ntfy gotify webhook alerts', '/settings/notifications'],
@@ -157,7 +159,7 @@
 	}
 
 	type Cfg = {
-		tmdb: { api_key: string | null; language: string };
+		tmdb: { api_key: string | null; language: string; region?: string | null };
 		updates?: { check: boolean; auto_install?: boolean; plugins?: Record<string, boolean> };
 		tvdb?: { api_key: string | null; pin: string | null };
 		search: Record<string, unknown>;
@@ -550,6 +552,21 @@
 		act('tvdb', () => patch('/system/config', { tvdb }), key ? tx.tvdb_key_saved : tx.tvdb_key_removed).then(showKeys);
 	};
 
+	// Your country (Explore's streaming services, cinemas and TV schedule): TMDB's watch
+	// regions people most often have, named in the app's language
+	const COUNTRIES = ['AR', 'AT', 'AU', 'BE', 'BR', 'CA', 'CH', 'CL', 'CO', 'CZ', 'DE', 'DK', 'ES', 'FI', 'FR', 'GB', 'GR', 'HK', 'HU', 'ID', 'IE', 'IL', 'IN', 'IT', 'JP', 'KR', 'MX', 'MY', 'NL', 'NO', 'NZ', 'PH', 'PL', 'PT', 'RO', 'RU', 'SE', 'SG', 'TH', 'TR', 'TW', 'UA', 'US', 'VN', 'ZA'];
+	const countryNames = $derived.by(() => {
+		let names: Intl.DisplayNames | null = null;
+		try {
+			names = new Intl.DisplayNames([i18n.lang], { type: 'region' });
+		} catch {
+			/* (an old browser: the codes) */
+		}
+		return COUNTRIES.map((c) => [c, names?.of(c) ?? c] as const).sort((a, b) => a[1].localeCompare(b[1], i18n.lang));
+	});
+	const countryNow = $derived(config?.config.tmdb.region || (config?.config.tmdb.language.split('-')[1] ?? 'US'));
+	const saveCountry = (c: string) => act('country', () => patch('/system/config', { tmdb: { region: c } }), tx.country_saved);
+
 	const test = (kind: 'indexers' | 'download-clients', id: string) =>
 		act(`test-${id}`, async () => {
 			tests[id] = await post<S['TestResult']>(`/${kind}/${id}/test`);
@@ -895,7 +912,7 @@
 												<input bind:value={draft.folder} placeholder={tx.empty_s_own_folder(c.name)} />
 											</label>
 										{/if}
-										<label class="inline-check" title={tx.off_each_torrent_stops_as_soon}>
+										<label class="inline-check" title={`${tx.off_each_torrent_stops_as_soon} ${tx.private_trackers_seed}`}>
 											<input type="checkbox" bind:checked={draft.seed} /> {tx.keep_seeding_after_download}
 										</label>
 										{#if c.kind !== 'builtin'}<button class="primary" disabled={!!busy}>{tx.save}</button>{/if}
@@ -1174,6 +1191,18 @@
 				<button class="primary" disabled={(tvdbKey.trim() === keysNow().tvdb && tvdbPin.trim() === keysNow().pin) || busy === 'tvdb'}>{tx.save}</button>
 			</div>
 		</form>
+		{#if config}
+			<div class="card stack" id="country" style:margin-top="0.75rem">
+				<label class="field country"
+					><span>{tx.your_country}</span>
+					<select value={countryNow} disabled={busy === 'country'} onchange={(e) => saveCountry(e.currentTarget.value)}>
+						{#if !COUNTRIES.includes(countryNow)}<option value={countryNow}>{countryNow}</option>{/if}
+						{#each countryNames as [c, name] (c)}<option value={c}>{name}</option>{/each}
+					</select></label
+				>
+				<p class="muted small hint">{tx.your_country_hint}</p>
+			</div>
+		{/if}
 	</section>
 	</div>
 
