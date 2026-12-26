@@ -2353,6 +2353,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/music/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Band Members
+         * @description A band's members, or the bands a solo artist is in, as MusicBrainz lists them (by
+         *     id: the same request as their links, kept a day). Neither known, or MusicBrainz not
+         *     answering: none (the page shows no row).
+         */
+        get: operations["band_members_api_v1_music_members_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/music/search": {
         parameters: {
             query?: never;
@@ -4980,6 +5002,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/trending/explore/artist/{mbid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Explore Artist
+         * @description A musician's page (their MusicBrainz id: a band's member, a solo artist): their
+         *     music, a row a kind. On TMDB too (by id, through Wikidata): ``person_tmdb_id``, their
+         *     person page is theirs (movies, shows and music), no rows. MusicBrainz not answering: no
+         *     artist.
+         */
+        get: operations["explore_artist_api_v1_trending_explore_artist__mbid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/trending/explore/artist/{mbid}/person": {
         parameters: {
             query?: never;
@@ -5056,9 +5101,9 @@ export interface paths {
         /**
          * Explore Person Music
          * @description The same person in Music (their TMDB id; matched by id through Wikidata, never by
-         *     name): the artist (in the library or not) and their albums, what's in the library first,
-         *     then soundtracks, newest first. None found (or no TMDB key): no artist, no albums.
-         *     Asked after their page (it never waits for this).
+         *     name): the artist (in the library or not) and their music, a row a kind (most played
+         *     songs, albums, soundtracks, EPs, singles, live, compilations). None found (or no TMDB
+         *     key): no artist, no rows. Asked after their page (it never waits for this).
          */
         get: operations["explore_person_music_api_v1_trending_explore_person__person_id__music_get"];
         put?: never;
@@ -6257,6 +6302,26 @@ export interface components {
              */
             title_folder?: string | null;
         };
+        /**
+         * ArtistPageOut
+         * @description A musician's page (their MusicBrainz id): who they are and their music. On TMDB too
+         *     (``person_tmdb_id``): their person page is theirs (movies, shows and music), no rows.
+         */
+        ArtistPageOut: {
+            /** @description The same person in Music (in_library: their title), or none found */
+            artist?: components["schemas"]["TrendingArtist"] | null;
+            /**
+             * Person Tmdb Id
+             * @description The same person on TMDB
+             */
+            person_tmdb_id?: number | null;
+            /**
+             * Rows
+             * @description Their music, a row each: music_songs (most played), music_albums, music_soundtracks, music_eps, music_singles, music_live, music_compilations; in the library: what you have first, then what's wanted; else newest first (undated last)
+             * @default []
+             */
+            rows: components["schemas"]["ShelfRow"][];
+        };
         /** ArtistPersonOut */
         ArtistPersonOut: {
             /**
@@ -6308,6 +6373,36 @@ export interface components {
             schema_revision: string | null;
             /** Size */
             size: number;
+        };
+        /** BandPersonOut */
+        BandPersonOut: {
+            /** Begin Year */
+            begin_year?: number | null;
+            /**
+             * Current
+             * @description Still in it (or MusicBrainz doesn't say they left)
+             */
+            current: boolean;
+            /**
+             * End Year
+             * @description Left: when, where known
+             */
+            end_year?: number | null;
+            /**
+             * In Library
+             * @description Their title, when they're in Music
+             */
+            in_library?: string | null;
+            /** Mbid */
+            mbid: string;
+            /** Name */
+            name: string;
+            /**
+             * Self
+             * @description solo: the artist whose page it is
+             * @default false
+             */
+            self: boolean;
         };
         /** BlockIn */
         BlockIn: {
@@ -9283,6 +9378,20 @@ export interface components {
              */
             where?: ("home" | "friend" | "server") | null;
         };
+        /** MembersOut */
+        MembersOut: {
+            /**
+             * Kind
+             * @description members: a band's; solo: a solo artist (themselves first, then the bands they're in); groups: the bands another kind of artist is in; empty: none known
+             * @enum {string}
+             */
+            kind: "members" | "solo" | "groups" | "";
+            /**
+             * People
+             * @description solo: the artist themselves first (``self``); then still in it, then those who left, the earliest to join first
+             */
+            people: components["schemas"]["BandPersonOut"][];
+        };
         /** MigrateApplyIn */
         MigrateApplyIn: {
             /**
@@ -10159,11 +10268,11 @@ export interface components {
             /** @description The same person in Music (in_library: their title), or none found */
             artist?: components["schemas"]["TrendingArtist"] | null;
             /**
-             * Items
-             * @description Their albums: what's in the library first, soundtracks, newest first (undated last)
+             * Rows
+             * @description Their music, a row each: music_songs (most played), music_albums, music_soundtracks, music_eps, music_singles, music_live, music_compilations; in the library: what you have first, then what's wanted; else newest first (undated last)
              * @default []
              */
-            items: components["schemas"]["ShelfItem"][];
+            rows: components["schemas"]["ShelfRow"][];
         };
         /**
          * PersonOut
@@ -12392,6 +12501,8 @@ export interface components {
             overview: string;
             /** Poster Url */
             poster_url?: string | null;
+            /** @description Music: a song to add on its own */
+            song?: components["schemas"]["TrendingSong"] | null;
             /**
              * Title Id
              * @description Already in the library: its title
@@ -13531,6 +13642,19 @@ export interface components {
              * @enum {string}
              */
             window: "day" | "week";
+        };
+        /**
+         * TrendingSong
+         * @description A song to add on its own (found on MusicBrainz by its name and artist, as Add's
+         *     search finds one).
+         */
+        TrendingSong: {
+            /** Artist */
+            artist: string;
+            /** Isrc */
+            isrc?: string | null;
+            /** Name */
+            name: string;
         };
         /** TryIn */
         TryIn: {
@@ -20360,6 +20484,38 @@ export interface operations {
             };
         };
     };
+    band_members_api_v1_music_members_get: {
+        parameters: {
+            query: {
+                /** @description MusicBrainz artist id */
+                artist: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MembersOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     search_artists_api_v1_music_search_get: {
         parameters: {
             query: {
@@ -26546,6 +26702,44 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ExploreOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    explore_artist_api_v1_trending_explore_artist__mbid__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mbid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistPageOut"];
+                };
+            };
+            /** @description MusicBrainz has no such artist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

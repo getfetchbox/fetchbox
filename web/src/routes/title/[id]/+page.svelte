@@ -30,6 +30,7 @@
 	import Blurb from '#lib/Blurb.svelte';
 	import { addInBackground, follow, forAWhile } from '#lib/addInBackground.ts';
 	import CastList from '#lib/CastList.svelte';
+	import BandPeople from '#lib/BandPeople.svelte';
 	import Related, { type RelatedPick } from '#lib/Related.svelte';
 	import Slides, { type Slide } from '#lib/Slides.svelte';
 	import TrailerViewer, { youtubeId } from '#lib/TrailerViewer.svelte';
@@ -1860,6 +1861,8 @@
 			<h2>{tx.cast}</h2>
 			<CastList cast={extra.cast} />
 		{/if}
+		<!-- an artist's members (a band's), or the bands they're in: where a film's cast is -->
+		{#if title.kind === 'music' && title.mbid && !title.gone}<BandPeople mbid={title.mbid} />{/if}
 		<!-- related: a movie's after its cast; a show's, an artist's, a plugin kind's after its
 		     own list (seasons, albums, issues), below -->
 		{#if title.kind === 'movie'}

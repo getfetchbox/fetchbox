@@ -26,7 +26,12 @@ from typing import TYPE_CHECKING, Any
 import structlog
 from pydantic import BaseModel, Field
 
-from fetchbox.modules.trending.schemas import TrendingAlbum, TrendingArtist, TrendingHit
+from fetchbox.modules.trending.schemas import (
+    TrendingAlbum,
+    TrendingArtist,
+    TrendingHit,
+    TrendingSong,
+)
 from fetchbox.providers.metadata.deezer import ChartAlbum, Deezer, DeezerError, plain
 from fetchbox.providers.metadata.listenbrainz import ListenBrainz, ListenBrainzError
 
@@ -74,6 +79,7 @@ class ShelfItem(BaseModel):
         None, description="Music: the album to add (no mbid: found by its name and artist)"
     )
     hit: TrendingHit | None = Field(None, description="A plugin's kind: its search result")
+    song: TrendingSong | None = Field(None, description="Music: a song to add on its own")
 
 
 class ShelfRow(BaseModel):

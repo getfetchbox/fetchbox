@@ -108,6 +108,32 @@ def _artist(x: dict[str, Any]) -> Artist:
                   big=_picture(x, "picture_xl") or _picture(x, "picture_big"))  # fmt: skip
 
 
+def _songs(rows: list[dict[str, Any]], most: int) -> list[Song]:
+    """Songs as released (not a live take, a karaoke one), one of each (a remaster: the
+    same song), in the order given."""
+    out: list[Song] = []
+    seen: set[str] = set()
+    for x in rows:
+        artist = str((x.get("artist") or {}).get("name") or "")
+        title = plain(str(x.get("title_short") or x.get("title") or ""))
+        version = str(x.get("title_version") or "")
+        if not artist or not title or re.search(r"live|karaoke|instrumental", version, re.I):
+            continue
+        k = _key(artist, title)
+        if k in seen:
+            continue
+        seen.add(k)
+        album = x.get("album") or {}
+        out.append(Song(
+            title=title, artist=artist, album=plain(str(album.get("title") or "")),
+            isrc=x.get("isrc") or None, cover=_picture(album, "cover_medium"),
+            seconds=int(x["duration"]) if x.get("duration") else None,
+        ))  # fmt: skip
+        if len(out) >= most:
+            break
+    return out
+
+
 class Deezer:
     # tests: a fake Deezer for every client, so none reaches the internet
     default_transport: ClassVar[httpx.AsyncBaseTransport | None] = None
@@ -171,28 +197,9 @@ class Deezer:
             self._search("album", query, records * 2),
             self._search("artist", query, artists),
         )
-        out_songs: list[Song] = []
-        seen: set[str] = set()
-        for x in t:
-            artist = str((x.get("artist") or {}).get("name") or "")
-            title = plain(str(x.get("title_short") or x.get("title") or ""))
-            version = str(x.get("title_version") or "")
-            if not artist or not title or re.search(r"live|karaoke|instrumental", version, re.I):
-                continue  # (a live take, a karaoke one: not the song as released)
-            k = _key(artist, title)
-            if k in seen:
-                continue
-            seen.add(k)
-            album = x.get("album") or {}
-            out_songs.append(Song(
-                title=title, artist=artist, album=plain(str(album.get("title") or "")),
-                isrc=x.get("isrc") or None, cover=_picture(album, "cover_medium"),
-                seconds=int(x["duration"]) if x.get("duration") else None,
-            ))  # fmt: skip
-            if len(out_songs) >= songs:
-                break
+        out_songs = _songs(t, songs)
         out_records: list[Record] = []
-        seen = set()
+        seen: set[str] = set()
         for x in a:
             artist = str((x.get("artist") or {}).get("name") or "")
             title = plain(str(x.get("title") or ""))
@@ -207,6 +214,10 @@ class Deezer:
             if len(out_records) >= records:
                 break
         return out_songs, out_records, [_artist(x) for x in r if x.get("name")]
+
+    async def top_songs(self, artist: int, limit: int = 20) -> list[Song]:
+        """An artist's most played songs (their Deezer id), most played first."""
+        return _songs(await self._list(f"/artist/{int(artist)}/top", {"limit": limit * 2}), limit)
 
     async def artists(self, query: str, limit: int = 25) -> list[Artist]:
         """Artists for ``query``, most popular first."""

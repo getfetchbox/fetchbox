@@ -51,6 +51,7 @@
 	import OtherDownload, { type OtherPick } from '#lib/OtherDownload.svelte';
 	import ChooseTitle, { type ChoosePick } from '#lib/ChooseTitle.svelte';
 	import CastList from '#lib/CastList.svelte';
+	import BandPeople from '#lib/BandPeople.svelte';
 	import { artistPhoto, loadArtistPhotos, takeArtistPhotos } from '#lib/artistPhotos.svelte.ts';
 	import { sameSearch } from '#lib/sameSearch.ts';
 	import ExploreRows from '#lib/ExploreRows.svelte';
@@ -124,9 +125,12 @@
 	// ?person=<TMDB id> (a title's cast or crew): that person's page, their movies and shows
 	// to add from, in Trending's place
 	const personId = $derived(embedded ? null : Number(page.url.searchParams.get('person')) || null);
+	// ?artist=<MusicBrainz id> (a band's member, a solo artist): that musician's page, their
+	// music (on TMDB too: their person page; in the library: their page there)
+	const artistId = $derived(embedded || personId ? null : /^[0-9a-f-]{36}$/.exec(page.url.searchParams.get('artist') ?? '')?.[0] ?? null);
 	$effect(() => {
-		if (!personId) return;
-		// (a face in Add's dialog's cast: the dialog closes)
+		if (!personId && !artistId) return;
+		// (a face in Add's dialog's cast or members: the dialog closes)
 		untrack(() => {
 			if (dialog?.open) dialog.close();
 			pending = null;
@@ -766,7 +770,9 @@
 		findError = '';
 	}
 	// a Trending card or an indexer result with a title: Add's usual dialog
-	function pickTitle(i: { summary?: S['TitleSummary'] | null; artist?: S['TrendingArtist'] | null; album?: S['TrendingAlbum'] | null; episode?: string | null; cover?: string | null }) {
+	function pickTitle(i: { summary?: S['TitleSummary'] | null; artist?: S['TrendingArtist'] | null; album?: S['TrendingAlbum'] | null; song?: S['TrendingSong'] | null; episode?: string | null; cover?: string | null }) {
+		// a song on its own (a musician's most played): that song, as Add's search finds one
+		if (i.song) return askRelease({ what: 'song', name: i.song.name, artist: i.song.artist, cover: i.cover ?? null, find: { title: i.song.name, artist: i.song.artist, ...(i.song.isrc ? { isrc: i.song.isrc } : {}) } });
 		// an album (or single): that, not all of the artist's music
 		if (i.artist && i.album?.mbid)
 			askRelease({ what: 'album', name: i.album.name, artist: i.artist.name, cover: `https://coverartarchive.org/release-group/${i.album.mbid}/front-250`, find: { mbid: i.album.mbid } });
@@ -1069,6 +1075,8 @@
 					<CastList {cast} onopen={(href) => void mh.leave(href)} />
 				</div>
 			{/if}
+			<!-- an artist's members (a band's), or the bands they're in -->
+			{#if pending.kind === 'music' && !pending.release && pending.a.mbid}<BandPeople mbid={pending.a.mbid} as="small" onopen={(href) => void mh.leave(href)} />{/if}
 
 			<div class="settings stack">
 			<details class="change">
@@ -1245,7 +1253,12 @@
 	{@render addDialog()}
 {:else}
 <main>
-	{#if personId}
+	{#if artistId}
+		<!-- a musician's page (from a band's members): their header and music -->
+		{#key artistId}
+			<ExploreRows kind="music" artist={artistId} statusOf={statusHere} onpick={pickTitle} onunavailable={() => {}} />
+		{/key}
+	{:else if personId}
 		<!-- someone's page (from a cast): their header and rows; a card opens Add's dialog -->
 		{#key personId}
 			<ExploreRows
@@ -1545,7 +1558,7 @@
 	{@render addDialog()}
 	{/if}
 	{/if}
-	{#if personId}{@render addDialog()}{/if}
+	{#if personId || artistId}{@render addDialog()}{/if}
 </main>
 {/if}
 

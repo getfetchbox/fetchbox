@@ -11,6 +11,7 @@ const film = (tmdb_id: number, name: string, extra: Record<string, unknown> = {}
 	kind: 'movie', tmdb_id, name, original_name: null, original_language: null, year: 2024, released: '2024-06-01', overview: '', poster_url: null,
 	rating: null, votes: null, animation: null, backdrop_url: null, genre_ids: [], title_id: null, has_trailer: false, part: null, ...extra
 });
+const mrow = (key: string, items: unknown[]) => ({ key, name: '', because: '', watched: false, items });
 const row = (key: string, items: unknown[]) => ({ key, service: '', service_logo: null, because: '', watched: false, items });
 const person = (known_for: string, rows: unknown[]) => ({
 	available: true, source: 'tmdb', region: '', hero: [], genres: [], moods: [], rows,
@@ -64,12 +65,12 @@ const names = (page: Page) => page.locator('.row-wrap .row-name').allInnerTexts(
 const card = (page: Page, name: string) => page.locator(`.track .card[aria-label="${name}"]`);
 
 test("a composer's albums: after the library's row, square, each opens Add's dialog for it", async ({ page }) => {
-	const asked = await start(page, 'Sound', { artist: artist(null), items: [album(1, 'Score One', null), album(2, 'Score Two', null)] });
+	const asked = await start(page, 'Sound', { artist: artist(null), rows: [mrow('music_soundtracks', [album(1, 'Score One', null), album(2, 'Score Two', null)])] });
 	await page.goto('/add?person=947');
-	await expect(page.getByRole('heading', { level: 3, name: /^Albums/ })).toBeVisible();
+	await expect(page.getByRole('heading', { level: 3, name: /^Soundtracks/ })).toBeVisible();
 	const n = await names(page);
 	expect([n[0], n[2], n[3]]).toEqual(['In your library', 'Music', 'Acting']);
-	expect(n[1]).toContain('Albums');
+	expect(n[1]).toContain('Soundtracks');
 	const albums = page.locator('.row-wrap.square');
 	await expect(albums.locator('.card')).toHaveCount(2);
 	// square covers (the movie rows' stay tall)
@@ -82,22 +83,22 @@ test("a composer's albums: after the library's row, square, each opens Add's dia
 });
 
 test('Add artist: Add\'s dialog for them', async ({ page }) => {
-	await start(page, 'Sound', { artist: artist(null), items: [album(1, 'Score One', null)] });
+	await start(page, 'Sound', { artist: artist(null), rows: [mrow('music_soundtracks', [album(1, 'Score One', null)])] });
 	await page.goto('/add?person=947');
 	await page.getByRole('button', { name: 'Add artist' }).click();
 	await expect(page.locator('dialog[open]')).toContainText('Hans Zimmer');
 });
 
-test('in your Music: the row links to their page; each album its own status; a card opens their page', async ({ page }) => {
-	await start(page, 'Acting', { artist: artist('t-zim'), items: [album(1, 'Had Score', 't-zim'), album(2, 'Wanted Score', 't-zim')] }, {
+test('in the library: the first row links to their page; each album its own status; a card opens their page', async ({ page }) => {
+	await start(page, 'Acting', { artist: artist('t-zim'), rows: [mrow('music_soundtracks', [album(1, 'Had Score', 't-zim'), album(2, 'Wanted Score', 't-zim')])] }, {
 		'titles/t-zim/albums': [own(1, 'Had Score', 'acquired'), own(2, 'Wanted Score', 'missing')],
 		titles: { items: [libraryTitle], next_cursor: null },
 		'titles/t-zim': libraryTitle
 	});
 	await page.goto('/add?person=947');
-	await expect(page.getByRole('heading', { level: 3, name: /In your Music/ })).toBeVisible();
+	await expect(page.getByRole('heading', { level: 3, name: /Soundtracks/ })).toBeVisible();
 	// in the library: at the top (after the library's row), whatever they're known for
-	expect((await names(page))[1]).toContain('In your Music');
+	expect((await names(page))[1]).toContain('Soundtracks');
 	await expect(page.getByRole('link', { name: 'Their page in Music' })).toHaveAttribute('href', '/title/t-zim');
 	await expect(page.getByRole('button', { name: 'Add artist' })).toHaveCount(0);
 	await expect(card(page, 'Had Score').locator('.chip.acquired')).toHaveCount(1);
@@ -107,14 +108,14 @@ test('in your Music: the row links to their page; each album its own status; a c
 });
 
 test('an actor who also sings: their albums after their movies and shows', async ({ page }) => {
-	await start(page, 'Acting', { artist: artist(null), items: [album(1, 'Songs', null)] });
+	await start(page, 'Acting', { artist: artist(null), rows: [mrow('music_albums', [album(1, 'Songs', null)])] });
 	await page.goto('/add?person=947');
 	await expect(page.getByRole('heading', { level: 3, name: /^Albums/ })).toBeVisible();
 	expect((await names(page)).at(-1)).toContain('Albums');
 });
 
 test('none found, or the lookup failing: the page as before', async ({ page }) => {
-	await start(page, 'Sound', { artist: null, items: [] });
+	await start(page, 'Sound', { artist: null, rows: [] });
 	await page.goto('/add?person=947');
 	await expect(page.getByRole('heading', { level: 3, name: 'Acting' })).toBeVisible();
 	await page.waitForTimeout(300);

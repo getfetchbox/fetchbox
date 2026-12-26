@@ -1089,6 +1089,45 @@
     "title": "ArtistIn",
     "type": "object"
    },
+   "ArtistPageOut": {
+    "description": "A musician's page (their MusicBrainz id): who they are and their music. On TMDB too\n(``person_tmdb_id``): their person page is theirs (movies, shows and music), no rows.",
+    "properties": {
+     "artist": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TrendingArtist"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The same person in Music (in_library: their title), or none found"
+     },
+     "person_tmdb_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The same person on TMDB",
+      "title": "Person Tmdb Id"
+     },
+     "rows": {
+      "default": [],
+      "description": "Their music, a row each: music_songs (most played), music_albums, music_soundtracks, music_eps, music_singles, music_live, music_compilations; in the library: what you have first, then what's wanted; else newest first (undated last)",
+      "items": {
+       "$ref": "#/components/schemas/ShelfRow"
+      },
+      "title": "Rows",
+      "type": "array"
+     }
+    },
+    "title": "ArtistPageOut",
+    "type": "object"
+   },
    "ArtistPersonOut": {
     "properties": {
      "name": {
@@ -1195,6 +1234,71 @@
      "includes_secrets_key"
     ],
     "title": "BackupOut",
+    "type": "object"
+   },
+   "BandPersonOut": {
+    "properties": {
+     "begin_year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Begin Year"
+     },
+     "current": {
+      "description": "Still in it (or MusicBrainz doesn't say they left)",
+      "title": "Current",
+      "type": "boolean"
+     },
+     "end_year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Left: when, where known",
+      "title": "End Year"
+     },
+     "in_library": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Their title, when they're in Music",
+      "title": "In Library"
+     },
+     "mbid": {
+      "title": "Mbid",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "self": {
+      "default": false,
+      "description": "solo: the artist whose page it is",
+      "title": "Self",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "mbid",
+     "name",
+     "current"
+    ],
+    "title": "BandPersonOut",
     "type": "object"
    },
    "BlockIn": {
@@ -8422,6 +8526,35 @@
     "title": "MediaUser",
     "type": "object"
    },
+   "MembersOut": {
+    "properties": {
+     "kind": {
+      "description": "members: a band's; solo: a solo artist (themselves first, then the bands they're in); groups: the bands another kind of artist is in; empty: none known",
+      "enum": [
+       "members",
+       "solo",
+       "groups",
+       ""
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "people": {
+      "description": "solo: the artist themselves first (``self``); then still in it, then those who left, the earliest to join first",
+      "items": {
+       "$ref": "#/components/schemas/BandPersonOut"
+      },
+      "title": "People",
+      "type": "array"
+     }
+    },
+    "required": [
+     "kind",
+     "people"
+    ],
+    "title": "MembersOut",
+    "type": "object"
+   },
    "MigrateApplyIn": {
     "properties": {
      "api_key": {
@@ -10520,13 +10653,13 @@
       ],
       "description": "The same person in Music (in_library: their title), or none found"
      },
-     "items": {
+     "rows": {
       "default": [],
-      "description": "Their albums: what's in the library first, soundtracks, newest first (undated last)",
+      "description": "Their music, a row each: music_songs (most played), music_albums, music_soundtracks, music_eps, music_singles, music_live, music_compilations; in the library: what you have first, then what's wanted; else newest first (undated last)",
       "items": {
-       "$ref": "#/components/schemas/ShelfItem"
+       "$ref": "#/components/schemas/ShelfRow"
       },
-      "title": "Items",
+      "title": "Rows",
       "type": "array"
      }
     },
@@ -15622,6 +15755,17 @@
       ],
       "title": "Poster Url"
      },
+     "song": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TrendingSong"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Music: a song to add on its own"
+     },
      "title_id": {
       "anyOf": [
        {
@@ -18416,6 +18560,36 @@
      "items"
     ],
     "title": "TrendingOut",
+    "type": "object"
+   },
+   "TrendingSong": {
+    "description": "A song to add on its own (found on MusicBrainz by its name and artist, as Add's\nsearch finds one).",
+    "properties": {
+     "artist": {
+      "title": "Artist",
+      "type": "string"
+     },
+     "isrc": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Isrc"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "artist"
+    ],
+    "title": "TrendingSong",
     "type": "object"
    },
    "TryIn": {
@@ -30815,6 +30989,63 @@
     ]
    }
   },
+  "/api/v1/music/members": {
+   "get": {
+    "description": "A band's members, or the bands a solo artist is in, as MusicBrainz lists them (by\nid: the same request as their links, kept a day). Neither known, or MusicBrainz not\nanswering: none (the page shows no row).",
+    "operationId": "band_members_api_v1_music_members_get",
+    "parameters": [
+     {
+      "description": "MusicBrainz artist id",
+      "in": "query",
+      "name": "artist",
+      "required": true,
+      "schema": {
+       "description": "MusicBrainz artist id",
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+       "title": "Artist",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MembersOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Band Members",
+    "tags": [
+     "music"
+    ]
+   }
+  },
   "/api/v1/music/search": {
    "get": {
     "description": "Find an artist on MusicBrainz.",
@@ -41603,6 +41834,64 @@
     ]
    }
   },
+  "/api/v1/trending/explore/artist/{mbid}": {
+   "get": {
+    "description": "A musician's page (their MusicBrainz id: a band's member, a solo artist): their\nmusic, a row a kind. On TMDB too (by id, through Wikidata): ``person_tmdb_id``, their\nperson page is theirs (movies, shows and music), no rows. MusicBrainz not answering: no\nartist.",
+    "operationId": "explore_artist_api_v1_trending_explore_artist__mbid__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "mbid",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+       "title": "Mbid",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ArtistPageOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "description": "MusicBrainz has no such artist"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Explore Artist",
+    "tags": [
+     "trending"
+    ]
+   }
+  },
   "/api/v1/trending/explore/artist/{mbid}/person": {
    "get": {
     "description": "The same person on TMDB as a Music artist (their MusicBrainz id; by id, through the\nWikidata item MusicBrainz links them to): their page of movies and shows. None found\n(or no TMDB key): tmdb_id null.",
@@ -41826,7 +42115,7 @@
   },
   "/api/v1/trending/explore/person/{person_id}/music": {
    "get": {
-    "description": "The same person in Music (their TMDB id; matched by id through Wikidata, never by\nname): the artist (in the library or not) and their albums, what's in the library first,\nthen soundtracks, newest first. None found (or no TMDB key): no artist, no albums.\nAsked after their page (it never waits for this).",
+    "description": "The same person in Music (their TMDB id; matched by id through Wikidata, never by\nname): the artist (in the library or not) and their music, a row a kind (most played\nsongs, albums, soundtracks, EPs, singles, live, compilations). None found (or no TMDB\nkey): no artist, no rows. Asked after their page (it never waits for this).",
     "operationId": "explore_person_music_api_v1_trending_explore_person__person_id__music_get",
     "parameters": [
      {

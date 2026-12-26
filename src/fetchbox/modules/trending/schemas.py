@@ -27,6 +27,15 @@ class TrendingAlbum(BaseModel):
     deezer_id: int | None = Field(None, description="Deezer's id for it (its charts')")
 
 
+class TrendingSong(BaseModel):
+    """A song to add on its own (found on MusicBrainz by its name and artist, as Add's
+    search finds one)."""
+
+    name: str
+    artist: str
+    isrc: str | None = None
+
+
 class TrendingHit(BaseModel):
     """A plugin kind's title, as its search gives it (Add for that kind takes it)."""
 
