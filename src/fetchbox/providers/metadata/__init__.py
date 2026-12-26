@@ -71,7 +71,9 @@ class CastMember(BaseModel):
     photo_url: str | None = None
     tmdb_id: int | None = None
     imdb_id: str | None = None  # nm…: their IMDb page
-    job: str | None = None  # crew, listed first: "director" (a movie's), "creator" (a show's)
+    # crew, after the cast: "director", "creator" (a show's), "writer", "composer",
+    # "cinematography", "editor"; one who also acts keeps their place in the cast
+    job: str | None = None
 
 
 class PersonHit(BaseModel):

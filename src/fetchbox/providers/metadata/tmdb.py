@@ -110,7 +110,11 @@ def _release_dates(block: Any) -> dict[int, date]:
 
 
 PROFILE_URL = "https://image.tmdb.org/t/p/w185"
-MAX_CREW = 3  # a title's directors or creators shown with its cast
+MAX_CREW = 3  # a title's directors or creators shown after its cast
+PER_JOB = 2  # then its other main crew, in this order, up to this many each
+OTHER_CREW = {"Screenplay": "writer", "Writer": "writer", "Teleplay": "writer",
+              "Original Music Composer": "composer", "Director of Photography": "cinematography",
+              "Editor": "editor"}  # fmt: skip
 # a person's page: the crew jobs it lists, and the parts and shows that aren't acting
 CREW_ROLES: dict[Any, Literal["directing", "creator"]] = {
     "Director": "directing",
@@ -129,26 +133,36 @@ def _extras(r: dict[str, Any], certification: str | None) -> dict[str, Any]:
         return {"name": c["name"], "photo_url": f"{PROFILE_URL}{photo}" if photo else None,
                 "tmdb_id": c["id"] if isinstance(c.get("id"), int) else None, **more}  # fmt: skip
 
-    # who made it first (a movie's directors, a show's creators), then the first-billed cast;
-    # one who's both is listed once, as the crew, with their part
-    crew = [
-        person(c, job="director")
-        for c in (r.get("credits") or {}).get("crew") or []
-        if isinstance(c, dict) and c.get("name") and c.get("job") == "Director"
-    ]
-    crew += [person(c, job="creator") for c in r.get("created_by") or []
-             if isinstance(c, dict) and c.get("name")]  # fmt: skip
-    crew = list({(c["tmdb_id"] or c["name"]): c for c in crew}.values())[:MAX_CREW]
-    ids = {c["tmdb_id"] for c in crew if c["tmdb_id"] is not None}
-    cast = list(crew)
+    # the first-billed cast, then who made it: a movie's directors, a show's creators, then
+    # the other main crew (writers, composer, cinematographer, editor); one who also acts
+    # is listed once, with the cast, labelled with their job too
+    seen: set[Any] = set()
+
+    def once(people: list[dict[str, Any]], most: int) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for c in people:
+            if (key := c["tmdb_id"] or c["name"]) not in seen and len(out) < most:
+                seen.add(key)
+                out.append(c)
+        return out
+
+    credits = [c for c in (r.get("credits") or {}).get("crew") or []
+               if isinstance(c, dict) and c.get("name")]  # fmt: skip
+    crew = once([person(c, job="director") for c in credits if c.get("job") == "Director"]
+                + [person(c, job="creator") for c in r.get("created_by") or []
+                   if isinstance(c, dict) and c.get("name")], MAX_CREW)  # fmt: skip
+    for job in dict.fromkeys(OTHER_CREW.values()):
+        crew += once([person(c, job=job) for c in credits
+                      if OTHER_CREW.get(c.get("job") or "") == job], PER_JOB)  # fmt: skip
+    jobs = {c["tmdb_id"]: c for c in crew if c["tmdb_id"] is not None}
+    cast: list[dict[str, Any]] = []
     for c in ((r.get("credits") or {}).get("cast") or [])[:12]:
         if isinstance(c, dict) and c.get("name"):
-            if c.get("id") in ids:
-                next(x for x in crew if x["tmdb_id"] == c["id"])["character"] = (
-                    c.get("character") or None
-                )
-                continue
-            cast.append(person(c, character=c.get("character") or None))
+            them = person(c, character=c.get("character") or None)
+            if c.get("id") in jobs:
+                them["job"] = jobs.pop(c["id"])["job"]
+            cast.append(them)
+    cast += [c for c in crew if c["tmdb_id"] is None or c["tmdb_id"] in jobs]
     trailers = _videos(r.get("videos"))
     votes = r.get("vote_count")
     return {

@@ -293,32 +293,41 @@ def test_one_trailer_without_a_list_is_its_list() -> None:
     assert MovieDetail(tmdb_id=1, name="x").trailers == []
 
 
-def test_who_made_it_comes_first_in_the_cast() -> None:
-    """A movie's directors and a show's creators lead its cast, labelled; one who also acts
-    in it is listed once, with their part; the other crew isn't listed."""
-    from fetchbox.providers.metadata.tmdb import MAX_CREW, _extras
+def test_the_cast_comes_first_then_who_made_it() -> None:
+    """The first-billed cast, then a movie's directors or a show's creators, then the other
+    main crew (writers, composer, cinematographer, editor), labelled; one who also acts is
+    listed once, in the cast, with their job; producers and the like aren't listed."""
+    from fetchbox.providers.metadata.tmdb import MAX_CREW, PER_JOB, _extras
 
     movie = {"credits": {
         "crew": [{"id": 9, "name": "Clint Eastwood", "job": "Director"},
                  {"id": 9, "name": "Clint Eastwood", "job": "Director"},  # (twice: once)
                  {"id": 8, "name": "A Producer", "job": "Producer"},
-                 {"id": 7, "name": "Co Director", "job": "Director", "profile_path": "/c.jpg"}],
+                 {"id": 6, "name": "Lennie Niehaus", "job": "Original Music Composer"},
+                 {"id": 5, "name": "David Peoples", "job": "Screenplay"},
+                 {"id": 7, "name": "Co Director", "job": "Director", "profile_path": "/c.jpg"},
+                 {"id": 7, "name": "Co Director", "job": "Writer"}],  # (one job: the first)
         "cast": [{"id": 1, "name": "Gene Hackman", "character": "Little Bill"},
                  {"id": 9, "name": "Clint Eastwood", "character": "William Munny"}],
     }}  # fmt: skip
     cast = _extras(movie, None)["cast"]
     assert [(c["name"], c.get("job"), c.get("character")) for c in cast] == [
-        ("Clint Eastwood", "director", "William Munny"), ("Co Director", "director", None),
-        ("Gene Hackman", None, "Little Bill")]  # fmt: skip
-    assert cast[1]["photo_url"].endswith("/w185/c.jpg") and cast[0]["tmdb_id"] == 9
+        ("Gene Hackman", None, "Little Bill"), ("Clint Eastwood", "director", "William Munny"),
+        ("Co Director", "director", None), ("David Peoples", "writer", None),
+        ("Lennie Niehaus", "composer", None)]  # fmt: skip
+    assert cast[2]["photo_url"].endswith("/w185/c.jpg") and cast[1]["tmdb_id"] == 9
     show = {"created_by": [{"id": 5, "name": "Dan Erickson"}, {"name": "No Id"}],
             "credits": {"cast": [{"id": 2, "name": "Adam Scott",
                                   "character": "Mark"}]}}  # fmt: skip
     assert [(c["name"], c.get("job")) for c in _extras(show, None)["cast"]] == [
-        ("Dan Erickson", "creator"), ("No Id", "creator"), ("Adam Scott", None)]  # fmt: skip
+        ("Adam Scott", None), ("Dan Erickson", "creator"), ("No Id", "creator")]  # fmt: skip
     many = {"credits": {"crew": [{"id": n, "name": f"D{n}", "job": "Director"}
-                                 for n in range(10)]}}  # fmt: skip
-    assert len(_extras(many, None)["cast"]) == MAX_CREW
+                                 for n in range(10)]
+                        + [{"id": 100 + n, "name": f"E{n}", "job": "Editor"}
+                           for n in range(10)]}}  # fmt: skip
+    assert [c["job"] for c in _extras(many, None)["cast"]] == (
+        ["director"] * MAX_CREW + ["editor"] * PER_JOB
+    )
 
 
 async def test_a_persons_movies_and_shows() -> None:

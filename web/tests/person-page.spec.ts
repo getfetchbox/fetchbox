@@ -104,16 +104,17 @@ test("a show's card opens Add's dialog for the show; a face there opens their pa
 	await expect(dialog).toContainText('A Show');
 	expect(asked).toContain('series/2');
 	expect(asked).not.toContain('movies/2');
-	// its creator first, labelled; their face opens their page in Fetchbox
+	// its cast first, then its creator, labelled; their face opens their page in Fetchbox
 	const faces = dialog.locator('.cast .person');
-	await expect(faces.nth(0)).toContainText('Dee Rector');
-	await expect(faces.nth(0)).toContainText('Creator');
-	await expect(faces.nth(0)).toHaveAttribute('href', '/add?person=9');
-	await expect(faces.nth(0)).not.toHaveAttribute('target', '_blank');
+	await expect(faces.nth(0)).toContainText('Ann Actor');
+	await expect(faces.nth(2)).toContainText('Dee Rector');
+	await expect(faces.nth(2)).toContainText('Creator');
+	await expect(faces.nth(2)).toHaveAttribute('href', '/add?person=9');
+	await expect(faces.nth(2)).not.toHaveAttribute('target', '_blank');
 	// someone without a TMDB id: their IMDb page, as before
-	await expect(faces.nth(2)).toHaveAttribute('href', 'https://www.imdb.com/name/nm0000002/');
-	await expect(faces.nth(2)).toHaveAttribute('target', '_blank');
-	await faces.nth(0).click();
+	await expect(faces.nth(1)).toHaveAttribute('href', 'https://www.imdb.com/name/nm0000002/');
+	await expect(faces.nth(1)).toHaveAttribute('target', '_blank');
+	await faces.nth(2).click();
 	await expect(page).toHaveURL(/\/add\?person=9$/);
 	await expect(page.getByRole('heading', { level: 1, name: 'Dee Rector' })).toBeVisible();
 	await expect(page.locator('dialog[open]')).toHaveCount(0);

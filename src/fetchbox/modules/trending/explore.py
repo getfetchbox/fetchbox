@@ -463,6 +463,8 @@ class Explore:
         items = [*out.hero, *(i for r in out.rows for i in r.items)]
         for i in items:
             i.title_id = owned[i.kind].get(i.tmdb_id)
+        for r in out.rows:  # (each list: what's in the library first, else newest first)
+            r.items.sort(key=lambda i: i.title_id is None)
         mine = {(i.kind, i.tmdb_id): i for i in items if i.title_id}
         if mine:
             had = sorted(mine.values(), key=_newest)

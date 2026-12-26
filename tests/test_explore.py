@@ -605,8 +605,8 @@ class PeopleTmdb(FakeTmdb):
 
 async def test_a_persons_page() -> None:
     """Someone's rows: in the library first (when anything is), then what they're known for,
-    movies and shows together, newest first; the banner their best known (not a guest part);
-    kept a while; the library marked each time."""
+    movies and shows together, what's in the library first in each, then newest first; the
+    banner their best known (not a guest part); kept a while; the library marked each time."""
     tmdb = PeopleTmdb()
     e = explore(tmdb, [title("t1", 1), title("s4", 4, kind="series")])
     out = await e.person(42)
@@ -615,8 +615,8 @@ async def test_a_persons_page() -> None:
     assert [r.key for r in out.rows] == [
         "person_library", "person_acting", "person_directing", "person_creator"]  # fmt: skip
     acting = [(i.kind, i.tmdb_id) for i in rows["person_acting"].items]
-    assert acting == [("movie", 2), ("series", 4), ("series", 1), ("movie", 1), ("movie", 3)]
-    assert rows["person_acting"].items[3].part == "Hero"
+    assert acting == [("series", 4), ("movie", 1), ("movie", 2), ("series", 1), ("movie", 3)]
+    assert rows["person_acting"].items[1].part == "Hero"
     # the movie 1 and the show 1 aren't the same title: only the movie is yours
     assert [(i.kind, i.tmdb_id, i.title_id) for i in rows["person_library"].items] == [
         ("series", 4, "s4"), ("movie", 1, "t1")]  # fmt: skip

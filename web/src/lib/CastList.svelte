@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { tx } from '#lib/i18n/index.svelte.ts';
-	// A title's director or creators, then its cast: a row of faces that scrolls sideways.
+	// A title's cast, then who made it (director or creators first, then writers, composer,
+	// cinematographer, editor): a row of faces that scrolls sideways. One who also acts keeps
+	// their place in the cast, labelled with their job too.
 	// Each opens that person's page in Fetchbox (what else they acted in, directed or made),
 	// with TMDB's data; without it (a cast from Wikidata or TVmaze: no TMDB key) their IMDb
 	// page. The title page and Add's dialog alike.
@@ -14,12 +16,21 @@
 		e.preventDefault();
 		onopen(href);
 	}
-	const jobName = (m: S['CastMember']) => (m.job === 'director' ? tx.cast_director : m.job === 'creator' ? tx.cast_creator : '');
+	const JOBS = ['director', 'creator', 'writer', 'composer', 'cinematography', 'editor'];
+	const jobName = (m: S['CastMember']) =>
+		({ director: tx.cast_director, creator: tx.cast_creator, writer: tx.cast_writer, composer: tx.cast_composer, cinematography: tx.cast_cinematography, editor: tx.cast_editor })[m.job ?? ''] ?? '';
+	// actors first, in billing order; then the crew by job (a list saved before this order too)
+	function crewRank(m: S['CastMember']) {
+		if (!m.job || m.character) return 0;
+		const r = JOBS.indexOf(m.job);
+		return 1 + (r < 0 ? JOBS.length : r);
+	}
+	const people = $derived(cast.map((m, i) => ({ m, i })).sort((a, b) => crewRank(a.m) - crewRank(b.m) || a.i - b.i).map((x) => x.m));
 	const roleOf = (m: S['CastMember']) => [jobName(m), m.character].filter(Boolean).join(' · ');
 </script>
 
 <div class="cast">
-	{#each cast as m, i (i)}
+	{#each people as m, i (i)}
 		{@const inside = !!m.tmdb_id}
 		{@const href = m.tmdb_id ? `/add?person=${m.tmdb_id}` : m.imdb_id ? `https://www.imdb.com/name/${m.imdb_id}/` : null}
 		<svelte:element this={href ? 'a' : 'div'} role={href ? 'link' : undefined} class="person" {href} target={href && !inside ? '_blank' : null} rel={href && !inside ? 'noreferrer' : null} title={!href ? null : inside ? tx.person_works(m.name) : `${m.name} on IMDb`} onclick={inside && href ? (e: MouseEvent) => open(e, href) : null}>
