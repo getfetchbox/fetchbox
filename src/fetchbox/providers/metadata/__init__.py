@@ -90,12 +90,12 @@ class PersonHit(BaseModel):
 
 class PersonCredit(BaseModel):
     """A title someone worked on, and what they did: acted ("character": their part),
-    directed, or created it (a show)."""
+    directed, created it (a show), wrote it, scored it, filmed it or edited it."""
 
     summary: TitleSummary
     backdrop_url: str | None = None
     genre_ids: list[int] = []
-    role: Literal["acting", "directing", "creator"]
+    role: Literal["acting", "directing", "creator", "writing", "music", "cinematography", "editing"]
     character: str | None = None
     popularity: float = 0.0
     episodes: int | None = None  # a show's: in how many of its episodes
@@ -113,6 +113,7 @@ class PersonDetail(BaseModel):
     place_of_birth: str | None = None
     known_for: str | None = None  # TMDB's department: Acting, Directing, Writing…
     imdb_id: str | None = None
+    wikidata_id: str | None = None  # their Wikidata item ("Q76364"): the same person in Music
     credits: list[PersonCredit] = []
 
 

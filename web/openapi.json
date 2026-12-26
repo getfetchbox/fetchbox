@@ -1089,6 +1089,29 @@
     "title": "ArtistIn",
     "type": "object"
    },
+   "ArtistPersonOut": {
+    "properties": {
+     "name": {
+      "default": "",
+      "title": "Name",
+      "type": "string"
+     },
+     "tmdb_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The same person on TMDB, or none found",
+      "title": "Tmdb Id"
+     }
+    },
+    "title": "ArtistPersonOut",
+    "type": "object"
+   },
    "AuthStatus": {
     "properties": {
      "setup_required": {
@@ -10287,6 +10310,18 @@
      "tmdb_id": {
       "title": "Tmdb Id",
       "type": "integer"
+     },
+     "wikidata_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Their Wikidata item (Q76364)",
+      "title": "Wikidata Id"
      }
     },
     "required": [
@@ -10470,6 +10505,32 @@
      "name"
     ],
     "title": "PersonItem",
+    "type": "object"
+   },
+   "PersonMusicOut": {
+    "properties": {
+     "artist": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TrendingArtist"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The same person in Music (in_library: their title), or none found"
+     },
+     "items": {
+      "default": [],
+      "description": "Their albums: what's in the library first, soundtracks, newest first (undated last)",
+      "items": {
+       "$ref": "#/components/schemas/ShelfItem"
+      },
+      "title": "Items",
+      "type": "array"
+     }
+    },
+    "title": "PersonMusicOut",
     "type": "object"
    },
    "PersonOut": {
@@ -41542,6 +41603,61 @@
     ]
    }
   },
+  "/api/v1/trending/explore/artist/{mbid}/person": {
+   "get": {
+    "description": "The same person on TMDB as a Music artist (their MusicBrainz id; by id, through the\nWikidata item MusicBrainz links them to): their page of movies and shows. None found\n(or no TMDB key): tmdb_id null.",
+    "operationId": "explore_artist_person_api_v1_trending_explore_artist__mbid__person_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "mbid",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+       "title": "Mbid",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ArtistPersonOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Explore Artist Person",
+    "tags": [
+     "trending"
+    ]
+   }
+  },
   "/api/v1/trending/explore/genre": {
    "get": {
     "description": "One genre's (or mood's: cozy, funny, ...) most popular movies or shows, for its tile\n(without a TMDB key: this week's shows, or the films read, of that genre or mood).",
@@ -41703,6 +41819,61 @@
      }
     ],
     "summary": "Explore Person",
+    "tags": [
+     "trending"
+    ]
+   }
+  },
+  "/api/v1/trending/explore/person/{person_id}/music": {
+   "get": {
+    "description": "The same person in Music (their TMDB id; matched by id through Wikidata, never by\nname): the artist (in the library or not) and their albums, what's in the library first,\nthen soundtracks, newest first. None found (or no TMDB key): no artist, no albums.\nAsked after their page (it never waits for this).",
+    "operationId": "explore_person_music_api_v1_trending_explore_person__person_id__music_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "person_id",
+      "required": true,
+      "schema": {
+       "minimum": 1,
+       "title": "Person Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PersonMusicOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Explore Person Music",
     "tags": [
      "trending"
     ]

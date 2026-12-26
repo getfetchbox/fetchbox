@@ -4980,6 +4980,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/trending/explore/artist/{mbid}/person": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Explore Artist Person
+         * @description The same person on TMDB as a Music artist (their MusicBrainz id; by id, through the
+         *     Wikidata item MusicBrainz links them to): their page of movies and shows. None found
+         *     (or no TMDB key): tmdb_id null.
+         */
+        get: operations["explore_artist_person_api_v1_trending_explore_artist__mbid__person_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/trending/explore/genre": {
         parameters: {
             query?: never;
@@ -5016,6 +5038,29 @@ export interface paths {
          *     Needs a TMDB key: without one, ``available`` is false.
          */
         get: operations["explore_person_api_v1_trending_explore_person__person_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trending/explore/person/{person_id}/music": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Explore Person Music
+         * @description The same person in Music (their TMDB id; matched by id through Wikidata, never by
+         *     name): the artist (in the library or not) and their albums, what's in the library first,
+         *     then soundtracks, newest first. None found (or no TMDB key): no artist, no albums.
+         *     Asked after their page (it never waits for this).
+         */
+        get: operations["explore_person_music_api_v1_trending_explore_person__person_id__music_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6211,6 +6256,19 @@ export interface components {
              * @description Its own folder inside the library folder (an existing one: new files join it). Empty: the naming decides, when the first file is filed
              */
             title_folder?: string | null;
+        };
+        /** ArtistPersonOut */
+        ArtistPersonOut: {
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Tmdb Id
+             * @description The same person on TMDB, or none found
+             */
+            tmdb_id?: number | null;
         };
         /** AuthStatus */
         AuthStatus: {
@@ -10035,6 +10093,11 @@ export interface components {
             place_of_birth?: string | null;
             /** Tmdb Id */
             tmdb_id: number;
+            /**
+             * Wikidata Id
+             * @description Their Wikidata item (Q76364)
+             */
+            wikidata_id?: string | null;
         };
         /** PersonItem */
         PersonItem: {
@@ -10090,6 +10153,17 @@ export interface components {
             votes?: number | null;
             /** Year */
             year?: number | null;
+        };
+        /** PersonMusicOut */
+        PersonMusicOut: {
+            /** @description The same person in Music (in_library: their title), or none found */
+            artist?: components["schemas"]["TrendingArtist"] | null;
+            /**
+             * Items
+             * @description Their albums: what's in the library first, soundtracks, newest first (undated last)
+             * @default []
+             */
+            items: components["schemas"]["ShelfItem"][];
         };
         /**
          * PersonOut
@@ -26484,6 +26558,37 @@ export interface operations {
             };
         };
     };
+    explore_artist_person_api_v1_trending_explore_artist__mbid__person_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mbid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistPersonOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     explore_genre_api_v1_trending_explore_genre_get: {
         parameters: {
             query?: {
@@ -26537,6 +26642,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    explore_person_music_api_v1_trending_explore_person__person_id__music_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonMusicOut"];
                 };
             };
             /** @description Validation Error */

@@ -586,6 +586,7 @@ class PeopleTmdb(FakeTmdb):
         super().__init__()
         self.asked: list[int] = []
         self.known_for = known_for
+        self.more: list[Any] = []
 
     async def person(self, person_id: int) -> Any:
         from fetchbox.providers.metadata import PersonDetail
@@ -599,7 +600,7 @@ class PeopleTmdb(FakeTmdb):
             credit(4, "acting", kind="series", year=2018, episodes=30, popularity=50),
             credit(5, "acting", poster=None, popularity=80),  # no poster: not shown
             credit(6, "directing", year=2024, popularity=20),
-            credit(7, "creator", kind="series", year=2021, popularity=10),
+            credit(7, "creator", kind="series", year=2021, popularity=10), *self.more,
         ])  # fmt: skip
 
 
@@ -633,6 +634,14 @@ async def test_a_persons_page() -> None:
     # a director: what they directed first
     d = await explore(PeopleTmdb("Directing")).person(1)
     assert [r.key for r in d.rows] == ["person_directing", "person_acting", "person_creator"]
+    # a composer: their scores first, then the rest, each its own row
+    tmdb = PeopleTmdb("Sound")
+    tmdb.more = [credit(8, "music", year=2023), credit(9, "writing", year=2022),
+                 credit(10, "cinematography"), credit(11, "editing")]  # fmt: skip
+    m = await explore(tmdb).person(2)
+    assert [r.key for r in m.rows] == [
+        "person_music", "person_acting", "person_directing", "person_creator",
+        "person_writing", "person_cinematography", "person_editing"]  # fmt: skip
 
 
 async def test_a_persons_page_needs_a_tmdb_key() -> None:

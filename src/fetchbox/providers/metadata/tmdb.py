@@ -110,15 +110,23 @@ def _release_dates(block: Any) -> dict[int, date]:
 
 
 PROFILE_URL = "https://image.tmdb.org/t/p/w185"
+QID = re.compile(r"Q[1-9]\d*")  # a Wikidata item
 MAX_CREW = 3  # a title's directors or creators shown after its cast
 PER_JOB = 2  # then its other main crew, in this order, up to this many each
 OTHER_CREW = {"Screenplay": "writer", "Writer": "writer", "Teleplay": "writer",
               "Original Music Composer": "composer", "Director of Photography": "cinematography",
               "Editor": "editor"}  # fmt: skip
 # a person's page: the crew jobs it lists, and the parts and shows that aren't acting
-CREW_ROLES: dict[Any, Literal["directing", "creator"]] = {
+CrewRole = Literal["directing", "creator", "writing", "music", "cinematography", "editing"]
+CREW_ROLES: dict[Any, CrewRole] = {
     "Director": "directing",
     "Creator": "creator",
+    "Screenplay": "writing",
+    "Writer": "writing",
+    "Teleplay": "writing",
+    "Original Music Composer": "music",
+    "Director of Photography": "cinematography",
+    "Editor": "editing",
 }
 SELF = re.compile(r"\b(self|himself|herself|themselves|themself)\b", re.IGNORECASE)
 NOT_ACTING_GENRES = frozenset({10763, 10764, 10767})  # TMDB's News, Reality, Talk
@@ -587,6 +595,7 @@ class TmdbProvider(MetadataProvider):
             )
         photo = r.get("profile_path")
         imdb = (r.get("external_ids") or {}).get("imdb_id") or r.get("imdb_id")
+        wikidata = (r.get("external_ids") or {}).get("wikidata_id")
         return PersonDetail(
             tmdb_id=int(r.get("id") or person_id),
             name=r.get("name") or "",
@@ -597,6 +606,7 @@ class TmdbProvider(MetadataProvider):
             place_of_birth=r.get("place_of_birth") or None,
             known_for=r.get("known_for_department") or None,
             imdb_id=imdb if isinstance(imdb, str) and imdb.startswith("nm") else None,
+            wikidata_id=wikidata if isinstance(wikidata, str) and QID.fullmatch(wikidata) else None,
             credits=list(credits.values()),
         )
 
@@ -663,6 +673,16 @@ class TmdbProvider(MetadataProvider):
             if rows:
                 return self._summary(kind, rows[0])  # type: ignore[arg-type]
         return None
+
+    async def person_by_wikidata(self, qid: str) -> tuple[int, str] | None:
+        """The one person TMDB has for this Wikidata item (its id and name), or None."""
+        if not QID.fullmatch(qid):
+            return None
+        rows = (await self._get(f"/find/{qid}", external_source="wikidata_id")).get(
+            "person_results"
+        ) or []
+        got = {r["id"]: r.get("name") or "" for r in rows if isinstance(r.get("id"), int)}
+        return next(iter(got.items())) if len(got) == 1 else None
 
     # ---- in another language --------------------------------------------------------------
 

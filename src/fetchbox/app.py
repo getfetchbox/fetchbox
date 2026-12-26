@@ -266,6 +266,10 @@ def create_app(
         app.state.popular = PopularLists(config, discovery, media)
         app.state.explore = Explore(discovery, media)
         app.state.explore.data_dir = settings.data_dir  # (the lists, saved for a restart)
+        from fetchbox.modules.trending.person_music import PersonMusic
+
+        # (the same person in movies and in Music: by id, through Wikidata)
+        app.state.person_music = PersonMusic(app.state.explore, app.state.music)
         # (no TMDB key or Trakt: Popular is Explore's own first row, TVmaze's or Wikidata's)
         app.state.popular.explore = app.state.explore
         from fetchbox.modules.discovery.related import Related

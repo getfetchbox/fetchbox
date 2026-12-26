@@ -7,6 +7,8 @@
 	// was, and the browser can put you back where you were)
 	const rowsKept = new Map<string, { raw: unknown; at: number }>();
 	const ROWS_KEEP_MS = 10 * 60 * 1000;
+	// a person's music (the same person in Music: their albums), kept as long, by their id
+	const musicKept = new Map<number, { got: S['PersonMusicOut']; at: number }>();
 	// where the rows were (how far down, each row's sideways scroll, the banner's title), per
 	// type and history entry: back from a genre's or mood's page, or from a title's page, the
 	// rows are as they were left (a fresh visit, a new entry: from the start)
@@ -50,8 +52,10 @@
 	type Video = S['ExploreItem'];
 	type Shelf = S['ShelfItem'];
 	// one card, whatever the type: a movie or show (video), else music's or a plugin's
-	type Item = { key: string; video: Video | null; shelf: Shelf | null };
-	type Row = { key: string; name: string; logo: string | null; items: Item[] };
+	// (music: a person's albums: each its own status, not their artist's)
+	type Item = { key: string; video: Video | null; shelf: Shelf | null; music?: boolean };
+	type RowAction = { label: string; href?: string; run?: () => void };
+	type Row = { key: string; name: string; logo: string | null; items: Item[]; square?: boolean; action?: RowAction };
 	type Tile = { key: string; name: string; picture: string | null; mood: string; genre: number | null; ref: string };
 	type Data = { video: boolean; square: boolean; credit: string; hero: Item[]; rows: Row[]; genres: Tile[]; moods: Tile[]; genreNames: Map<number, string> };
 	let {
@@ -127,6 +131,14 @@
 				return tx.person_directing;
 			case 'person_creator':
 				return tx.person_created;
+			case 'person_writing':
+				return tx.person_written;
+			case 'person_music':
+				return tx.person_music;
+			case 'person_cinematography':
+				return tx.person_cinematography;
+			case 'person_editing':
+				return tx.person_edited;
 		}
 		return r.key;
 	}
@@ -191,6 +203,43 @@
 			genreNames: new Map()
 		};
 	});
+	// a person's page: the same person in Music (by id, through Wikidata), asked after the
+	// page itself (it never waits): their albums, what's in the library first; a failure
+	// shows nothing (a page of movies and shows, as before)
+	let music = $state<S['PersonMusicOut'] | null>(null);
+	function loadMusic(pid: number) {
+		music = null;
+		const kept = musicKept.get(pid);
+		if (kept && Date.now() - kept.at < ROWS_KEEP_MS) return void (music = kept.got);
+		get<S['PersonMusicOut']>(`/trending/explore/person/${pid}/music`)
+			.then((got) => {
+				musicKept.set(pid, { got, at: Date.now() });
+				if (pid === person) music = got;
+			})
+			.catch(() => {});
+	}
+	const musicRow = $derived.by((): Row | null => {
+		const a = music?.artist;
+		if (!a || !music?.items.length) return null;
+		const mine = a.in_library && statusOf(a.in_library) !== null ? a.in_library : null;
+		return {
+			key: 'person_albums',
+			name: mine ? tx.person_in_music : tx.person_albums,
+			logo: null,
+			square: true,
+			items: music.items.map((i) => ({ ...fromShelf(i), music: true })),
+			action: mine ? { label: tx.person_open_artist, href: `/title/${mine}` } : requesting ? undefined : { label: tx.person_add_artist, run: () => onpick({ artist: a }) }
+		};
+	});
+	// the rows as shown: their music first when it's in the library or what they're known for
+	// (a composer's), after the library's row; else after their movies and shows
+	const shownRows = $derived.by((): Row[] => {
+		const rows = data?.rows ?? [];
+		if (!musicRow) return rows;
+		const top = !!music?.artist?.in_library || who?.known_for === 'Sound';
+		const at = top ? (rows[0]?.key === 'person_library' ? 1 : 0) : rows.length;
+		return [...rows.slice(0, at), musicRow, ...rows.slice(at)];
+	});
 	let error = $state('');
 	// still reading after a few seconds (a first visit without a TMDB key: Wikidata takes a
 	// while): said so under the placeholder, so it doesn't look stuck
@@ -220,6 +269,7 @@
 				at = placeOf()?.at ?? 0;
 			});
 			if (video) void loadFound([...((kept.raw as { video: S['ExploreOut'] }).video.hero ?? [])]);
+			if (pid) loadMusic(pid);
 			return;
 		}
 		const keep = (r: typeof raw) => rowsKept.set(`${pid ? `person-${pid}` : k}:${untrack(() => i18n.lang)}`, { raw: r, at: Date.now() });
@@ -231,6 +281,7 @@
 					raw = { video: d };
 					keep(raw);
 					void loadFound([...d.hero, ...d.rows.flatMap((r) => r.items)]);
+					loadMusic(pid);
 				})
 			: video
 			? get<S['ExploreOut']>('/trending/explore', { kind: k }).then((d) => {
@@ -405,7 +456,8 @@
 	// hover and for screen readers)
 	const TONES: string[] = ['acquired', 'inplex', 'missing', 'waiting', 'downloading', 'upcoming', 'unmonitored'];
 	// (an album: its artist may be here, not it; its dialog says)
-	const listed = (i: Item) => i.video?.title_id ?? (i.shelf?.album ? null : i.shelf?.title_id) ?? null;
+	// (a person's album in the library: their artist's page, where it is)
+	const listed = (i: Item) => i.video?.title_id ?? (i.music ? i.shelf?.artist?.in_library : i.shelf?.album ? null : i.shelf?.title_id) ?? null;
 	// in the library: as the rows say, unless the page knows it's gone since (rows are kept a while)
 	const titleId = (i: Item) => {
 		const id = listed(i);
@@ -418,6 +470,12 @@
 	// the banner's poster (no wide picture): music's big cover, else the poster
 	const big = (i: Item) => (i.shelf?.backdrop_url && data?.square ? i.shelf.backdrop_url : poster(i));
 	function status(i: Item) {
+		// a person's album: its own status (their artist's albums), whatever the artist's
+		if (i.music) {
+			const al = i.shelf?.album;
+			const artist = i.shelf?.artist?.in_library;
+			return al && artist && !requesting && statusOf(artist) !== null ? albumStatus(artist, al.name, al.mbid) : null;
+		}
 		const id = titleId(i);
 		const s = id ? (statusOf(id) ?? { label: tx.chip_in_library, tone: 'acquired' }) : null;
 		if (s) return s;
@@ -433,7 +491,7 @@
 		if (status(i)) return null; // (here already, or on its way: its status says so)
 		if (i.video) return videoMark(i.video.kind, i.video.tmdb_id);
 		const sh = i.shelf;
-		if (kind !== 'music' || !sh) return null;
+		if ((kind !== 'music' && !i.music) || !sh) return null;
 		const artist = sh.artist?.name ?? sh.byline;
 		if (sh.album) return albumMark(artist, sh.album.name, sh.album.mbid);
 		return sh.artist ? artistMark(sh.artist.name, sh.artist.mbid) : null;
@@ -448,7 +506,7 @@
 		if (titleId(i) || (i.video && inServer(i.video.tmdb_id, i.video.kind))) return null;
 		if (i.video) return { kind: i.video.kind, tmdbId: i.video.tmdb_id };
 		const sh = i.shelf;
-		if (kind === 'music' && sh?.album) return { kind: 'music', artist: sh.artist?.name ?? sh.byline, album: sh.album.name, mbid: sh.album.mbid };
+		if ((kind === 'music' || i.music) && sh?.album) return { kind: 'music', artist: sh.artist?.name ?? sh.byline, album: sh.album.name, mbid: sh.album.mbid };
 		return null;
 	}
 	const toPick = (i: Item): Pick =>
@@ -1112,9 +1170,11 @@
 {/snippet}
 
 {#snippet row(r: Row)}
-	<section class="row-wrap" aria-label={r.name}>
+	<section class="row-wrap" class:square={r.square} aria-label={r.name}>
 		<h3 class="row-name">
 			{#if r.logo}<img use:loads class="logo" src={r.logo} alt="" />{/if}{r.name}
+			{#if r.action?.href}<a class="row-action small" href={r.action.href}>{r.action.label}</a>
+			{:else if r.action?.run}<button type="button" class="link row-action small" onclick={r.action.run}>{r.action.label}</button>{/if}
 		</h3>
 		<div class="track" use:ends>
 			<div class="scroller" use:dragScroll data-place="row:{r.key}:{r.name}" use:placed={`row:${r.key}:${r.name}`}>{#each r.items as i (i.key)}{@render card(i)}{/each}</div>
@@ -1213,7 +1273,7 @@
 
 	<!-- what's in the library of this type (as the Library page shows it), first -->
 	{#if libraryRow.length}{@render row({ key: 'library', name: tx.person_in_library, logo: null, items: libraryRow })}{/if}
-	{#each data.rows as r, n (`${r.key}:${r.name}:${n}`)}
+	{#each shownRows as r, n (`${r.key}:${r.name}:${n}`)}
 		{@render row(r)}
 		<!-- genres after the first row; moods after the second (or the genres, with one row) -->
 		{#if n === 0 && data.genres.length}{@render tiles(data.genres, tx.explore_genres, false)}{/if}
@@ -1441,6 +1501,12 @@
 		margin: 0 0 0.85rem;
 		font-size: 1.1rem;
 		line-height: 1.3;
+	}
+	/* (a row's own link: a person's artist page, or Add's dialog for them) */
+	.row-action {
+		margin-left: auto;
+		font-weight: 400;
+		white-space: nowrap;
 	}
 	.logo {
 		width: 1.4rem;

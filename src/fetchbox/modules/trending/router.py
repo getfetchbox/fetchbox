@@ -18,6 +18,12 @@ from fetchbox.modules.releases.offered import OfferedOut, offered
 from fetchbox.modules.releases.service import ReleasesService
 from fetchbox.modules.trending.explore import MOODS, Explore, ExploreItem, ExploreOut, PersonOut
 from fetchbox.modules.trending.names import search_text
+from fetchbox.modules.trending.person_music import (
+    MBID_SHAPE,
+    ArtistPersonOut,
+    PersonMusic,
+    PersonMusicOut,
+)
 from fetchbox.modules.trending.personal import Who
 from fetchbox.modules.trending.popular import PopularLists
 from fetchbox.modules.trending.ready import Busy, Mark, Ready, ReadyOut
@@ -499,6 +505,27 @@ async def explore_person(
                 ready.warm(kind, [i.tmdb_id for r in out.rows for i in r.items
                                   if i.kind == kind and not i.title_id][:40])  # fmt: skip
     return out
+
+
+@router.get("/explore/person/{person_id}/music", response_model=PersonMusicOut, dependencies=_read)
+async def explore_person_music(request: Request, person_id: int = Path(ge=1)) -> PersonMusicOut:
+    """The same person in Music (their TMDB id; matched by id through Wikidata, never by
+    name): the artist (in the library or not) and their albums, what's in the library first,
+    then soundtracks, newest first. None found (or no TMDB key): no artist, no albums.
+    Asked after their page (it never waits for this)."""
+    pm: PersonMusic = request.app.state.person_music
+    return await pm.of_person(person_id)
+
+
+@router.get("/explore/artist/{mbid}/person", response_model=ArtistPersonOut, dependencies=_read)
+async def explore_artist_person(
+    request: Request, mbid: str = Path(pattern=f"^{MBID_SHAPE}$")
+) -> ArtistPersonOut:
+    """The same person on TMDB as a Music artist (their MusicBrainz id; by id, through the
+    Wikidata item MusicBrainz links them to): their page of movies and shows. None found
+    (or no TMDB key): tmdb_id null."""
+    pm: PersonMusic = request.app.state.person_music
+    return await pm.of_artist(mbid)
 
 
 @router.get("/explore/genre", response_model=list[ExploreItem], dependencies=_read)
