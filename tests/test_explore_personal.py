@@ -92,7 +92,9 @@ def explore(
     titles: list[Any], servers: Servers | None = None, related: Related | None = None,
     provider: Any = None,
 ) -> Explore:  # fmt: skip
-    config = SimpleNamespace(current=SimpleNamespace(tmdb=SimpleNamespace(language="en-US")))
+    config = SimpleNamespace(
+        current=SimpleNamespace(tmdb=SimpleNamespace(language="en-US", region=None))
+    )
     p = provider or FakeTmdb()
     discovery = SimpleNamespace(provider=lambda: p, config=config)
     e = Explore(discovery, Media(titles))  # type: ignore[arg-type]

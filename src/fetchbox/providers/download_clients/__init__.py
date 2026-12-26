@@ -59,6 +59,8 @@ class ClientTorrent(BaseModel):
     save_path: str
     error: str | None = None
     eta_seconds: int | None = None
+    # from a private tracker (the torrent's private flag): seeded to its usual minimum
+    private: bool = False
 
 
 class ClientFile(BaseModel):

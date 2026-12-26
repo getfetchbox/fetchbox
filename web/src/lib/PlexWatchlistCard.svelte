@@ -31,6 +31,8 @@
 	let traktUser = $state('');
 	// Plex servers under Media servers: the token each was added with reads its watchlist too
 	let servers = $state<{ id: string; name: string; kind: string }[]>([]);
+	// video quality profiles: id -> name (a choice the watchlist kept from before Quality & rules)
+	let profiles = $state<Record<string, string>>({});
 
 	const STATE: Record<string, [string, string]> = $derived({
 		added: ['ok', tx.wl_added],
@@ -51,6 +53,8 @@
 				get<S['ListOut'][]>('/watchlist/lists').catch(() => [])
 			]);
 			servers = all.filter((x) => x.kind === 'plex');
+			const ps = await get<{ id: string; name: string; media?: string }[]>('/quality-profiles').catch(() => []);
+			profiles = Object.fromEntries(ps.filter((p) => (p.media ?? 'video') === 'video').map((p) => [p.id, p.name]));
 			if (!cfg) {
 				const c = await get<S['ConfigOut']>('/system/config');
 				cfg = c.config.watchlist as Watchlist;
@@ -119,6 +123,18 @@
 		});
 
 	const following = $derived(accounts.length + trakt.length + lists.length > 0);
+	// A choice of the watchlist's own, made before Quality & rules had defaults: it still
+	// wins over Quality & rules, so it's shown (only when there is one) and can be let go.
+	const MODE_NAME: Record<string, string> = $derived({ future: tx.series_mode_future, missing: tx.missing_episodes, first_season: tx.series_mode_first, latest_season: tx.series_mode_latest, none: tx.series_mode_none });
+	const older = $derived(
+		cfg
+			? [
+					cfg.movie_profile_id && profiles[cfg.movie_profile_id] ? `${tx.tab_movies}: ${profiles[cfg.movie_profile_id]}` : '',
+					cfg.series_profile_id && profiles[cfg.series_profile_id] ? `${tx.tab_tv}: ${profiles[cfg.series_profile_id]}` : '',
+					cfg.series_mode !== 'all' ? `${tx.wl_episodes}: ${MODE_NAME[cfg.series_mode] ?? cfg.series_mode}` : ''
+				].filter(Boolean)
+			: []
+	);
 	const who = (i: Item) => (i.source === 'list' ? i.account : tx.whose_watchlist(i.account, i.source === 'trakt' ? 'Trakt' : 'Plex'));
 	const LIST_SITE: Record<string, string> = $derived({ imdb: 'IMDb', letterboxd: 'Letterboxd', tmdb_list: 'TMDB', tmdb_collection: tx.tmdb_collection });
 	const countText = (n: number | null | undefined) =>
@@ -289,6 +305,12 @@
 		<p class="muted small">
 			{tx.watchlisted_titles_get_the_defaults_in} <a href="/settings/rules">{tx.download_rules}</a>{tx.the_quality_for_movies_and_for}
 		</p>
+		{#if older.length}
+			<p class="small older-choice">
+				{tx.wl_older_choice(older.join(' · '))}
+				<button class="small" disabled={!!busy} onclick={() => save({ movie_profile_id: null, series_profile_id: null, series_mode: 'all' })}>{tx.wl_use_rules_instead}</button>
+			</p>
+		{/if}
 		<label class="check">
 			<input type="checkbox" checked={cfg.ask_first} onchange={(e) => save({ ask_first: e.currentTarget.checked })} />
 			{tx.ask_me_first_watchlisted_titles_wait}

@@ -222,6 +222,7 @@ class BuiltinClient(DownloadClientProvider):
         self._flushed: set[ClientRef] = set()  # finished and on disk
         self._resume_after_flush: set[ClientRef] = set()
         self._counters: dict[tuple[ClientRef, str], tuple[int, int]] = {}
+        self._private: dict[ClientRef, bool] = {}  # a private tracker's (known with metadata)
         # a torrent whose files are being moved: removing it waits for the move to finish
         self._moving: dict[ClientRef, asyncio.Lock] = {}
         self._pending_saves = 0
@@ -523,7 +524,7 @@ class BuiltinClient(DownloadClientProvider):
             raise DownloadClientError("not_found", f"no torrent {ref} in the built-in engine")
         return h
 
-    def _status(self, ref: ClientRef, st: Any) -> ClientTorrent:
+    def _status(self, ref: ClientRef, st: Any, private: bool = False) -> ClientTorrent:
         paused = bool(st.flags & lt.torrent_flags.paused)
         # Finished but not yet flushed to disk (see module docstring). Files that were
         # already complete when added (nothing downloaded this session) need no flush.
@@ -573,6 +574,7 @@ class BuiltinClient(DownloadClientProvider):
             save_path=st.save_path,
             error=error,
             eta_seconds=(remaining // rate) if remaining and rate > 0 else None,
+            private=private,
         )
 
     def _count(self, ref: ClientRef, kind: str, value: Any) -> int:
@@ -591,8 +593,17 @@ class BuiltinClient(DownloadClientProvider):
         for ref in wanted:
             h = self._handles.get(ref)
             if h is not None and h.is_valid():
-                out.append(self._status(ref, h.status()))
+                out.append(self._status(ref, h.status(), self._is_private(ref, h)))
         return out
+
+    def _is_private(self, ref: ClientRef, h: Any) -> bool:
+        """The torrent's private flag (a private tracker's), once its metadata is in."""
+        if ref not in self._private:
+            ti = h.torrent_file()
+            if ti is None:
+                return False
+            self._private[ref] = bool(ti.priv())
+        return self._private[ref]
 
     async def files(self, ref: ClientRef) -> list[ClientFile]:
         h = self._handle(ref)

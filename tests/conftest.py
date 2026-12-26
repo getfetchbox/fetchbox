@@ -29,6 +29,7 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
     from fetchbox.modules.system import config as config_module
 
     monkeypatch.setattr(config_module, "UPGRADES_DEFAULT", "auto")
+    monkeypatch.setattr(config_module, "MUSIC_SEARCH_ON_ADD", False)
     # The free-space floor (5%, at least 20 GB) is about real libraries; CI runners can
     # have less free disk than that, which would hold every import back as low_space.
     from fetchbox.modules.storage import service as storage_service

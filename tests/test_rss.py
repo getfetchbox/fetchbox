@@ -119,3 +119,20 @@ async def test_unreleased_movie_and_failing_feed(
     out = await rss_sync(server.app.state.autosearch)
     assert out["grabbed"] == [] and out["failed_indexers"] == ["broken"], out
     assert await _grabs(c, movie["wanted"][0]["id"]) == []  # waits for its release
+
+
+async def test_search_automatically_off_grabs_nothing_from_the_feed(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running, feed: list[Item]
+) -> None:
+    """Off means nothing is grabbed that wasn't asked for: the feed isn't read either."""
+    await _indexer(c, fakes, "one", feed)
+    movie = await _movie(c, search=False)
+    r = await c.patch("/system/config", json={"search": {"automatic": False}})
+    assert r.status_code == 200, r.text
+    out = await rss_sync(server.app.state.autosearch)
+    assert out["grabbed"] == [] and out["releases"] == 0, out
+    assert await _grabs(c, movie["wanted"][0]["id"]) == []
+    # back on: the feed's copy is grabbed
+    r = await c.patch("/system/config", json={"search": {"automatic": True}})
+    out = await rss_sync(server.app.state.autosearch)
+    assert out["grabbed"] == [MOVIE], out

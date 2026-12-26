@@ -119,8 +119,12 @@ class Media:
         return self.titles
 
 
-def explore(provider: Any, titles: list[Any] | None = None, lang: str = "en-US") -> Explore:
-    config = SimpleNamespace(current=SimpleNamespace(tmdb=SimpleNamespace(language=lang)))
+def explore(
+    provider: Any, titles: list[Any] | None = None, lang: str = "en-US", region: str | None = None
+) -> Explore:
+    config = SimpleNamespace(
+        current=SimpleNamespace(tmdb=SimpleNamespace(language=lang, region=region))
+    )
     discovery = SimpleNamespace(provider=lambda: provider, config=config)
     e = Explore(discovery, Media(titles))  # type: ignore[arg-type]
     e.today = lambda: date(2026, 12, 12)
@@ -140,6 +144,7 @@ def test_names_regions_and_genre_ids() -> None:
     assert service_name("Maxdome") is None and service_name("Max Amazon Channel") is None
     assert service_name("Netflix basic with Ads") is None and service_name("Apple TV Store") is None
     assert region_of("en-GB") == "GB" and region_of("ja") == "US"
+    assert region_of("en-US", "JP") == "JP"  # the country chosen wins
     assert genre_id("Drama") == genre_id("drama") != genre_id("Crime")
 
 
@@ -164,6 +169,14 @@ async def test_with_tmdb_rows_services_and_the_library_marked() -> None:
     assert [r.key for r in tv.rows if r.key in ("now_playing", "upcoming", "on_the_air")] == [
         "on_the_air"
     ]
+
+
+async def test_the_country_chosen_is_explores() -> None:
+    e = explore(FakeTmdb(), [], region="GB")
+    assert (await e.get("movie")).region == "GB"
+    assert e._key("movie")[-1] == "GB"
+    plain = explore(FakeTmdb(), [])
+    assert plain._key("movie") == ("movie", "tmdb", "en-US")  # (none chosen: kept as before)
 
 
 async def test_without_a_key_shows_from_the_schedule() -> None:

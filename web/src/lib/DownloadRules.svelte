@@ -432,7 +432,7 @@
 
 	<!-- release scoring (TRaSH Guides): movies and TV -->
 	{#if (kind === 'movie' || kind === 'series') && kr.scoring}
-		<ReleaseScoring {kind} bind:scoring={kr.scoring} onsave={saveRules} busy={!!busy} />
+		<ReleaseScoring {kind} bind:scoring={kr.scoring} onsave={saveRules} busy={!!busy} upgrades={search?.upgrades ?? 'auto'} />
 	{/if}
 
 	<!-- 2. release names -->
@@ -496,7 +496,7 @@
 	{#if kind === 'series'}
 		<div class="card stack">
 			<h3>{tx.season_packs}</h3>
-			<label class="field"><span>{tx.a_season_pack_when_this_share}</span><input type="number" min="0" max="1" step="0.05" bind:value={search.season_pack_share} /></label>
+			<label class="field"><span>{tx.a_season_pack_when_this_share}</span><input type="number" min="5" max="100" step="5" value={Math.round(search.season_pack_share * 100)} onchange={(e) => search && (search.season_pack_share = Math.min(100, Math.max(5, Number(e.currentTarget.value) || 100)) / 100)} /></label>
 			<button class="primary narrow" onclick={saveRules} disabled={!!busy}>{tx.save}</button>
 		</div>
 	{/if}
@@ -588,7 +588,7 @@
 		<label class="field"><span>{tx.fewest_seeders_a_torrent_may_have}</span><input type="number" min="0" bind:value={search.min_seeders} /></label>
 		<label class="check"><input type="checkbox" bind:checked={search.live_seeders} /> {tx.live_seeders_check}</label>
 		<label class="check"><input type="checkbox" bind:checked={search.automatic} /> {tx.search_automatically}</label>
-		<label class="field"><span>{tx.search_again_for_what_s_missing}</span><input type="number" min="1" bind:value={search.missing_every_hours} /></label>
+		{#if search.automatic}<label class="field"><span>{tx.search_again_for_what_s_missing}</span><input type="number" min="1" bind:value={search.missing_every_hours} /></label>{/if}
 		<label class="field" title={tx.look_for_upgrades_hint}
 			><span>{tx.look_for_upgrades}</span>
 			<select bind:value={search.upgrades}><option value="off">{tx.upgrades_off}</option><option value="ask">{tx.upgrades_ask}</option><option value="auto">{tx.upgrades_auto}</option></select></label

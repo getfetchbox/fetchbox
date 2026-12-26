@@ -380,6 +380,17 @@ def _superseded(item_id: Any, created_at: Any) -> Any:
     )
 
 
+# A private tracker's usual rule (no "hit and run"): share back as much as was downloaded,
+# or keep sharing for 3 days, whichever comes first. Its torrents seed this long even with
+# seeding off, so an account there isn't put at risk.
+PRIVATE_RATIO = 1.0
+PRIVATE_HOURS = 72
+
+
+def private_minimum_met(ratio: float | None, seed_seconds: int | None) -> bool:
+    return (ratio or 0.0) >= PRIVATE_RATIO or (seed_seconds or 0) >= PRIVATE_HOURS * 3600
+
+
 class PathMapping(BaseModel):
     local: str = Field(min_length=1, description="Path as Fetchbox sees it")
     client: str = Field(min_length=1, description="The same path as the client sees it")
@@ -450,7 +461,11 @@ class Policy(BaseModel):
                 return m.local.rstrip("/\\") + norm[len(remote) :]
         return path
 
-    def seeding_done(self, ratio: float | None, seed_seconds: int | None) -> bool:
+    def seeding_done(
+        self, ratio: float | None, seed_seconds: int | None, private: bool = False
+    ) -> bool:
+        if private and not private_minimum_met(ratio, seed_seconds):
+            return False  # a private tracker's rule comes first, whatever the setting
         if not self.seed:
             return True  # not seeding: done as soon as it's imported
         if self.seed_ratio is not None and (ratio or 0.0) >= self.seed_ratio:
@@ -1407,7 +1422,7 @@ class DownloadsService:
             "imported",
             OTHER,
         )  # (an Other download: nothing to wait for)
-        if not imported or not policy.seeding_done(t.ratio, t.seed_seconds):
+        if not imported or not policy.seeding_done(t.ratio, t.seed_seconds, t.private):
             return
         action = policy.seed_action if policy.seed else "remove"  # not seeding: stop it for good
         if staged(d, row) and d.import_status != OTHER:

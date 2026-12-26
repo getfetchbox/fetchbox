@@ -14158,35 +14158,7 @@
       }
      },
      "music": {
-      "$ref": "#/components/schemas/KindRules",
-      "default": {
-       "album_kinds": [
-        "album"
-       ],
-       "choose_by": [
-        "kind",
-        "prefer",
-        "seeders",
-        "indexer",
-        "size"
-       ],
-       "minimum_availability": "released",
-       "must": [],
-       "never": [],
-       "patterns": [],
-       "prefer": [],
-       "qualities": [],
-       "scoring": {
-        "custom": [],
-        "groups": {},
-        "preset": "",
-        "scores": {},
-        "upgrade_until": false
-       },
-       "search_on_add": false,
-       "series_mode": "all",
-       "sizes": {}
-      }
+      "$ref": "#/components/schemas/KindRules"
      },
      "never": {
       "default": [],
@@ -20549,7 +20521,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.21.67"
+  "version": "0.21.68"
  },
  "openapi": "3.1.0",
  "paths": {

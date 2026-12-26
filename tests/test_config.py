@@ -51,3 +51,14 @@ def test_look_for_upgrades_is_off_until_set() -> None:
     assert SearchConfig().upgrades == "off"
     assert SystemConfig().search.upgrades == "off"
     assert SystemConfig.model_validate({"search": {"min_seeders": 2}}).search.upgrades == "off"
+
+
+def test_a_new_artist_is_searched_for_straight_away_like_movies_and_tv() -> None:
+    """(tests/conftest.py runs the other tests the old way: they were written before it)"""
+    from fetchbox.modules.system.config import SystemConfig
+
+    rules = SystemConfig().rules
+    assert rules.music.search_on_add and rules.movie.search_on_add and rules.series.search_on_add
+    # an install that saved its settings before keeps what it had
+    kept = SystemConfig.model_validate({"rules": {"music": {"search_on_add": False}}})
+    assert not kept.rules.music.search_on_add

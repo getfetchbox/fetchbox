@@ -6,7 +6,8 @@ episodes get picked up within minutes of release, without searching every show. 
 release is parsed, matched to a library title by name (and year for movies), and the
 wanted items it would cover (monitored, aired or available, not busy) go through the
 same decisions and grab as a search, so quality profiles, blocklist and upgrades apply
-the same way. RSS never moves an item's next scheduled search.
+the same way. RSS never moves an item's next scheduled search. With Search automatically
+off it reads nothing (nothing is grabbed that wasn't asked for).
 """
 
 from __future__ import annotations
@@ -135,6 +136,11 @@ async def _feeds(auto: AutoSearch) -> tuple[list[Candidate], list[str], int]:
 
 
 async def rss_sync(auto: AutoSearch) -> dict[str, Any]:
+    if not auto.config.current.search.automatic:
+        # Search automatically off: nothing is grabbed unless asked for (an item shows
+        # "Still to get", searched for only when you press Search)
+        return {"indexers": 0, "releases": 0, "matched": 0, "grabbed": [],
+                "failed_indexers": [], "skipped": "search automatically is off"}  # fmt: skip
     releases, failed, n_sources = await _feeds(auto)
     # Video only: feed names are matched as movies and episodes (music isn't in RSS yet)
     titles = [t for t in await auto.media.all_titles() if t.kind in ("movie", "series")]
