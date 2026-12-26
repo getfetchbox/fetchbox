@@ -293,6 +293,22 @@ class MusicBrainzClient:
         d = await self._get(f"/artist/{artist_id}", inc="url-rels")
         return ArtistLinks(wikidata_of(d), commons_image(d), deezer_artists(d), youtube_channel(d))
 
+    async def artist_by_wikidata(self, qid: str) -> str | None:
+        """The one artist MusicBrainz links to this Wikidata item (its own link, by id: never
+        a namesake), or None: none, or more than one."""
+        if not re.fullmatch(r"Q\d+", qid):
+            return None
+        try:
+            d = await self._get("/url", resource=f"https://www.wikidata.org/wiki/{qid}",
+                                inc="artist-rels")  # fmt: skip
+        except MusicBrainzError as exc:
+            if exc.missing:
+                return None
+            raise
+        ids = {str(a["id"]) for r in d.get("relations") or []
+               if isinstance(a := r.get("artist"), dict) and a.get("id")}  # fmt: skip
+        return ids.pop() if len(ids) == 1 else None
+
     async def deezer_owners(self, ids: list[int]) -> dict[int, list[str]]:
         """The MusicBrainz artists each Deezer artist is linked to, by MusicBrainz (its
         Deezer page: the same link artist_links reads), all in one request (100 at most);
@@ -374,14 +390,21 @@ class MusicBrainzClient:
             )
         return None
 
-    async def albums(self, artist_id: str) -> list[AlbumResult]:
-        """Every release group of the artist (paged: 100 a request)."""
+    async def albums(
+        self, artist_id: str, *, types: str | None = None, pages: int | None = None
+    ) -> list[AlbumResult]:
+        """Every release group of the artist (paged: 100 a request); ``types``: only those
+        (MusicBrainz's filter: "album|ep"); ``pages``: at most so many requests."""
         out: list[AlbumResult] = []
         offset = 0
+        asked = 0
+        more: dict[str, Any] = {"type": types} if types else {}
         while True:
             d = await self._get(
-                "/release-group", artist=artist_id, limit=100, offset=offset, inc="url-rels"
-            )
+                "/release-group", artist=artist_id, limit=100, offset=offset, inc="url-rels",
+                **more,
+            )  # fmt: skip
+            asked += 1
             groups = d.get("release-groups") or []
             for g in groups:
                 out.append(
@@ -397,6 +420,8 @@ class MusicBrainzClient:
                 )
             offset += len(groups)
             if not groups or offset >= int(d.get("release-group-count") or 0):
+                return out
+            if pages is not None and asked >= pages:
                 return out
 
     async def editions(self, album_id: str) -> list[EditionResult]:

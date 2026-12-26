@@ -586,6 +586,7 @@ class PeopleTmdb(FakeTmdb):
         super().__init__()
         self.asked: list[int] = []
         self.known_for = known_for
+        self.more: list[Any] = []
 
     async def person(self, person_id: int) -> Any:
         from fetchbox.providers.metadata import PersonDetail
@@ -599,14 +600,14 @@ class PeopleTmdb(FakeTmdb):
             credit(4, "acting", kind="series", year=2018, episodes=30, popularity=50),
             credit(5, "acting", poster=None, popularity=80),  # no poster: not shown
             credit(6, "directing", year=2024, popularity=20),
-            credit(7, "creator", kind="series", year=2021, popularity=10),
+            credit(7, "creator", kind="series", year=2021, popularity=10), *self.more,
         ])  # fmt: skip
 
 
 async def test_a_persons_page() -> None:
     """Someone's rows: in the library first (when anything is), then what they're known for,
-    movies and shows together, newest first; the banner their best known (not a guest part);
-    kept a while; the library marked each time."""
+    movies and shows together, what's in the library first in each, then newest first; the
+    banner their best known (not a guest part); kept a while; the library marked each time."""
     tmdb = PeopleTmdb()
     e = explore(tmdb, [title("t1", 1), title("s4", 4, kind="series")])
     out = await e.person(42)
@@ -615,8 +616,8 @@ async def test_a_persons_page() -> None:
     assert [r.key for r in out.rows] == [
         "person_library", "person_acting", "person_directing", "person_creator"]  # fmt: skip
     acting = [(i.kind, i.tmdb_id) for i in rows["person_acting"].items]
-    assert acting == [("movie", 2), ("series", 4), ("series", 1), ("movie", 1), ("movie", 3)]
-    assert rows["person_acting"].items[3].part == "Hero"
+    assert acting == [("series", 4), ("movie", 1), ("movie", 2), ("series", 1), ("movie", 3)]
+    assert rows["person_acting"].items[1].part == "Hero"
     # the movie 1 and the show 1 aren't the same title: only the movie is yours
     assert [(i.kind, i.tmdb_id, i.title_id) for i in rows["person_library"].items] == [
         ("series", 4, "s4"), ("movie", 1, "t1")]  # fmt: skip
@@ -633,6 +634,14 @@ async def test_a_persons_page() -> None:
     # a director: what they directed first
     d = await explore(PeopleTmdb("Directing")).person(1)
     assert [r.key for r in d.rows] == ["person_directing", "person_acting", "person_creator"]
+    # a composer: their scores first, then the rest, each its own row
+    tmdb = PeopleTmdb("Sound")
+    tmdb.more = [credit(8, "music", year=2023), credit(9, "writing", year=2022),
+                 credit(10, "cinematography"), credit(11, "editing")]  # fmt: skip
+    m = await explore(tmdb).person(2)
+    assert [r.key for r in m.rows] == [
+        "person_music", "person_acting", "person_directing", "person_creator",
+        "person_writing", "person_cinematography", "person_editing"]  # fmt: skip
 
 
 async def test_a_persons_page_needs_a_tmdb_key() -> None:

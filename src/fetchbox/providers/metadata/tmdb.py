@@ -110,11 +110,23 @@ def _release_dates(block: Any) -> dict[int, date]:
 
 
 PROFILE_URL = "https://image.tmdb.org/t/p/w185"
-MAX_CREW = 3  # a title's directors or creators shown with its cast
+QID = re.compile(r"Q[1-9]\d*")  # a Wikidata item
+MAX_CREW = 3  # a title's directors or creators shown after its cast
+PER_JOB = 2  # then its other main crew, in this order, up to this many each
+OTHER_CREW = {"Screenplay": "writer", "Writer": "writer", "Teleplay": "writer",
+              "Original Music Composer": "composer", "Director of Photography": "cinematography",
+              "Editor": "editor"}  # fmt: skip
 # a person's page: the crew jobs it lists, and the parts and shows that aren't acting
-CREW_ROLES: dict[Any, Literal["directing", "creator"]] = {
+CrewRole = Literal["directing", "creator", "writing", "music", "cinematography", "editing"]
+CREW_ROLES: dict[Any, CrewRole] = {
     "Director": "directing",
     "Creator": "creator",
+    "Screenplay": "writing",
+    "Writer": "writing",
+    "Teleplay": "writing",
+    "Original Music Composer": "music",
+    "Director of Photography": "cinematography",
+    "Editor": "editing",
 }
 SELF = re.compile(r"\b(self|himself|herself|themselves|themself)\b", re.IGNORECASE)
 NOT_ACTING_GENRES = frozenset({10763, 10764, 10767})  # TMDB's News, Reality, Talk
@@ -129,26 +141,36 @@ def _extras(r: dict[str, Any], certification: str | None) -> dict[str, Any]:
         return {"name": c["name"], "photo_url": f"{PROFILE_URL}{photo}" if photo else None,
                 "tmdb_id": c["id"] if isinstance(c.get("id"), int) else None, **more}  # fmt: skip
 
-    # who made it first (a movie's directors, a show's creators), then the first-billed cast;
-    # one who's both is listed once, as the crew, with their part
-    crew = [
-        person(c, job="director")
-        for c in (r.get("credits") or {}).get("crew") or []
-        if isinstance(c, dict) and c.get("name") and c.get("job") == "Director"
-    ]
-    crew += [person(c, job="creator") for c in r.get("created_by") or []
-             if isinstance(c, dict) and c.get("name")]  # fmt: skip
-    crew = list({(c["tmdb_id"] or c["name"]): c for c in crew}.values())[:MAX_CREW]
-    ids = {c["tmdb_id"] for c in crew if c["tmdb_id"] is not None}
-    cast = list(crew)
+    # the first-billed cast, then who made it: a movie's directors, a show's creators, then
+    # the other main crew (writers, composer, cinematographer, editor); one who also acts
+    # is listed once, with the cast, labelled with their job too
+    seen: set[Any] = set()
+
+    def once(people: list[dict[str, Any]], most: int) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for c in people:
+            if (key := c["tmdb_id"] or c["name"]) not in seen and len(out) < most:
+                seen.add(key)
+                out.append(c)
+        return out
+
+    credits = [c for c in (r.get("credits") or {}).get("crew") or []
+               if isinstance(c, dict) and c.get("name")]  # fmt: skip
+    crew = once([person(c, job="director") for c in credits if c.get("job") == "Director"]
+                + [person(c, job="creator") for c in r.get("created_by") or []
+                   if isinstance(c, dict) and c.get("name")], MAX_CREW)  # fmt: skip
+    for job in dict.fromkeys(OTHER_CREW.values()):
+        crew += once([person(c, job=job) for c in credits
+                      if OTHER_CREW.get(c.get("job") or "") == job], PER_JOB)  # fmt: skip
+    jobs = {c["tmdb_id"]: c for c in crew if c["tmdb_id"] is not None}
+    cast: list[dict[str, Any]] = []
     for c in ((r.get("credits") or {}).get("cast") or [])[:12]:
         if isinstance(c, dict) and c.get("name"):
-            if c.get("id") in ids:
-                next(x for x in crew if x["tmdb_id"] == c["id"])["character"] = (
-                    c.get("character") or None
-                )
-                continue
-            cast.append(person(c, character=c.get("character") or None))
+            them = person(c, character=c.get("character") or None)
+            if c.get("id") in jobs:
+                them["job"] = jobs.pop(c["id"])["job"]
+            cast.append(them)
+    cast += [c for c in crew if c["tmdb_id"] is None or c["tmdb_id"] in jobs]
     trailers = _videos(r.get("videos"))
     votes = r.get("vote_count")
     return {
@@ -573,6 +595,7 @@ class TmdbProvider(MetadataProvider):
             )
         photo = r.get("profile_path")
         imdb = (r.get("external_ids") or {}).get("imdb_id") or r.get("imdb_id")
+        wikidata = (r.get("external_ids") or {}).get("wikidata_id")
         return PersonDetail(
             tmdb_id=int(r.get("id") or person_id),
             name=r.get("name") or "",
@@ -583,6 +606,7 @@ class TmdbProvider(MetadataProvider):
             place_of_birth=r.get("place_of_birth") or None,
             known_for=r.get("known_for_department") or None,
             imdb_id=imdb if isinstance(imdb, str) and imdb.startswith("nm") else None,
+            wikidata_id=wikidata if isinstance(wikidata, str) and QID.fullmatch(wikidata) else None,
             credits=list(credits.values()),
         )
 
@@ -649,6 +673,16 @@ class TmdbProvider(MetadataProvider):
             if rows:
                 return self._summary(kind, rows[0])  # type: ignore[arg-type]
         return None
+
+    async def person_by_wikidata(self, qid: str) -> tuple[int, str] | None:
+        """The one person TMDB has for this Wikidata item (its id and name), or None."""
+        if not QID.fullmatch(qid):
+            return None
+        rows = (await self._get(f"/find/{qid}", external_source="wikidata_id")).get(
+            "person_results"
+        ) or []
+        got = {r["id"]: r.get("name") or "" for r in rows if isinstance(r.get("id"), int)}
+        return next(iter(got.items())) if len(got) == 1 else None
 
     # ---- in another language --------------------------------------------------------------
 

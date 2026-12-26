@@ -151,6 +151,18 @@
 			.then((r) => (youtube = { id, url: r.page ?? r.search }))
 			.catch(() => {});
 	});
+	// an artist who's also in movies and shows (the same person on TMDB, by id through
+	// Wikidata): their page of those, a button beside YouTube's; none found: no button
+	let filmPerson = $state<{ id: string; tmdb: number } | null>(null);
+	let filmAsked = '';
+	$effect(() => {
+		const t = title;
+		if (t?.kind !== 'music' || !t.mbid || filmAsked === t.id) return;
+		const id = (filmAsked = t.id);
+		get<S['ArtistPersonOut']>(`/trending/explore/artist/${t.mbid}/person`)
+			.then((r) => (filmPerson = r.tmdb_id ? { id, tmdb: r.tmdb_id } : null))
+			.catch(() => {});
+	});
 	let extra = $state<{ tagline?: string | null; rating?: number | null; certification?: string | null; cast: S['CastMember'][]; trailer_url?: string | null; trailers?: S['Video'][]; credits?: S['Credit'][] }>({ cast: [] });
 	let seasonPosters = $state<Record<number, string>>({});
 	let seasonTrailers = $state<Record<number, S['Video'][]>>({}); // each season's (its ▶)
@@ -1625,6 +1637,7 @@
 					<div class="row actions">
 						{#if watching}{@render plex()}{/if}
 						{#if youtube?.id === title.id}<a class="button" href={localUrl(youtube.url)} target="_blank" rel="noreferrer">YouTube ↗</a>{/if}
+						{#if filmPerson?.id === title.id}<a class="button" href="/add?person={filmPerson.tmdb}" title={tx.artist_movies_shows_hint}>{tx.artist_movies_shows}</a>{/if}
 						<!-- searching: a button of its own, in front of the menu (every title page) -->
 						<span class="search-and-menu"><button type="button" class="search-btn" onclick={searchNow} disabled={!!busy || !title.albums?.missing} title={title.albums?.missing ? tx.every_monitored_released_album_still_to : tx.nothing_missing}>{tx.search_missing}</button>
 						<details class="more" bind:open={menuOpen}>

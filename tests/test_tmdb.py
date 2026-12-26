@@ -293,32 +293,41 @@ def test_one_trailer_without_a_list_is_its_list() -> None:
     assert MovieDetail(tmdb_id=1, name="x").trailers == []
 
 
-def test_who_made_it_comes_first_in_the_cast() -> None:
-    """A movie's directors and a show's creators lead its cast, labelled; one who also acts
-    in it is listed once, with their part; the other crew isn't listed."""
-    from fetchbox.providers.metadata.tmdb import MAX_CREW, _extras
+def test_the_cast_comes_first_then_who_made_it() -> None:
+    """The first-billed cast, then a movie's directors or a show's creators, then the other
+    main crew (writers, composer, cinematographer, editor), labelled; one who also acts is
+    listed once, in the cast, with their job; producers and the like aren't listed."""
+    from fetchbox.providers.metadata.tmdb import MAX_CREW, PER_JOB, _extras
 
     movie = {"credits": {
         "crew": [{"id": 9, "name": "Clint Eastwood", "job": "Director"},
                  {"id": 9, "name": "Clint Eastwood", "job": "Director"},  # (twice: once)
                  {"id": 8, "name": "A Producer", "job": "Producer"},
-                 {"id": 7, "name": "Co Director", "job": "Director", "profile_path": "/c.jpg"}],
+                 {"id": 6, "name": "Lennie Niehaus", "job": "Original Music Composer"},
+                 {"id": 5, "name": "David Peoples", "job": "Screenplay"},
+                 {"id": 7, "name": "Co Director", "job": "Director", "profile_path": "/c.jpg"},
+                 {"id": 7, "name": "Co Director", "job": "Writer"}],  # (one job: the first)
         "cast": [{"id": 1, "name": "Gene Hackman", "character": "Little Bill"},
                  {"id": 9, "name": "Clint Eastwood", "character": "William Munny"}],
     }}  # fmt: skip
     cast = _extras(movie, None)["cast"]
     assert [(c["name"], c.get("job"), c.get("character")) for c in cast] == [
-        ("Clint Eastwood", "director", "William Munny"), ("Co Director", "director", None),
-        ("Gene Hackman", None, "Little Bill")]  # fmt: skip
-    assert cast[1]["photo_url"].endswith("/w185/c.jpg") and cast[0]["tmdb_id"] == 9
+        ("Gene Hackman", None, "Little Bill"), ("Clint Eastwood", "director", "William Munny"),
+        ("Co Director", "director", None), ("David Peoples", "writer", None),
+        ("Lennie Niehaus", "composer", None)]  # fmt: skip
+    assert cast[2]["photo_url"].endswith("/w185/c.jpg") and cast[1]["tmdb_id"] == 9
     show = {"created_by": [{"id": 5, "name": "Dan Erickson"}, {"name": "No Id"}],
             "credits": {"cast": [{"id": 2, "name": "Adam Scott",
                                   "character": "Mark"}]}}  # fmt: skip
     assert [(c["name"], c.get("job")) for c in _extras(show, None)["cast"]] == [
-        ("Dan Erickson", "creator"), ("No Id", "creator"), ("Adam Scott", None)]  # fmt: skip
+        ("Adam Scott", None), ("Dan Erickson", "creator"), ("No Id", "creator")]  # fmt: skip
     many = {"credits": {"crew": [{"id": n, "name": f"D{n}", "job": "Director"}
-                                 for n in range(10)]}}  # fmt: skip
-    assert len(_extras(many, None)["cast"]) == MAX_CREW
+                                 for n in range(10)]
+                        + [{"id": 100 + n, "name": f"E{n}", "job": "Editor"}
+                           for n in range(10)]}}  # fmt: skip
+    assert [c["job"] for c in _extras(many, None)["cast"]] == (
+        ["director"] * MAX_CREW + ["editor"] * PER_JOB
+    )
 
 
 async def test_a_persons_movies_and_shows() -> None:
@@ -337,7 +346,8 @@ async def test_a_persons_movies_and_shows() -> None:
     fake.person_pages[7] = {
         "name": "Somebody", "profile_path": "/p.jpg", "biography": " Born somewhere. ",
         "birthday": "1970-01-02", "deathday": None, "place_of_birth": "Paris",
-        "known_for_department": "Acting", "external_ids": {"imdb_id": "nm0000007"},
+        "known_for_department": "Acting",
+        "external_ids": {"imdb_id": "nm0000007", "wikidata_id": "Q76364"},
         "combined_credits": {
             "cast": [
                 movie(1, character="Hero"), movie(1, character="Villain"),  # two parts: one
@@ -353,6 +363,10 @@ async def test_a_persons_movies_and_shows() -> None:
                 movie(20, job="Director"), movie(20, job="Director"), movie(21, job="Producer"),
                 tv(30, job="Creator"), movie(31, job="Creator"),  # (a movie: not "created")
                 tv(32, job="Director"),
+                movie(40, job="Original Music Composer"), movie(41, job="Screenplay"),
+                movie(41, job="Writer"),  # (two writing jobs on one: once)
+                tv(42, job="Teleplay"), movie(43, job="Director of Photography"),
+                movie(44, job="Editor"), movie(45, job="Music Supervisor"),  # (not listed)
             ],
         },
     }  # fmt: skip
@@ -365,7 +379,10 @@ async def test_a_persons_movies_and_shows() -> None:
     assert set(got) == {
         ("acting", "movie", 1), ("acting", "movie", 5), ("acting", "series", 10),
         ("directing", "movie", 20), ("directing", "series", 32), ("creator", "series", 30),
+        ("music", "movie", 40), ("writing", "movie", 41), ("writing", "series", 42),
+        ("cinematography", "movie", 43), ("editing", "movie", 44),
     }  # fmt: skip
+    assert d.wikidata_id == "Q76364"
     assert got[("acting", "movie", 1)].character == "Hero / Villain"
     assert got[("acting", "series", 10)].episodes == 40
     assert got[("acting", "series", 10)].summary.name == "S10"
@@ -374,7 +391,16 @@ async def test_a_persons_movies_and_shows() -> None:
     fake.person_pages[8] = {"name": "Bare"}
     bare = await p.person(8)
     assert bare.tmdb_id == 8 and bare.credits == [] and bare.photo_url is None
-    assert bare.imdb_id is None and bare.birthday is None
+    assert bare.imdb_id is None and bare.birthday is None and bare.wikidata_id is None
+    fake.person_pages[10] = {"name": "Odd", "external_ids": {"wikidata_id": "not an item"}}
+    assert (await p.person(10)).wikidata_id is None
+    # their Wikidata item: the one person TMDB has for it (none, or two: None)
+    fake.by_wikidata["Q76364"] = [{"id": 947, "name": "Hans Zimmer"}]
+    fake.by_wikidata["Q2"] = [{"id": 1, "name": "A"}, {"id": 2, "name": "B"}]
+    assert await p.person_by_wikidata("Q76364") == (947, "Hans Zimmer")
+    assert await p.person_by_wikidata("Q2") is None
+    assert await p.person_by_wikidata("Q3") is None
+    assert await p.person_by_wikidata("nope") is None
     # no one by that id (no name): not found
     with pytest.raises(MetadataError) as no:
         await p.person(9)

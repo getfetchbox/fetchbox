@@ -235,6 +235,7 @@ class PersonInfo(BaseModel):
     place_of_birth: str | None = None
     known_for: str | None = Field(None, description="TMDB's department: Acting, Directing…")
     imdb_id: str | None = None
+    wikidata_id: str | None = Field(None, description="Their Wikidata item (Q76364)")
 
 
 class PersonOut(ExploreOut):
@@ -463,6 +464,8 @@ class Explore:
         items = [*out.hero, *(i for r in out.rows for i in r.items)]
         for i in items:
             i.title_id = owned[i.kind].get(i.tmdb_id)
+        for r in out.rows:  # (each list: what's in the library first, else newest first)
+            r.items.sort(key=lambda i: i.title_id is None)
         mine = {(i.kind, i.tmdb_id): i for i in items if i.title_id}
         if mine:
             had = sorted(mine.values(), key=_newest)
@@ -773,6 +776,9 @@ def _newest(i: ExploreItem) -> tuple[bool, int]:
     return (when is None, -(when or date.min).toordinal())
 
 
+PERSON_ROLES = ("acting", "directing", "creator", "writing", "music", "cinematography", "editing")
+
+
 def _person_out(d: PersonDetail) -> PersonOut:
     def item(c: PersonCredit) -> PersonItem:
         return PersonItem(**c.summary.model_dump(), backdrop_url=c.backdrop_url,
@@ -780,11 +786,12 @@ def _person_out(d: PersonDetail) -> PersonOut:
 
     shown = [c for c in d.credits if c.summary.poster_url]
     rows = []
-    # what they're known for first: a director's films before the parts they played
-    first = {"Directing": "directing", "Writing": "creator", "Creator": "creator"}.get(
-        d.known_for or "", "acting"
-    )
-    for role in sorted(("acting", "directing", "creator"), key=lambda r: r != first):
+    # what they're known for first: a director's films before the parts they played, a
+    # composer's scores, a writer's scripts (and shows they created)
+    first = {"Directing": ("directing",), "Writing": ("writing", "creator"),
+             "Creator": ("creator",), "Sound": ("music",), "Camera": ("cinematography",),
+             "Editing": ("editing",)}.get(d.known_for or "", ("acting",))  # fmt: skip
+    for role in sorted(PERSON_ROLES, key=lambda r: r not in first):
         got = sorted((item(c) for c in shown if c.role == role), key=_newest)
         if got:
             rows.append(PersonRow(key=f"person_{role}", items=got[:PERSON_ROW_ITEMS]))

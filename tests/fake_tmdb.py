@@ -97,6 +97,7 @@ class FakeTmdb:
         self.ja_people: dict[str, str] = {}  # a person's name -> in its cast in Japanese
         self.aka: dict[int, list[str]] = {}  # person id -> the names they're also known by
         self.person_pages: dict[int, dict[str, Any]] = {}  # person id -> more of /person/{id}
+        self.by_wikidata: dict[str, list[dict[str, Any]]] = {}  # Wikidata item -> people
         self.found_people: list[dict[str, Any]] = []  # what /search/person finds, any query
         # TMDB's videos (append_to_response=videos): a show's, and each season's; TMDB
         # gives the ones in the language asked for (iso_639_1)
@@ -212,5 +213,8 @@ class FakeTmdb:
         if path.startswith("/find/"):
             if path == "/find/tt1160419":
                 return httpx.Response(200, json={"movie_results": [DUNE], "tv_results": []})
+            if q.get("external_source") == "wikidata_id":  # (a person's item)
+                found = self.by_wikidata.get(path.split("/")[2], [])
+                return httpx.Response(200, json={"person_results": found})
             return httpx.Response(200, json={"movie_results": [], "tv_results": []})
         return httpx.Response(404, json={})
