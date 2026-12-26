@@ -26378,6 +26378,18 @@
       }
      },
      {
+      "description": "Every event as a plain message (no `event:` name; its type is in the envelope), so a browser's `onmessage` hears them all",
+      "in": "query",
+      "name": "messages",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "Every event as a plain message (no `event:` name; its type is in the envelope), so a browser's `onmessage` hears them all",
+       "title": "Messages",
+       "type": "boolean"
+      }
+     },
+     {
       "in": "header",
       "name": "last-event-id",
       "required": false,

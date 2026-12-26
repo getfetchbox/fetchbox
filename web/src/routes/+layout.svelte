@@ -2,6 +2,7 @@
 	import { srv } from '#lib/i18n/serverText.ts';
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import '#lib/app.css';
+	import { liveReload } from '#lib/live.svelte.ts';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { get, post, rate, SignedOut, type Download, type S } from '#lib/api.ts';
@@ -145,16 +146,22 @@
 			/* the queue page shows errors; the bar just keeps its last state */
 		}
 	}
+	// reloaded when a download or import changes (live: see live.svelte.ts); while one is
+	// downloading, every few seconds anyway for its speed, which changes all the time
 	$effect(() => {
 		if (!session.me || !admin) return;
 		loadDownloads();
-		const t = setInterval(loadDownloads, 3000);
-		// back to this tab: fresh at once (the browser slowed its timers while it was hidden)
+		const stop = liveReload(['download.*', 'import.*', 'release.grabbed'], loadDownloads, {
+			fallbackMs: 3000,
+			settleMs: 1000,
+			backupMs: () => (downloads.some((d) => d.status === 'downloading') ? 5000 : 60_000)
+		});
+		// back to this tab: Health fresh at once too
 		const back = () => {
-			if (document.visibilityState === 'visible') (loadDownloads(), loadHealth());
+			if (document.visibilityState === 'visible') loadHealth();
 		};
 		document.addEventListener('visibilitychange', back);
-		return () => (clearInterval(t), document.removeEventListener('visibilitychange', back));
+		return () => (stop(), document.removeEventListener('visibilitychange', back));
 	});
 	const inFlight = $derived(downloads.filter((d) => ['queued', 'downloading', 'paused'].includes(d.status)));
 	const running = $derived(inFlight.filter((d) => d.status === 'downloading'));
@@ -208,8 +215,8 @@
 		if (!session.me) return;
 		if (!session.host) loadHost();
 		loadHealth();
-		const t = setInterval(loadHealth, 60_000);
-		return () => clearInterval(t);
+		// at once when a check changes; once a minute underneath
+		return liveReload(['system.health_changed'], loadHealth, { fallbackMs: 60_000, settleMs: 100 });
 	});
 
 	const active = (href: string) =>

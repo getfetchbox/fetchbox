@@ -74,6 +74,13 @@ async def stream_sse(
     topics: Annotated[str | None, Query(description=TOPICS_DOC)] = None,
     last_event_id_q: Annotated[str | None, Query(alias="last_event_id")] = None,
     last_event_id: Annotated[str | None, Header()] = None,
+    messages: Annotated[
+        bool,
+        Query(
+            description="Every event as a plain message (no `event:` name; its type is in "
+            "the envelope), so a browser's `onmessage` hears them all"
+        ),
+    ] = False,
 ) -> StreamingResponse:
     """Server-Sent Events. Reconnects resume via the `Last-Event-ID` header (up to 1,000
     events back); a `stream.gap` event means some were missed and state should be refetched.
@@ -85,7 +92,7 @@ async def stream_sse(
             async for item in stream.items():
                 if item.kind == "keepalive" and await request.is_disconnected():
                     return
-                yield sse_format(item)
+                yield sse_format(item, named=not messages)
         finally:
             stream.close()
 

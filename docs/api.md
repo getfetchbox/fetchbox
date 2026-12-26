@@ -55,7 +55,7 @@ something also send the `fb_csrf` cookie's value as an `X-CSRF-Token` header.
 | Requests | `GET /requests?state=pending` |
 | Add a movie or show | `POST /titles` with `{"kind": "movie", "tmdb_id": 438631}` |
 | Ask for one (a requester) | `POST /requests` with `{"kind": "movie", "tmdb_id": 438631, "name": "Dune"}` |
-| Live updates | `GET /events/stream` (server-sent events; get a `?token=` from `POST /events/token` first) |
+| Live updates | `GET /events/stream` (server-sent events; get a `?token=` from `POST /events/token` first). Each event comes under its type (`event: download.started`); add `?messages=true` to get every one as a plain message, its type in the JSON, which is what Fetchbox's own pages use. A reconnect sends `Last-Event-ID` and gets what it missed; `stream.gap` means it can't, so read everything again |
 
 `POST /titles` takes more if you want: `profile_id` (its quality, from
 `GET /quality-profiles`), `search` (look for it straight away), `monitor_mode` for

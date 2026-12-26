@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { daysUntil } from '#lib/days.ts';
+	import { liveReload } from '#lib/live.svelte.ts';
 	import { mediaHave } from '#lib/mediaHave.svelte.ts';
 	import { titleName } from '#lib/i18n/titles.svelte.ts';
 	import { localKind } from '#lib/i18n/serverText.ts';
@@ -62,13 +63,18 @@
 			// every title, all its pages (not only the first 500)
 			const [all, d] = await Promise.all([loadTitles(), get<Download[]>('/downloads').catch(() => [] as Download[])]);
 			titles = [...all.values()];
-			downloads = d.filter((x) => x.status === 'queued' || x.status === 'downloading');
+			setDownloads(d);
 			libraryKept.titles = titles;
-			libraryKept.downloads = downloads;
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : String(e);
 		}
 	}
+	function setDownloads(d: Download[]) {
+		downloads = d.filter((x) => x.status === 'queued' || x.status === 'downloading');
+		libraryKept.downloads = downloads;
+	}
+	// only the downloads (their progress on the posters), not every title again
+	const loadDownloads = () => get<Download[]>('/downloads').then(setDownloads).catch(() => {});
 	async function loadComing() {
 		const day = (d: Date) => d.toISOString().slice(0, 10);
 		const start = new Date();
@@ -130,9 +136,17 @@
 		}, 60_000);
 		return () => clearInterval(a);
 	});
+	// live (see live.svelte.ts): a title added, changed or removed, a file in, a download
+	// started or done: every title again (a burst once); a download's progress: only the
+	// downloads
 	$effect(() => {
-		const t = setInterval(load, 10_000);
-		return () => clearInterval(t);
+		const all = liveReload(['title.*', 'wanted.*', 'release.grabbed', 'import.*', 'file.*', 'download.*'], load, {
+			fallbackMs: 10_000,
+			settleMs: 1000,
+			when: (e) => e.type !== 'download.progress'
+		});
+		const progress = liveReload(['download.progress'], loadDownloads, { fallbackMs: 3_600_000, backupMs: 3_600_000, settleMs: 2000 });
+		return () => (all(), progress());
 	});
 
 	// a title's download progress, while one is running or queued
