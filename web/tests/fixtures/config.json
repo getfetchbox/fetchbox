@@ -64,6 +64,13 @@
 		"rules": {
 			"never": [],
 			"prefer_protocol": "either",
+			"choose_by": [
+				"kind",
+				"prefer",
+				"seeders",
+				"indexer",
+				"size"
+			],
 			"movie": {
 				"default_profile_id": null,
 				"never": [],

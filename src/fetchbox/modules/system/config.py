@@ -11,7 +11,7 @@ import re
 from collections.abc import Awaitable, Callable
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, SecretStr, ValidationError, field_validator
+from pydantic import BaseModel, Field, SecretStr, ValidationError, field_validator, model_validator
 
 from fetchbox.core.concurrency import PreconditionFailed, check_if_match
 from fetchbox.core.db import Database
@@ -224,9 +224,8 @@ class KindRules(BaseModel):
     search_on_add: bool = Field(default=True, description="Search for a new title straight away")
     choose_by: list[Choice] = Field(
         default=list(CHOOSE_BY),
-        description="Between copies that pass, what matters most, first: the kind of copy "
-        "(its resolution's order), Prefer words (and the preferred protocol), more seeders, "
-        "indexer order, closest to the ideal size",
+        description="Retired (kept for older callers; unused): Release Pick Priority is one "
+        "list for every type now (rules.choose_by)",
     )
     # a plugin's type (Comics): the formats a new title takes, best first, and when it's
     # good enough (empty: every format the plugin has; the best)
@@ -272,6 +271,13 @@ class RulesConfig(BaseModel):
     prefer_protocol: Literal["either", "torrent", "usenet"] = Field(
         default="either", description="Between equally good releases, which to take"
     )
+    choose_by: list[Choice] | None = Field(
+        default=None,
+        description="Release Pick Priority, for every type: between copies that pass, what "
+        "matters most, first: the kind of copy (its resolution's order), Prefer words (and "
+        "the preferred protocol), more seeders, indexer order, closest to the ideal size "
+        "(until set: what Movies had, when each type had its own)",
+    )
     movie: KindRules = KindRules()
     series: KindRules = KindRules()
     music: KindRules = KindRules(search_on_add=False)  # (as adding an artist always was)
@@ -281,6 +287,17 @@ class RulesConfig(BaseModel):
     @classmethod
     def _words(cls, v: list[str]) -> list[str]:
         return list(dict.fromkeys(w.strip() for w in v if w and w.strip()))
+
+    @model_validator(mode="after")
+    def _one_pick_priority(self) -> RulesConfig:
+        # one list for every type: until set, the one Movies had (each type had its own)
+        seen = list(dict.fromkeys(self.choose_by or self.movie.choose_by))
+        self.choose_by = seen + [c for c in CHOOSE_BY if c not in seen]
+        return self
+
+    def picks_by(self) -> list[Choice]:
+        """Release Pick Priority (every type's)."""
+        return list(self.choose_by or CHOOSE_BY)
 
     def of(self, kind: str) -> KindRules:
         if kind in ("movie", "series", "music"):

@@ -457,3 +457,21 @@ def test_movie_target_from_title() -> None:
     assert decide(french, target, ctx()).accepted  # original title, original language
     with pytest.raises(ValueError, match="not a movie"):
         movie_target(Title(id="t2", kind="series", name="X"))
+
+
+def test_release_pick_priority_is_one_list_for_every_type() -> None:
+    """Each type had its own; now one: until set, the one Movies had, carried over."""
+    from fetchbox.modules.system.config import RulesConfig
+
+    assert RulesConfig().picks_by() == ["kind", "prefer", "seeders", "indexer", "size"]
+    old = RulesConfig.model_validate(
+        {"movie": {"choose_by": ["seeders", "kind"]}, "series": {"choose_by": ["size"]}}
+    )
+    assert old.picks_by() == ["seeders", "kind", "prefer", "indexer", "size"]
+    # set: that, whatever a type kept from before
+    new = RulesConfig.model_validate(
+        {"choose_by": ["size", "size"], "movie": {"choose_by": ["seeders"]}}
+    )
+    assert new.picks_by() == ["size", "kind", "prefer", "seeders", "indexer"]
+    # what's saved (dumped and read back) stays the same
+    assert RulesConfig.model_validate(new.model_dump()).picks_by() == new.picks_by()

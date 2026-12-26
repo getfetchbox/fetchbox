@@ -76,8 +76,10 @@ What it does:
 - **Torrents and Usenet:** the built-in engine, or your own qBittorrent, Transmission or
   Deluge; and Usenet through SABnzbd or NZBGet. Indexers come from Prowlarr (torrent and
   Usenet alike), a Torznab feed or a Newznab indexer.
-- **Download rules, in one place:** Settings → Download rules has a tab per media type
-  (Movies, TV, Music, and a plugin's, like Comics) and one for everything: the default
+- **Download rules, in one place:** Settings → Quality & rules has an **All types** tab
+  (what applies to everything: Never words, Release Pick Priority, searching, upgrades) and
+  a tab per media type (Movies, TV, Music, and a plugin's, like Comics), each saying how far
+  its settings reach: the default
   quality, each type's own quality profiles (sizes set on a slider per quality: smallest,
   ideal and largest, in the type's own terms: per movie, per episode, per album, per item),
   words in release names to prefer, require or never take (plus

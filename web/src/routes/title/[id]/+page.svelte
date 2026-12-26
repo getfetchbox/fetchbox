@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { dayText } from '#lib/days.ts';
 	import { looksFor, server } from '#lib/serverWatch.svelte.ts';
 	import { mediaHave, onServer } from '#lib/mediaHave.svelte.ts';
@@ -79,6 +80,7 @@
 		try {
 			await post(`/requests/${r.id}/keep`, { action, days });
 			if (action === 'remove') {
+				gone = true;
 				forgetKeptTitle(id);
 				leaveRemoved();
 			}
@@ -481,7 +483,12 @@
 		});
 	const wanted = $derived(series || music ? null : (title?.wanted[0] ?? null));
 
+	// the title isn't there (removed, here or in another tab or window): said plainly, and
+	// not asked for again every few seconds
+	let gone = $state(false);
 	async function load() {
+		if (gone) return;
+		const asked = id;
 		try {
 			const [t, f, h] = await Promise.all([
 				get<Title>(`/titles/${id}`),
@@ -511,13 +518,24 @@
 				}
 			}
 		} catch (e) {
+			if (asked !== id) return; // (another title's page meanwhile: not its error)
+			if (e instanceof ApiError && e.status === 404) {
+				gone = true;
+				title = null;
+				error = '';
+				return;
+			}
 			error = e instanceof ApiError ? e.message : String(e);
 		}
 	}
 
 	$effect(() => {
-		void id;
-		load();
+		void id; // (only another title runs this again: not what loading reads or sets)
+		untrack(() => {
+			gone = false;
+			error = '';
+			load();
+		});
 		get<S['ProfileOut'][]>('/quality-profiles').then((p) => (profiles = p));
 		get<S['DestinationOut'][]>('/destinations').then((d) => (destinations = d));
 		const t = setInterval(load, 5000);
@@ -1191,11 +1209,19 @@
 			if (got === null) return;
 			deleteFiles = got === 'delete';
 		}
-		act('delete', async () => {
+		// (not act(): that reads the title again afterwards, which is gone by then)
+		busy = 'delete';
+		error = '';
+		try {
 			await del(`/titles/${id}`, deleteFiles ? { delete_files: true } : undefined, t.etag);
+			gone = true; // (nothing more to ask for while it leaves)
 			forgetKeptTitle(id);
 			leaveRemoved();
-		});
+		} catch (e) {
+			error = e instanceof ApiError ? e.message : String(e);
+		} finally {
+			busy = '';
+		}
 	};
 
 	// "en.srt" -> "English" (a subtitle's language, from its two-letter code); null otherwise
@@ -1422,7 +1448,12 @@
 	<!-- the page couldn't load: say so here (once it has, notices float: see the end) -->
 	{#if error && title === null}<p class="notice error">{error}</p>{/if}
 
-	{#if title === null}
+	{#if gone}
+		<div class="card stack gone">
+			<p>{tx.title_not_in_library}</p>
+			<p><a href="/">{tx.back_to_the_library}</a></p>
+		</div>
+	{:else if title === null}
 		{#if !error}<p class="muted">{tx.loading}</p>{/if}
 	{:else}
 		<div class="head hero" class:backdrop={!!backdrop} style:--backdrop={backdrop ? `url("${backdrop}")` : null}>

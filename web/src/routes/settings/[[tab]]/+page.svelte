@@ -95,12 +95,13 @@
 
 	// ---- Find a setting: what people call things, to where they are --------------------
 	const FIND = $derived<[string, string, string][]>([
-		[tx.quality, 'quality resolution 1080p 2160p 720p 4k lists profiles sizes cutoff upgrade', '/settings/rules'],
-		[tx.scoring_title, 'trash guides custom formats score scoring hdr atmos release groups', '/settings/rules'],
-		[tx.release_names, 'preferred words never must patterns regex x265 block', '/settings/rules'],
-		[tx.choosing_between_copies, 'pick priority choose seeders indexer size order', '/settings/rules'],
-		[tx.searching, 'automatic search minimum seeders interval season packs rss', '/settings/rules'],
-		[tx.when_adding, 'new title monitor episodes availability search on add albums', '/settings/rules'],
+		[tx.quality, 'quality resolution 1080p 2160p 720p 4k lists profiles sizes cutoff upgrade', '/settings/rules#movie'],
+		[tx.scoring_title, 'trash guides custom formats score scoring hdr atmos release groups', '/settings/rules#movie'],
+		[tx.release_names, 'preferred words never must patterns regex x265 block', '/settings/rules#movie'],
+		[tx.choosing_between_copies, 'pick priority choose seeders indexer size order torrent usenet protocol', '/settings/rules#everything'],
+		[tx.searching, 'automatic search minimum seeders interval rss upgrades', '/settings/rules#everything'],
+		[tx.season_packs, 'season packs share episodes tv', '/settings/rules#series'],
+		[tx.when_adding, 'new title monitor episodes availability search on add albums', '/settings/rules#movie'],
 		[tx.library, 'library folders root paths naming file names rename import nas', '/settings/library'],
 		[tx.naming, 'naming file names folder format rename', '/settings/library'],
 		[tx.subtitles, 'subtitles languages srt', '/settings/library'],

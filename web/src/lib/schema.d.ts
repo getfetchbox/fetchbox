@@ -8663,7 +8663,7 @@ export interface components {
             album_kinds: string[];
             /**
              * Choose By
-             * @description Between copies that pass, what matters most, first: the kind of copy (its resolution's order), Prefer words (and the preferred protocol), more seeders, indexer order, closest to the ideal size
+             * @description Retired (kept for older callers; unused): Release Pick Priority is one list for every type now (rules.choose_by)
              * @default [
              *       "kind",
              *       "prefer",
@@ -11614,6 +11614,11 @@ export interface components {
          * @description Settings > Download rules: one place for what gets downloaded, per media type.
          */
         RulesConfig: {
+            /**
+             * Choose By
+             * @description Release Pick Priority, for every type: between copies that pass, what matters most, first: the kind of copy (its resolution's order), Prefer words (and the preferred protocol), more seeders, indexer order, closest to the ideal size (until set: what Movies had, when each type had its own)
+             */
+            choose_by?: ("kind" | "prefer" | "seeders" | "indexer" | "size")[] | null;
             /**
              * Kinds
              * @description A plugin's media types
