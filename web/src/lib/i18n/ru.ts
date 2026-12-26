@@ -158,7 +158,7 @@ export const messages: Messages = {
 	cam_hdcam_ts: 'CAM\nHDCAM\nTS',
 	cancel: 'Отмена',
 	cancel_request: 'Отменить запрос',
-	cast: 'В ролях',
+	cast: 'Актёры и съёмочная группа',
 	change: (fileName: unknown, plan: unknown, s: unknown) => `${sv(fileName)}: изменений: ${sv(plan)}`,
 	change_2: 'Изменить',
 	change_client_id: 'Изменить Client ID',

@@ -160,7 +160,7 @@ export const messages: Messages = {
 	cam_hdcam_ts: 'CAM\nHDCAM\nTS',
 	cancel: 'キャンセル',
 	cancel_request: 'リクエストを取り消す',
-	cast: 'キャスト',
+	cast: 'キャスト・スタッフ',
 	change: (fileName: unknown, plan: unknown, s: unknown) => `${sv(fileName)}：${sv(plan)} 件の変更`,
 	change_2: '変更',
 	change_client_id: 'クライアント ID を変更',

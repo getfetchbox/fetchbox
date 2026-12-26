@@ -146,7 +146,7 @@ export const en = {
 	cam_hdcam_ts: 'CAM\nHDCAM\nTS',
 	cancel: 'Cancel',
 	cancel_request: 'Cancel request',
-	cast: 'Cast',
+	cast: 'Cast & Crew',
 	change: (fileName: unknown, plan: unknown, s: unknown) => `${sv(fileName)}: ${sv(plan)} change${sv(s)}`,
 	change_2: 'Change',
 	change_client_id: 'Change Client ID',
