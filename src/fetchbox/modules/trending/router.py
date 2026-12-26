@@ -20,6 +20,7 @@ from fetchbox.modules.trending.explore import MOODS, Explore, ExploreItem, Explo
 from fetchbox.modules.trending.names import search_text
 from fetchbox.modules.trending.person_music import (
     MBID_SHAPE,
+    ArtistPageOut,
     ArtistPersonOut,
     PersonMusic,
     PersonMusicOut,
@@ -510,11 +511,27 @@ async def explore_person(
 @router.get("/explore/person/{person_id}/music", response_model=PersonMusicOut, dependencies=_read)
 async def explore_person_music(request: Request, person_id: int = Path(ge=1)) -> PersonMusicOut:
     """The same person in Music (their TMDB id; matched by id through Wikidata, never by
-    name): the artist (in the library or not) and their albums, what's in the library first,
-    then soundtracks, newest first. None found (or no TMDB key): no artist, no albums.
-    Asked after their page (it never waits for this)."""
+    name): the artist (in the library or not) and their music, a row a kind (most played
+    songs, albums, soundtracks, EPs, singles, live, compilations). None found (or no TMDB
+    key): no artist, no rows. Asked after their page (it never waits for this)."""
     pm: PersonMusic = request.app.state.person_music
     return await pm.of_person(person_id)
+
+
+@router.get("/explore/artist/{mbid}", response_model=ArtistPageOut, dependencies=_read,
+            responses={404: {"description": "MusicBrainz has no such artist"}})  # fmt: skip
+async def explore_artist(
+    request: Request, mbid: str = Path(pattern=f"^{MBID_SHAPE}$")
+) -> ArtistPageOut:
+    """A musician's page (their MusicBrainz id: a band's member, a solo artist): their
+    music, a row a kind. On TMDB too (by id, through Wikidata): ``person_tmdb_id``, their
+    person page is theirs (movies, shows and music), no rows. MusicBrainz not answering: no
+    artist."""
+    pm: PersonMusic = request.app.state.person_music
+    out = await pm.artist_page(mbid)
+    if out is None:
+        raise ProblemError(404, "Not Found", f"MusicBrainz has no artist {mbid}")
+    return out
 
 
 @router.get("/explore/artist/{mbid}/person", response_model=ArtistPersonOut, dependencies=_read)

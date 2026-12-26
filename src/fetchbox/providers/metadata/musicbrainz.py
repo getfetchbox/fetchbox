@@ -82,14 +82,68 @@ def youtube_channel(e: dict[str, Any]) -> str | None:
 
 
 @dataclass
+class BandPerson:
+    """A band's member, or a band someone is in (MusicBrainz's "member of band")."""
+
+    mbid: str
+    name: str
+    current: bool  # still in it (or MusicBrainz doesn't say they left)
+    begin_year: int | None = None
+    end_year: int | None = None  # (left: when, where known)
+
+
+def _year(raw: Any) -> int | None:
+    return d.year if isinstance(raw, str) and (d := _date(raw)) else None
+
+
+def band_people(e: dict[str, Any], direction: str) -> list[BandPerson]:
+    """An artist's "member of band" relations one way (asked for with ``inc=artist-rels``):
+    "backward", a band's members; "forward", the bands someone is in. One person once
+    (MusicBrainz lists them once per instrument, and again for each time they joined):
+    still in it if any says so, from the first year to the last. Still in it first, then
+    those who left; the earliest to join first."""
+    got: dict[str, BandPerson] = {}
+    order: list[str] = []
+    for r in e.get("relations") or []:
+        a = r.get("artist")
+        if r.get("type") != "member of band" or r.get("direction") != direction:
+            continue
+        if not isinstance(a, dict) or not a.get("id") or not a.get("name"):
+            continue
+        current = not r.get("ended")
+        begin, end = _year(r.get("begin")), _year(r.get("end"))
+        had = got.get(a["id"])
+        if had is None:
+            got[a["id"]] = BandPerson(str(a["id"]), str(a["name"]), current, begin, end)
+            order.append(a["id"])
+            continue
+        had.current = had.current or current
+        if begin is not None:
+            had.begin_year = begin if had.begin_year is None else min(had.begin_year, begin)
+        if end is not None:
+            had.end_year = end if had.end_year is None else max(had.end_year, end)
+    people = [got[i] for i in order]
+    for p in people:
+        if p.current:
+            p.end_year = None
+    first = {p.mbid: n for n, p in enumerate(people)}
+    return sorted(people, key=lambda p: (not p.current, p.begin_year is None,
+                                         p.begin_year or 0, first[p.mbid]))  # fmt: skip
+
+
+@dataclass
 class ArtistLinks:
     """What MusicBrainz links an artist to: their Wikidata item, picture on Wikimedia
-    Commons, Deezer artists and YouTube channel."""
+    Commons, Deezer artists and YouTube channel; a band's members, the bands someone is in."""
 
     wikidata: str | None = None
     commons: str | None = None
     deezer: list[int] = field(default_factory=list)
     youtube: str | None = None  # their YouTube channel
+    members: list[BandPerson] = field(default_factory=list)
+    groups: list[BandPerson] = field(default_factory=list)
+    name: str = ""  # their own
+    type: str | None = None  # Person (a solo artist), Group, Orchestra, ...
 
 
 BUSY = "MusicBrainz is busy right now: try again in a minute"
@@ -289,9 +343,11 @@ class MusicBrainzClient:
 
     async def artist_links(self, artist_id: str) -> ArtistLinks:
         """The artist's Wikidata item, picture on Wikimedia Commons and Deezer artists,
-        where linked."""
-        d = await self._get(f"/artist/{artist_id}", inc="url-rels")
-        return ArtistLinks(wikidata_of(d), commons_image(d), deezer_artists(d), youtube_channel(d))
+        where linked; a band's members, the bands someone is in (the same request)."""
+        d = await self._get(f"/artist/{artist_id}", inc="url-rels artist-rels")
+        return ArtistLinks(wikidata_of(d), commons_image(d), deezer_artists(d), youtube_channel(d),
+                           band_people(d, "backward"), band_people(d, "forward"),
+                           str(d.get("name") or ""), d.get("type") or None)  # fmt: skip
 
     async def artist_by_wikidata(self, qid: str) -> str | None:
         """The one artist MusicBrainz links to this Wikidata item (its own link, by id: never

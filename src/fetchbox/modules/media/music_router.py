@@ -33,7 +33,7 @@ from fetchbox.modules.media.router import (
 )
 from fetchbox.modules.releases.rules import default_profile_id
 from fetchbox.providers.metadata import MetadataError
-from fetchbox.providers.metadata.musicbrainz import MusicBrainzError
+from fetchbox.providers.metadata.musicbrainz import BandPerson, MusicBrainzError
 
 router = APIRouter(tags=["music"])
 _read = [Depends(require("media:read"))]
@@ -78,6 +78,62 @@ async def search_artists(
         )
         for a in await music.search(q)
     ]
+
+
+class BandPersonOut(BaseModel):
+    mbid: str
+    name: str
+    current: bool = Field(description="Still in it (or MusicBrainz doesn't say they left)")
+    begin_year: int | None = None
+    end_year: int | None = Field(None, description="Left: when, where known")
+    in_library: str | None = Field(None, description="Their title, when they're in Music")
+    self: bool = Field(False, description="solo: the artist whose page it is")
+
+
+class MembersOut(BaseModel):
+    kind: Literal["members", "solo", "groups", ""] = Field(
+        description="members: a band's; solo: a solo artist (themselves first, then the "
+        "bands they're in); groups: the bands another kind of artist is in; empty: none known"
+    )
+    people: list[BandPersonOut] = Field(
+        description="solo: the artist themselves first (``self``); then still in it, then "
+        "those who left, the earliest to join first"
+    )
+
+
+MAX_BAND_PEOPLE = 40
+
+
+@router.get("/music/members", response_model=MembersOut, dependencies=_read)
+async def band_members(
+    request: Request,
+    artist: str = Query(pattern=MBID.pattern, description="MusicBrainz artist id"),
+) -> MembersOut:
+    """A band's members, or the bands a solo artist is in, as MusicBrainz lists them (by
+    id: the same request as their links, kept a day). Neither known, or MusicBrainz not
+    answering: none (the page shows no row)."""
+    music = _music(request)
+    try:
+        links = await music.links(artist)
+    except (MusicBrainzError, MetadataError):
+        return MembersOut(kind="", people=[])
+    have = {t.mbid: t.id for t in await music.artists()}
+
+    def out(p: BandPerson) -> BandPersonOut:
+        return BandPersonOut(mbid=p.mbid, name=p.name, current=p.current,
+                             begin_year=p.begin_year, end_year=p.end_year,
+                             in_library=have.get(p.mbid))  # fmt: skip
+
+    if links.members:
+        return MembersOut(kind="members", people=[out(p) for p in links.members[:MAX_BAND_PEOPLE]])
+    if links.type == "Person" and links.name:  # (a solo artist: their own face, even alone)
+        me = BandPersonOut(mbid=artist, name=links.name, current=True,
+                           in_library=have.get(artist), self=True)  # fmt: skip
+        groups = [out(p) for p in links.groups[: MAX_BAND_PEOPLE - 1]]
+        return MembersOut(kind="solo", people=[me, *groups])
+    if links.groups:
+        return MembersOut(kind="groups", people=[out(p) for p in links.groups[:MAX_BAND_PEOPLE]])
+    return MembersOut(kind="", people=[])
 
 
 class AboutOut(BaseModel):

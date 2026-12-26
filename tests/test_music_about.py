@@ -52,7 +52,7 @@ def mb_with_links(
         if seen is not None:
             seen.append(req)
         p = req.url.path.removeprefix("/ws/2")
-        links = req.url.params.get("inc") == "url-rels"
+        links = req.url.params.get("inc") in ("url-rels", "url-rels artist-rels")
         if links and p == f"/artist/{ARTIST}":
             d = copy.deepcopy(_load("artist"))
             d["relations"] = [  # type: ignore[index]

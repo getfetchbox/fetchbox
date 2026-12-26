@@ -41,6 +41,7 @@
 	import TrailerViewer, { youtubeId } from './TrailerViewer.svelte';
 	import ReadyMark from './ReadyMark.svelte';
 	import PersonHead from './PersonHead.svelte';
+	import BandPeople from './BandPeople.svelte';
 	import { albumMark, artistMark, checkReady, loadReady, readyDetail, readyWatch, videoMark, type Mark, type Target } from './ready.svelte.ts';
 	import StatusMark from './StatusMark.svelte';
 	import { albumStatus } from './albumStatus.svelte.ts';
@@ -61,6 +62,7 @@
 	let {
 		kind,
 		person = undefined,
+		artist = undefined,
 		requesting = false,
 		statusOf = () => undefined,
 		inServer = () => false,
@@ -72,6 +74,8 @@
 		kind: string;
 		// someone's page (their TMDB id): their rows, movies and shows together
 		person?: number;
+		// a musician's page (their MusicBrainz id): their music (on TMDB too: their person page)
+		artist?: string;
 		requesting?: boolean;
 		// a library title's status; null: not in the library now (removed since the rows were
 		// read); undefined: the page can't tell (the rows' word stands)
@@ -195,7 +199,7 @@
 		return {
 			video: false,
 			square: d.square,
-			credit: d.credit === 'listenbrainz_deezer' ? tx.explore_credit_music : srv(d.credit),
+			credit: d.credit === 'listenbrainz_deezer' ? tx.explore_credit_music : d.credit === 'musicbrainz_deezer' ? tx.explore_credit_artist : srv(d.credit),
 			hero: d.hero.map(fromShelf),
 			rows: d.rows.map((r) => ({ key: r.key, name: shelfRowName(r), logo: null, items: r.items.map(fromShelf) })),
 			genres: d.genres.map(stile),
@@ -204,8 +208,8 @@
 		};
 	});
 	// a person's page: the same person in Music (by id, through Wikidata), asked after the
-	// page itself (it never waits): their albums, what's in the library first; a failure
-	// shows nothing (a page of movies and shows, as before)
+	// page itself (it never waits): their music, a row a kind; a failure shows nothing (a
+	// page of movies and shows, as before). A musician's own page (?artist=): the same rows.
 	let music = $state<S['PersonMusicOut'] | null>(null);
 	function loadMusic(pid: number) {
 		music = null;
@@ -218,28 +222,85 @@
 			})
 			.catch(() => {});
 	}
-	const musicRow = $derived.by((): Row | null => {
+	// a musician's page: their music; on TMDB too, their person page instead (movies, shows
+	// and music: the same person's one page); in the library, their page there
+	let artistHead = $state<S['PersonInfo'] | null>(null);
+	function loadArtist(mb: string) {
+		music = null;
+		artistHead = null;
+		get<S['ArtistPageOut']>(`/trending/explore/artist/${mb}`)
+			.then((d) => {
+				if (mb !== artist) return;
+				if (d.person_tmdb_id) return void goto(`/add?person=${d.person_tmdb_id}`, { replaceState: true });
+				if (d.artist?.in_library) return void goto(`/title/${d.artist.in_library}`, { replaceState: true });
+				if (!d.artist) return void (error = tx.artist_page_busy);
+				music = d;
+				artistHead = { tmdb_id: 0, name: d.artist.name, photo_url: null, biography: '', birthday: null, deathday: null, place_of_birth: null, known_for: null, imdb_id: null, wikidata_id: null };
+				raw = { shelves: { available: true, square: true, credit: 'musicbrainz_deezer', hero: [], rows: [], genres: [], moods: [] } };
+				// their photo and what Wikipedia says, after (only what MusicBrainz links to them)
+				get<S['PhotoOut']>('/music/artist-photo', { artist: mb, big: true })
+					.then((ph) => artistHead && mb === artist && ph.photo && (artistHead.photo_url = ph.photo))
+					.catch(() => {});
+				get<S['AboutOut']>('/music/about', { artist: mb })
+					.then((ab) => {
+						const t = ab.artist[i18n.lang] ?? ab.artist.en;
+						if (artistHead && mb === artist && t) artistHead.biography = t.text;
+					})
+					.catch(() => {});
+			})
+			.catch((e) => {
+				if (mb !== artist) return;
+				error = e instanceof ApiError && e.status === 404 ? tx.artist_page_missing : tx.artist_page_busy;
+			});
+	}
+	function musicRowName(key: string): string {
+		switch (key) {
+			case 'music_songs':
+				return tx.music_popular_songs;
+			case 'music_albums':
+				return tx.albums_album;
+			case 'music_soundtracks':
+				return tx.music_soundtracks;
+			case 'music_eps':
+				return tx.albums_ep;
+			case 'music_singles':
+				return tx.albums_single;
+			case 'music_live':
+				return tx.albums_live;
+			case 'music_compilations':
+				return tx.albums_compilation;
+		}
+		return key;
+	}
+	// their music's rows (a person's, or a musician's page's); the first says where to go:
+	// their page in Music (in the library), else Add's dialog for them
+	const musicRows = $derived.by((): Row[] => {
 		const a = music?.artist;
-		if (!a || !music?.items.length) return null;
+		if (!a || !music?.rows.length) return [];
 		const mine = a.in_library && statusOf(a.in_library) !== null ? a.in_library : null;
-		return {
-			key: 'person_albums',
-			name: mine ? tx.person_in_music : tx.person_albums,
+		const action: RowAction | undefined = mine ? { label: tx.person_open_artist, href: `/title/${mine}` } : requesting ? undefined : { label: tx.person_add_artist, run: () => onpick({ artist: a }) };
+		return music.rows.map((r, n) => ({
+			key: r.key,
+			name: musicRowName(r.key),
 			logo: null,
 			square: true,
-			items: music.items.map((i) => ({ ...fromShelf(i), music: true })),
-			action: mine ? { label: tx.person_open_artist, href: `/title/${mine}` } : requesting ? undefined : { label: tx.person_add_artist, run: () => onpick({ artist: a }) }
-		};
+			items: r.items.map((i) => ({ ...fromShelf(i), music: true })),
+			action: n === 0 ? action : undefined
+		}));
 	});
 	// the rows as shown: their music first when it's in the library or what they're known for
 	// (a composer's), after the library's row; else after their movies and shows
 	const shownRows = $derived.by((): Row[] => {
 		const rows = data?.rows ?? [];
-		if (!musicRow) return rows;
+		if (artist) return musicRows;
+		if (!musicRows.length) return rows;
 		const top = !!music?.artist?.in_library || who?.known_for === 'Sound';
 		const at = top ? (rows[0]?.key === 'person_library' ? 1 : 0) : rows.length;
-		return [...rows.slice(0, at), musicRow, ...rows.slice(at)];
+		return [...rows.slice(0, at), ...musicRows, ...rows.slice(at)];
 	});
+	// the Music artist they are (a person's page, a musician's): their band's members, or the
+	// bands they're in, under who they are
+	const musicArtist = $derived(music?.artist?.mbid ?? null);
 	let error = $state('');
 	// still reading after a few seconds (a first visit without a TMDB key: Wikidata takes a
 	// while): said so under the placeholder, so it doesn't look stuck
@@ -255,6 +316,7 @@
 	$effect(() => {
 		const k = kind;
 		const pid = person;
+		const mb = artist;
 		untrack(() => {
 			raw = null;
 			error = '';
@@ -262,6 +324,7 @@
 			at = 0;
 		});
 		const video = k === 'movie' || k === 'series';
+		if (mb) return untrack(() => loadArtist(mb));
 		const kept = rowsKept.get(`${pid ? `person-${pid}` : k}:${untrack(() => i18n.lang)}`);
 		if (kept && Date.now() - kept.at < ROWS_KEEP_MS) {
 			untrack(() => {
@@ -331,7 +394,7 @@
 		if (!nav.state.place) untrack(() => replaceState('', { ...nav.state, place: `${Date.now()}-${Math.random()}` }));
 	});
 	// (where the rows were kept: a person's page its own)
-	const placeKind = $derived(person ? `person-${person}` : kind);
+	const placeKind = $derived(person ? `person-${person}` : artist ? `artist-${artist}` : kind);
 	const placeOf = (k = placeKind) => placeKept.get(`${k}:${nav.state.place}`);
 	function keepPlace() {
 		if (root && genre) tileDown.set(`${kind}:${genre.key}`, -root.getBoundingClientRect().top);
@@ -491,7 +554,7 @@
 		if (status(i)) return null; // (here already, or on its way: its status says so)
 		if (i.video) return videoMark(i.video.kind, i.video.tmdb_id);
 		const sh = i.shelf;
-		if ((kind !== 'music' && !i.music) || !sh) return null;
+		if ((kind !== 'music' && !i.music) || !sh || sh.song) return null;
 		const artist = sh.artist?.name ?? sh.byline;
 		if (sh.album) return albumMark(artist, sh.album.name, sh.album.mbid);
 		return sh.artist ? artistMark(sh.artist.name, sh.artist.mbid) : null;
@@ -510,7 +573,7 @@
 		return null;
 	}
 	const toPick = (i: Item): Pick =>
-		i.video ? { summary: i.video } : { artist: i.shelf?.artist ?? null, album: i.shelf?.album ?? null, hit: i.shelf?.hit ?? null, cover: i.shelf?.poster_url ?? null };
+		i.video ? { summary: i.video } : { artist: i.shelf?.artist ?? null, album: i.shelf?.album ?? null, song: i.shelf?.song ?? null, hit: i.shelf?.hit ?? null, cover: i.shelf?.poster_url ?? null };
 	// a title in the library: its page (for a requester: Explore's dialog, which says so)
 	function pick(i: Item) {
 		closePreview();
@@ -1229,7 +1292,8 @@
 			<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>
 		</button>
 	{:else}
-	{#if who}<PersonHead person={who} />{/if}
+	{#if who}<PersonHead person={who} />{:else if artist && artistHead}<PersonHead person={artistHead} mbid={artist} />{/if}
+	{#if musicArtist}<BandPeople mbid={musicArtist} as="h3" />{/if}
 	{#if hero}
 		{@const w = wide(hero)}
 		<section class="hero" class:tall={!w} class:square-hero={!w && data.square} aria-label={data.rows[0]?.name} bind:this={heroEl} use:swipe={go} onpointerenter={() => (resting = true)} onpointerleave={() => (resting = false)}>

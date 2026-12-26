@@ -5,12 +5,14 @@
 	// their place in the cast, labelled with their job too.
 	// Each opens that person's page in Fetchbox (what else they acted in, directed or made),
 	// with TMDB's data; without it (a cast from Wikidata or TVmaze: no TMDB key) their IMDb
-	// page. The title page and Add's dialog alike.
+	// page. The title page and Add's dialog alike. A band's members (BandPeople): each with
+	// its own link (their page in Music, or Add's dialog for them) and words under it.
 	import type { S } from './api.ts';
 	import { loads } from './loads.ts';
 
 	// (in a window, like Add's: it goes to a person's page its own way: its Back entry off)
-	let { cast, onopen }: { cast: S['CastMember'][]; onopen?: (href: string) => void } = $props();
+	type Member = S['CastMember'] & { href?: string | null; role?: string };
+	let { cast, onopen }: { cast: Member[]; onopen?: (href: string) => void } = $props();
 	function open(e: MouseEvent, href: string) {
 		if (!onopen || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
 		e.preventDefault();
@@ -26,14 +28,15 @@
 		return 1 + (r < 0 ? JOBS.length : r);
 	}
 	const people = $derived(cast.map((m, i) => ({ m, i })).sort((a, b) => crewRank(a.m) - crewRank(b.m) || a.i - b.i).map((x) => x.m));
-	const roleOf = (m: S['CastMember']) => [jobName(m), m.character].filter(Boolean).join(' · ');
+	const roleOf = (m: Member) => m.role ?? [jobName(m), m.character].filter(Boolean).join(' · ');
+	const hrefOf = (m: Member) => m.href ?? (m.tmdb_id ? `/add?person=${m.tmdb_id}` : m.imdb_id ? `https://www.imdb.com/name/${m.imdb_id}/` : null);
 </script>
 
 <div class="cast">
 	{#each people as m, i (i)}
-		{@const inside = !!m.tmdb_id}
-		{@const href = m.tmdb_id ? `/add?person=${m.tmdb_id}` : m.imdb_id ? `https://www.imdb.com/name/${m.imdb_id}/` : null}
-		<svelte:element this={href ? 'a' : 'div'} role={href ? 'link' : undefined} class="person" {href} target={href && !inside ? '_blank' : null} rel={href && !inside ? 'noreferrer' : null} title={!href ? null : inside ? tx.person_works(m.name) : `${m.name} on IMDb`} onclick={inside && href ? (e: MouseEvent) => open(e, href) : null}>
+		{@const href = hrefOf(m)}
+		{@const inside = !!href && href.startsWith('/')}
+		<svelte:element this={href ? 'a' : 'div'} role={href ? 'link' : undefined} class="person" {href} target={href && !inside ? '_blank' : null} rel={href && !inside ? 'noreferrer' : null} title={!href ? null : m.href ? m.name : inside ? tx.person_works(m.name) : `${m.name} on IMDb`} onclick={inside && href ? (e: MouseEvent) => open(e, href) : null}>
 			<!-- their initials until their photo has loaded (or for good: none, or it won't) -->
 			<span class="face">{m.name.split(' ').map((w) => w[0]).slice(0, 2).join('')}{#if m.photo_url}<img use:loads src={m.photo_url} alt="" loading="lazy" />{/if}</span>
 			<span class="who">{m.name}</span>

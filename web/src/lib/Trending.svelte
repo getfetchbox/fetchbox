@@ -42,6 +42,7 @@
 		summary?: S['TitleSummary'] | null;
 		artist?: S['TrendingArtist'] | null;
 		album?: S['TrendingAlbum'] | null; // music: the album (or single) itself is what's added
+		song?: S['TrendingSong'] | null; // music: a song on its own (a musician's most played)
 		hit?: S['TrendingHit'] | null;
 		episode?: string | null; // the busiest episode ("S03E10"): Add can download just it
 		cover?: string | null; // (Explore's albums without an mbid: their cover)
