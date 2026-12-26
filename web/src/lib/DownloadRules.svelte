@@ -31,7 +31,7 @@
 		sizes?: Record<string, Sizes>; // a plugin type's, MB per item
 		scoring?: Scoring; // movies and TV: release scoring (TRaSH Guides)
 	};
-	type Rules = { never: string[]; prefer_protocol: string; movie: KindRules; series: KindRules; music: KindRules; kinds: Record<string, KindRules> };
+	type Rules = { never: string[]; prefer_protocol: string; choose_by?: string[] | null; movie: KindRules; series: KindRules; music: KindRules; kinds: Record<string, KindRules> };
 	type Search = { min_seeders: number; live_seeders: boolean; season_pack_share: number; automatic: boolean; missing_every_hours: number; upgrades: 'off' | 'ask' | 'auto'; upgrade_every_hours: number };
 	type Kind = 'movie' | 'series' | 'music';
 
@@ -41,12 +41,23 @@
 		get<S['MediaKindOut'][]>('/plugins/kinds').then((k) => (kinds = k.map(localKind))).catch(() => {});
 	});
 	const TABS = $derived<[string, string][]>([
+		['everything', tx.tab_all_types],
 		['movie', tx.tab_movies], ['series', tx.tab_tv], ['music', tx.tab_music],
-		...kinds.map((k) => [k.id, k.plural] as [string, string]),
-		['everything', tx.tab_everything]
+		...kinds.map((k) => [k.id, k.plural] as [string, string])
 	]);
-
-	let tab = $state('movie');
+	let tab = $state('everything'); // (first: what applies to every type)
+	// a type's tab: its name, to say its settings are for it only
+	const tabName = $derived(TABS.find(([k]) => k === tab)?.[1] ?? '');
+	// a link to one type's tab (Find a setting: /settings/rules#movie)
+	$effect(() => {
+		const pick = () => {
+			const h = location.hash.slice(1);
+			if (['everything', 'movie', 'series', 'music'].includes(h)) tab = h;
+		};
+		pick();
+		addEventListener('hashchange', pick);
+		return () => removeEventListener('hashchange', pick);
+	});
 	let rules = $state<Rules | null>(null);
 	let search = $state<Search | null>(null);
 	let profiles = $state<Profile[]>([]);
@@ -276,15 +287,16 @@
 	const CHOOSE = ['kind', 'prefer', 'seeders', 'indexer', 'size'];
 	const chooseLabel = (k: string) =>
 		({ kind: tx.choose_kind, prefer: tx.choose_prefer, seeders: tx.choose_seeders, indexer: tx.choose_indexer, size: tx.choose_size })[k] ?? k;
-	const chosen = $derived(kr ? [...new Set([...(kr.choose_by ?? []), ...CHOOSE])].filter((k) => CHOOSE.includes(k)) : CHOOSE);
+	// Release Pick Priority: one list for every type
+	const chosen = $derived(rules ? [...new Set([...(rules.choose_by ?? []), ...CHOOSE])].filter((k) => CHOOSE.includes(k)) : CHOOSE);
 	function moveChoice(k: string, dir: -1 | 1) {
-		if (!kr) return;
+		if (!rules) return;
 		const o = [...chosen];
 		const i = o.indexOf(k);
 		const j = i + dir;
 		if (j < 0 || j >= o.length) return;
 		[o[i], o[j]] = [o[j], o[i]];
-		kr.choose_by = o;
+		rules.choose_by = o;
 	}
 
 	// the ones Fetchbox comes with: no name to edit, nothing to delete; one you made has both
@@ -339,6 +351,11 @@
 		<button role="tab" aria-selected={tab === k} class:active={tab === k} onclick={() => ((tab = k), (message = error = ''))}>{label}</button>
 	{/each}
 </div>
+<!-- how far this tab's settings reach -->
+<p class="muted small scope">
+	{#if tab === 'everything'}{tx.all_types_intro}{:else}{tx.this_type_only(tabName)}
+		<button type="button" class="link" onclick={() => ((tab = 'everything'), (message = error = ''))}>{tx.settings_for_every_type}</button>{/if}
+</p>
 {#if error}<p class="notice error">{error}</p>{/if}
 {#if message}<p class="notice">{message}</p>{/if}
 
@@ -413,24 +430,6 @@
 		</div>
 	{/if}
 
-	<!-- choosing between copies -->
-	<div class="card stack">
-		<h3>{tx.choosing_between_copies}</h3>
-		<p class="muted small">{tx.choosing_between_copies_hint}</p>
-		<div class="tiers choose" role="list" aria-label={tx.choosing_between_copies}>
-			{#each chosen as k, i (k)}
-				<div class="tier pick" role="listitem">
-					<span class="arrows">
-						<button type="button" class="small arrow" title={tx.move_up_2} aria-label={tx.move_up(chooseLabel(k))} disabled={i === 0} onclick={() => moveChoice(k, -1)}>▲</button>
-						<button type="button" class="small arrow" title={tx.move_down_2} aria-label={tx.move_down(chooseLabel(k))} disabled={i === chosen.length - 1} onclick={() => moveChoice(k, 1)}>▼</button>
-					</span>
-					<span>{chooseLabel(k)}</span>
-				</div>
-			{/each}
-		</div>
-		<button class="primary narrow" onclick={saveRules} disabled={!!busy}>{tx.save}</button>
-	</div>
-
 	<!-- release scoring (TRaSH Guides): movies and TV -->
 	{#if (kind === 'movie' || kind === 'series') && kr.scoring}
 		<ReleaseScoring {kind} bind:scoring={kr.scoring} onsave={saveRules} busy={!!busy} />
@@ -442,7 +441,7 @@
 		<p class="muted small">{tx.one_per_line_whole_words_any}</p>
 		<div class="lists">
 			<label class="field"><span>{tx.prefer_ranks_higher}</span><textarea rows="4" value={lines(kr.prefer)} onchange={(e) => (kr.prefer = words(e.currentTarget.value))} placeholder={tx.repack_atmos}></textarea></label>
-			<label class="field"><span>{tx.never}</span><textarea rows="4" value={lines(kr.never)} onchange={(e) => (kr.never = words(e.currentTarget.value))} placeholder="x265"></textarea></label>
+			<label class="field"><span>{tx.never_this_type(tabName)}</span><textarea rows="4" value={lines(kr.never)} onchange={(e) => (kr.never = words(e.currentTarget.value))} placeholder="x265"></textarea></label>
 			<label class="field"><span>{tx.must_include_one_of}</span><textarea rows="4" value={lines(kr.must)} onchange={(e) => (kr.must = words(e.currentTarget.value))} placeholder={tx.rarely_needed}></textarea></label>
 		</div>
 		<details>
@@ -494,6 +493,13 @@
 		<label class="check"><input type="checkbox" bind:checked={kr.search_on_add} /> {tx.search_for_it_straight_away}</label>
 		<button class="primary narrow" onclick={saveRules} disabled={!!busy}>{tx.save}</button>
 	</div>
+	{#if kind === 'series'}
+		<div class="card stack">
+			<h3>{tx.season_packs}</h3>
+			<label class="field"><span>{tx.a_season_pack_when_this_share}</span><input type="number" min="0" max="1" step="0.05" bind:value={search.season_pack_share} /></label>
+			<button class="primary narrow" onclick={saveRules} disabled={!!busy}>{tx.save}</button>
+		</div>
+	{/if}
 {:else if rules && pk && pluginKind}
 	{@const all = pluginKind.qualities}
 	{@const on = pk.qualities?.length ? pk.qualities : all}
@@ -533,7 +539,7 @@
 		<p class="muted small">{tx.one_per_line_whole_words_any_2}</p>
 		<div class="lists">
 			<label class="field"><span>{tx.prefer_ranks_higher}</span><textarea rows="4" value={lines(pk.prefer)} onchange={(e) => (pk.prefer = words(e.currentTarget.value))}></textarea></label>
-			<label class="field"><span>{tx.never}</span><textarea rows="4" value={lines(pk.never)} onchange={(e) => (pk.never = words(e.currentTarget.value))}></textarea></label>
+			<label class="field"><span>{tx.never_this_type(tabName)}</span><textarea rows="4" value={lines(pk.never)} onchange={(e) => (pk.never = words(e.currentTarget.value))}></textarea></label>
 			<label class="field"><span>{tx.must_include_one_of}</span><textarea rows="4" value={lines(pk.must)} onchange={(e) => (pk.must = words(e.currentTarget.value))}></textarea></label>
 		</div>
 		<div class="preview stack">
@@ -552,19 +558,35 @@
 	</div>
 {:else if rules && search && tab === 'everything'}
 	<div class="card stack">
-		<h3>{tx.never_for_everything}</h3>
+		<h3>{tx.never_every_type}</h3>
 		<p class="muted small">{tx.releases_whose_names_contain_any_of}</p>
 		<textarea rows="4" value={lines(rules.never)} onchange={(e) => (rules!.never = words(e.currentTarget.value))} placeholder={tx.cam_hdcam_ts}></textarea>
 	</div>
+	<!-- choosing between copies -->
 	<div class="card stack">
-		<h3>{tx.searching}</h3>
+		<h3>{tx.choosing_between_copies}</h3>
+		<p class="muted small">{tx.choosing_between_copies_hint}</p>
 		<label class="field"
 			><span>{tx.between_equally_good_releases_prefer}</span>
 			<select bind:value={rules.prefer_protocol}><option value="either">{tx.either}</option><option value="torrent">{tx.torrents}</option><option value="usenet">{tx.usenet}</option></select></label
 		>
+		<div class="tiers choose" role="list" aria-label={tx.choosing_between_copies}>
+			{#each chosen as k, i (k)}
+				<div class="tier pick" role="listitem">
+					<span class="arrows">
+						<button type="button" class="small arrow" title={tx.move_up_2} aria-label={tx.move_up(chooseLabel(k))} disabled={i === 0} onclick={() => moveChoice(k, -1)}>▲</button>
+						<button type="button" class="small arrow" title={tx.move_down_2} aria-label={tx.move_down(chooseLabel(k))} disabled={i === chosen.length - 1} onclick={() => moveChoice(k, 1)}>▼</button>
+					</span>
+					<span>{chooseLabel(k)}</span>
+				</div>
+			{/each}
+		</div>
+		<button class="primary narrow" onclick={saveRules} disabled={!!busy}>{tx.save}</button>
+	</div>
+	<div class="card stack">
+		<h3>{tx.searching}</h3>
 		<label class="field"><span>{tx.fewest_seeders_a_torrent_may_have}</span><input type="number" min="0" bind:value={search.min_seeders} /></label>
 		<label class="check"><input type="checkbox" bind:checked={search.live_seeders} /> {tx.live_seeders_check}</label>
-		<label class="field"><span>{tx.a_season_pack_when_this_share}</span><input type="number" min="0" max="1" step="0.05" bind:value={search.season_pack_share} /></label>
 		<label class="check"><input type="checkbox" bind:checked={search.automatic} /> {tx.search_automatically}</label>
 		<label class="field"><span>{tx.search_again_for_what_s_missing}</span><input type="number" min="1" bind:value={search.missing_every_hours} /></label>
 		<label class="field" title={tx.look_for_upgrades_hint}
@@ -580,6 +602,9 @@
 {/if}
 
 <style>
+	.scope {
+		margin: 0 0 0.75rem;
+	}
 	h3 {
 		margin: 0;
 		font-size: 1rem;

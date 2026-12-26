@@ -51,8 +51,8 @@ it, Downloading, Not out yet), not the artist's; one of theirs you don't want sh
 Every movie, episode, album and plugin item has a **Monitored** tick box.
 
 - **Ticked:** you want it. Fetchbox searches for it once it's out and downloads it. Better
-  copies of what you have (upgrades) follow **Look for upgrades** in Settings > Download
-  rules > Everything: **Off** (the default: a downloaded file stays as it is), **Ask first**
+  copies of what you have (upgrades) follow **Look for upgrades** in Settings > Quality
+  & rules > All types: **Off** (the default: a downloaded file stays as it is), **Ask first**
   (found, then listed in the Queue for you to confirm) or **Automatically**.
 - **Unticked:** leave it alone. Fetchbox doesn't search for it.
 
@@ -123,7 +123,7 @@ It's shown when a release of the title:
   and WEB copies alike; *Any*: 1080p); for music, the top of its list (FLAC, say);
 - passes your **Download rules** (*Never* words, *Must include*; cam and screener copies are
   never on a list);
-- has at least your **Fewest seeders** (Quality & rules > Everything > Searching). A Usenet
+- has at least your **Fewest seeders** (Quality & rules > All types > Searching). A Usenet
   release has no seeders to count: it counts as it is, if you have a Usenet client.
 
 The resolution isn't written on it: it's always your default. Hovering over it (or a long

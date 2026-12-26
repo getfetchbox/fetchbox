@@ -39,6 +39,9 @@
 	let dialog = $state<HTMLDialogElement | null>(null);
 	let result = $state<S['InteractiveOut'] | null>(null);
 	let error = $state('');
+	// a download that couldn't start (taken already, the release gone): said here, in the
+	// window, not on the page behind it
+	let grabError = $state('');
 	let tab = $state(0);
 	let asked: ReleasesAsk | null = null;
 	const cur = $derived<ReleasesTab | null>(ask ? (ask.tabs?.[tab] ?? ask) : null);
@@ -109,6 +112,20 @@
 		void check(form);
 	}
 	const shown = $derived(mine ?? result);
+	async function take(r: S['ReleaseOut']) {
+		if (!shown) return;
+		grabError = '';
+		try {
+			await onGrab(r, shown);
+		} catch (e) {
+			grabError = srv(e instanceof ApiError ? e.message : String(e));
+		}
+	}
+	$effect(() => {
+		void ask;
+		void tab;
+		grabError = ''; // (another window or tab: nothing to say yet)
+	});
 	const accepted = $derived(shown ? shown.releases.filter((r) => r.accepted) : []);
 	// the rejected: the fewest reasons first (the nearest to being taken), then the most
 	// seeders (or grabs): what's worth downloading anyway at the top
@@ -152,7 +169,7 @@
 		<button
 			class="small"
 			class:primary={r.release_id === best}
-			onclick={() => shown && onGrab(r, shown)}
+			onclick={() => take(r)}
 			disabled={busy}
 			title={r.accepted ? '' : tx.rejected_grab_anyway}>{tx.download}</button
 		>
@@ -191,6 +208,7 @@
 				{/if}
 			</div>
 		{/if}
+		{#if grabError}<p class="notice error" role="alert">{grabError}</p>{/if}
 		{#if error}
 			<p class="notice error">{error}</p>
 		{:else if !shown}

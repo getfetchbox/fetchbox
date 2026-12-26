@@ -102,7 +102,7 @@ are gone, by the torrent's real folder on disk, not the release's name.
 
 ### Upgrades to confirm
 
-**Look for upgrades** (Settings > Download rules > Everything) decides what happens to
+**Look for upgrades** (Settings > Quality & rules > All types) decides what happens to
 better copies of what you already have:
 
 - **Off** (the default): nothing more is downloaded once you have a file, so no bandwidth

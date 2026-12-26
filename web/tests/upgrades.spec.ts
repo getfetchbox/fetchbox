@@ -1,5 +1,5 @@
 // Look for upgrades: Off / Ask first / Automatically (Settings > Download rules >
-// Everything), and Ask first's better copies waiting in the Queue: several at once, ticked
+// All types), and Ask first's better copies waiting in the Queue: several at once, ticked
 // and downloaded or dismissed together; one whose item is downloading right now waits.
 // On a computer and a phone (nothing wider than the screen).
 import { expect, test, type Page } from '@playwright/test';
@@ -108,7 +108,7 @@ for (const width of [1280, 360]) {
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
 		await page.goto('/settings/rules');
-		await page.getByRole('tab', { name: 'Everything' }).click();
+		await expect(page.getByRole('tab', { name: 'All types' })).toHaveAttribute('aria-selected', 'true');
 		const pick = page.locator('label.field', { has: page.locator('span', { hasText: /^Look for upgrades$/ }) }).locator('select');
 		await expect(pick).toHaveValue('off');
 		await expect(pick.locator('option')).toHaveText(['Off', 'Ask first', 'Automatically']);

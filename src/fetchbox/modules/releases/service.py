@@ -325,7 +325,7 @@ class ReleasesService:
             # the title's own file sizes (its page); its profile has its type's
             size_allowance=title.size_allowance,
             check_size=not title.any_size,
-            choose_by=rules_cfg.of(title.kind).choose_by,
+            choose_by=rules_cfg.picks_by(),
         )
         return Plan(title.id, target, query, ctx, by_key)
 
@@ -355,7 +355,7 @@ class ReleasesService:
             protocols=await self.protocols() if self.protocols else DecisionContext.protocols,
             prefer_protocol=rules_cfg.prefer_protocol,
             bonus=rules.bonus if kind == "music" and rules.prefer else None,
-            choose_by=rules_cfg.of(kind).choose_by,
+            choose_by=rules_cfg.picks_by(),
         )
 
     async def _album_target(self, title: Title, w: WantedItem) -> Target:
