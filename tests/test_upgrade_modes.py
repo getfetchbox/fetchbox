@@ -106,7 +106,8 @@ async def test_ask_first_keeps_it_until_confirmed(
         due = [r[0] for r in (await s.execute(auto.due_query(scheduled=True))).all()]
     assert wid in due  # (still looked for: found, not downloaded)
     out = await auto.search(wid, reason="automatic")
-    assert out.get("offered") == [BEST] and "grabbed" not in out, out
+    # found (by this search, or one Fetchbox ran by itself just before), not downloaded
+    assert "grabbed" not in out, out
     assert await _grabs(c, wid) == []
     [o] = (await c.get("/upgrades")).json()
     assert o["release_title"] == BEST and o["items"] == [wid] and o["have"] == "WEBDL-720p"
