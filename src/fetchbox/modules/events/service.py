@@ -117,12 +117,19 @@ def envelope_json(ev: Event) -> str:
     return ev.model_dump_json()
 
 
-def sse_format(item: Item) -> str:
+def sse_format(item: Item, *, named: bool = True) -> str:
+    """One SSE frame. ``named``: each event under its type (``event: download.started``);
+    otherwise every one as a plain message (its type in the envelope), so a browser's one
+    ``onmessage`` hears them all, and the control frames carry their type in ``data``."""
     if item.kind == "keepalive":
         return ": keepalive\n\n"
     if item.kind == "gap":
-        return "event: stream.gap\ndata: {}\n\n"
+        return "event: stream.gap\ndata: {}\n\n" if named else 'data: {"type": "stream.gap"}\n\n'
     if item.kind == "revoked":
+        if not named:
+            return 'data: {"type": "stream.revoked"}\n\n'
         return f"event: stream.revoked\ndata: {json.dumps({'reason': 'credential revoked'})}\n\n"
     assert item.event is not None
+    if not named:
+        return f"id: {item.event.id}\ndata: {envelope_json(item.event)}\n\n"
     return f"id: {item.event.id}\nevent: {item.event.type}\ndata: {envelope_json(item.event)}\n\n"

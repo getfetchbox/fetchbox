@@ -104,3 +104,19 @@ def test_sse_format() -> None:
     assert text.startswith(f"id: {ev.id}\nevent: job.failed\ndata: {{")
     assert text.endswith("\n\n")
     assert sse_format(Item("keepalive")) == ": keepalive\n\n"
+
+
+def test_sse_as_plain_messages_for_a_browser() -> None:
+    """`?messages=true`: no `event:` names (a browser's one onmessage hears every event),
+    the type in the envelope; the id kept (so a reconnect resumes); gap and revoked too."""
+    from fetchbox.core.events import Event
+
+    ev = Event(type="download.started", subject=Subject(type="download", id="d1"), data={"x": 1})
+    named = sse_format(Item(kind="event", event=ev))
+    assert named.startswith(f"id: {ev.id}\nevent: download.started\ndata: ")
+    plain = sse_format(Item(kind="event", event=ev), named=False)
+    assert plain.startswith(f"id: {ev.id}\ndata: ") and "event:" not in plain
+    assert '"type":"download.started"' in plain and plain.endswith("\n\n")
+    assert sse_format(Item(kind="gap"), named=False) == 'data: {"type": "stream.gap"}\n\n'
+    assert sse_format(Item(kind="revoked"), named=False) == 'data: {"type": "stream.revoked"}\n\n'
+    assert sse_format(Item(kind="keepalive"), named=False) == ": keepalive\n\n"

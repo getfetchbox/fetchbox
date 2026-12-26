@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { liveReload, type LiveEvent } from '#lib/live.svelte.ts';
 	import { dayText } from '#lib/days.ts';
 	import { looksFor, server } from '#lib/serverWatch.svelte.ts';
 	import { mediaHave, onServer } from '#lib/mediaHave.svelte.ts';
@@ -529,6 +530,16 @@
 		}
 	}
 
+	// what changes this page: its title's own events, and the downloads, imports and grabs
+	// that bring it files (theirs don't always say which title; a burst reloads once); its
+	// title removed (here, in another tab): said at once
+	const LIVE = ['title.*', 'wanted.*', 'search.*', 'release.*', 'upgrade.*', 'album.*', 'download.*', 'import.*', 'file.*', 'library.*'];
+	const ofThisTitle = (e: LiveEvent): boolean => {
+		if (e.type === 'download.progress') return false; // (this page shows no percentages)
+		if (e.subject?.type === 'title') return e.subject.id === id;
+		const t = e.data.title_id;
+		return typeof t === 'string' ? t === id : true;
+	};
 	$effect(() => {
 		void id; // (only another title runs this again: not what loading reads or sets)
 		untrack(() => {
@@ -538,8 +549,17 @@
 		});
 		get<S['ProfileOut'][]>('/quality-profiles').then((p) => (profiles = p));
 		get<S['DestinationOut'][]>('/destinations').then((d) => (destinations = d));
-		const t = setInterval(load, 5000);
-		return () => clearInterval(t);
+		return liveReload(LIVE, load, {
+			fallbackMs: 5000,
+			when: (e) => {
+				if (e.type === 'title.removed' && e.subject?.id === id) {
+					gone = true;
+					title = null;
+					return false;
+				}
+				return ofThisTitle(e);
+			}
+		});
 	});
 
 	// How long it's kept (for good; until watched; some days), and what's on its way to

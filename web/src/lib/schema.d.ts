@@ -17839,6 +17839,8 @@ export interface operations {
                 /** @description Comma-separated topic patterns, e.g. `download.*,job.failed`. Default `*`. */
                 topics?: string | null;
                 last_event_id?: string | null;
+                /** @description Every event as a plain message (no `event:` name; its type is in the envelope), so a browser's `onmessage` hears them all */
+                messages?: boolean;
             };
             header?: {
                 "last-event-id"?: string | null;

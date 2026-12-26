@@ -20549,7 +20549,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.21.66"
+  "version": "0.21.67"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -26375,6 +26375,18 @@
         }
        ],
        "title": "Last Event Id"
+      }
+     },
+     {
+      "description": "Every event as a plain message (no `event:` name; its type is in the envelope), so a browser's `onmessage` hears them all",
+      "in": "query",
+      "name": "messages",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "Every event as a plain message (no `event:` name; its type is in the envelope), so a browser's `onmessage` hears them all",
+       "title": "Messages",
+       "type": "boolean"
       }
      },
      {

@@ -5,6 +5,7 @@
 	import Path from '#lib/Path.svelte';
 	import RowMenu, { type RowItem } from '#lib/RowMenu.svelte';
 	import DownloadFilesDialog from '#lib/DownloadFilesDialog.svelte';
+	import { liveReload } from '#lib/live.svelte.ts';
 	import { ago, ApiError, bytes, del, duration, get, post, rate, type Download, type S } from '#lib/api.ts';
 
 	let downloads = $state<Download[] | null>(null);
@@ -29,13 +30,14 @@
 	const allOffersPicked = $derived(offers.length > 0 && chosenOffers.length === offers.length);
 	let showAllLeft = $state(false);
 	const SHOWN = 8;
-	let ticks = 0;
+	let scanned = 0; // (when the download folders were last walked for leftovers)
 
 	async function load() {
 		try {
 			let clients: S['ClientOut'][];
 			// (leftovers: a walk through the folders, so now and then, not every two seconds)
-			const scan = ticks++ % 15 === 0;
+			const scan = Date.now() - scanned >= 30_000;
+			if (scan) scanned = Date.now();
 			let left: S['LeftoverOut'][] | null;
 			[downloads, imports, clients, unlinked, left, offers] = await Promise.all([
 				get<Download[]>('/downloads'),
@@ -57,17 +59,22 @@
 		}
 	}
 
+	// reloaded when a download, import or grab changes (a burst once); while one is
+	// downloading, every few seconds anyway for its speeds and peers, which change all the time
 	$effect(() => {
 		load();
-		const t = setInterval(load, 2000);
-		return () => clearInterval(t);
+		return liveReload(['download.*', 'import.*', 'release.grabbed', 'upgrade.*', 'file.*', 'title.removed'], load, {
+			fallbackMs: 2000,
+			settleMs: 500,
+			backupMs: () => (downloads?.some((d) => d.status === 'downloading') ? 5000 : 60_000)
+		});
 	});
 
 	async function act(key: string, fn: () => Promise<unknown>) {
 		busy = key;
 		try {
 			await fn();
-			ticks = 0; // (what's left may have changed)
+			scanned = 0; // (what's left may have changed)
 			await load();
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : String(e);
@@ -279,7 +286,7 @@
 			}
 			error = failed.length ? tx.not_done_for(failed.length, failed.join('; ')) : '';
 			pickedDone = new Set();
-			ticks = 0;
+			scanned = 0;
 			await load();
 		} finally {
 			busy = '';
