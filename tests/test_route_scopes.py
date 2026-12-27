@@ -26,6 +26,7 @@ PUBLIC = {
     ("POST", "/api/v1/sign-in/media"),
     # An invite link (a 24-byte token, 7 days): whose it is; using it
     ("GET", "/api/v1/invites/{token}"),
+    ("GET", "/api/v1/save/{token}"),  # a Save link: its own token, only that person's, a day
     ("POST", "/api/v1/invites/{token}/password"),
     ("POST", "/api/v1/invites/{token}/media"),
     ("POST", "/api/v1/invites/{token}/plex"),
