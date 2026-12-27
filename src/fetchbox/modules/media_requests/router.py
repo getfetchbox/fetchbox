@@ -321,12 +321,7 @@ def _link(m: MediaUser | None) -> tuple[str, str, str] | None:
     responses=pr(409),
 )  # fmt: skip
 async def add_user(body: UserIn, request: Request, p: CurrentPrincipal) -> UserCreated:
-    """Someone new: they open their invite link (7 days) to choose their password.
-    Requesters need a media server (to watch what they ask for)."""
-    has_server = (await request.app.state.integrations.media_server())[0]
-    if body.role == "requester" and not has_server:
-        why = "Connect a media server first (Settings > Media servers): it's where they'll watch"
-        raise ProblemError(409, "Conflict", why, slug="no-media-server")
+    """Someone new: they open their invite link (7 days) to choose their password."""
     user, token = await _auth(request).create_user(
         body.name, role=body.role, actor=p.actor(), email=body.email,
         link=_link(body.media_user), invite=body.invite,
@@ -807,7 +802,7 @@ class KeepIn(BaseModel):
 class Summary(BaseModel):
     requesters: int
     pending: int
-    server: str = Field(description="The media server's app (Plex), or empty: requests paused")
+    server: str = Field(description="The media server's app (Plex), or empty: none connected")
 
 
 def _stage(t: Any, automatic: bool = True) -> TitleState:
@@ -1102,7 +1097,7 @@ class DiscoverOptions(BaseModel):
     series_mode: str
     minimum_availability: str
     server_app: str = Field(
-        description="Plex, Jellyfin, Emby: where you watch (empty: none, requests paused)"
+        description="Plex, Jellyfin, Emby: where you watch (empty: none connected)"
     )
     auto_approve: bool
     version_profiles: list[str] = Field(

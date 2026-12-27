@@ -343,50 +343,44 @@
 
 <div class="card stack">
 	<p class="muted small">
-		{tx.friends_and_family_can_ask_for(opts?.server || tx.your_media_server)}
+		{noServer ? tx.friends_ask_no_server : tx.friends_and_family_can_ask_for(opts?.server || tx.your_media_server)}
 		<a href="https://github.com/getfetchbox/fetchbox/blob/main/docs/requests.md" target="_blank" rel="noreferrer">{tx.how_it_works}</a>
 	</p>
-	{#if noServer}
-		<p class="notice warn small">
-			{tx.requests_need_a_media_server_where} <a href="/settings/media-servers">{tx.connect_plex_jellyfin_or_emby}</a> {tx.first}
-		</p>
-	{:else}
-		<div class="adders">
-			{#if hasPlex}<button class:primary={adding_mode !== 'plex'} class:on={adding_mode === 'plex'} onclick={() => (adding_mode = adding_mode === 'plex' ? null : 'plex')}>{tx.add_from_plex}</button>{/if}
-			<button class:on={adding_mode === 'invite'} onclick={() => (adding_mode = adding_mode === 'invite' ? null : 'invite')}>{tx.invite_someone}</button>
-		</div>
+	<div class="adders">
+		{#if hasPlex}<button class:primary={adding_mode !== 'plex'} class:on={adding_mode === 'plex'} onclick={() => (adding_mode = adding_mode === 'plex' ? null : 'plex')}>{tx.add_from_plex}</button>{/if}
+		<button class:on={adding_mode === 'invite'} onclick={() => (adding_mode = adding_mode === 'invite' ? null : 'invite')}>{tx.invite_someone}</button>
+	</div>
 
-		{#if adding_mode === 'plex'}
-			<!-- the people you share Plex with, not in Fetchbox yet: one click each -->
-			<div class="panel">
-				<p class="small muted">{tx.people_you_share_plex_with_they}</p>
-				{#if notAdded.length}
-					<ul class="plexlist">
-						{#each notAdded as m (key(m))}
-							<li>
-								<span>{m.name} <span class="muted small">{m.where === 'home' ? (m.managed ? tx.plex_home_managed : tx.plex_home) : tx.friend}</span></span>
-								<button class="small" disabled={adding} onclick={() => addFromPlex(m)}>{tx.add_4}</button>
-							</li>
-						{/each}
-					</ul>
-				{:else}
-					<p class="small">{tx.everyone_you_share_plex_with_is}</p>
-				{/if}
-			</div>
-		{:else if adding_mode === 'invite'}
-			<!-- anyone else: a link to choose a password -->
-			<form class="panel add" onsubmit={add}>
-				<label class="grow">{tx.name} <input bind:value={name} placeholder={tx.sam} maxlength="100" /></label>
-				<label class="grow">{tx.email} <input type="email" bind:value={email} placeholder={tx.optional_to_email_the_link} maxlength="320" /></label>
-				<label>{tx.role}
-					<select bind:value={role}>
-						<option value="requester">{tx.requester}</option>
-						<option value="admin">{tx.admin}</option>
-					</select>
-				</label>
-				<button class="primary" disabled={adding || !name.trim()}>{adding ? tx.adding_ellipsis : tx.create_invite}</button>
-			</form>
-		{/if}
+	{#if adding_mode === 'plex'}
+		<!-- the people you share Plex with, not in Fetchbox yet: one click each -->
+		<div class="panel">
+			<p class="small muted">{tx.people_you_share_plex_with_they}</p>
+			{#if notAdded.length}
+				<ul class="plexlist">
+					{#each notAdded as m (key(m))}
+						<li>
+							<span>{m.name} <span class="muted small">{m.where === 'home' ? (m.managed ? tx.plex_home_managed : tx.plex_home) : tx.friend}</span></span>
+							<button class="small" disabled={adding} onclick={() => addFromPlex(m)}>{tx.add_4}</button>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<p class="small">{tx.everyone_you_share_plex_with_is}</p>
+			{/if}
+		</div>
+	{:else if adding_mode === 'invite'}
+		<!-- anyone else: a link to choose a password -->
+		<form class="panel add" onsubmit={add}>
+			<label class="grow">{tx.name} <input bind:value={name} placeholder={tx.sam} maxlength="100" /></label>
+			<label class="grow">{tx.email} <input type="email" bind:value={email} placeholder={tx.optional_to_email_the_link} maxlength="320" /></label>
+			<label>{tx.role}
+				<select bind:value={role}>
+					<option value="requester">{tx.requester}</option>
+					<option value="admin">{tx.admin}</option>
+				</select>
+			</label>
+			<button class="primary" disabled={adding || !name.trim()}>{adding ? tx.adding_ellipsis : tx.create_invite}</button>
+		</form>
 	{/if}
 
 	{#if invite}

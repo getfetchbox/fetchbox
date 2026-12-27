@@ -5424,7 +5424,6 @@ export interface paths {
         /**
          * Add User
          * @description Someone new: they open their invite link (7 days) to choose their password.
-         *     Requesters need a media server (to watch what they ask for).
          */
         post: operations["add_user_api_v1_users_post"];
         delete?: never;
@@ -7296,7 +7295,7 @@ export interface components {
             series_mode: string;
             /**
              * Server App
-             * @description Plex, Jellyfin, Emby: where you watch (empty: none, requests paused)
+             * @description Plex, Jellyfin, Emby: where you watch (empty: none connected)
              */
             server_app: string;
             /**
@@ -12949,7 +12948,7 @@ export interface components {
             requesters: number;
             /**
              * Server
-             * @description The media server's app (Plex), or empty: requests paused
+             * @description The media server's app (Plex), or empty: none connected
              */
             server: string;
         };

@@ -3,7 +3,9 @@
 Friends and family can ask for movies, shows and music. You approve, Fetchbox downloads,
 and they watch in your media server (Plex, Jellyfin or Emby), as they already do.
 
-Requests need a connected media server: it's where people watch what they asked for.
+A media server is optional. Without one, requests still work: what's asked for downloads to
+your library, and they're told when it's ready. Sign in with Plex and Plex watchlists need
+Plex; *Until I've watched it* needs a media server.
 
 - [For you (the owner)](#for-you-the-owner)
 - [For them (friends and family)](#for-them-friends-and-family)
