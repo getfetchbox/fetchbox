@@ -13,7 +13,11 @@ for (const found of [[], [{ path: '/media/Downloads/Fetchbox/Torrents/Movies/Old
 		if (!found.length) {
 			await expect(card).toHaveCount(0);
 		} else {
-			await expect(card).toContainText('Leftover download files');
+			// folded to one line: what and how much, Clean up right there; opened, the list
+			await expect(card).toContainText('Leftover download files: 1 item, 30.0 MB');
+			await expect(card.getByRole('button', { name: 'Clean up' })).toBeVisible();
+			await expect(card).not.toContainText('sample.mkv');
+			await card.getByRole('button', { name: /Not linked to anything/ }).click();
 			await expect(card).toContainText('sample.mkv');
 			await expect(card).not.toContainText('older versions');
 		}

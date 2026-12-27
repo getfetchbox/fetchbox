@@ -1500,6 +1500,8 @@ export const messages: Messages = {
 	fanart_key_removed: 'fanart.tv のキーを削除しました',
 	fanart_not_here: 'fanart.tv は Fetchbox のリリース版でのみ使えます（このコピーにはプロジェクトキーがありません）。',
 	fanart_credit: '画像：fanart.tv',
+	keep_and_folder: '保存期間とフォルダー',
+	show_housekeeping: 'Fetchbox の定期処理も表示',
 	band_artist: 'アーティスト',
 	band_artist_bands: 'アーティストと所属バンド',
 	band_solo_artist: 'ソロアーティスト',

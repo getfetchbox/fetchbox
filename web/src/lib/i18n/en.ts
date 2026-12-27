@@ -1486,6 +1486,8 @@ export const en = {
 	fanart_key_removed: 'fanart.tv key removed',
 	fanart_not_here: 'Only Fetchbox’s releases can use fanart.tv (this copy has no project key).',
 	fanart_credit: 'Pictures: fanart.tv',
+	keep_and_folder: 'Keep & folder',
+	show_housekeeping: 'Show Fetchbox’s housekeeping',
 	band_artist: 'Artist',
 	band_artist_bands: 'Artist & bands',
 	band_solo_artist: 'Solo artist',

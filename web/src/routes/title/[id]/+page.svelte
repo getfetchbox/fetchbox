@@ -1377,6 +1377,16 @@
 			return `${d.path} · ${d.plugin === 'fetchbox' ? tx.from_the_release : tx.by_plugin(d.plugin)}`;
 		return [d.release_title, d.quality, d.reason ? srv(String(d.reason)) : d.reason, d.path].filter(Boolean).join(' · ');
 	}
+	// the set-once settings' line: how long it's kept, its other versions, its folder's name
+	const onceSummary = $derived(
+		[
+			keepValue === 'forever' ? tx.keep_for_good_choice : keepValue === 'watched' ? tx.keep_until_ive_watched : tx.keep_for_n_days(Number(keepValue)),
+			extraVersions.length ? `+ ${extraVersions.map((v) => v.resolution).join(', ')}` : '',
+			folder?.path.split(/[\\/]/).filter(Boolean).pop() ?? ''
+		]
+			.filter(Boolean)
+			.join(' · ')
+	);
 </script>
 
 {#snippet sizes()}
@@ -1585,6 +1595,14 @@
 							{wanted.last_search_at ? tx.searched_ago(ago(wanted.last_search_at)) : tx.never_searched}{wanted.next_search_at && new Date(wanted.next_search_at).getUTCFullYear() >= 9999 ? tx.held_by_server : wanted.next_search_at && wanted.state !== 'acquired' ? tx.next_ago(ago(wanted.next_search_at)) : ''}
 						</span>
 					</div>
+					<!-- when it's out where (what searching waits for): beside its status -->
+					{#if title.theatrical_date || title.digital_date || title.physical_date}
+						<div class="row small muted dots">
+							{#if title.theatrical_date}<span>{tx.cinemas(dayText(title.theatrical_date))}</span>{/if}
+							{#if title.digital_date}<span>{tx.digital(dayText(title.digital_date))}</span>{/if}
+							{#if title.physical_date}<span>{tx.disc(dayText(title.physical_date))}</span>{/if}
+						</div>
+					{/if}
 					{@render refusedNote()}
 					{@const watching = wanted.state === 'acquired' && !!watchAt}
 					<div class="row actions">
@@ -1626,8 +1644,6 @@
 								</label>
 							</div>
 						</div>
-						{@render alsoKeep('movie')}
-						{@render sizes()}
 						<div class="set">
 							<span class="set-label">{tx.start_searching}</span>
 							<div class="set-value">
@@ -1641,15 +1657,7 @@
 								{/if}
 							</div>
 						</div>
-						{@render keepSet()}
 					</div>
-					{#if title.theatrical_date || title.digital_date || title.physical_date}
-						<div class="row small muted dots">
-							{#if title.theatrical_date}<span>{tx.cinemas(dayText(title.theatrical_date))}</span>{/if}
-							{#if title.digital_date}<span>{tx.digital(dayText(title.digital_date))}</span>{/if}
-							{#if title.physical_date}<span>{tx.disc(dayText(title.physical_date))}</span>{/if}
-						</div>
-					{/if}
 				{:else if music}
 					{#if title.albums}
 						<div class="row small">
@@ -1692,7 +1700,6 @@
 								</select>
 							</div>
 						</div>
-						{@render sizes()}
 						<div class="set">
 							<span class="set-label">{tx.download}</span>
 							<div class="set-value">
@@ -1701,7 +1708,6 @@
 								</select>
 							</div>
 						</div>
-						{@render keepSet()}
 					</div>
 				{:else if series}
 					{#if title.episodes}
@@ -1746,7 +1752,6 @@
 								</select>
 							</div>
 						</div>
-						{@render alsoKeep('show')}
 						<div class="set">
 							<span class="set-label">{tx.download}</span>
 							<div class="set-value">
@@ -1755,8 +1760,6 @@
 								</select>
 							</div>
 						</div>
-						{@render sizes()}
-						{@render keepSet()}
 					</div>
 				{:else if pluginTitle}
 					{#if pluginItems.length}
@@ -1807,6 +1810,19 @@
 						</div>
 					{/if}
 				{/if}
+				<!-- the set-once settings (other versions, file sizes, how long it's kept, its
+				     folder): one line saying what they are, opening to change them; open by itself
+				     when something there needs a look (on its way to being deleted, a move) -->
+				{#if !pluginTitle || folder}
+				<details class="once" open={onTheWay.length > 0 || editingFolder || undefined}>
+					<summary><span class="set-label">{tx.keep_and_folder}</span><span class="once-sum"><span class="muted small">{onceSummary}</span></span></summary>
+					{#if !pluginTitle}
+						<div class="settings">
+							{#if title.kind === 'movie'}{@render alsoKeep('movie')}{:else if series}{@render alsoKeep('show')}{/if}
+							{@render sizes()}
+							{@render keepSet()}
+						</div>
+					{/if}
 				{#if folder}
 					<!-- the title's folder, as this system sees it; Change moves it -->
 					<div class="small where">
@@ -1838,6 +1854,8 @@
 							</div>
 						</form>
 					{/if}
+				{/if}
+				</details>
 				{/if}
 			</div>
 		</div>
@@ -3414,7 +3432,8 @@
 	/* a title's settings: their names in one column, what's set in the next */
 	.settings {
 		display: grid;
-		grid-template-columns: max-content minmax(0, 1fr);
+		/* (the same name column as the Keep & folder line under it, so they line up) */
+		grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr);
 		gap: 0.55rem 0.9rem;
 		align-items: center;
 	}
@@ -3423,6 +3442,38 @@
 	}
 	/* the name level with its choice's first line (a choice may have a second: Keep's
 	   leaving status and buttons) */
+	/* the set-once settings: folded to one line */
+	.once {
+		margin-top: 0.25rem;
+	}
+	.once > summary {
+		cursor: pointer;
+		list-style: none;
+		display: grid;
+		grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr);
+		gap: 0 0.9rem;
+		align-items: center;
+		min-width: 0;
+	}
+	.once > summary::-webkit-details-marker {
+		display: none;
+	}
+	.once-sum::after {
+		content: ' ▸';
+		color: var(--muted);
+	}
+	.once[open] .once-sum::after {
+		content: ' ▾';
+	}
+	.once-sum {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.once > .settings {
+		margin-top: 0.5rem;
+	}
 	.set-label {
 		color: var(--muted);
 		align-self: start;

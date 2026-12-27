@@ -1498,6 +1498,8 @@ export const messages: Messages = {
 	fanart_key_removed: 'Ключ fanart.tv удалён',
 	fanart_not_here: 'fanart.tv работает только в выпусках Fetchbox (в этой копии нет ключа проекта).',
 	fanart_credit: 'Изображения: fanart.tv',
+	keep_and_folder: 'Хранение и папка',
+	show_housekeeping: 'Показать служебные события Fetchbox',
 	band_artist: 'Исполнитель',
 	band_artist_bands: 'Исполнитель и группы',
 	band_solo_artist: 'Сольный исполнитель',

@@ -168,7 +168,7 @@ for (const width of [1280, 360]) {
 		test("what no download owns is listed, with what can be done to each", async ({ page }) => {
 			const sent = await open(page);
 			const box = page.locator('#unlinked');
-			await expect(box.getByRole('heading', { name: 'Not linked to anything' })).toBeVisible();
+			await box.getByRole('button', { name: /Not linked to anything/ }).click(); // (folded to one line)
 			const stray = box.locator('li', { hasText: 'Stray.Torrent' });
 			await expect(stray.getByRole('button')).toHaveText(['Remove, keep files', 'Remove with files']);
 			const inLib = box.locator('li', { hasText: 'In.A.Library.Folder' });

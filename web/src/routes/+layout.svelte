@@ -223,6 +223,23 @@
 		href === '/' ? page.url.pathname === '/' || page.url.pathname.startsWith('/title') : page.url.pathname.startsWith(href);
 	const health = $derived(session.health);
 	const problems = $derived(health?.checks.filter((c) => c.status !== 'ok') ?? []);
+	// phones: the menu is one line, scrolled sideways when it doesn't fit; its edges fade
+	// where there's more (so a cut-off "Settings" reads as more to scroll, not missing)
+	let navEl = $state<HTMLElement | null>(null);
+	let navMore = $state({ left: false, right: false });
+	function navEdges() {
+		const n = navEl;
+		if (!n) return;
+		navMore = { left: n.scrollLeft > 1, right: n.scrollLeft + n.clientWidth < n.scrollWidth - 1 };
+	}
+	$effect(() => {
+		const n = navEl;
+		if (!n) return;
+		navEdges();
+		const ro = new ResizeObserver(navEdges);
+		ro.observe(n);
+		return () => ro.disconnect();
+	});
 </script>
 
 {#if session.me && !open.includes(page.url.pathname)}
@@ -232,7 +249,7 @@
 				<img src="/favicon.svg" alt="" width="24" height="24" />
 				<span class="brand-name">{tx.fetchbox}</span>
 			</a>
-			<nav>
+			<nav bind:this={navEl} class:more-left={navMore.left} class:more-right={navMore.right} onscroll={navEdges}>
 				{#each nav as n (n.href)}
 					<a href={n.href} class:active={active(n.href)}>
 						{n.label}{#if n.href === '/requests' && admin && asks?.pending}<span class="waiting" title={tx.waiting_for_you_2(asks.pending)}>{asks.pending}</span>{/if}
@@ -536,14 +553,27 @@
 			display: block;
 		}
 	}
-	/* Narrow phones: a tighter menu, so it's one line */
+	/* Narrow phones: a tighter menu, so the usual six fit on one line */
 	@media (max-width: 400px) {
 		nav {
 			gap: 0;
+			justify-content: space-between;
 		}
 		nav a {
-			padding: 0.35rem 0.4rem;
-			font-size: 0.95rem;
+			padding: 0.35rem 0.22rem;
+			font-size: 0.85rem;
+		}
+	}
+	/* (more of the menu to scroll to: that edge fades out) */
+	@media (max-width: 640px) {
+		nav.more-right {
+			mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+		}
+		nav.more-left {
+			mask-image: linear-gradient(to left, #000 calc(100% - 2rem), transparent);
+		}
+		nav.more-left.more-right {
+			mask-image: linear-gradient(to right, transparent, #000 2rem, #000 calc(100% - 2rem), transparent);
 		}
 	}
 </style>
