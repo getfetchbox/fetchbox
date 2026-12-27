@@ -310,6 +310,35 @@
     "title": "ActivityPage",
     "type": "object"
    },
+   "AlbumArtOut": {
+    "properties": {
+     "cover": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cover"
+     },
+     "disc": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The disc itself, cut out (a transparent PNG)",
+      "title": "Disc"
+     }
+    },
+    "title": "AlbumArtOut",
+    "type": "object"
+   },
    "AlbumOut": {
     "properties": {
      "about": {
@@ -806,6 +835,59 @@
     "title": "ApproveIn",
     "type": "object"
    },
+   "ArtOut": {
+    "properties": {
+     "albums": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/AlbumArtOut"
+      },
+      "description": "MusicBrainz release group id -> its artwork",
+      "title": "Albums",
+      "type": "object"
+     },
+     "background": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A wide picture (1920x1080)",
+      "title": "Background"
+     },
+     "backgrounds": {
+      "description": "All of them, best first",
+      "items": {
+       "type": "string"
+      },
+      "title": "Backgrounds",
+      "type": "array"
+     },
+     "on": {
+      "description": "fanart.tv is asked: the user's personal key is set (and this copy carries Fetchbox's project key)",
+      "title": "On",
+      "type": "boolean"
+     },
+     "photo": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Photo"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "ArtOut",
+    "type": "object"
+   },
    "ArtistFound": {
     "properties": {
      "begin_year": {
@@ -1163,6 +1245,23 @@
      "setup_required"
     ],
     "title": "AuthStatus",
+    "type": "object"
+   },
+   "BackgroundsOut": {
+    "properties": {
+     "backgrounds": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "description": "\"mb:<MusicBrainz id>\" or \"dz:<Deezer id>\" -> a wide picture",
+      "title": "Backgrounds",
+      "type": "object"
+     }
+    },
+    "required": [
+     "backgrounds"
+    ],
+    "title": "BackgroundsOut",
     "type": "object"
    },
    "BackupIn": {
@@ -4422,6 +4521,26 @@
      "error"
     ],
     "title": "FailureOut",
+    "type": "object"
+   },
+   "FanartOut": {
+    "properties": {
+     "built_in": {
+      "description": "This copy carries Fetchbox's fanart.tv project key (a release does; one run from the source code doesn't)",
+      "title": "Built In",
+      "type": "boolean"
+     },
+     "on": {
+      "description": "And the user's personal key is set: fanart.tv is asked",
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "built_in",
+     "on"
+    ],
+    "title": "FanartOut",
     "type": "object"
    },
    "FieldError": {
@@ -30727,6 +30846,64 @@
     ]
    }
   },
+  "/api/v1/music/art": {
+   "get": {
+    "description": "fanart.tv's artwork for an artist, by their MusicBrainz id (never by name): wide\nbackgrounds, a photo, their albums' disc images. Only with the user's own fanart.tv\npersonal key (Settings > Posters & info), else `on` false and nothing; nothing too when\nfanart.tv has none or can't be reached. It adds to the pictures from elsewhere.",
+    "operationId": "artist_art_api_v1_music_art_get",
+    "parameters": [
+     {
+      "description": "MusicBrainz artist id",
+      "in": "query",
+      "name": "artist",
+      "required": true,
+      "schema": {
+       "description": "MusicBrainz artist id",
+       "maxLength": 36,
+       "minLength": 36,
+       "title": "Artist",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ArtOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Artist Art",
+    "tags": [
+     "music"
+    ]
+   }
+  },
   "/api/v1/music/artist-photo": {
    "get": {
     "description": "An artist's photo, for a search's list of artists: only from what MusicBrainz links\nto them (their Deezer artist, else their picture on Wikimedia Commons), so never a\nnamesake's. Kept a day. None when there's none, or MusicBrainz can't be reached.",
@@ -30981,6 +31158,111 @@
      }
     ],
     "summary": "Add Artist",
+    "tags": [
+     "music"
+    ]
+   }
+  },
+  "/api/v1/music/backgrounds": {
+   "get": {
+    "description": "Explore's banner: fanart.tv's wide picture for each of its artists (up to 10), by\nMusicBrainz id, or a Deezer artist's through the MusicBrainz artist MusicBrainz links it\nto. Only the ones found; nothing without the user's fanart.tv personal key.",
+    "operationId": "artist_backgrounds_api_v1_music_backgrounds_get",
+    "parameters": [
+     {
+      "description": "MusicBrainz ids, comma-separated",
+      "in": "query",
+      "name": "artists",
+      "required": false,
+      "schema": {
+       "default": "",
+       "description": "MusicBrainz ids, comma-separated",
+       "maxLength": 370,
+       "title": "Artists",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Deezer artist ids, comma-separated",
+      "in": "query",
+      "name": "deezer",
+      "required": false,
+      "schema": {
+       "default": "",
+       "description": "Deezer artist ids, comma-separated",
+       "maxLength": 130,
+       "title": "Deezer",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BackgroundsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Artist Backgrounds",
+    "tags": [
+     "music"
+    ]
+   }
+  },
+  "/api/v1/music/fanart": {
+   "get": {
+    "description": "Whether fanart.tv's music artwork can be had here (Settings > Posters & info).",
+    "operationId": "fanart_status_api_v1_music_fanart_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FanartOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Fanart Status",
     "tags": [
      "music"
     ]

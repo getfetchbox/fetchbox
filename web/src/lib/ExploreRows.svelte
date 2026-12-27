@@ -654,6 +654,31 @@
 		if (m) img.src = img.src.replace(m[0], `/hq${m[1]}.jpg`);
 	}
 	const hero = $derived(data?.hero[at] ?? null);
+	// music's banner: each artist's wide picture from fanart.tv (only with the user's own
+	// fanart.tv key), behind the album's cover, as a film's scene behind its poster
+	let heroWide = $state<Record<string, string>>({});
+	let heroWideFor = '';
+	$effect(() => {
+		const items = data?.square && kind === 'music' ? (data?.hero ?? []) : [];
+		const ask = items.map((i) => i.key).join('|');
+		if (!items.length || ask === heroWideFor) return;
+		heroWideFor = ask;
+		const mb = [...new Set(items.map((i) => i.shelf?.artist?.mbid).filter((m): m is string => !!m))];
+		const dz = [...new Set(items.filter((i) => !i.shelf?.artist?.mbid).map((i) => i.shelf?.artist?.deezer_id).filter((d): d is number => !!d))];
+		if (!mb.length && !dz.length) return;
+		get<S['BackgroundsOut']>('/music/backgrounds', { artists: mb.slice(0, 10).join(','), deezer: dz.slice(0, 10).join(',') })
+			.then((r) => {
+				if (heroWideFor !== ask) return;
+				const out: Record<string, string> = {};
+				for (const i of items) {
+					const a = i.shelf?.artist;
+					const bg = (a?.mbid && r.backgrounds[`mb:${a.mbid}`]) || (a?.deezer_id && r.backgrounds[`dz:${a.deezer_id}`]) || null;
+					if (bg) out[i.key] = bg;
+				}
+				heroWide = out;
+			})
+			.catch(() => {});
+	});
 	// (one title to the next: see the banner. Nothing moves for anyone who'd rather it didn't.)
 	const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const FADE = 900; // ms: the new picture's fade in (its CSS animation), the last one kept as long
@@ -1306,7 +1331,9 @@
 					{:else}
 						<!-- no wide picture (films without a TMDB key, albums, books): its poster (or
 						     cover), over a blurred copy -->
-						<img use:loads class="backdrop blurred" src={big(hero)} alt="" />
+						<!-- (music: the artist's wide picture behind it, where fanart.tv has one) -->
+						{#if heroWide[hero.key]}<img use:loads class="backdrop" src={heroWide[hero.key]} alt="" />
+						{:else}<img use:loads class="backdrop blurred" src={big(hero)} alt="" />{/if}
 						<img use:loads class="hero-poster" src={big(hero)} alt="" />
 					{/if}
 				</div>

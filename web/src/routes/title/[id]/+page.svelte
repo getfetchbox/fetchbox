@@ -228,6 +228,30 @@
 			})
 			.catch(() => {});
 	});
+	// an artist's fanart.tv artwork (only with the user's own fanart.tv key: Settings >
+	// Posters & info): a wide picture behind the header, as a film's scene, its other
+	// pictures in the row of pictures, and their albums' discs beside the covers
+	let albumArt = $state<Record<string, S['AlbumArtOut']>>({});
+	let fanartBehind = $state(false); // (the header's picture is fanart.tv's: credited)
+	let artFor = '';
+	$effect(() => {
+		const t = title;
+		if (t?.kind !== 'music' || !t.mbid || artFor === t.id) return;
+		const id = (artFor = t.id);
+		backdrop = null;
+		scenes = [];
+		albumArt = {};
+		fanartBehind = false;
+		get<S['ArtOut']>('/music/art', { artist: t.mbid })
+			.then((r) => {
+				if (artFor !== id || !r.on) return;
+				backdrop = r.background ?? null;
+				fanartBehind = !!r.background;
+				scenes = r.backgrounds ?? [];
+				albumArt = r.albums ?? {};
+			})
+			.catch(() => {});
+	});
 	// Open in Plex (Jellyfin, Emby): only when a media server has it (asked once per title)
 	let watchAt = $state<S['MediaLinkOut'] | null>(null);
 	const serverApp = $derived(watchAt?.app || 'Plex'); // Plex, Jellyfin or Emby
@@ -1512,6 +1536,7 @@
 						{#if extra.certification}<span><span class="cert">{extra.certification}</span></span>{/if}
 						{#if extra.rating}<span class="rating" title={tx.viewers_rating}>★ {extra.rating.toFixed(1)}</span>{/if}
 						{#if title.runtime}<span>{tx.min(title.runtime)}</span>{/if}
+						{#if fanartBehind}<span><a href="https://fanart.tv" target="_blank" rel="noreferrer" >{tx.fanart_credit}</a></span>{/if}
 						{#if title.tmdb_id && !title.gone}
 							<span><a href={localUrl(`https://www.themoviedb.org/${series ? 'tv' : 'movie'}/${title.tmdb_id}`)} target="_blank" rel="noreferrer">{tx.tmdb}</a></span>
 						{/if}
@@ -1884,11 +1909,16 @@
 						{#each g.items as a (a.id)}
 							{@const ab = a.about?.[i18n.lang] ?? a.about?.en ?? null}
 							{@const isOpen = !!openAlbum[a.id]}
+							{@const disc = albumArt[a.mbid]?.disc}
 							<li class="album-row" class:unmonitored={!a.wanted.monitored} class:selected={isOpen}>
 								<div class="album-line">
 									<button class="album-main" onclick={() => toggleAlbum(a)} aria-expanded={isOpen}>
 										<!-- the name on its colour first; the cover fades in over it (see Cover) -->
-										<span class="art"><Cover src={a.cover_url} name={a.name} fill radius="0" /></span>
+										<!-- the disc sliding out from behind it, where fanart.tv has one (the user's key) -->
+										<span class="art-wrap" class:with-disc={!!disc}>
+											{#if disc}<img use:loads class="disc" src={disc} alt="" title={tx.fanart_credit} loading="lazy" />{/if}
+											<span class="art"><Cover src={a.cover_url ?? albumArt[a.mbid]?.cover ?? null} name={a.name} fill radius="0" /></span>
+										</span>
 										<span class="a-text">
 											<span class="a-name">{a.name}</span>
 											<span class="small muted">
@@ -2685,6 +2715,33 @@
 	.album-main:focus-visible .a-name {
 		color: var(--accent);
 	}
+	/* an album's disc (fanart.tv's, cut out) peeking from behind its cover; it slides
+	   further out under the pointer */
+	.art-wrap {
+		position: relative;
+		display: block;
+		flex: none;
+	}
+	.art-wrap.with-disc {
+		margin-right: 22px;
+	}
+	.disc {
+		position: absolute;
+		top: 3px;
+		left: 24px;
+		width: 50px;
+		height: 50px;
+		transition: transform 0.35s ease;
+	}
+	.album-main:hover .disc,
+	.album-main:focus-visible .disc {
+		transform: translateX(6px) rotate(25deg);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.disc {
+			transition: none;
+		}
+	}
 	.album-main .art {
 		position: relative;
 		display: block;
@@ -2908,7 +2965,8 @@
 		aspect-ratio: 1;
 		height: clamp(200px, var(--info-height, 200px), 360px);
 	}
-	.info {
+	/* (the column beside the poster; not a blue .badge.info, which has the class too) */
+	.head > .info {
 		flex: 1;
 		min-width: 18rem;
 		align-content: start;
@@ -2937,7 +2995,7 @@
 			height: auto;
 			width: 100%;
 		}
-		.info {
+		.head > .info {
 			min-width: 0;
 			align-self: stretch;
 		}

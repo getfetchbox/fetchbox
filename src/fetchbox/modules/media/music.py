@@ -34,6 +34,7 @@ from fetchbox.core.schedules import ScheduleDef, Scheduler
 from fetchbox.modules.media.models import ALBUM_KINDS, Album, Title, Track, WantedItem
 from fetchbox.modules.media.service import GONE, MediaService, _invalid
 from fetchbox.providers.metadata import MetadataError
+from fetchbox.providers.metadata.fanart import ArtistArt
 from fetchbox.providers.metadata.musicbrainz import (
     AlbumResult,
     ArtistLinks,
@@ -64,6 +65,11 @@ def _problem(exc: MusicBrainzError) -> ConflictError:
 ABOUT_CACHE = 200  # Add's lookups kept
 LINKS_KEEP = 24 * 3600.0  # what MusicBrainz links an artist to (their photo), kept a day
 LINKS_CACHE = 1000
+# fanart.tv's artwork for an artist (with the user's own key): kept a week; none there, a
+# day (one may be added); fanart.tv not answering, a few minutes
+ART_KEEP = 7 * 24 * 3600.0
+ART_NONE_KEEP = 24 * 3600.0
+ART_FAILED_KEEP = 300.0
 
 
 def _key(text: str) -> str:
@@ -146,6 +152,9 @@ class MusicService:
         self._photos: dict[tuple[str, bool], tuple[float, str | None]] = {}
         self._linkings: dict[str, asyncio.Task[Any]] = {}  # (_linking's, by their words)
         self.covers: Any = None  # (albums' covers, kept: the app's Covers)
+        self.config: Any = None  # (the settings: the user's fanart.tv key; set at startup)
+        self.fanart_transport: Any = None  # tests: a fake fanart.tv
+        self._art: dict[str, tuple[float, float, ArtistArt]] = {}  # mbid -> (when, kept for, art)
         self.interval: float | None = None  # tests: no 1 s spacing
         self._locks: dict[str, asyncio.Lock] = {}
 
@@ -927,15 +936,81 @@ class MusicService:
         links = links or await self.links(mbid)
         dz = self.deezer()
         try:
-            got = await dz.linked_photo(await self.own_deezer(mbid, links), big=big)
+            got: str | None = await dz.linked_photo(await self.own_deezer(mbid, links), big=big)
         finally:
             await dz.aclose()
         got = got or _commons(links.commons, 500 if big else 250)
         got = got or (wiki.image_url() if wiki is not None else None)
+        if not got and (art := await self.art(mbid)) is not None and art.photos:
+            got = art.photos[0]  # (fanart.tv's, by the same id: with the user's own key)
         if len(self._photos) >= LINKS_CACHE:
             self._photos.pop(next(iter(self._photos)))
         self._photos[key] = (time.monotonic(), got)
         return got
+
+    def fanart_keys(self) -> tuple[str, str] | None:
+        """fanart.tv's two keys: Fetchbox's project key (a release carries it) and the
+        user's own personal key (Settings > Posters & info). None without both: fanart.tv
+        is then never asked."""
+        from fetchbox.built_in import fanart_project_key
+
+        project = fanart_project_key()
+        cfg = self.config.current if self.config is not None else None
+        personal = cfg.fanart.personal_key if cfg is not None else None
+        if not project or personal is None:
+            return None
+        return project, personal.get_secret_value()
+
+    async def art(self, mbid: str) -> ArtistArt | None:
+        """fanart.tv's artwork for an artist (by their MusicBrainz id): backgrounds, photos,
+        their albums' disc images. None when it isn't on (no personal key, or a copy with no
+        project key); its nothing when fanart.tv has none or can't be reached."""
+        from fetchbox.providers.metadata.fanart import NONE, Fanart, FanartError
+
+        keys = self.fanart_keys()
+        if keys is None:
+            return None
+        kept = self._art.get(mbid)
+        if kept is not None and time.monotonic() - kept[0] < kept[1]:
+            return kept[2]
+        async with self._locks.setdefault(f"art:{mbid}", asyncio.Lock()):
+            kept = self._art.get(mbid)
+            if kept is not None and time.monotonic() - kept[0] < kept[1]:
+                return kept[2]
+            client = Fanart(*keys, transport=self.fanart_transport)
+            try:
+                got = await client.artist(mbid)
+                keep = ART_KEEP if got != NONE else ART_NONE_KEEP
+            except FanartError as exc:
+                log.info("music.fanart_failed", error=exc.message)
+                got, keep = NONE, ART_FAILED_KEEP
+            finally:
+                await client.aclose()
+            if len(self._art) >= LINKS_CACHE:
+                self._art.pop(next(iter(self._art)))
+            self._art[mbid] = (time.monotonic(), keep, got)
+            self._locks.pop(f"art:{mbid}", None)
+            return got
+
+    async def backgrounds(self, mbids: list[str], deezer: list[int]) -> dict[str, str]:
+        """fanart.tv's best background for each artist ("mb:<id>"), and for Deezer's
+        artists ("dz:<id>") the one of the MusicBrainz artist MusicBrainz links that Deezer
+        page to (it alone: never by name). Only the ones found; nothing when it isn't on."""
+        if self.fanart_keys() is None:
+            return {}
+        keys = {f"mb:{m}": m for m in dict.fromkeys(mbids)}
+        if deezer:
+            mb = self.client()
+            try:
+                owners = await mb.deezer_owners(deezer)
+            except MusicBrainzError:
+                owners = {}
+            finally:
+                await mb.aclose()
+            keys |= {f"dz:{d}": who[0] for d, who in owners.items() if len(who) == 1}
+        arts = await asyncio.gather(*(self.art(m) for m in keys.values()))
+        return {k: a.backgrounds[0] for k, a in zip(keys, arts, strict=True)
+                if a is not None and a.backgrounds}  # fmt: skip
 
     async def own_deezer(self, mbid: str, links: ArtistLinks) -> list[int]:
         """The Deezer artists MusicBrainz links to this artist and to no other: Deezer
