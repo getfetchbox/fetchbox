@@ -38433,17 +38433,6 @@
       },
       "description": "Gone"
      },
-     "416": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       },
-       "application/problem+json": {}
-      },
-      "description": "Requested Range Not Satisfiable"
-     },
      "422": {
       "content": {
        "application/json": {

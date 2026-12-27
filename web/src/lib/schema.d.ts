@@ -24938,16 +24938,6 @@ export interface operations {
                     "application/problem+json": unknown;
                 };
             };
-            /** @description Requested Range Not Satisfiable */
-            416: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                    "application/problem+json": unknown;
-                };
-            };
             /** @description Validation Error */
             422: {
                 headers: {
