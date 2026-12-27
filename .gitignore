@@ -23,5 +23,7 @@ data/
 secrets.key
 node_modules/
 src/fetchbox/static/
+# the keys a release carries (scripts/built_in.py writes it at build time)
+src/fetchbox/_built_in.py
 web/test-results/
 web/playwright-report/

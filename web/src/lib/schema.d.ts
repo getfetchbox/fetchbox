@@ -2267,6 +2267,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/music/art": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Artist Art
+         * @description fanart.tv's artwork for an artist, by their MusicBrainz id (never by name): wide
+         *     backgrounds, a photo, their albums' disc images. Only with the user's own fanart.tv
+         *     personal key (Settings > Posters & info), else `on` false and nothing; nothing too when
+         *     fanart.tv has none or can't be reached. It adds to the pictures from elsewhere.
+         */
+        get: operations["artist_art_api_v1_music_art_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/music/artist-photo": {
         parameters: {
             query?: never;
@@ -2326,6 +2349,48 @@ export interface paths {
          * @description Add an artist with all their albums; the chosen kinds are wanted per the mode.
          */
         post: operations["add_artist_api_v1_music_artists_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/music/backgrounds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Artist Backgrounds
+         * @description Explore's banner: fanart.tv's wide picture for each of its artists (up to 10), by
+         *     MusicBrainz id, or a Deezer artist's through the MusicBrainz artist MusicBrainz links it
+         *     to. Only the ones found; nothing without the user's fanart.tv personal key.
+         */
+        get: operations["artist_backgrounds_api_v1_music_backgrounds_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/music/fanart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fanart Status
+         * @description Whether fanart.tv's music artwork can be had here (Settings > Posters & info).
+         */
+        get: operations["fanart_status_api_v1_music_fanart_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6057,6 +6122,16 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** AlbumArtOut */
+        AlbumArtOut: {
+            /** Cover */
+            cover?: string | null;
+            /**
+             * Disc
+             * @description The disc itself, cut out (a transparent PNG)
+             */
+            disc?: string | null;
+        };
         /** AlbumOut */
         AlbumOut: {
             /**
@@ -6221,6 +6296,33 @@ export interface components {
             /** @default {} */
             options: components["schemas"]["RequestOptions"];
         };
+        /** ArtOut */
+        ArtOut: {
+            /**
+             * Albums
+             * @description MusicBrainz release group id -> its artwork
+             */
+            albums?: {
+                [key: string]: components["schemas"]["AlbumArtOut"];
+            };
+            /**
+             * Background
+             * @description A wide picture (1920x1080)
+             */
+            background?: string | null;
+            /**
+             * Backgrounds
+             * @description All of them, best first
+             */
+            backgrounds?: string[];
+            /**
+             * On
+             * @description fanart.tv is asked: the user's personal key is set (and this copy carries Fetchbox's project key)
+             */
+            on: boolean;
+            /** Photo */
+            photo?: string | null;
+        };
         /** ArtistFound */
         ArtistFound: {
             /** Begin Year */
@@ -6364,6 +6466,16 @@ export interface components {
              * @description No admin password yet: show first-run setup
              */
             setup_required: boolean;
+        };
+        /** BackgroundsOut */
+        BackgroundsOut: {
+            /**
+             * Backgrounds
+             * @description "mb:<MusicBrainz id>" or "dz:<Deezer id>" -> a wide picture
+             */
+            backgrounds: {
+                [key: string]: string;
+            };
         };
         /** BackupIn */
         BackupIn: {
@@ -7662,6 +7774,19 @@ export interface components {
             error: string;
             /** Indexer */
             indexer: string;
+        };
+        /** FanartOut */
+        FanartOut: {
+            /**
+             * Built In
+             * @description This copy carries Fetchbox's fanart.tv project key (a release does; one run from the source code doesn't)
+             */
+            built_in: boolean;
+            /**
+             * On
+             * @description And the user's personal key is set: fanart.tv is asked
+             */
+            on: boolean;
         };
         /** FieldError */
         FieldError: {
@@ -20372,6 +20497,38 @@ export interface operations {
             };
         };
     };
+    artist_art_api_v1_music_art_get: {
+        parameters: {
+            query: {
+                /** @description MusicBrainz artist id */
+                artist: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     artist_photo_api_v1_music_artist_photo_get: {
         parameters: {
             query: {
@@ -20496,6 +20653,61 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    artist_backgrounds_api_v1_music_backgrounds_get: {
+        parameters: {
+            query?: {
+                /** @description MusicBrainz ids, comma-separated */
+                artists?: string;
+                /** @description Deezer artist ids, comma-separated */
+                deezer?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackgroundsOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    fanart_status_api_v1_music_fanart_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FanartOut"];
                 };
             };
         };

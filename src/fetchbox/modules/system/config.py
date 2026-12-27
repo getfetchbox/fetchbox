@@ -56,6 +56,20 @@ class TvdbConfig(BaseModel):
     pin: SecretStr | None = Field(default=None, description="Subscriber PIN, for user keys")
 
 
+class FanartConfig(BaseModel):
+    """Optional: more music artwork (fanart.tv's artist backgrounds, photos and disc
+    images) with the user's own fanart.tv personal key."""
+
+    @field_validator("personal_key", mode="before")
+    @classmethod
+    def _strip_key(cls, v: object) -> object:
+        return strip_key(v)
+
+    personal_key: SecretStr | None = Field(
+        default=None, description="Your fanart.tv personal API key (fanart.tv > your profile)"
+    )
+
+
 # Look for upgrades, until set (the tests written before it was there run with "auto")
 UPGRADES_DEFAULT: Literal["off", "ask", "auto"] = "off"
 # Music: search for a new artist straight away, like movies and TV (it waited for the next
@@ -487,6 +501,7 @@ class RequestsConfig(BaseModel):
 class SystemConfig(BaseModel):
     tmdb: TmdbConfig = TmdbConfig()
     tvdb: TvdbConfig = TvdbConfig()
+    fanart: FanartConfig = FanartConfig()
     search: SearchConfig = Field(default_factory=SearchConfig)
     storage: StorageConfig = StorageConfig()
     updates: UpdatesConfig = UpdatesConfig()
@@ -501,6 +516,7 @@ class SystemConfig(BaseModel):
 
 SECRETS: tuple[tuple[str, str], ...] = (
     ("tmdb", "api_key"), ("tvdb", "api_key"), ("tvdb", "pin"), ("watchlist", "trakt_client_id"),
+    ("fanart", "personal_key"),
 )  # fmt: skip
 
 

@@ -224,6 +224,7 @@ def create_app(
         localizer.register(jobs, state.scheduler, bus)
         app.state.localizer = localizer
         music = MusicService(db, bus, jobs, media)
+        music.config = config  # (the user's fanart.tv key)
         music.register_jobs(state.scheduler)
         app.state.music = music
         from fetchbox.modules.media.covers import Covers, Pictures

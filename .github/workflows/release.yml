@@ -75,6 +75,10 @@ jobs:
       - name: Build the web interface (bundled into the package)
         working-directory: web
         run: npm ci && npm run build
+      - name: The keys a release carries (fanart.tv's project key; never printed)
+        env:
+          FANART_PROJECT_KEY: ${{ secrets.FANART_PROJECT_KEY }}
+        run: python3 scripts/built_in.py
       - name: Wheel and sdist
         run: |
           uv build --python 3.12 --out-dir release
@@ -117,6 +121,10 @@ jobs:
           V="${GITHUB_REF_NAME#v}"
           IMG="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "list=$IMG:$V,$IMG:${V%.*},$IMG:latest" >> "$GITHUB_OUTPUT"
+      - name: The keys a release carries (fanart.tv's project key; never printed)
+        env:
+          FANART_PROJECT_KEY: ${{ secrets.FANART_PROJECT_KEY }}
+        run: python3 scripts/built_in.py
       - uses: docker/build-push-action@v6
         with:
           context: .

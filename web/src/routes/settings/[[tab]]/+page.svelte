@@ -112,6 +112,7 @@
 		[tx.seeding, 'seeding ratio upload share seed time', '/settings/downloads'],
 		[tx.tmdb_api_key, 'tmdb key posters metadata movie info language', '/settings/metadata'],
 		[tx.tvdb_api_key, 'tvdb anime absolute episodes pin', '/settings/metadata'],
+		[tx.fanart_personal_key, 'fanart.tv music artwork backgrounds artist photos disc cd art', '/settings/metadata#fanart'],
 		[tx.your_country, 'country region streaming services netflix cinemas explore', '/settings/metadata#country'],
 		[tx.media_servers, 'media servers plex jellyfin emby refresh library', '/settings/media-servers'],
 		[tx.watchlists, 'watchlists plex trakt', '/settings/media-servers#watchlist'],
@@ -162,6 +163,7 @@
 		tmdb: { api_key: string | null; language: string; region?: string | null };
 		updates?: { check: boolean; auto_install?: boolean; plugins?: Record<string, boolean> };
 		tvdb?: { api_key: string | null; pin: string | null };
+		fanart?: { personal_key: string | null };
 		search: Record<string, unknown>;
 	};
 	let config = $state<{ config: Cfg; overridden: string[] } | null>(null);
@@ -187,6 +189,14 @@
 	let tvdbKey = $state('');
 	let update = $state<S['UpdateOut'] | null>(null);
 	let tvdbPin = $state('');
+	let fanartKey = $state('');
+	// fanart.tv: whether this copy carries Fetchbox's project key (releases do)
+	let fanart = $state<S['FanartOut'] | null>(null);
+	$effect(() => {
+		get<S['FanartOut']>('/music/fanart')
+			.then((f) => (fanart = f))
+			.catch(() => {});
+	});
 	let newIndexer = $state({ kind: 'prowlarr', name: '', url: '', api_key: '', definition: '' });
 	let newClient = $state({ kind: 'qbittorrent', name: '', url: '', username: '', password: '', api_key: '' });
 	// Inline editing: one row at a time. Secrets left blank keep what is stored.
@@ -463,13 +473,15 @@
 	const keysNow = () => ({
 		tmdb: shown(config?.config.tmdb.api_key),
 		tvdb: shown(config?.config.tvdb?.api_key),
-		pin: shown(config?.config.tvdb?.pin)
+		pin: shown(config?.config.tvdb?.pin),
+		fanart: shown(config?.config.fanart?.personal_key)
 	});
 	function showKeys() {
 		const k = keysNow();
 		tmdbKey = k.tmdb;
 		tvdbKey = k.tvdb;
 		tvdbPin = k.pin;
+		fanartKey = k.fanart;
 	}
 	let keysShown = false; // filled in once the settings load; after that, on each key Save
 	$effect(() => {
@@ -550,6 +562,14 @@
 		// no key: no PIN either
 		const tvdb = { api_key: key, pin: key ? tvdbPin.trim() || null : null };
 		act('tvdb', () => patch('/system/config', { tvdb }), key ? tx.tvdb_key_saved : tx.tvdb_key_removed).then(showKeys);
+	};
+
+	const saveFanart = (e: SubmitEvent) => {
+		e.preventDefault();
+		const key = fanartKey.trim() || null;
+		act('fanart', () => patch('/system/config', { fanart: { personal_key: key } }), key ? tx.fanart_key_saved : tx.fanart_key_removed)
+			.then(showKeys)
+			.then(() => get<S['FanartOut']>('/music/fanart').then((f) => (fanart = f)));
 	};
 
 	// Your country (Explore's streaming services, cinemas and TV schedule): TMDB's watch
@@ -1147,19 +1167,18 @@
 	<div hidden={tab !== 'metadata'}>
 	<section id="tmdb">
 		<h2>{tx.tab_metadata}</h2>
-		<!-- the optional keys, TMDB's and TVDB's alike; without one, what's used instead -->
-		{#if config && !config.config.tmdb.api_key}
-			<!-- without a key it already works: say where it all comes from (with one, the TMDB card says so) -->
-			<p class="small intro">
-				<span class="ok-text">✓</span> <strong>{tx.using_tvmaze_and_wikidata_no_key}</strong>
-				{tx.shows_come_from} <a href="https://www.tvmaze.com" target="_blank" rel="noreferrer">{tx.tvmaze}</a>{tx.movies_from}
-				<a href={localUrl('https://www.wikidata.org')} target="_blank" rel="noreferrer">{tx.wikidata}</a> {tx.and_wikipedia_music_from_deezer_and}
-			</p>
-		{/if}
+		<!-- the optional keys (movies, TV, music): what each adds, and where to get it -->
+		<p class="small intro muted">
+			{tx.keys_optional}
+			<a href="https://www.tvmaze.com" target="_blank" rel="noreferrer">TVmaze</a> ·
+			<a href={localUrl('https://www.wikidata.org')} target="_blank" rel="noreferrer">Wikidata</a> ·
+			<a href="https://www.deezer.com" target="_blank" rel="noreferrer">Deezer</a> ·
+			<a href="https://musicbrainz.org" target="_blank" rel="noreferrer">MusicBrainz</a>
+		</p>
 		<form class="card stack" onsubmit={saveTmdb}>
-			<p class="muted small">
-				<strong>{tx.posters_for_every_movie_optional}</strong> {tx.a_free_key_from_tmdb_the} <a href={localUrl('https://www.themoviedb.org/settings/api')} target="_blank" rel="noreferrer">{tx.themoviedb_org_settings_api}</a>
-				{tx.the_api_key_or_the_longer}
+			<p class="small key-say">
+				<strong>{tx.keys_movies}: <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer">TMDB</a></strong> <span class="muted">{tx.key_optional}</span><br />
+				{tx.tmdb_adds} <a href={localUrl('https://www.themoviedb.org/settings/api')} target="_blank" rel="noreferrer">{tx.get_free_key} ↗</a>
 			</p>
 			{#if config?.overridden.includes('tmdb.api_key')}
 				<p class="notice warn">{tx.the_key_is_set_by_the}</p>
@@ -1174,10 +1193,9 @@
 			{/if}
 		</form>
 		<form class="card stack tvdb" style:margin-top="0.75rem" onsubmit={saveTvdb}>
-			<p class="muted small">
-				<strong>{tx.anime_optional}</strong> {tx.releases_numbered_by_absolute_episode_show}
-				<a href="https://thetvdb.com/api-information" target="_blank" rel="noreferrer">{tx.thetvdb_com_api_information}</a>
-				{tx.a_personal_key_also_needs_your}
+			<p class="small key-say">
+				<strong>{tx.keys_tv}: <a href="https://thetvdb.com" target="_blank" rel="noreferrer">TheTVDB</a></strong> <span class="muted">{tx.key_optional}</span><br />
+				{tx.tvdb_adds} <a href="https://thetvdb.com/api-information" target="_blank" rel="noreferrer">{tx.get_key} ↗</a>
 			</p>
 			<div class="row key-row">
 				<label class="field grow">
@@ -1190,6 +1208,23 @@
 				</label>
 				<button class="primary" disabled={(tvdbKey.trim() === keysNow().tvdb && tvdbPin.trim() === keysNow().pin) || busy === 'tvdb'}>{tx.save}</button>
 			</div>
+		</form>
+		<form class="card stack" id="fanart" style:margin-top="0.75rem" onsubmit={saveFanart}>
+			<p class="small key-say">
+				<strong>{tx.keys_music}: <a href="https://fanart.tv" target="_blank" rel="noreferrer">fanart.tv</a></strong> <span class="muted">{tx.key_optional}</span><br />
+				{tx.fanart_adds} <a href="https://fanart.tv/get-an-api-key/" target="_blank" rel="noreferrer">{tx.get_free_personal_key} ↗</a>
+			</p>
+			{#if fanart && !fanart.built_in}
+				<p class="muted small">{tx.fanart_not_here}</p>
+			{:else}
+				<div class="row key-row">
+					<label class="field grow">
+						<span>{tx.fanart_personal_key}</span>
+						<input type="password" bind:value={fanartKey} autocomplete="off" />
+					</label>
+					<button class="primary" disabled={fanartKey.trim() === keysNow().fanart || busy === 'fanart'}>{tx.save}</button>
+				</div>
+			{/if}
 		</form>
 		{#if config}
 			<div class="card stack" id="country" style:margin-top="0.75rem">
@@ -1526,8 +1561,9 @@
 	.intro {
 		margin: 0 0 0.75rem;
 	}
-	.ok-text {
-		color: var(--ok);
+	.key-say {
+		margin: 0;
+		line-height: 1.5;
 	}
 	.inline-check {
 		display: flex;

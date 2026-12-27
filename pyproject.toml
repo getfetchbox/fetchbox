@@ -1,6 +1,6 @@
 [project]
 name = "fetchbox"
-version = "0.21.71"
+version = "0.21.72"
 description = "Self-hosted media manager for movies and TV with a built-in torrent engine"
 readme = "README.md"
 license = "MIT"
@@ -81,12 +81,13 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/fetchbox"]
-# The web UI build (web/ -> src/fetchbox/static) is gitignored but ships in the wheel.
-artifacts = ["src/fetchbox/static/**"]
+# The web UI build (web/ -> src/fetchbox/static) is gitignored but ships in the wheel, as
+# do the keys a release carries (scripts/built_in.py: only when its build wrote them)
+artifacts = ["src/fetchbox/static/**", "src/fetchbox/_built_in.py"]
 
 [tool.hatch.build.targets.sdist]
 # The wheel is built from the sdist (uv build), so the web UI must be in it too
-artifacts = ["src/fetchbox/static/**"]
+artifacts = ["src/fetchbox/static/**", "src/fetchbox/_built_in.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

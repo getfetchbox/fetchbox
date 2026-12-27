@@ -209,6 +209,86 @@ async def artist_photos(
         return PhotosOut(photos={})
 
 
+class AlbumArtOut(BaseModel):
+    cover: str | None = None
+    disc: str | None = Field(None, description="The disc itself, cut out (a transparent PNG)")
+
+
+class ArtOut(BaseModel):
+    on: bool = Field(description="fanart.tv is asked: the user's personal key is set (and "
+                     "this copy carries Fetchbox's project key)")  # fmt: skip
+    background: str | None = Field(None, description="A wide picture (1920x1080)")
+    backgrounds: list[str] = Field(default_factory=list, description="All of them, best first")
+    photo: str | None = None
+    albums: dict[str, AlbumArtOut] = Field(
+        default_factory=dict, description="MusicBrainz release group id -> its artwork"
+    )
+
+
+@router.get("/music/art", response_model=ArtOut, dependencies=_read)
+async def artist_art(
+    request: Request,
+    artist: str = Query(min_length=36, max_length=36, description="MusicBrainz artist id"),
+) -> ArtOut:
+    """fanart.tv's artwork for an artist, by their MusicBrainz id (never by name): wide
+    backgrounds, a photo, their albums' disc images. Only with the user's own fanart.tv
+    personal key (Settings > Posters & info), else `on` false and nothing; nothing too when
+    fanart.tv has none or can't be reached. It adds to the pictures from elsewhere."""
+    art = await _music(request).art(artist)
+    if art is None:
+        return ArtOut(on=False)
+    return ArtOut(
+        on=True, background=art.backgrounds[0] if art.backgrounds else None,
+        backgrounds=art.backgrounds[:12], photo=art.photos[0] if art.photos else None,
+        albums={rg: AlbumArtOut(cover=a.cover, disc=a.disc) for rg, a in art.albums.items()},
+    )  # fmt: skip
+
+
+class BackgroundsOut(BaseModel):
+    backgrounds: dict[str, str] = Field(
+        description='"mb:<MusicBrainz id>" or "dz:<Deezer id>" -> a wide picture'
+    )
+
+
+@router.get("/music/backgrounds", response_model=BackgroundsOut, dependencies=_read,
+            responses=pr(422))  # fmt: skip
+async def artist_backgrounds(
+    request: Request,
+    artists: str = Query("", max_length=10 * 37, description="MusicBrainz ids, comma-separated"),
+    deezer: str = Query("", max_length=10 * 13, description="Deezer artist ids, comma-separated"),
+) -> BackgroundsOut:
+    """Explore's banner: fanart.tv's wide picture for each of its artists (up to 10), by
+    MusicBrainz id, or a Deezer artist's through the MusicBrainz artist MusicBrainz links it
+    to. Only the ones found; nothing without the user's fanart.tv personal key."""
+    mbids = [a.strip() for a in artists.split(",") if a.strip()]
+    dz = [d.strip() for d in deezer.split(",") if d.strip()]
+    if (
+        len(mbids) > 10
+        or len(dz) > 10
+        or any(len(a) != 36 for a in mbids)
+        or not all(d.isdigit() for d in dz)
+    ):
+        raise ProblemError(422, "Validation Failed", "up to 10 MusicBrainz and 10 Deezer ids")
+    return BackgroundsOut(
+        backgrounds=await _music(request).backgrounds(mbids, [int(d) for d in dz])
+    )
+
+
+class FanartOut(BaseModel):
+    built_in: bool = Field(description="This copy carries Fetchbox's fanart.tv project key "
+                           "(a release does; one run from the source code doesn't)")  # fmt: skip
+    on: bool = Field(description="And the user's personal key is set: fanart.tv is asked")
+
+
+@router.get("/music/fanart", response_model=FanartOut, dependencies=_read)
+async def fanart_status(request: Request) -> FanartOut:
+    """Whether fanart.tv's music artwork can be had here (Settings > Posters & info)."""
+    from fetchbox.built_in import fanart_project_key
+
+    return FanartOut(built_in=fanart_project_key() is not None,
+                     on=_music(request).fanart_keys() is not None)  # fmt: skip
+
+
 class ArtistIn(BaseModel):
     mbid: str = Field(min_length=36, max_length=36, description="MusicBrainz artist id")
     profile_id: str | None = Field(

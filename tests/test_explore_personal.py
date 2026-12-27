@@ -466,6 +466,23 @@ async def test_because_you_have_the_artists_added_last_without_history() -> None
     assert [(r.because, r.watched) for r in rows] == [("New", False), ("Old", False)]
 
 
+async def test_an_album_deezer_lists_twice_is_in_its_row_once() -> None:
+    """Deezer's "like" list can have one album twice (Tricky's Maxinquaye, like Portishead):
+    a row shows it once (a page can't show one item twice: Music's whole Explore broke)."""
+    e = explore([artist_title("Portishead")])
+    p = e.personal
+    assert p is not None
+
+    async def like(name: str) -> list[Any]:
+        return [album("Tricky", 1), album("Massive Attack", 2), album("Tricky", 1),
+                *(album(f"Band {n}", n) for n in range(3, 7))]  # fmt: skip
+
+    p._like = like  # type: ignore[method-assign]
+    (row,) = await p.music_rows(Who())
+    keys = [i.key for i in row.items]
+    assert keys == list(dict.fromkeys(keys)) and keys[:2] == ["dz:tricky|1", "dz:massive attack|2"]
+
+
 async def test_music_rows_go_after_the_first() -> None:
     from fetchbox.modules.trending.shelves import ShelfRow, Shelves, ShelvesOut, _Kept
 

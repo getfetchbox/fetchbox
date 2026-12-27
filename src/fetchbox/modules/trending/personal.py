@@ -208,7 +208,10 @@ class Personal:
         rows: list[ExploreRow] = []
         shown = set(skip)
         for (seed, name, was_watched), items in zip(seeds, lists, strict=True):
-            mine = [x.model_copy() for x in items or [] if x.tmdb_id not in shown | {seed}]
+            # (each once: a page lists an item once, or it can't be shown at all)
+            firsts = {x.tmdb_id: x for x in reversed(items or [])}  # (the first of each)
+            mine = [x.model_copy() for x in items or [] if firsts[x.tmdb_id] is x
+                    and x.tmdb_id not in shown | {seed}]  # fmt: skip
             if len(mine) < MIN_ROW:
                 continue
             shown |= {x.tmdb_id for x in mine}
@@ -285,7 +288,10 @@ class Personal:
         rows: list[ShelfRow] = []
         for (name, played), items in zip(seeds, lists, strict=True):
             skip = shown | {name.casefold()}
-            mine = [x.model_copy(deep=True) for x in items or [] if x.byline.casefold() not in skip]
+            # (each album once: Deezer's lists can have one twice, and a row can't show that)
+            firsts = {x.key: x for x in reversed(items or [])}  # (the first of each)
+            mine = [x.model_copy(deep=True) for x in items or [] if firsts[x.key] is x
+                    and x.byline.casefold() not in skip]  # fmt: skip
             if len(mine) < MIN_ROW:
                 continue
             shown |= {x.byline.casefold() for x in mine}
