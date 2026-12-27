@@ -21289,7 +21289,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.21.78"
+  "version": "0.21.79"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -38432,17 +38432,6 @@
        "application/problem+json": {}
       },
       "description": "Gone"
-     },
-     "416": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       },
-       "application/problem+json": {}
-      },
-      "description": "Requested Range Not Satisfiable"
      },
      "422": {
       "content": {

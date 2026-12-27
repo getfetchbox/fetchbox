@@ -1533,7 +1533,7 @@ async def saving_now(request: Request) -> list[SavingNow]:
     return [SavingNow(**e) for e in request.app.state.saves.now]
 
 
-@router.get("/save/{token}", dependencies=_public, responses=pr(403, 404, 410, 416, 429),
+@router.get("/save/{token}", dependencies=_public, responses=pr(403, 404, 410, 429),
             response_class=Response)  # fmt: skip
 async def save_file(token: str, request: Request) -> Response:
     """The file itself (a Save link): resumable (Range), streamed from disk."""

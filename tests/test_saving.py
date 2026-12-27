@@ -252,7 +252,7 @@ async def test_subtitles_beside_a_video_save_too(
     req = (await bro.post("/requests", json=_ask())).json()
     await _file(server, req["title_id"], b"v" * 100, "Dune (2021)/Dune (2021).mkv")
     dest = await server.app.state.storage.default_destination("movie")
-    (Path(dest.path) / "Dune (2021)/Dune (2021).en.srt").write_text("1\n00:00 --> 00:01\nhi\n")
+    (Path(dest.path) / "Dune (2021)/Dune (2021).en.srt").write_bytes(b"1\n00:00 --> 00:01\nhi\n")
     files = (await bro.get("/requests/files", params={"title_id": req["title_id"]})).json()
     [sub] = files[0]["subtitles"]
     assert sub["suffix"] == "en.srt" and sub["name"] == "Dune (2021).en.srt"
