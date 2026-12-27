@@ -433,6 +433,46 @@ test('the big player plays each trailer as its slide is shown, and carries on wi
 	expect(await calls()).toContainEqual(['two', 'pause']);
 });
 
+test("a trailer YouTube won't play here: its slide says so with a link; no tab opened, the slides stay", async ({ page }) => {
+	// (the stand-in player: "blocked" answers YouTube's error 150, as a label's video does)
+	await page.route('https://www.youtube.com/iframe_api', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'text/javascript',
+			body: IFRAME_API.replace("setTimeout(() => this.ev.onReady && this.ev.onReady(), 30);", "setTimeout(() => this.id === 'blocked' ? this.ev.onError && this.ev.onError({ data: 150 }) : this.ev.onReady && this.ev.onReady(), 30);")
+		})
+	);
+	await page.route('**/api/v1/discovery/movies/101', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				...movie(101, 'x'),
+				trailer_url: null,
+				trailers: ['one', 'blocked'].map((v) => ({ url: `https://www.youtube.com/watch?v=${v}`, name: v, type: 'Trailer', official: true }))
+			})
+		})
+	);
+	hero = [{ ...ITEMS[0], has_trailer: true }];
+	let tabs = 0;
+	page.context().on('page', () => tabs++);
+	await page.goto('/add');
+	await page.locator('.hero').getByRole('button', { name: '▶ Trailer', exact: true }).click();
+	const calls = () => page.evaluate(() => (window as unknown as { calls: string[][] }).calls ?? []);
+	await expect.poll(calls).toContainEqual(['one', 'play']);
+	await page.keyboard.press('ArrowRight'); // (onto the one that can't play here)
+	const link = page.getByRole('link', { name: /Watch on YouTube/ });
+	await expect(link).toBeVisible();
+	await expect(link).toHaveAttribute('href', /watch\?v=blocked/);
+	await expect(page.getByText('This trailer can’t play here.')).toBeVisible();
+	await page.waitForTimeout(500);
+	expect(tabs).toBe(0);
+	await expect(page.locator('.shoji-slide-media').first()).toBeAttached(); // (still open)
+	await page.keyboard.press('ArrowLeft'); // (and back: the first plays again, nothing opened)
+	await expect.poll(async () => (await calls()).filter(([id, what]) => id === 'one' && what === 'play').length).toBe(2);
+	expect(tabs).toBe(0);
+});
+
 for (const [w, h, size] of [[1280, 800, 'desktop'], [360, 760, 'phone']] as const) {
 	test(`the banner's status sits on the second line, after its year and rating (${size})`, async ({ page }) => {
 		await page.setViewportSize({ width: w, height: h });
