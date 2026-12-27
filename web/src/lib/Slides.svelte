@@ -10,8 +10,8 @@
 	// from inside a dialog (an Add dialog), it's placed inside that dialog: a dialog is
 	// above everything else and the rest of the page can't be used while it's open.
 	// Pictures at a size to fit the screen, their small versions as stand-ins while they
-	// load; the next two are fetched ahead. A trailer that can't play here opens on
-	// YouTube in a new tab instead.
+	// load; the next two are fetched ahead. A trailer that can't play here says so in its
+	// slide, with a link to it on YouTube (the slides stay open; no tab opened by itself).
 	import { Gallery } from '@michaelyagi/shoji/core';
 	import { Fullscreen } from '@michaelyagi/shoji/plugins/fullscreen';
 	import { Video } from '@michaelyagi/shoji/plugins/video';
@@ -60,7 +60,7 @@
 			plugins: [Zoom, Fullscreen, Video],
 			locale: { close: tx.close, previous: tx.previous_picture, next: tx.next_picture },
 			video: {
-				onEmbedError: 'open',
+				onEmbedError: 'link',
 				noCookie: true,
 				// YouTube's own settings: no captions (it shows them by itself when muted, or as
 				// the viewer's account asks), its text in Fetchbox's language
