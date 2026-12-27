@@ -187,10 +187,6 @@
 	const askedRelease = (album: string, recording: string | null) =>
 		mine.find((r) => open(r) && r.kind === 'music' && r.options.album_mbid === album && ((r.options.song as { recording?: string } | undefined)?.recording ?? null) === recording);
 	function askRelease(what: 'song' | 'album', name: string, artist: string, cover: string | null, find: Record<string, string>) {
-		if (paused) {
-			toast = tx.requests_paused;
-			return;
-		}
 		const token = ++clicks;
 		ask({ kind: 'music', name, poster: cover, release: { what, artist, find, pick: null, problem: null, token } }, true);
 		get<S['PickOut']>(what === 'song' ? '/requests/music-song' : '/requests/music-album', find)
@@ -258,13 +254,8 @@
 	// "until I've watched it": when the admin linked them to their media-server user (never
 	// for music)
 	const watchable = (k: Kind) => !!opts?.until_watched && (k === 'movie' || k === 'series');
-	const paused = $derived(!!opts && !opts.server_app);
 	loadReady(); // (Downloadable marks for the posters)
 	function ask(p: Pending, release = false) {
-		if (paused) {
-			toast = tx.requests_paused;
-			return;
-		}
 		if (release) {
 			open_(p);
 			return;
@@ -401,9 +392,6 @@
 <main>
 	<h1>{tx.discover}</h1>
 
-	{#if paused}
-		<p class="notice warn">{tx.requests_are_paused_for_now}</p>
-	{/if}
 	{#if welcome}
 		<div class="notice info welcome">
 			<p>{tx.find_something_and_press} <strong>{tx.request}</strong>{tx.the_bell_tells_you_when_it}</p>

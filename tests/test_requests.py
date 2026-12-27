@@ -274,17 +274,16 @@ async def test_the_media_server_already_has_it(
             "app": "Plex", "tmdb_ids": [DUNE]}  # fmt: skip
 
 
-async def test_requests_need_a_media_server(
+async def test_requests_work_without_a_media_server(
     c: httpx.AsyncClient, fakes: Fakes, server: Running, plex_server: list[str]
 ) -> None:
     async with requester(server, c) as (sam, _):
-        plex_server[0] = ""  # the media server is gone: no new requests, no new requesters
-        r = await sam.post("/requests", json=_ask())
-        assert r.status_code == 409 and "paused" in r.json()["detail"]
+        plex_server[0] = ""  # no media server: they still ask, and new requesters still join
         assert (await sam.get("/requests/options")).json()["server_app"] == ""
+        r = await sam.post("/requests", json=_ask())
+        assert r.status_code == 201, r.text
         r = await c.post("/users", json={"name": "Alex"})
-        assert r.status_code == 409 and "media server" in r.json()["detail"]
-        assert (await c.post("/users", json={"name": "Jo", "role": "admin"})).status_code == 201
+        assert r.status_code == 201, r.text
 
 
 async def test_until_watched_needs_their_media_server_user(

@@ -58,10 +58,6 @@ NEVER_WATCHED = timedelta(days=90)  # "until watched", never watched: at most th
 WARN_BEFORE = timedelta(days=3)  # "Leaving in 3 days"
 RECENTLY = timedelta(days=3)  # watched by anyone this recently: not removed yet
 OPEN = ("pending", "approved")
-PAUSED = (
-    "Requests are paused: there's no media server to watch on (the admin connects one "
-    "under Settings > Media servers)"
-)  # still asking, or here (or on its way)
 
 
 def _bad(field: str, message: str) -> ProblemError:
@@ -311,8 +307,6 @@ class RequestsService:
         """A request from a requester (or their watchlist). Refused when what they ask for
         is already there to watch; joined to the title when it's on its way already."""
         kind = data["kind"]
-        if not (await self.integrations.media_server())[0]:
-            raise ConflictError(PAUSED)
         if user.kinds is not None and kind not in user.kinds:
             raise ConflictError("You can't request this kind of media")
         tmdb_id, mbid = data.get("tmdb_id"), data.get("mbid")
