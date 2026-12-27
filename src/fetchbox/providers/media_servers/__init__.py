@@ -164,6 +164,11 @@ class MediaServerProvider(Provider):
         have an IMDb or TVDB id only: Fetchbox finds its TMDB id)."""
         return [{i} for i in await self.catalog(kind)]
 
+    async def catalog_by_library(self, kind: str) -> dict[str, list[set[str]]]:
+        """As ``catalog_items``, by library (its id, dashes dropped): what one person who
+        sees only some libraries can watch. "": a library it can't say."""
+        return {"": await self.catalog_items(kind)}
+
     async def watched(self, link: MediaLink, user_id: str, user_name: str) -> datetime | None:
         """When this user finished the title ``link`` points at (a movie: watched; a show:
         every episode the server has), or None: not yet, or the server can't say. Never
@@ -215,6 +220,14 @@ class MediaServerProvider(Provider):
         """A person's own account on the server: (their id, their name), or None when it
         refuses (Jellyfin, Emby; Plex signs in on plex.tv instead)."""
         return None
+
+    async def create_user(
+        self, name: str, password: str, libraries: list[str] | None
+    ) -> ServerUser:
+        """A new account on the server (Jellyfin, Emby) with this password, seeing only
+        these libraries (their ids; None: every one). Raises MediaServerError (a name
+        that's taken: kind "conflict")."""
+        raise MediaServerError("unsupported", f"{self.kind} can't make accounts")
 
     async def aclose(self) -> None:
         return None

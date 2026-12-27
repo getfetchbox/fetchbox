@@ -184,6 +184,35 @@ class WatchlistService:
             await plex.aclose()
         return sorted(found.values(), key=lambda p: p.name.casefold())
 
+    async def share(self, email: str, keys: list[str]) -> None:
+        """Share your (first) Plex server's ``keys`` libraries with this email: Plex emails
+        them its invite. Raises ProblemError when Plex won't."""
+        first = await self.integrations.plex_first()
+        if first is None:
+            raise ProblemError(502, "Plex unavailable", detail="Plex didn't answer: is it on?")
+        plex = await self._plex()
+        try:
+            await plex.share(first[0], first[1], email, keys)
+        except PlexTvError as exc:
+            status = 409 if exc.kind == "refused" else 502
+            raise ProblemError(status, "Plex didn't invite them", detail=exc.message) from None
+        finally:
+            await plex.aclose()
+
+    async def plex_pass(self) -> bool | None:
+        """Your Plex account has Plex Pass (then friends watch away from home for free).
+        None: no Plex, or plex.tv didn't say."""
+        owner = await self._owner()
+        if owner is None:
+            return None
+        plex = await self._plex()
+        try:
+            return (await plex.user(owner[0])).plex_pass
+        except PlexTvError:
+            return None
+        finally:
+            await plex.aclose()
+
     async def sees_server(self, token: str) -> bool:
         """This Plex account can see one of your Plex servers (signing in with Plex)."""
         owner = await self._owner()

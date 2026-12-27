@@ -187,6 +187,10 @@
 	const askedRelease = (album: string, recording: string | null) =>
 		mine.find((r) => open(r) && r.kind === 'music' && r.options.album_mbid === album && ((r.options.song as { recording?: string } | undefined)?.recording ?? null) === recording);
 	function askRelease(what: 'song' | 'album', name: string, artist: string, cover: string | null, find: Record<string, string>) {
+		if (blocked) {
+			toast = blocked;
+			return;
+		}
 		const token = ++clicks;
 		ask({ kind: 'music', name, poster: cover, release: { what, artist, find, pick: null, problem: null, token } }, true);
 		get<S['PickOut']>(what === 'song' ? '/requests/music-song' : '/requests/music-album', find)
@@ -254,8 +258,20 @@
 	// "until I've watched it": when the admin linked them to their media-server user (never
 	// for music)
 	const watchable = (k: Kind) => !!opts?.until_watched && (k === 'movie' || k === 'series');
+	// why they can't ask right now: no media server, or not on it yet
+	const blocked = $derived.by(() => {
+		const why = opts?.cant_request;
+		if (!why) return '';
+		if (why === 'no_server') return tx.requests_are_paused_for_now;
+		if (why === 'plex_invite') return tx.accept_plex_invite_first;
+		return tx.ask_admin_to_link(opts?.server_app || tx.media_server);
+	});
 	loadReady(); // (Downloadable marks for the posters)
 	function ask(p: Pending, release = false) {
+		if (blocked) {
+			toast = blocked;
+			return;
+		}
 		if (release) {
 			open_(p);
 			return;
@@ -392,6 +408,9 @@
 <main>
 	<h1>{tx.discover}</h1>
 
+	{#if blocked}
+		<p class="notice warn">{blocked}</p>
+	{/if}
 	{#if welcome}
 		<div class="notice info welcome">
 			<p>{tx.find_something_and_press} <strong>{tx.request}</strong>{tx.the_bell_tells_you_when_it}</p>

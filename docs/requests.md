@@ -3,9 +3,9 @@
 Friends and family can ask for movies, shows and music. You approve, Fetchbox downloads,
 and they watch in your media server (Plex, Jellyfin or Emby), as they already do.
 
-A media server is optional. Without one, requests still work: what's asked for downloads to
-your library, and they're told when it's ready. Sign in with Plex and Plex watchlists need
-Plex; *Until I've watched it* needs a media server.
+Requests need a connected media server, and everyone who requests is on it: it's where
+they watch what they asked for. No server yet? Connect one under **Settings → Media
+servers** ([Jellyfin](https://jellyfin.org) is free). Until then, only admins can be added.
 
 - [For you (the owner)](#for-you-the-owner)
 - [For them (friends and family)](#for-them-friends-and-family)
@@ -27,15 +27,30 @@ They sign in with Plex. That's it.
 > Want to skip step 2? Switch on **Anyone I share Plex with can sign in** (Settings →
 > Users). Then everyone you share Plex with can sign in by themselves.
 
-**They don't use your Plex, or they're a managed Plex Home user** (no Plex sign-in of
-their own, like a child's profile):
+**Anyone else: Settings → Users → Invite someone.** Their name, then **Their Plex account**
+(or Jellyfin, Emby):
 
-1. **Settings → Users → Invite someone**: their name (and email, if you want to email the
-   link).
-2. Send them the message Fetchbox writes: **Copy message**, **Share…**, or **Send by email**
-   (when email is set up under Settings → Notifications).
+- **Not on Plex yet: invite them** (the default): add their email. Plex emails them an
+  invite to your Plex; they make a free Plex account if they need one, accept it, then open
+  their Fetchbox link and press **Sign in with Plex**. Signing in with Plex on the sign-in
+  page works too: their Plex email matches.
+- **Not on Jellyfin (or Emby) yet**: they open their link and choose a username and
+  password. Fetchbox makes their Jellyfin account with the same login.
+- **Someone already on your server** (a managed Plex Home user, like a child's profile, or
+  someone you shared with): pick them from the list. They open the link and choose a
+  password.
 
-They open the link and choose a password. The link works once, for 7 days.
+Only the libraries Fetchbox downloads into are shared. Then send them the message Fetchbox
+writes: **Copy message**, **Share…**, or **Send by email** (when email is set up under
+Settings → Notifications). The link works once, for 7 days.
+
+> **Watching away from home on Plex:** Plex only plays for them outside your home network
+> with your Plex Pass, or their own Remote Watch Pass. Fetchbox says so when you invite
+> someone and your Plex account has no Plex Pass. Jellyfin and Emby have no such rule.
+
+Someone not linked to an account on your server (from before, or after you switch servers)
+shows **Can't request** in Settings → Users. Open their row and pick them under **Their Plex
+account**.
 
 ### Approving requests
 
@@ -52,7 +67,7 @@ Click someone in **Settings → Users** to open their row:
 
 | Group | What's there |
 |---|---|
-| **Plex** (or your server) | **Who they are there**: links them to their account on your server, so "keep until watched" can follow what they watch and their Plex watchlist becomes their requests. **Check now** reads their watchlist straight away. **Show titles** lists what's on it and what became of each title. |
+| **Plex** (or your server) | **Their Plex account**: who they are on your server. Needed to request; it also lets "keep until watched" follow what they watch, and makes their Plex watchlist their requests. "In Plex" counts only the libraries they can see. **Check now** reads their watchlist straight away. **Show titles** lists what's on it and what became of each title. |
 | **Requests** | Ask me first or approve automatically; what they can request (movies, TV, music); whether they can keep things for good. |
 | **Account** | Allowed to sign in; a new link (a forgotten password); sign out everywhere; make admin; delete. |
 

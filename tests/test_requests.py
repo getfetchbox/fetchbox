@@ -125,7 +125,9 @@ async def test_users_are_for_admins_and_the_last_admin_stays(
 
 
 async def test_an_invite_works_once(c: httpx.AsyncClient, fakes: Fakes, server: Running) -> None:
-    token = (await c.post("/users", json={"name": "Alex"})).json()["invite"].rsplit("/", 1)[1]
+    alex = {"kind": "plex", "id": "p-alex", "name": "alex"}
+    r = await c.post("/users", json={"name": "Alex", "media_user": alex})
+    token = r.json()["invite"].rsplit("/", 1)[1]
     async with server.client("") as ui:
         assert (await ui.post(f"/invites/{token}/password",
                               json={"password": "abcdefgh"})).status_code == 200  # fmt: skip
@@ -263,7 +265,7 @@ async def test_never_removed_when_it_was_there_before_or_kept(
 async def test_the_media_server_already_has_it(
     c: httpx.AsyncClient, fakes: Fakes, server: Running
 ) -> None:
-    async def have(kind: str) -> tuple[str, set[str]]:
+    async def have(kind: str, libraries: set[str] | None = None) -> tuple[str, set[str]]:
         return ("Plex", {f"tmdb://{DUNE}"}) if kind == "movie" else ("Plex", set())
 
     server.app.state.integrations.have = have
@@ -274,30 +276,36 @@ async def test_the_media_server_already_has_it(
             "app": "Plex", "tmdb_ids": [DUNE]}  # fmt: skip
 
 
-async def test_requests_work_without_a_media_server(
+async def test_requests_need_a_media_server(
     c: httpx.AsyncClient, fakes: Fakes, server: Running, plex_server: list[str]
 ) -> None:
     async with requester(server, c) as (sam, _):
-        plex_server[0] = ""  # no media server: they still ask, and new requesters still join
-        assert (await sam.get("/requests/options")).json()["server_app"] == ""
+        plex_server[0] = ""  # the media server is gone: no new requests, no new requesters
         r = await sam.post("/requests", json=_ask())
-        assert r.status_code == 201, r.text
+        assert r.status_code == 409 and "paused" in r.json()["detail"]
+        got = (await sam.get("/requests/options")).json()
+        assert got["server_app"] == "" and got["cant_request"] == "no_server"
         r = await c.post("/users", json={"name": "Alex"})
-        assert r.status_code == 201, r.text
+        assert r.status_code == 409 and "media server" in r.json()["detail"]
+        assert (await c.post("/users", json={"name": "Jo", "role": "admin"})).status_code == 201
 
 
 async def test_until_watched_needs_their_media_server_user(
     c: httpx.AsyncClient, fakes: Fakes, server: Running
 ) -> None:
-    async with requester(server, c, linked=False) as (sam, user):
-        assert not (await sam.get("/requests/options")).json()["until_watched"]
-        r = await sam.post("/requests", json=_ask(keep="watched"))
-        assert r.status_code == 409 and "days" in r.json()["detail"]
-        # the admin links them to their Plex user (from the server's list): now it's offered
+    async with requester(server, c) as (sam, user):
+        # unlinked (as 0.21.76 could make them): they can't request until they're linked
+        assert (await c.patch(f"/users/{user['id']}", json={"media_user": None})).status_code == 200
+        got = (await sam.get("/requests/options")).json()
+        assert not got["until_watched"] and got["cant_request"] == "not_linked"
+        r = await sam.post("/requests", json=_ask())
+        assert r.status_code == 409 and "isn't linked to Plex" in r.json()["detail"]
+        # the admin links them to their Plex user (from the server's list): in, and offered
         sam_on_plex = {"kind": "plex", "id": "7", "name": "sam"}
         r = await c.patch(f"/users/{user['id']}", json={"media_user": sam_on_plex})
         assert r.json()["media_user"]["name"] == "sam"
-        assert (await sam.get("/requests/options")).json()["until_watched"]
+        got = (await sam.get("/requests/options")).json()
+        assert got["until_watched"] and got["cant_request"] is None
         assert (await sam.post("/requests", json=_ask(keep="watched"))).status_code == 201
         # never for music (nothing says it was listened to)
         r = await sam.post("/requests", json={"kind": "music", "mbid": "a" * 36,
@@ -320,7 +328,8 @@ async def test_the_media_servers_people_are_listed(
 async def test_an_invite_is_emailed_through_the_notifications_mail_server(
     c: httpx.AsyncClient, fakes: Fakes, server: Running
 ) -> None:
-    user = (await c.post("/users", json={"name": "Sam"})).json()
+    sam = {"kind": "plex", "id": "p-sam", "name": "sam"}
+    user = (await c.post("/users", json={"name": "Sam", "media_user": sam})).json()
     msg = {"to": "sam@example.com", "subject": "You're invited", "message": f"Hi! {user['invite']}"}
     r = await c.post(f"/users/{user['id']}/invite/email", json=msg)
     assert r.status_code == 409 and "Email isn't set up" in r.json()["detail"]
@@ -607,3 +616,68 @@ async def test_a_plugin_kinds_request(c: httpx.AsyncClient, fakes: Fakes, server
             assert missing.status_code == 422
     finally:
         await server.app.state.plugins.host.unload("zines")
+
+
+async def test_someone_not_on_jellyfin_gets_an_account_made_with_their_password(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running, plex_server: list[str]
+) -> None:
+    integrations = server.app.state.integrations
+    made: list[tuple[str, str, list[str] | None]] = []
+
+    async def media_server() -> tuple[str, str]:
+        return "jellyfin", "Jellyfin"
+
+    async def server_users() -> list[dict[str, Any]]:
+        return [{"kind": "jellyfin", "id": "j1", "name": "Taken", "email": None, "server": "Den"}]
+
+    async def folder_libraries(kind: str, folders: list[str]) -> dict[str, str | None]:
+        return dict.fromkeys(folders, "lib1")
+
+    async def make_account(
+        name: str, password: str, libraries: list[str] | None
+    ) -> tuple[str, str, str]:
+        made.append((name, password, libraries))
+        return "jellyfin", "j-new", name
+
+    integrations.media_server, integrations.server_users = media_server, server_users
+    integrations.folder_libraries, integrations.make_account = folder_libraries, make_account
+    r = await c.post("/users", json={"name": "Taken", "new_account": True})
+    assert r.status_code == 409 and "pick them from the list" in r.json()["detail"]
+    r = await c.post("/users", json={"name": "Bro", "new_account": True})
+    assert r.status_code == 201, r.text
+    user = r.json()
+    assert user["new_on"] == "jellyfin" and not made  # (made when they choose a password)
+    token = user["invite"].rsplit("/", 1)[1]
+    async with server.client("") as ui:
+        info = (await ui.get(f"/invites/{token}")).json()
+        assert info["new_on"] == "jellyfin" and not info["plex"] and not info["jellyfin"]
+        r = await ui.post(f"/invites/{token}/password", json={"password": "family-pass"})
+        assert r.status_code == 200, r.text
+        ui.headers["X-CSRF-Token"] = r.json()["csrf_token"]
+        assert made == [("Bro", "family-pass", ["lib1"])]  # Fetchbox's libraries only
+        assert (await ui.get("/requests/options")).json()["cant_request"] is None
+    bro = {u["name"]: u for u in (await c.get("/users")).json()}["Bro"]
+    assert (bro["media_user"]["kind"], bro["media_user"]["id"]) == ("jellyfin", "j-new")
+    assert bro["new_on"] is None
+
+
+async def test_in_plex_only_counts_the_libraries_they_see(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    async def have(kind: str, libraries: set[str] | None = None) -> tuple[str, set[str]]:
+        by = {"1": {f"tmdb://{DUNE}"}, "4": {"tmdb://603"}}  # 4: your 2160p library
+        wanted = by.keys() if libraries is None else libraries
+        return "Plex", set().union(*(by.get(k, set()) for k in wanted))
+
+    async def visible(user: Any) -> set[str] | None:
+        return {"1"}
+
+    server.app.state.integrations.have = have
+    server.app.state.requests.visible = visible
+    async with requester(server, c) as (sam, _):
+        got = (await sam.get("/requests/have", params={"kind": "movie"})).json()
+        assert got == {"app": "Plex", "tmdb_ids": [DUNE]}  # (not The Matrix: they can't see it)
+        r = await sam.post("/requests", json=_ask(603, name="The Matrix"))
+        assert r.status_code == 201, r.text  # they can ask for it: it's not in Plex for them
+    got = (await c.get("/requests/have", params={"kind": "movie"})).json()
+    assert got["tmdb_ids"] == [603, DUNE]  # you: everything

@@ -26,7 +26,9 @@ TIMEOUT = httpx.Timeout(20.0, connect=10.0)
 
 class PlexTvError(Exception):
     def __init__(
-        self, kind: Literal["auth", "unavailable", "invalid_response", "private"], message: str
+        self,
+        kind: Literal["auth", "unavailable", "invalid_response", "private", "refused"],
+        message: str,
     ):
         super().__init__(message)
         self.kind = kind
@@ -45,6 +47,8 @@ class Pin:
 class PlexUser:
     id: str
     username: str
+    email: str | None = None
+    plex_pass: bool = False  # (their subscription is active)
 
 
 @dataclass(frozen=True)
@@ -144,7 +148,10 @@ class PlexTv:
     async def user(self, token: str) -> PlexUser:
         d = await self._get(f"{PLEX_TV}/api/v2/user", token=token)
         name = d.get("username") or d.get("title") or d.get("email") or "Plex account"
-        return PlexUser(id=str(d.get("uuid") or d.get("id")), username=str(name))
+        sub = d.get("subscription") if isinstance(d.get("subscription"), dict) else {}
+        return PlexUser(id=str(d.get("uuid") or d.get("id")), username=str(name),
+                        email=str(d["email"]) if d.get("email") else None,
+                        plex_pass=bool(sub.get("active")))  # fmt: skip
 
     # ---- the people the owner shares with ------------------------------------------------
 
@@ -222,6 +229,44 @@ class PlexTv:
             if who:
                 out[who] = keys
         return out
+
+    async def share(self, token: str, machine: str, email: str, keys: list[str] | None) -> None:
+        """Share one server with someone by email, as Plex's Grant Library Access does
+        (Plex emails them the invite; no Plex account yet: they make one). ``keys``: the
+        libraries (the server's own section keys); None: every one."""
+        import xml.etree.ElementTree as ET
+
+        headers = {"X-Plex-Token": token, "Accept": "application/xml"}
+        url = f"{PLEX_TV}/api/servers/{machine}"
+        try:
+            r = await self._http.get(url, headers=headers)
+            if r.status_code == 401:
+                raise PlexTvError("auth", "Plex no longer accepts this sign-in: sign in again")
+            if r.status_code >= 400:
+                raise PlexTvError("unavailable", f"plex.tv returned HTTP {r.status_code}")
+            # plex.tv's own ids for the server's libraries (what sharing takes)
+            ids = {str(sec.get("key")): int(str(sec.get("id")))
+                   for sec in ET.fromstring(r.text).iter("Section")
+                   if sec.get("key") and str(sec.get("id") or "").isdigit()}  # fmt: skip
+            wanted = sorted(ids.values()) if keys is None else [ids[k] for k in keys if k in ids]
+            if not wanted:
+                raise PlexTvError("invalid_response", "plex.tv didn't list those libraries")
+            shared = {"library_section_ids": wanted, "invited_email": email}
+            body = {"server_id": machine, "sharing_settings": {}, "shared_server": shared}
+            r = await self._http.post(f"{url}/shared_servers", headers=headers, json=body)
+        except httpx.TimeoutException:
+            raise PlexTvError("unavailable", "plex.tv timed out") from None
+        except httpx.HTTPError as exc:
+            raise PlexTvError("unavailable", f"plex.tv unreachable: {type(exc).__name__}") from None
+        except ET.ParseError:
+            raise PlexTvError("invalid_response", "plex.tv sent something unexpected") from None
+        if r.status_code == 401:
+            raise PlexTvError("auth", "Plex no longer accepts this sign-in: sign in again")
+        if r.status_code >= 400:
+            why = "Plex didn't send the invite"
+            if "already" in r.text.lower():
+                why = f"{email} already has access to this Plex server"
+            raise PlexTvError("refused", f"{why} (HTTP {r.status_code})")
 
     async def servers(self, token: str) -> set[str]:
         """The Plex servers an account can see (their machine identifiers)."""

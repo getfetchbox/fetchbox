@@ -266,3 +266,15 @@ test("search results (Trending's list too: the same card): Downloadable beside t
 	await expect(owned.locator('.status-at .smark.acquired')).toBeVisible();
 	await expect(owned.locator('.ready')).toHaveCount(0);
 });
+
+test("a requester not linked to the media server is told why they can't ask", async ({ page }) => {
+	await serve(page, {
+		...api([], { type: 'user', id: 'u2', name: 'sam', scopes: ['requests:write', 'discovery:read'], via: 'session', language: 'en' }),
+		'requests/options': { kinds: ['movie', 'series', 'music'], plugin_kinds: [], keep_forever: true, keep_days: [], profiles: [], default_profiles: {}, series_mode: 'all', minimum_availability: 'released', server_app: 'Plex', cant_request: 'not_linked' },
+		'requests/mine': [],
+		'requests/library': [],
+		'requests/have': { app: 'Plex', tmdb_ids: [] }
+	});
+	await page.goto('/explore');
+	await expect(page.getByText("You can't ask yet: your account isn't linked to Plex. Ask the admin to link it.")).toBeVisible();
+});

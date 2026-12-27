@@ -421,11 +421,15 @@ class PlexProvider(MediaServerProvider):
         return set().union(*await self.catalog_items(kind))
 
     async def catalog_items(self, kind: str) -> list[set[str]]:
+        return [i for items in (await self.catalog_by_library(kind)).values() for i in items]
+
+    async def catalog_by_library(self, kind: str) -> dict[str, list[set[str]]]:
         want = {"movie": "movie", "series": "show"}.get(kind)
         if want is None:
-            return []
-        out: list[set[str]] = []
+            return {}
+        by: dict[str, list[set[str]]] = {}
         for lib in [x for x in await self.libraries() if x.kind == kind]:
+            out = by.setdefault(lib.id, [])
             r = await self._get(f"/library/sections/{lib.id}/all",
                                 type={"movie": 1, "show": 2}[want], includeGuids=1)  # fmt: skip
             try:
@@ -440,7 +444,7 @@ class PlexProvider(MediaServerProvider):
                     ids.discard("")
                     if ids:
                         out.append(ids)
-        return out
+        return by
 
     async def libraries(self) -> list[Library]:
         r = await self._get("/library/sections")
