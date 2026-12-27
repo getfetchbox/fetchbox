@@ -635,6 +635,10 @@ async def _picture_options(request: Request, t: Title) -> list[PictureOption]:
             if photos.get(source):
                 out.append(PictureOption(url=photos[source], label=label))
         music = request.app.state.music
+        # fanart.tv's photos of them, by their MusicBrainz id (only with the user's own
+        # fanart.tv key; its wide pictures left out: the picture is square)
+        art = await music.art(t.mbid) if t.mbid else None
+        out += [PictureOption(url=u, label="fanart.tv") for u in (art.photos if art else [])]
         albums = [a for a, _w, _t in await music.albums(t.id)]
         order = {"album": 0, "ep": 1, "single": 2}
         # studio albums, EPs, singles, the rest; dated ones (newest first) before undated
