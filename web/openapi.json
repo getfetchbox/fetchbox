@@ -805,6 +805,7 @@
        {
         "enum": [
          "watched",
+         "saved",
          "days",
          "forever"
         ],
@@ -3195,6 +3196,12 @@
       "title": "Auto Approve",
       "type": "boolean"
      },
+     "can_save": {
+      "default": false,
+      "description": "You may save files to your device (and \"Keep until you've saved it\")",
+      "title": "Can Save",
+      "type": "boolean"
+     },
      "cant_request": {
       "anyOf": [
        {
@@ -3250,6 +3257,12 @@
      "minimum_availability": {
       "title": "Minimum Availability",
       "type": "string"
+     },
+     "on_server": {
+      "default": false,
+      "description": "You're on the media server (what it has, you can watch there)",
+      "title": "On Server",
+      "type": "boolean"
      },
      "plugin_kinds": {
       "default": [],
@@ -13654,6 +13667,7 @@
       "default": "watched",
       "enum": [
        "watched",
+       "saved",
        "days",
        "forever"
       ],
@@ -13961,6 +13975,7 @@
      "keep": {
       "enum": [
        "watched",
+       "saved",
        "days",
        "forever"
       ],
@@ -14061,6 +14076,19 @@
       "description": "Removed, and Restore can try",
       "title": "Restorable",
       "type": "boolean"
+     },
+     "saved_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "When they'd saved all of it to their device",
+      "title": "Saved At"
      },
      "source": {
       "description": "discover, or watchlist (their Plex watchlist)",
@@ -14687,6 +14715,184 @@
      "path"
     ],
     "title": "SampleOut",
+    "type": "object"
+   },
+   "SavableOut": {
+    "properties": {
+     "group": {
+      "description": "\"Season 1\", an album's name, or empty",
+      "title": "Group",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "label": {
+      "description": "\"2160p\", \"S01E02 \u00b7 1080p\", an album's name",
+      "title": "Label",
+      "type": "string"
+     },
+     "name": {
+      "description": "The name it's saved as",
+      "title": "Name",
+      "type": "string"
+     },
+     "saved_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "When you'd saved all of it",
+      "title": "Saved At"
+     },
+     "size": {
+      "description": "Bytes (an album: its tracks together)",
+      "title": "Size",
+      "type": "integer"
+     },
+     "subtitles": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/SubtitleOut"
+      },
+      "title": "Subtitles",
+      "type": "array"
+     },
+     "target": {
+      "enum": [
+       "file",
+       "album"
+      ],
+      "title": "Target",
+      "type": "string"
+     }
+    },
+    "required": [
+     "target",
+     "id",
+     "label",
+     "group",
+     "name",
+     "size",
+     "saved_at"
+    ],
+    "title": "SavableOut",
+    "type": "object"
+   },
+   "SaveIn": {
+    "properties": {
+     "id": {
+      "maxLength": 26,
+      "minLength": 1,
+      "title": "Id",
+      "type": "string"
+     },
+     "part": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Subtitles: its suffix",
+      "title": "Part"
+     },
+     "target": {
+      "enum": [
+       "file",
+       "sub",
+       "album"
+      ],
+      "title": "Target",
+      "type": "string"
+     },
+     "title_id": {
+      "maxLength": 26,
+      "minLength": 1,
+      "title": "Title Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "title_id",
+     "target",
+     "id"
+    ],
+    "title": "SaveIn",
+    "type": "object"
+   },
+   "SaveLink": {
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "size": {
+      "title": "Size",
+      "type": "integer"
+     },
+     "url": {
+      "description": "The file, for a day; only yours (open it to save it)",
+      "title": "Url",
+      "type": "string"
+     }
+    },
+    "required": [
+     "url",
+     "name",
+     "size"
+    ],
+    "title": "SaveLink",
+    "type": "object"
+   },
+   "SavingNow": {
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "started_at": {
+      "format": "date-time",
+      "title": "Started At",
+      "type": "string"
+     },
+     "title_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title Id"
+     },
+     "user": {
+      "title": "User",
+      "type": "string"
+     },
+     "user_id": {
+      "title": "User Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "user_id",
+     "user",
+     "name",
+     "title_id",
+     "started_at"
+    ],
+    "title": "SavingNow",
     "type": "object"
    },
    "ScanIn": {
@@ -16569,6 +16775,42 @@
      "name"
     ],
     "title": "SubtitleLanguage",
+    "type": "object"
+   },
+   "SubtitleOut": {
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "saved_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Saved At"
+     },
+     "size": {
+      "title": "Size",
+      "type": "integer"
+     },
+     "suffix": {
+      "description": "\"en.srt\"",
+      "title": "Suffix",
+      "type": "string"
+     }
+    },
+    "required": [
+     "suffix",
+     "name",
+     "size"
+    ],
+    "title": "SubtitleOut",
     "type": "object"
    },
    "Summary": {
@@ -19186,6 +19428,12 @@
       "title": "Auto Approve",
       "type": "boolean"
      },
+     "can_save": {
+      "default": false,
+      "description": "Can save files: they may save copies from the library to their device (and request without a media server account)",
+      "title": "Can Save",
+      "type": "boolean"
+     },
      "created_at": {
       "format": "date-time",
       "title": "Created At",
@@ -19371,6 +19619,12 @@
    },
    "UserIn": {
     "properties": {
+     "can_save": {
+      "default": true,
+      "description": "Can save files (on for someone new): copies from the library to their device; with it they can request without a media server account",
+      "title": "Can Save",
+      "type": "boolean"
+     },
      "email": {
       "anyOf": [
        {
@@ -19431,6 +19685,12 @@
     "properties": {
      "auto_approve": {
       "title": "Auto Approve",
+      "type": "boolean"
+     },
+     "can_save": {
+      "default": false,
+      "description": "Can save files: they may save copies from the library to their device (and request without a media server account)",
+      "title": "Can Save",
       "type": "boolean"
      },
      "created_at": {
@@ -19609,6 +19869,17 @@
        }
       ],
       "title": "Auto Approve"
+     },
+     "can_save": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Can Save"
      },
      "email": {
       "anyOf": [
@@ -36702,6 +36973,163 @@
     ]
    }
   },
+  "/api/v1/requests/files": {
+   "get": {
+    "description": "What of a title in the library you can save to your device: each version of a\nmovie, each episode, each album (one zip), and subtitles beside a video.",
+    "operationId": "savable_files_api_v1_requests_files_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "title_id",
+      "required": true,
+      "schema": {
+       "maxLength": 26,
+       "minLength": 1,
+       "title": "Title Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/SavableOut"
+         },
+         "title": "Response Savable Files Api V1 Requests Files Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Savable Files",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/requests/files/link": {
+   "post": {
+    "description": "A link to save one file (or an album's zip): only yours, for a day.",
+    "operationId": "save_link_api_v1_requests_files_link_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SaveIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SaveLink"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Save Link",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
   "/api/v1/requests/have": {
    "get": {
     "description": "What the media server has that they can watch there (Discover marks it \"In Plex\";\nit can't be requested): in the libraries they see.",
@@ -37948,6 +38376,108 @@
      }
     ],
     "summary": "Restore",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/save/{token}": {
+   "get": {
+    "description": "The file itself (a Save link): resumable (Range), streamed from disk.",
+    "operationId": "save_file_api_v1_save__token__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "token",
+      "required": true,
+      "schema": {
+       "title": "Token",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Forbidden"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "410": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Gone"
+     },
+     "416": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Requested Range Not Satisfiable"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "429": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Too Many Requests"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Save File",
     "tags": [
      "requests"
     ]
@@ -43300,7 +43830,7 @@
     ]
    },
    "post": {
-    "description": "Someone new: they open their invite link (7 days). A requester is someone on the\nmedia server (to watch what they ask for): ``media_user``, or ``new_account``.",
+    "description": "Someone new: they open their invite link (7 days). A requester needs a way to get\nwhat they ask for: their account on the media server (``media_user``, or\n``new_account``), or Can save files (``can_save``), or both.",
     "operationId": "add_user_api_v1_users_post",
     "requestBody": {
      "content": {
@@ -43426,6 +43956,43 @@
      }
     ],
     "summary": "Media Users",
+    "tags": [
+     "requests"
+    ]
+   }
+  },
+  "/api/v1/users/saving": {
+   "get": {
+    "description": "Who's saving what to their device right now.",
+    "operationId": "saving_now_api_v1_users_saving_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/SavingNow"
+         },
+         "title": "Response Saving Now Api V1 Users Saving Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Saving Now",
     "tags": [
      "requests"
     ]

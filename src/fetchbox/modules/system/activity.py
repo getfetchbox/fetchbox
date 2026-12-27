@@ -52,6 +52,7 @@ MESSAGES: dict[str, str] = {
     "requests.created": "{user} requested {name}",
     "requests.approved": "{user}'s request for {name} approved",
     "requests.removed": "{name} removed: its request's time was up",
+    "requests.saved": "{user} saved {name}",
     "job.failed": "Job {job_type} failed: {error}",
     "job.cancelled": "Job {job_type} cancelled",
     "profiles.profile_created": "Quality profile '{name}' created",

@@ -27,6 +27,9 @@ class AppUser(IdMixin, Base):
     auto_approve: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     # may pick "Keep forever" for a request (else only until watched / for some days)
     keep_forever: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # may save files from the library to their own device (Can save files): a copy to keep,
+    # no media server needed (people invited since 0.21.78 start with it on)
+    can_save: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     # the media kinds they may request (movie, series, music); None: every one
     kinds: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     # the quality profiles they may also ask for as extra versions (a 2160p copy beside

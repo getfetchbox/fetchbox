@@ -40,6 +40,7 @@ NOTICES: list[tuple[str, str]] = [
     ("{name} is kept until {date}", "{name} は {date} まで残ります"),
     ("{name} is kept", "{name} は残ります"),
     ("{name} is ready: watch it in {app}", "{name} の準備ができました。{app} で見られます"),
+    ("{name} is ready to save", "{name} を保存できます"),
     ("{name} is ready in {version}", "{name} の {version} 版の準備ができました"),
     ("{name} is ready", "{name} の準備ができました"),
     ("{name} will be deleted tomorrow, from {app} too; it's still sharing (ratio {ratio}): deleting stops that",

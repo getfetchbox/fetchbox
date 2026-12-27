@@ -55,7 +55,7 @@ _public = [Depends(public())]
 
 # movie, series, music, or a plugin's media kind (comics, books): checked when asked
 Kind = Annotated[str, Field(min_length=1, max_length=10, pattern=r"^[a-z][a-z0-9_]*$")]
-Keep = Literal["watched", "days", "forever"]
+Keep = Literal["watched", "saved", "days", "forever"]
 
 
 def _svc(request: Request) -> RequestsService:
@@ -104,6 +104,11 @@ class UserOut(BaseModel):
     enabled: bool
     auto_approve: bool
     keep_forever: bool
+    can_save: bool = Field(
+        default=False,
+        description="Can save files: they may save copies from the library to their device "
+        "(and request without a media server account)",
+    )
     kinds: list[str] | None = Field(description="What they may request; null: every kind")
     version_profiles: list[str] = Field(
         default=[], description="Profiles they may also ask for as extra versions (empty: none)"
@@ -145,6 +150,11 @@ class UserIn(BaseModel):
         "(``email`` needed); Jellyfin, Emby: their account is made with the password they "
         "choose. Only Fetchbox's libraries are shared",
     )
+    can_save: bool = Field(
+        default=True,
+        description="Can save files (on for someone new): copies from the library to their "
+        "device; with it they can request without a media server account",
+    )
 
 
 class UserCreated(UserOut):
@@ -160,6 +170,7 @@ class UserPatch(BaseModel):
     enabled: bool | None = None
     auto_approve: bool | None = None
     keep_forever: bool | None = None
+    can_save: bool | None = None
     kinds: list[Kind] | None = None
     every_kind: bool = Field(default=False, description="Let them request every kind")
     version_profiles: list[str] | None = Field(
@@ -209,6 +220,7 @@ def _user_out(
         id=u.id, username=u.username, name=u.display_name or u.username,
         role="admin" if u.role == "admin" else "requester", enabled=u.enabled,
         auto_approve=u.auto_approve, keep_forever=u.keep_forever, kinds=u.kinds,
+        can_save=bool(u.can_save),
         version_profiles=u.version_profiles or [],
         email=u.email, signs_in_with=ways, media_user=linked,
         notify_email=u.notify_email, ntfy_url=u.ntfy_url,
@@ -340,20 +352,20 @@ def _link(m: MediaUser | None) -> tuple[str, str, str] | None:
     responses=pr(409),
 )  # fmt: skip
 async def add_user(body: UserIn, request: Request, p: CurrentPrincipal) -> UserCreated:
-    """Someone new: they open their invite link (7 days). A requester is someone on the
-    media server (to watch what they ask for): ``media_user``, or ``new_account``."""
+    """Someone new: they open their invite link (7 days). A requester needs a way to get
+    what they ask for: their account on the media server (``media_user``, or
+    ``new_account``), or Can save files (``can_save``), or both."""
     link = _link(body.media_user)
     if body.role == "requester":
         kind, app = await request.app.state.integrations.media_server()
-        if not kind:
-            why = (
-                "Connect a media server first (Settings > Media servers): it's where they'll watch"
-            )
+        if not kind and not body.can_save:
+            why = ("Turn on Can save files, or connect a media server (Settings > Media "
+                   "servers): they need a way to get what they ask for")  # fmt: skip
             raise ProblemError(409, "Conflict", why, slug="no-media-server")
-        if body.media_user is None and not body.new_account:
-            why = f"Pick their {app} account, or invite them to {app}"
+        if kind and body.media_user is None and not body.new_account and not body.can_save:
+            why = f"Pick their {app} account, invite them to {app}, or turn on Can save files"
             raise ProblemError(409, "Conflict", why, slug="no-media-user")
-        if body.media_user is None:
+        if kind and body.media_user is None and body.new_account:
             libs = await _svc(request).server_libraries(kind, app)
             if kind == "plex":
                 email = (body.email or "").strip()
@@ -375,7 +387,7 @@ async def add_user(body: UserIn, request: Request, p: CurrentPrincipal) -> UserC
             link = (kind, "", "")  # (on the server once they're in: see new_on)
     user, token = await _auth(request).create_user(
         body.name, role=body.role, actor=p.actor(), email=body.email,
-        link=link, invite=body.invite,
+        link=link, invite=body.invite, can_save=body.can_save,
     )  # fmt: skip
     if body.role == "requester" and body.media_user is not None:
         await _follow(request, user.id, body.media_user, p)
@@ -411,6 +423,8 @@ async def update_user(
                        media_user_name=m.name if m else None)  # fmt: skip
     auth = _auth(request)
     user = await auth.update_user(user_id, changes, by=p.id)
+    if body.can_save is False:  # their Save links stop working now
+        await request.app.state.saves.revoke(user.id)
     if "media_user" in body.model_fields_set and user.role == "requester":
         await _follow(request, user.id, body.media_user, p)
         await request.app.state.watchlist.sync(actor=p.actor(), user_id=user.id)  # read now
@@ -874,6 +888,9 @@ class RequestOut(BaseModel):
     decided_by: str | None
     available_at: datetime | None
     watched_at: datetime | None
+    saved_at: datetime | None = Field(
+        default=None, description="When they'd saved all of it to their device"
+    )
     expires_at: datetime | None = Field(description="When it's removed (null: not set)")
     keep_asked: bool
     ended_at: datetime | None
@@ -1226,6 +1243,14 @@ class DiscoverOptions(BaseModel):
         description="\"Keep until you've watched it\" works for you (you're linked to your "
         "media-server user); never for music"
     )
+    can_save: bool = Field(
+        default=False,
+        description='You may save files to your device (and "Keep until you\'ve saved it")',
+    )
+    on_server: bool = Field(
+        default=False,
+        description="You're on the media server (what it has, you can watch there)",
+    )
 
 
 class LibraryFact(BaseModel):
@@ -1256,6 +1281,8 @@ async def discover_options(request: Request, p: CurrentPrincipal) -> DiscoverOpt
     plugin = _plugin_kinds(request)
     return DiscoverOptions(
         until_watched=_svc(request).can_watch(user, "movie"),
+        can_save=user.role == "admin" or bool(user.can_save),
+        on_server=user.role == "admin" or await _svc(request).on_server(user),
         kinds=user.kinds or ["movie", "series", "music", *(k.id for k in plugin)],
         plugin_kinds=plugin,
         keep_forever=user.keep_forever or user.role == "admin",
@@ -1415,6 +1442,139 @@ async def music_album(
 ) -> PickOut:
     """An album (Discover's, and Trending's: as Add's)."""
     return await find_album(request, mbid, title, artist)
+
+
+# ---- saving files to your device (Can save files) ---------------------------------------
+
+
+class SubtitleOut(BaseModel):
+    suffix: str = Field(description='"en.srt"')
+    name: str
+    size: int
+    saved_at: datetime | None = None
+
+
+class SavableOut(BaseModel):
+    target: Literal["file", "album"]
+    id: str
+    label: str = Field(description='"2160p", "S01E02 · 1080p", an album\'s name')
+    group: str = Field(description='"Season 1", an album\'s name, or empty')
+    name: str = Field(description="The name it's saved as")
+    size: int = Field(description="Bytes (an album: its tracks together)")
+    saved_at: datetime | None = Field(description="When you'd saved all of it")
+    subtitles: list[SubtitleOut] = []
+
+
+class SaveIn(BaseModel):
+    title_id: str = Field(min_length=1, max_length=26)
+    target: Literal["file", "sub", "album"]
+    id: str = Field(min_length=1, max_length=26)
+    part: str | None = Field(default=None, max_length=64, description="Subtitles: its suffix")
+
+
+class SaveLink(BaseModel):
+    url: str = Field(description="The file, for a day; only yours (open it to save it)")
+    name: str
+    size: int
+
+
+class SavingNow(BaseModel):
+    user_id: str
+    user: str
+    name: str
+    title_id: str | None
+    started_at: datetime
+
+
+async def _saver(request: Request, p: Any) -> AppUser:
+    from fetchbox.modules.media_requests.saving import can_save
+
+    user = await _auth(request).user(p.id) if p.type == "user" else None
+    if user is None or not can_save(user):
+        raise ProblemError(403, "Forbidden", "Saving files isn't turned on for you: ask the "
+                           "admin", slug="cant-save")  # fmt: skip
+    return user
+
+
+@router.get("/requests/files", response_model=list[SavableOut], dependencies=_mine,
+            responses=pr(403, 404))  # fmt: skip
+async def savable_files(
+    request: Request, p: CurrentPrincipal, title_id: str = Query(min_length=1, max_length=26)
+) -> list[SavableOut]:
+    """What of a title in the library you can save to your device: each version of a
+    movie, each episode, each album (one zip), and subtitles beside a video."""
+    user = await _saver(request, p)
+    saves = request.app.state.saves
+    got = await saves.saved(user.id, title_id)
+    return [
+        SavableOut(target="album" if x.target == "album" else "file", id=x.id, label=x.label,
+                   group=x.group, name=x.name, size=x.size,
+                   saved_at=got.get((x.target, x.id, "")),
+                   subtitles=[SubtitleOut(**sub, saved_at=got.get(("sub", x.id, sub["suffix"])))
+                              for sub in x.subs])
+        for x in await saves.files(title_id)
+    ]  # fmt: skip
+
+
+@router.post("/requests/files/link", response_model=SaveLink, dependencies=_mine,
+             responses=pr(403, 404))  # fmt: skip
+async def save_link(body: SaveIn, request: Request, p: CurrentPrincipal) -> SaveLink:
+    """A link to save one file (or an album's zip): only yours, for a day."""
+    user = await _saver(request, p)
+    token, row = await request.app.state.saves.link(user, body.title_id, body.target, body.id,
+                                                    body.part)  # fmt: skip
+    url = request.url_for("save_file", token=token).path
+    return SaveLink(url=url, name=row.name, size=row.size)
+
+
+@router.get("/users/saving", response_model=list[SavingNow], dependencies=_admin)
+async def saving_now(request: Request) -> list[SavingNow]:
+    """Who's saving what to their device right now."""
+    return [SavingNow(**e) for e in request.app.state.saves.now]
+
+
+@router.get("/save/{token}", dependencies=_public, responses=pr(403, 404, 410, 416, 429),
+            response_class=Response)  # fmt: skip
+async def save_file(token: str, request: Request) -> Response:
+    """The file itself (a Save link): resumable (Range), streamed from disk."""
+    from urllib.parse import quote
+
+    from fastapi.responses import StreamingResponse
+
+    from fetchbox.modules.media_requests.saving import parse_range
+
+    saves = request.app.state.saves
+    row, user = await saves.by_token(token)
+    ascii_name = "".join(c if 32 <= ord(c) < 127 and c not in '"\\' else "_" for c in row.name)
+    headers = {
+        "Content-Disposition": f'attachment; filename="{ascii_name}"; '
+        f"filename*=UTF-8''{quote(row.name)}",
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+    }
+    if row.target == "album":
+        body = await saves.send_album(row, user)
+        return StreamingResponse(body, media_type="application/zip", headers=headers)
+    import asyncio
+    import os
+
+    path = await saves.open(row)
+    size = await asyncio.to_thread(os.path.getsize, path)
+    if size != row.size:  # (another copy since the link: what's there now, from the start)
+        await saves.resize(row, size)
+    try:
+        span = parse_range(request.headers.get("range"), size)
+    except ValueError:
+        return Response(status_code=416, headers={"Content-Range": f"bytes */{size}"})
+    start, end = span or (0, size)
+    headers.update({"Accept-Ranges": "bytes", "Content-Length": str(end - start)})
+    status = 200
+    if span is not None:
+        status = 206
+        headers["Content-Range"] = f"bytes {start}-{end - 1}/{size}"
+    body = await saves.send_file(row, user, start, end)
+    return StreamingResponse(body, status_code=status, media_type="application/octet-stream",
+                             headers=headers)  # fmt: skip
 
 
 # ---- notices (the bell) -----------------------------------------------------------------

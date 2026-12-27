@@ -321,10 +321,11 @@ What *Have it*, *Looking for it*, *Still to get*, *Not out yet*, *Not monitored*
 ## Friends and family
 
 Friends and family can ask for movies, shows and music: you approve, Fetchbox downloads,
-and they watch in your Plex, Jellyfin or Emby. People you share Plex with sign in with
-Plex (their Plex watchlist becomes requests); inviting someone who isn't on your server yet
-puts them on it (Plex's own invite, or a Jellyfin or Emby account). What they ask for can
-be kept until they've watched it, for some days, or for good. See
+and they watch in your Plex, Jellyfin or Emby, or save it to their own device (no media
+server needed). People you share Plex with sign in with Plex (their Plex watchlist becomes
+requests); inviting someone who isn't on your server yet puts them on it (Plex's own
+invite, or a Jellyfin or Emby account). What they ask for can be kept until they've watched
+it, until they've saved it, for some days, or for good. See
 [docs/requests.md](docs/requests.md) for both sides.
 
 ## Plugins

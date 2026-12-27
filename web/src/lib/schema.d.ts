@@ -3584,6 +3584,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/requests/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Savable Files
+         * @description What of a title in the library you can save to your device: each version of a
+         *     movie, each episode, each album (one zip), and subtitles beside a video.
+         */
+        get: operations["savable_files_api_v1_requests_files_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/files/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Link
+         * @description A link to save one file (or an album's zip): only yours, for a day.
+         */
+        post: operations["save_link_api_v1_requests_files_link_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/requests/have": {
         parameters: {
             query?: never;
@@ -3912,6 +3953,26 @@ export interface paths {
          * @description Put a removed request's title back (while the recycle folder still has its files).
          */
         post: operations["restore_api_v1_requests__request_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/save/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Save File
+         * @description The file itself (a Save link): resumable (Range), streamed from disk.
+         */
+        get: operations["save_file_api_v1_save__token__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5428,8 +5489,9 @@ export interface paths {
         put?: never;
         /**
          * Add User
-         * @description Someone new: they open their invite link (7 days). A requester is someone on the
-         *     media server (to watch what they ask for): ``media_user``, or ``new_account``.
+         * @description Someone new: they open their invite link (7 days). A requester needs a way to get
+         *     what they ask for: their account on the media server (``media_user``, or
+         *     ``new_account``), or Can save files (``can_save``), or both.
          */
         post: operations["add_user_api_v1_users_post"];
         delete?: never;
@@ -5469,6 +5531,26 @@ export interface paths {
          *     (plex.tv), and the server's other accounts.
          */
         get: operations["media_users_api_v1_users_media_users_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/saving": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Saving Now
+         * @description Who's saving what to their device right now.
+         */
+        get: operations["saving_now_api_v1_users_saving_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6295,7 +6377,7 @@ export interface components {
         /** ApproveIn */
         ApproveIn: {
             /** Keep */
-            keep?: ("watched" | "days" | "forever") | null;
+            keep?: ("watched" | "saved" | "days" | "forever") | null;
             /** Keep Days */
             keep_days?: number | null;
             /** @default {} */
@@ -7269,6 +7351,12 @@ export interface components {
             /** Auto Approve */
             auto_approve: boolean;
             /**
+             * Can Save
+             * @description You may save files to your device (and "Keep until you've saved it")
+             * @default false
+             */
+            can_save: boolean;
+            /**
              * Cant Request
              * @description Why they can't request right now: no media server; invited onto Plex, not accepted yet; not linked to their account on it. Null: they can
              */
@@ -7294,6 +7382,12 @@ export interface components {
             kinds: string[];
             /** Minimum Availability */
             minimum_availability: string;
+            /**
+             * On Server
+             * @description You're on the media server (what it has, you can watch there)
+             * @default false
+             */
+            on_server: boolean;
             /**
              * Plugin Kinds
              * @description Plugins' media kinds there are (Comics, Books): searched with /requests/plugin-search, kept for some days or for good
@@ -11654,7 +11748,7 @@ export interface components {
              * @default watched
              * @enum {string}
              */
-            keep: "watched" | "days" | "forever";
+            keep: "watched" | "saved" | "days" | "forever";
             /** Keep Days */
             keep_days?: number | null;
             /** Kind */
@@ -11741,7 +11835,7 @@ export interface components {
              * Keep
              * @enum {string}
              */
-            keep: "watched" | "days" | "forever";
+            keep: "watched" | "saved" | "days" | "forever";
             /** Keep Asked */
             keep_asked: boolean;
             /** Keep Days */
@@ -11778,6 +11872,11 @@ export interface components {
              * @default false
              */
             restorable: boolean;
+            /**
+             * Saved At
+             * @description When they'd saved all of it to their device
+             */
+            saved_at?: string | null;
             /**
              * Source
              * @description discover, or watchlist (their Plex watchlist)
@@ -12100,6 +12199,91 @@ export interface components {
             label: string;
             /** Path */
             path: string;
+        };
+        /** SavableOut */
+        SavableOut: {
+            /**
+             * Group
+             * @description "Season 1", an album's name, or empty
+             */
+            group: string;
+            /** Id */
+            id: string;
+            /**
+             * Label
+             * @description "2160p", "S01E02 · 1080p", an album's name
+             */
+            label: string;
+            /**
+             * Name
+             * @description The name it's saved as
+             */
+            name: string;
+            /**
+             * Saved At
+             * @description When you'd saved all of it
+             */
+            saved_at: string | null;
+            /**
+             * Size
+             * @description Bytes (an album: its tracks together)
+             */
+            size: number;
+            /**
+             * Subtitles
+             * @default []
+             */
+            subtitles: components["schemas"]["SubtitleOut"][];
+            /**
+             * Target
+             * @enum {string}
+             */
+            target: "file" | "album";
+        };
+        /** SaveIn */
+        SaveIn: {
+            /** Id */
+            id: string;
+            /**
+             * Part
+             * @description Subtitles: its suffix
+             */
+            part?: string | null;
+            /**
+             * Target
+             * @enum {string}
+             */
+            target: "file" | "sub" | "album";
+            /** Title Id */
+            title_id: string;
+        };
+        /** SaveLink */
+        SaveLink: {
+            /** Name */
+            name: string;
+            /** Size */
+            size: number;
+            /**
+             * Url
+             * @description The file, for a day; only yours (open it to save it)
+             */
+            url: string;
+        };
+        /** SavingNow */
+        SavingNow: {
+            /** Name */
+            name: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Title Id */
+            title_id: string | null;
+            /** User */
+            user: string;
+            /** User Id */
+            user_id: string;
         };
         /** ScanIn */
         ScanIn: {
@@ -12968,6 +13152,20 @@ export interface components {
             code: string;
             /** Name */
             name: string;
+        };
+        /** SubtitleOut */
+        SubtitleOut: {
+            /** Name */
+            name: string;
+            /** Saved At */
+            saved_at?: string | null;
+            /** Size */
+            size: number;
+            /**
+             * Suffix
+             * @description "en.srt"
+             */
+            suffix: string;
         };
         /** Summary */
         Summary: {
@@ -14014,6 +14212,12 @@ export interface components {
             /** Auto Approve */
             auto_approve: boolean;
             /**
+             * Can Save
+             * @description Can save files: they may save copies from the library to their device (and request without a media server account)
+             * @default false
+             */
+            can_save: boolean;
+            /**
              * Created At
              * Format: date-time
              */
@@ -14107,6 +14311,12 @@ export interface components {
         };
         /** UserIn */
         UserIn: {
+            /**
+             * Can Save
+             * @description Can save files (on for someone new): copies from the library to their device; with it they can request without a media server account
+             * @default true
+             */
+            can_save: boolean;
             /** Email */
             email?: string | null;
             /**
@@ -14135,6 +14345,12 @@ export interface components {
         UserOut: {
             /** Auto Approve */
             auto_approve: boolean;
+            /**
+             * Can Save
+             * @description Can save files: they may save copies from the library to their device (and request without a media server account)
+             * @default false
+             */
+            can_save: boolean;
             /**
              * Created At
              * Format: date-time
@@ -14221,6 +14437,8 @@ export interface components {
         UserPatch: {
             /** Auto Approve */
             auto_approve?: boolean | null;
+            /** Can Save */
+            can_save?: boolean | null;
             /** Email */
             email?: string | null;
             /** Enabled */
@@ -23831,6 +24049,110 @@ export interface operations {
             };
         };
     };
+    savable_files_api_v1_requests_files_get: {
+        parameters: {
+            query: {
+                title_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavableOut"][];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_link_api_v1_requests_files_link_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveLink"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     have_api_v1_requests_have_get: {
         parameters: {
             query: {
@@ -24564,6 +24886,85 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_file_api_v1_save__token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Requested Range Not Satisfiable */
+            416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
                 };
             };
         };
@@ -27619,6 +28020,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MediaUser"][];
+                };
+            };
+        };
+    };
+    saving_now_api_v1_users_saving_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavingNow"][];
                 };
             };
         };

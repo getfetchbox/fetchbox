@@ -9,6 +9,7 @@
 	// say how long what's here is kept. A requester: My requests, only their own.
 	import { ago, ApiError, get, post, type S } from '#lib/api.ts';
 	import Cover from '#lib/Cover.svelte';
+	import SaveFiles from '#lib/SaveFiles.svelte';
 	import { ask as confirm, askText } from '#lib/dialogs.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { isAdmin } from '#lib/signIn.ts';
@@ -19,6 +20,10 @@
 	let error = $state('');
 	let busy = $state<string | null>(null);
 	let profiles = $state(new Map<string, string>());
+	let mineOpts = $state<S['DiscoverOptions'] | null>(null); // (a requester: can they save files)
+	let saving = $state<R | null>(null);
+	const saveOnly = $derived(!admin && !!mineOpts?.can_save && !mineOpts?.on_server);
+	const canSave = (r: R) => !admin && !!mineOpts?.can_save && r.state === 'approved' && !!r.available_at && !!r.title_id;
 
 	async function load() {
 		try {
@@ -39,7 +44,7 @@
 	$effect(() => {
 		const from = admin
 			? get<S['ProfileOut'][]>('/quality-profiles').then((ps) => ((profileRows = ps), ps.map((p) => [p.id, p.name] as [string, string])))
-			: get<S['DiscoverOptions']>('/requests/options').then((o) => o.profiles.map((p) => [p.id, p.name] as [string, string]));
+			: get<S['DiscoverOptions']>('/requests/options').then((o) => ((mineOpts = o), o.profiles.map((p) => [p.id, p.name] as [string, string])));
 		from.then((pairs) => (profiles = new Map(pairs))).catch(() => {});
 	});
 
@@ -144,7 +149,7 @@
 		if (r.owned_before) return tx.kept_was_here;
 		if (r.keep === 'forever') return tx.kept_for_good;
 		if (r.state === 'approved' && r.expires_at) return left(r.expires_at);
-		return r.keep === 'days' ? tx.keep_n_days(r.keep_days) : tx.keep_until_watched;
+		return r.keep === 'days' ? tx.keep_n_days(r.keep_days) : r.keep === 'saved' ? tx.keep_until_saved : tx.keep_until_watched;
 	}
 	function left(iso: string): string {
 		const ms = new Date(iso).getTime() - Date.now();
@@ -160,6 +165,7 @@
 		if (r.state === 'removed') return { label: tx.rq_removed, tone: 'muted' };
 		if (r.state === 'done') return { label: tx.rq_ended_still, tone: 'muted' };
 		if (r.available_at && soon(r)) return { label: tx.rq_leaving_soon, tone: 'warn' };
+		if (r.title && saveOnly && r.title.tone === 'acquired') return { label: tx.ready_to_save, tone: 'acquired', title: true };
 		return r.title ? { ...titleStatus(r.title), title: true as const } : { label: tx.rq_approved, tone: 'downloading' };
 	}
 	// ---- acting -----------------------------------------------------------------------------
@@ -286,6 +292,7 @@
 									{#if admin && group !== 'person'}<strong class="who">{r.user}</strong> ·{/if}
 									{r.source === 'watchlist' ? tx.from_plex_watchlist : tx.requested} {ago(r.created_at)}
 									{#if choices(r)} · {choices(r)}{/if}
+									{#if r.saved_at} · {tx.saved_on(ago(r.saved_at))}{/if}
 								</div>
 								{#if r.note}<p class="note small">“{r.note}”</p>{/if}
 								{#if r.state === 'declined' && r.reason}<p class="small muted">{tx.why(r.reason)}</p>{/if}
@@ -306,6 +313,7 @@
 											<button class="small" disabled={busy === r.id} onclick={() => act(r, 'restore')} title={tx.put_it_back_from_the_recycle}>{tx.restore}</button>
 										{/if}
 									{:else}
+										{#if canSave(r)}<button class="small primary" onclick={() => (saving = r)}>{tx.save_word}</button>{/if}
 										{#if r.state === 'pending'}
 											<button class="small" disabled={busy === r.id} onclick={() => act(r, 'cancel')}>{tx.cancel_request}</button>
 										{:else if r.state === 'approved' && r.available_at && !r.owned_before && r.keep !== 'forever'}
@@ -322,6 +330,8 @@
 		{/each}
 	{/if}
 </main>
+
+{#if saving}<SaveFiles titleId={saving.title_id ?? ''} name={saving.name} onclose={() => (saving = null)} />{/if}
 
 <dialog bind:this={dialog} onclose={() => (editing = null)} aria-label={tx.approve_with_changes_2}>
 	{#if editing}
@@ -349,6 +359,7 @@
 			<label>{tx.keep_it}
 				<select bind:value={eKeep}>
 					<option value="watched">{tx.until_they_ve_watched_it}</option>
+					<option value="saved">{tx.until_they_ve_saved_it}</option>
 					<option value="days:30">{tx.for_30_days}</option>
 					<option value="days:90">{tx.for_90_days}</option>
 					<option value="forever">{tx.for_good}</option>

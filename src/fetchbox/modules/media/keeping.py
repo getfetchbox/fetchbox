@@ -77,6 +77,7 @@ class KeepService:
         self.grace_days = grace_days
         self.remove_when_deleted = remove_when_deleted
         self.notify: Notify | None = None  # (the requests' bell: set by the app)
+        self.busy: Callable[[str], bool] = lambda _title_id: False  # (being saved now)
 
     def _grace(self) -> timedelta:
         return timedelta(days=max(1, int(self.grace_days() or GRACE_DAYS)))
@@ -294,6 +295,8 @@ class KeepService:
             await s.commit()
 
     async def _tick_title(self, tk: TitleKeep, counts: dict[str, int]) -> None:
+        if self.busy(tk.title_id):  # someone's saving it to their device: next time
+            return
         title = await self.media.get_title(tk.title_id)
         now = utcnow()
         async with self.db.sessionmaker() as s:
