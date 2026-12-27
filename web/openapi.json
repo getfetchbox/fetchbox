@@ -3255,7 +3255,7 @@
       "type": "string"
      },
      "server_app": {
-      "description": "Plex, Jellyfin, Emby: where you watch (empty: none, requests paused)",
+      "description": "Plex, Jellyfin, Emby: where you watch (empty: none connected)",
       "title": "Server App",
       "type": "string"
      },
@@ -16522,7 +16522,7 @@
       "type": "integer"
      },
      "server": {
-      "description": "The media server's app (Plex), or empty: requests paused",
+      "description": "The media server's app (Plex), or empty: none connected",
       "title": "Server",
       "type": "string"
      }
@@ -20928,7 +20928,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.21.75"
+  "version": "0.21.76"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -43182,7 +43182,7 @@
     ]
    },
    "post": {
-    "description": "Someone new: they open their invite link (7 days) to choose their password.\nRequesters need a media server (to watch what they ask for).",
+    "description": "Someone new: they open their invite link (7 days) to choose their password.",
     "operationId": "add_user_api_v1_users_post",
     "requestBody": {
      "content": {
