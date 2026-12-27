@@ -327,6 +327,8 @@
 			busy = '';
 		}
 	}
+	// what no download owns: folded to one line, unless it was linked to (a health notice)
+	let unlinkedOpen = $state(typeof location !== 'undefined' && location.hash === '#unlinked');
 </script>
 
 <!-- a download's name: its title's page in the library, when it's for one (Other downloads,
@@ -542,8 +544,14 @@
 
 	<!-- only when there's something: what no download owns -->
 	{#if unlinked.length || leftovers.length}
+		<!-- one line saying what and how much (Clean up right there); open for the list -->
 		<section class="card stack unlinked" id="unlinked">
-			<h2>{tx.unlinked_heading}</h2>
+			<div class="row unlinked-line">
+				<button type="button" class="link unlinked-toggle" aria-expanded={unlinkedOpen} onclick={() => (unlinkedOpen = !unlinkedOpen)}>{unlinkedOpen ? '▾' : '▸'} <strong>{tx.unlinked_heading}</strong></button>
+				<span class="small muted">{[unlinked.length ? `${tx.in_the_downloader}: ${unlinked.length}` : '', leftovers.length ? `${tx.leftover_downloads}: ${tx.leftovers_total(leftovers.length, bytes(leftoverTotal))}` : ''].filter(Boolean).join(' · ')}</span>
+				{#if leftovers.length && !unlinkedOpen}<button class="small danger" onclick={cleanLeftovers} disabled={!!busy}>{tx.clean_up}</button>{/if}
+			</div>
+			{#if unlinkedOpen}
 			<p class="small muted">{tx.not_linked_intro}</p>
 			{#if unlinked.length}
 				<h3>{tx.in_the_downloader}</h3>
@@ -582,6 +590,7 @@
 					<button class="danger" onclick={cleanLeftovers} disabled={!!busy}>{tx.clean_up}</button>
 					<span class="small muted">{tx.leftovers_total(leftovers.length, bytes(leftoverTotal))}</span>
 				</div>
+			{/if}
 			{/if}
 		</section>
 	{/if}
@@ -683,7 +692,6 @@
 		gap: 0.5rem;
 		min-height: 2.25rem;
 	}
-	.unlinked h2,
 	.unlinked h3,
 	.unlinked p {
 		margin: 0;
@@ -778,5 +786,12 @@
 		padding: 0;
 		font: inherit;
 		color: var(--text);
+	}
+	.unlinked-line {
+		justify-content: space-between;
+	}
+	.unlinked-toggle {
+		color: var(--text);
+		text-decoration: none;
 	}
 </style>

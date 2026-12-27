@@ -16,6 +16,14 @@
 	let names = $state<Record<string, string>>({}); // title id -> name, for links
 	let category = $state('');
 	let problems = $state(false);
+	// Fetchbox's own housekeeping (starting, stopping, health back and forth, details read
+	// again by itself): left out of Everything unless asked for; searches, grabs, imports
+	// and every problem always show
+	let housekeeping = $state(false);
+	const ROUTINE = new Set(['started', 'stopping', 'health_changed']);
+	const routine = (e: Entry) =>
+		e.outcome !== 'failure' && ((e.category === 'system' && ROUTINE.has(e.action)) || (e.category === 'title' && e.action === 'updated' && e.actor === 'system'));
+	const shown = $derived(!entries ? null : category || housekeeping ? entries : entries.filter((e) => !routine(e)));
 	let error = $state('');
 	let busy = $state(false);
 
@@ -105,7 +113,7 @@
 			else out.push(...run.map((one) => ({ one })));
 			run = [];
 		};
-		for (const e of entries ?? []) {
+		for (const e of shown ?? []) {
 			const k = foldOf(e);
 			if (k !== key || !k) {
 				flush();
@@ -169,10 +177,11 @@
 				{#each CATEGORIES as [value, name] (value)}<option {value}>{name}</option>{/each}
 			</select>
 			<label class="inline"><input type="checkbox" bind:checked={problems} /> {tx.only_problems}</label>
+			{#if !category}<label class="inline"><input type="checkbox" bind:checked={housekeeping} /> {tx.show_housekeeping}</label>{/if}
 		</div>
 		{#if entries === null}
 			<p class="muted">{tx.loading}</p>
-		{:else if entries.length === 0}
+		{:else if !shown?.length && !cursor}
 			<p class="muted">{tx.nothing_yet_2(category || problems ? tx.for_that : '')}</p>
 		{:else}
 			<div class="table-wrap">

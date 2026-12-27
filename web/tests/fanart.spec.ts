@@ -128,3 +128,15 @@ test("a copy without Fetchbox's project key: says fanart.tv is only in releases,
 	await expect(page.locator('#fanart')).toContainText('Only Fetchbox’s releases can use fanart.tv');
 	await expect(page.getByLabel('fanart.tv personal key')).toHaveCount(0);
 });
+
+test("a title's set-once settings fold to one line: how long it's kept and its folder, opened to change", async ({ page }) => {
+	await serve(page, artistPage({ on: false, background: null, backgrounds: [], photo: null, albums: {} }));
+	await page.goto('/title/t-band');
+	const once = page.locator('details.once');
+	await expect(once.locator('summary')).toContainText('Keep & folder');
+	await expect(once.locator('summary')).toContainText('Portishead');
+	await expect(page.getByLabel('Quality')).toBeVisible(); // (what gets the files: still up front)
+	await expect(once.getByText('/m/Portishead')).toBeHidden();
+	await once.locator('summary').click();
+	await expect(once.getByText('/m/Portishead')).toBeVisible();
+});
