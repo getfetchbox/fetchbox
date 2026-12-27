@@ -24,13 +24,20 @@ What it does:
   has its charts, genres and moods, and a poster's trailer plays right there (an album's or
   artist's best-known song, its video from YouTube).
 - **Discover people:** search finds actors, directors and writers as well as titles. Each
-  one's page, also a click away from any cast, shows what's in your library with them and
-  everything they acted in, directed or created, ready to add.
+  one's page, a click away from any **Cast & Crew** (actors first, then the director and
+  the rest of the crew), shows what's in your library with them first, then everything
+  they acted in, directed, wrote or scored, ready to add.
+- **Everything linked, music included:** a band's page shows its members (current first,
+  then former, with their years), a solo artist's shows them and the bands they're in, and
+  **Worked with** lists everyone credited with them (features, duets), most often first.
+  Someone who's in both worlds is linked both ways, by ID through Wikidata, never by name:
+  a composer's page has their albums and soundtracks (and the music you have of theirs),
+  a musician's has their movies and shows. Every face links to their page.
 - **No keys to start:** install it and it works. Shows come from TVmaze, movies from
   Wikidata and Wikipedia, music from MusicBrainz, and the built-in torrent engine downloads,
   all without an account or a key. For the full experience add two things: a free **TMDB**
   key (a poster for every movie, scenes behind the title, release dates by kind) and
-  **Prowlarr** (your indexers, for mainstream releases). See [What you need](#what-you-need).
+  **Prowlarr** (your indexers, for mainstream releases). See [Built in, and optional extras](#built-in-and-optional-extras).
 - **Movies, TV and music**, one workflow: find a title, choose its quality, and it's
   searched for, grabbed, downloaded, imported, renamed and filed. New episodes and albums
   are picked up as they're announced, and the Calendar shows what's coming.
@@ -96,8 +103,13 @@ What it does:
   moving it.
 - **Easy to start:** a first-run setup walks through folders, Prowlarr, downloads and Plex,
   every step optional; a TMDB key is offered there too, and needed for nothing.
-- **Around it:** the Queue and Activity show what's happening, and notifications go to
-  email, Discord or a webhook.
+- **Music artwork, optional:** with a free fanart.tv personal key, artists get wide
+  backgrounds behind their page and Explore's banner (like a film's scene), albums their
+  disc peeking out from behind the cover, and more artist photos to pick from. Without it,
+  music looks as before. See [Built in, and optional extras](#built-in-and-optional-extras).
+- **Around it:** the Queue and Activity show what's happening (Activity leaves out
+  Fetchbox's own housekeeping, such as starting up and health changes, unless you ask for
+  it), and notifications go to email, Discord or a webhook.
 - **Plugins** add subtitles, comics, or a kind of media or service of your own; see
   [Plugins](#plugins).
 
@@ -177,7 +189,7 @@ and Plex, and the media lives on a NAS.
    to the folders on the NAS (e.g. `/Volumes/Media/Movies`). Already have media there?
    **Import what's already here** adds it without moving anything.
 4. **Indexers.** In Settings → Indexers, add Prowlarr; optionally, a TMDB key in Settings →
-   Posters & info (see [What you need](#what-you-need)). Leave the built-in download client on: it
+   Posters & info (see [Built in, and optional extras](#built-in-and-optional-extras)). Leave the built-in download client on: it
    downloads straight into the library folder on the NAS, files the finished download in
    place and seeds from there, so there's one copy of each file and nothing to move
    between a download folder and the library.
@@ -238,23 +250,25 @@ visitors send, and make sure Fetchbox can't be reached without going through the
 If Fetchbox is reachable from the internet, also consider **Only send webhooks to public
 internet addresses** in the same place.
 
-### What you need
+### Built in, and optional extras
 
-**Nothing to start:** no account, no key. Fetchbox looks movies, shows and music up by
-itself and downloads with its built-in engine. Two additions give the full experience,
-both recommended: a **TMDB key** and **Prowlarr**.
+**Nothing is required:** no account, no key. Fetchbox looks movies, shows and music up by
+itself and downloads with its built-in engine. Everything below that isn't built in is
+optional; two give the fuller experience and are recommended: a **TMDB key** and
+**Prowlarr**. Every key goes in Settings → Posters & info, and can be removed there any
+time.
 
 | | What it's for | Where to get it |
 | --- | --- | --- |
 | Movie and show information | Finding titles, their years, episodes, cast and dates | Nothing: built in. Shows from [TVmaze](https://www.tvmaze.com), movies from [Wikidata](https://www.wikidata.org) and Wikipedia, no key needed |
-| **TMDB API key** (free, recommended) | The fuller experience: a poster for every movie (without it, movies Wikimedia has no free poster for get a generated one), scenes behind the title, release dates for cinemas, digital and disc, search in your language | [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api) (a free account; request a key for personal use); paste the API Key in Settings → Posters & info → API keys. Remove it there any time to go back to the built-in sources |
+| **TMDB API key** (optional, free, recommended) | The fuller experience: a poster for every movie (without it, movies Wikimedia has no free poster for get a generated one), scenes behind the title, release dates for cinemas, digital and disc, search in your language | [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api) (a free account; request a key for personal use); paste the API Key in Settings → Posters & info. Remove it there any time to go back to the built-in sources |
 | MusicBrainz | Music: artists, albums and tracks | Nothing: built in, no key needed |
 | Deezer search | Music search: songs, albums and artists ranked by popularity, with covers and artist photos (an artist's photo only from the Deezer page MusicBrainz links them to, so never a namesake's; what's added still comes from MusicBrainz) | Nothing: built in, no key; only the words you search for are sent |
-| TheTVDB key | Optional: anime released by absolute episode number (`Show - 1071`) | [thetvdb.com](https://thetvdb.com/api-information); Settings → Posters & info |
-| fanart.tv personal key | Optional: music artwork from [fanart.tv](https://fanart.tv): artists' wide backgrounds behind their page and Explore's banner, more artist photos, albums' disc images. It adds to the pictures above, never replaces them; only artists MusicBrainz identifies, by id | A free personal key at [fanart.tv/get-an-api-key](https://fanart.tv/get-an-api-key/) (Personal API keys); Settings → Posters & info. Fetchbox's releases carry the project key fanart.tv also asks for |
-| **Prowlarr** (or Jackett, recommended) | Mainstream movies, shows and music (and comics, with the plugin) | [Prowlarr](https://prowlarr.com), set up with the sites you use. In Settings → Indexers, add **Prowlarr** with the address you open it at (e.g. `http://192.168.1.10:9696`) and its API key (Prowlarr: Settings → General → Security). Every enabled Prowlarr indexer is searched, torrent and Usenet, including ones added later. For Jackett or a single feed, use **Torznab feed** with that feed's URL |
+| TheTVDB key (optional) | Anime released by absolute episode number (`Show - 1071`) | [thetvdb.com](https://thetvdb.com/api-information); Settings → Posters & info |
+| fanart.tv personal key (optional, free) | Music artwork from [fanart.tv](https://fanart.tv): artists' wide backgrounds behind their page and Explore's banner, more artist photos, albums' disc images. It adds to the pictures above, never replaces them; only artists MusicBrainz identifies, by id | A free personal key at [fanart.tv/get-an-api-key](https://fanart.tv/get-an-api-key/) (Personal API keys); Settings → Posters & info. Fetchbox's releases carry the project key fanart.tv also asks for |
+| **Prowlarr** (or Jackett; optional, recommended) | Mainstream movies, shows and music (and comics, with the plugin) | [Prowlarr](https://prowlarr.com), set up with the sites you use. In Settings → Indexers, add **Prowlarr** with the address you open it at (e.g. `http://192.168.1.10:9696`) and its API key (Prowlarr: Settings → General → Security). Every enabled Prowlarr indexer is searched, torrent and Usenet, including ones added later. For Jackett or a single feed, use **Torznab feed** with that feed's URL |
 | Usenet (optional) | Releases from Usenet, alongside torrents | A Usenet indexer (add it as **Newznab**, or in Prowlarr) and a news server account, set up in **SABnzbd** or **NZBGet**; add that client in Settings → Download clients. Fetchbox sends it each NZB, files the finished download, then removes it from the client |
-| Download client | Nothing: the built-in engine works on its own | Optional: qBittorrent, Transmission or Deluge (torrents), SABnzbd or NZBGet (Usenet), in Settings → Download clients |
+| Download client | Nothing: the built-in engine works on its own | Optional, your own: qBittorrent, Transmission or Deluge (torrents), SABnzbd or NZBGet (Usenet), in Settings → Download clients |
 
 Without Prowlarr or Jackett, Fetchbox still works, but it searches only:
 
