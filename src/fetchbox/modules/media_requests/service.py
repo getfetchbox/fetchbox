@@ -18,6 +18,7 @@ or one someone watched in the last few days.
 from __future__ import annotations
 
 import contextlib
+import time
 from collections.abc import Callable, Iterable
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -58,6 +59,11 @@ NEVER_WATCHED = timedelta(days=90)  # "until watched", never watched: at most th
 WARN_BEFORE = timedelta(days=3)  # "Leaving in 3 days"
 RECENTLY = timedelta(days=3)  # watched by anyone this recently: not removed yet
 OPEN = ("pending", "approved")
+PAUSED = (
+    "Requests are paused: there's no media server to watch on (the admin connects one "
+    "under Settings > Media servers)"
+)
+VISIBLE_TTL = 600.0  # what libraries a requester sees, kept this long (seconds)
 
 
 def _bad(field: str, message: str) -> ProblemError:
@@ -144,6 +150,7 @@ class RequestsService:
         # adding one's title (as its Add page does)
         self.plugin_kinds: Callable[[], list[str]] = list
         self.plugins_add: Any = None
+        self._visible: dict[str, tuple[float, set[str] | None]] = {}
 
     # ---- notifications (the bell) -------------------------------------------------------
 
@@ -268,15 +275,65 @@ class RequestsService:
                 q = q.where(Title.tmdb_id == tmdb_id)
             return (await s.execute(q)).scalars().first()
 
-    async def _in_server(self, kind: str, tmdb_id: int | None) -> str | None:
-        """The media server's app name ("Plex") when it has this movie or show."""
+    async def _in_server(self, user: AppUser, kind: str, tmdb_id: int | None) -> str | None:
+        """The media server's app name ("Plex") when it has this movie or show, in a
+        library they can see."""
         if kind not in ("movie", "series") or tmdb_id is None:
             return None
         try:
-            app, ids = await self.integrations.have(kind)
+            app, ids = await self.have_for(user, kind)
         except Exception:
             return None
         return app if f"tmdb://{tmdb_id}" in ids else None
+
+    async def have_for(self, user: AppUser, kind: str) -> tuple[str, set[str]]:
+        """What the media server has that this person can watch there: in the libraries
+        they see (an admin, or one it can't say: everything)."""
+        libs = None if user.role == "admin" else await self.visible(user)
+        got: tuple[str, set[str]] = await self.integrations.have(kind, libs)
+        return got
+
+    async def blocked(self, user: AppUser) -> tuple[str, str] | None:
+        """Why they can't request, (no_server | plex_invite | not_linked, the app), or None:
+        they can. Requests need a media server, and a requester linked to their account
+        on it (an admin needn't be)."""
+        kind, app = await self.integrations.media_server()
+        if not kind:
+            return "no_server", ""
+        if user.role == "admin" or (user.media_kind == kind and user.media_user_id):
+            return None
+        if user.media_kind == kind == "plex":
+            return "plex_invite", app
+        return "not_linked", app
+
+    async def linked(self, user: AppUser) -> str | None:
+        """Why they can't request, in words (None: they can)."""
+        got = await self.blocked(user)
+        if got is None:
+            return None
+        why, app = got
+        if why == "no_server":
+            return PAUSED
+        if why == "plex_invite":
+            return ("You're not on the admin's Plex yet: accept Plex's invite (in your "
+                    "email), then sign in with Plex")  # fmt: skip
+        return f"Your account isn't linked to {app} yet: ask the admin to link it"
+
+    async def server_libraries(self, kind: str, app: str) -> list[str]:
+        """The media server's libraries that hold Fetchbox's library folders: what an
+        invite shares. Raises ConflictError when it can't tell which."""
+        folders: list[str] = []
+        if self.storage is not None:
+            for k in ("movie", "series", "music"):
+                folders += [d.path for d in await self.storage.destinations(k)]
+        libs = await self.integrations.folder_libraries(kind, folders) if folders else {}
+        found = sorted({lib for lib in libs.values() if lib})
+        if not found:
+            raise ConflictError(
+                f"Fetchbox can't tell which {app} libraries hold its folders: check its path "
+                "mappings in Settings > Media servers"
+            )
+        return found
 
     async def _new_versions(self, title: Title, asked: list[str]) -> list[str]:
         """The versions asked for that the title doesn't have yet (its main one counts)."""
@@ -307,6 +364,8 @@ class RequestsService:
         """A request from a requester (or their watchlist). Refused when what they ask for
         is already there to watch; joined to the title when it's on its way already."""
         kind = data["kind"]
+        if why := await self.linked(user):
+            raise ConflictError(why)
         if user.kinds is not None and kind not in user.kinds:
             raise ConflictError("You can't request this kind of media")
         tmdb_id, mbid = data.get("tmdb_id"), data.get("mbid")
@@ -385,7 +444,7 @@ class RequestsService:
             and await self._complete(title.id)
         ):
             raise ConflictError(f"{title.name} is already in the library")
-        if title is None and (app := await self._in_server(kind, tmdb_id)):
+        if title is None and (app := await self._in_server(user, kind, tmdb_id)):
             raise ConflictError(f"{data.get('name') or 'This'} is already in {app}")
         req = MediaRequest(
             id=new_id(), user_id=user.id, kind=kind, tmdb_id=tmdb_id, mbid=mbid,
@@ -697,9 +756,20 @@ class RequestsService:
             return found
 
     async def visible(self, user: AppUser) -> set[str] | None:
-        """The media-server libraries a requester sees (None: all, or it can't say)."""
+        """The media-server libraries a requester sees (None: all, or it can't say). Kept
+        10 minutes."""
         if not user.media_kind or not user.media_user_id:
             return None
+        key = f"{user.id}:{user.media_kind}:{user.media_user_id}"
+        got = self._visible.get(key)
+        if got is not None and time.monotonic() - got[0] < VISIBLE_TTL:
+            return got[1]
+        seen = await self._visible_now(user)
+        self._visible[key] = (time.monotonic(), seen)
+        return seen
+
+    async def _visible_now(self, user: AppUser) -> set[str] | None:
+        assert user.media_kind and user.media_user_id
         try:
             if user.media_kind == "plex":
                 if self.watchlist is None:

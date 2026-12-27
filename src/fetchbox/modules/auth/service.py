@@ -406,7 +406,8 @@ class AuthService:
                 email=(email or "").strip()[:320] or None,
             )  # fmt: skip
             if link is not None:
-                user.media_kind, user.media_user_id, user.media_user_name = link
+                user.media_kind = link[0]  # (no id yet: invited onto the server)
+                user.media_user_id, user.media_user_name = link[1] or None, link[2] or None
             s.add(user)
             await s.commit()
             await s.refresh(user)
@@ -513,6 +514,21 @@ class AuthService:
                 )
             ).scalar()  # fmt: skip
         return user if user is not None and user.enabled else None
+
+    async def invited_to_plex(self, email: str) -> AppUser | None:
+        """A requester invited onto your Plex with this email, not linked yet."""
+        async with self.db.sessionmaker() as s:
+            rows = (
+                await s.execute(
+                    select(AppUser).where(AppUser.media_kind == "plex",
+                                          AppUser.media_user_id.is_(None),
+                                          AppUser.role == "requester")
+                )
+            ).scalars()  # fmt: skip
+            for u in rows:
+                if u.enabled and (u.email or "").casefold() == email.strip().casefold():
+                    return u
+        return None
 
     async def add_login(self, user_id: str, media: tuple[str, str, str]) -> AppUser:
         async with self.db.sessionmaker() as s:

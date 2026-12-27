@@ -194,7 +194,7 @@ class IntegrationsService:
         self._lock = asyncio.Lock()
         self._learned: dict[str, tuple[float, list[PathMapping]]] = {}  # server id ->
         self._links: dict[tuple[Any, ...], tuple[float, tuple[str, MediaLink] | None]] = {}
-        self._have: dict[str, tuple[float, str, set[str]]] = {}
+        self._have: dict[str, tuple[float, str, dict[str, set[str]]]] = {}
         self._fresh_until = 0.0  # what they have isn't kept until then (something was removed)
         # an IMDb or TVDB id -> the title it is (its kind and TMDB id): set by the app
         self.find_title: Callable[[str, str], Awaitable[Any]] | None = None
@@ -335,27 +335,39 @@ class IntegrationsService:
             self._links.pop(next(iter(self._links)))
         return found
 
-    async def have(self, kind: str) -> tuple[str, set[str]]:
+    async def have(self, kind: str, libraries: set[str] | None = None) -> tuple[str, set[str]]:
         """(the app's name, every id) of the movies or shows the enabled media servers have:
-        Plex, Jellyfin, Emby together. Kept 10 minutes; a server that doesn't answer adds
-        nothing (Add then just doesn't say "In Plex")."""
+        Plex, Jellyfin, Emby together; ``libraries``: only in these (their ids: what one
+        person sees; None: all). Kept 10 minutes; a server that doesn't answer adds nothing
+        (Add then just doesn't say "In Plex")."""
+        app, by = await self._have_by_library(kind)
+        if libraries is None:
+            return app, set().union(*by.values())
+        wanted = {x.replace("-", "") for x in libraries} | {""}  # ("": a library it can't say)
+        return app, set().union(*(ids for lib, ids in by.items() if lib in wanted))
+
+    async def _have_by_library(self, kind: str) -> tuple[str, dict[str, set[str]]]:
         now = time.monotonic()
         if (got := self._have.get(kind)) and now - got[0] < HAVE_TTL and now >= self._fresh_until:
             return got[1], got[2]
-        app, ids = "", set()
+        app, by = "", dict[str, set[str]]()
         unknown: set[str] = set()  # an older agent's ids (no TMDB id): looked up
         for row in await self.all():
             if not row.enabled:
                 continue
             p = self._provider(row)
+            got_any = False
             try:
-                items = await p.catalog_items(kind)
-                found = set().union(*items)
-                for item in items:
-                    if not any(i.startswith("tmdb://") for i in item):
-                        known = self._known_tmdb(kind, item, unknown)
-                        if known is not None:
-                            found.add(f"tmdb://{known}")
+                for lib, items in (await p.catalog_by_library(kind)).items():
+                    found: set[str] = set().union(*items)
+                    for item in items:
+                        if not any(x.startswith("tmdb://") for x in item):
+                            known = self._known_tmdb(kind, item, unknown)
+                            if known is not None:
+                                found.add(f"tmdb://{known}")
+                    if found:
+                        by.setdefault(lib, set()).update(found)
+                        got_any = True
             except NotImplementedError:
                 continue
             except Exception as exc:  # unreachable, refused: say nothing rather than fail
@@ -363,20 +375,19 @@ class IntegrationsService:
                 continue
             finally:
                 await p.aclose()
-            if found:
-                ids |= found
+            if got_any:
                 app = app or {"plex": "Plex", "jellyfin": "Jellyfin", "emby": "Emby"}.get(
                     row.kind, row.name
                 )
-        if ids:  # nothing (no server yet, one down): asked again next time, not kept
-            self._have[kind] = (now, app, ids)
+        if by:  # nothing (no server yet, one down): asked again next time, not kept
+            self._have[kind] = (now, app, by)
         if unknown and self.find_title is not None:
             task = self._xlating.get(kind)
             if task is None or task.done():
                 self._xlating[kind] = asyncio.create_task(
                     self._look_up(kind, sorted(unknown)), name="media-server-ids"
                 )
-        return app, ids
+        return app, by
 
     def _known_tmdb(self, kind: str, item: set[str], unknown: set[str]) -> int | None:
         """The TMDB id of a title known only by IMDb or TVDB ids, when looked up already;
@@ -604,6 +615,37 @@ class IntegrationsService:
             finally:
                 await p.aclose()
         return (token, ids) if token else None
+
+    async def plex_first(self) -> tuple[str, str] | None:
+        """(the token, the machine id) of the first Plex server that's on: the one invites
+        share. None: no Plex server, or it didn't answer."""
+        for row in await self.all():
+            if not row.enabled or row.kind != "plex":
+                continue
+            token = (await self.plex_token(row.id))[1]
+            p = self._provider(row)
+            try:
+                mid = await p.machine_id()
+            finally:
+                await p.aclose()
+            return (token, mid) if token and mid else None
+        return None
+
+    async def make_account(
+        self, name: str, password: str, libraries: list[str] | None
+    ) -> tuple[str, str, str]:
+        """A new account on the first media server that's on (Jellyfin, Emby): (kind, its
+        id, its name). Raises MediaServerError."""
+        for row in await self.all():
+            if not row.enabled:
+                continue
+            p = self._provider(row)
+            try:
+                made = await p.create_user(name, password, libraries)
+            finally:
+                await p.aclose()
+            return row.kind, made.id, made.name
+        raise MediaServerError("config", "No media server is on")
 
     async def sign_in_kinds(self) -> list[str]:
         """Which media servers people can sign in with (Plex: on plex.tv)."""

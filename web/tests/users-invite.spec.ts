@@ -1,0 +1,110 @@
+// Settings > Users: a requester is someone on your media server. No server: only admins
+// are invited. A server: invite picks them from it, or invites them onto it (Plex emails
+// its invite; Jellyfin, Emby: made with the password they choose); one not on it can't
+// request, and says so.
+import { expect, test, type Page } from '@playwright/test';
+import { serve } from './app.ts';
+import CONFIG from './fixtures/config.json' with { type: 'json' };
+import NAMING from './fixtures/naming-options.json' with { type: 'json' };
+
+const OPTIONS = {
+	email: false,
+	from_name: 'Admin',
+	public_url: null,
+	server: '',
+	plex_pass: null
+};
+const USER = {
+	username: 'u',
+	role: 'requester',
+	enabled: true,
+	auto_approve: false,
+	keep_forever: false,
+	kinds: null,
+	version_profiles: [],
+	email: null,
+	notify_email: false,
+	ntfy_url: null,
+	signs_in_with: ['password'],
+	media_user: null,
+	watchlist: null,
+	invite_pending: false,
+	new_on: null,
+	created_at: '2026-12-01T00:00:00Z',
+	requests: 0,
+	waiting: 0
+};
+
+async function users(page: Page, options: object, list: object[] = [], people: object[] = []): Promise<unknown[]> {
+	const posted: unknown[] = [];
+	await serve(page, {
+		...Object.fromEntries(['media-servers', 'watchlist/accounts', 'watchlist/items', 'watchlist/lists', 'notifications/targets', 'notifications/events', 'plugins', 'backups', 'indexers', 'indexer-definitions', 'download-clients', 'watchlist/trakt', 'system/subtitle-languages', 'quality-profiles', 'plugins/kinds', 'destinations'].map((k) => [k, []])),
+		'system/config': CONFIG,
+		'library/naming-options': NAMING,
+		'library/check/latest': { files: 0, not_checked: 0, missing: [], duplicates: [], unknown: [], unknown_count: 0 },
+		titles: { items: [], total: 0 },
+		users: list,
+		'users/invite-options': { ...OPTIONS, ...options },
+		'users/media-users': people
+	});
+	await page.route('**/api/v1/users', (r) => {
+		if (r.request().method() !== 'POST') return r.fallback();
+		const body = r.request().postDataJSON();
+		posted.push(body);
+		return r.fulfill({ json: { ...USER, id: 'n1', name: body.name, email: body.email, new_on: body.new_account ? 'plex' : null, invite_pending: true, invite: '/invite/tok', invite_url: null } });
+	});
+	await page.goto('/settings/users');
+	return posted;
+}
+
+test('no media server: requests need one; only admins are invited', async ({ page }) => {
+	await users(page, {});
+	await expect(page.getByText('Requests need a media server')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Connect Plex, Jellyfin or Emby' })).toHaveAttribute('href', '/settings/media-servers');
+	await page.getByRole('button', { name: 'Invite someone' }).click();
+	await expect(page.getByLabel('Role').locator('option')).toHaveText(['Admin']);
+});
+
+test('Plex: someone not on it is invited onto it, their email needed; the message says what to do', async ({ page }) => {
+	const posted = await users(page, { server: 'Plex', plex_pass: false }, [], [{ kind: 'plex', id: 'f-sam', name: 'sam', where: 'friend' }]);
+	await page.getByRole('button', { name: 'Invite someone' }).click();
+	await page.getByPlaceholder('Sam', { exact: true }).fill('Bro');
+	const account = page.getByLabel('Their Plex account');
+	await expect(account).toHaveValue('new');
+	await expect(account.locator('option')).toHaveText(['Not on Plex yet: invite them', /sam/]);
+	await expect(page.getByText('Plex emails them an invite to your Plex')).toBeVisible();
+	await expect(page.getByText('only plays for them with your Plex Pass')).toBeVisible(); // (no Plex Pass)
+	const create = page.getByRole('button', { name: 'Create invite' });
+	await expect(create).toBeDisabled(); // (no email yet: Plex sends its invite there)
+	await page.getByPlaceholder('Plex emails it here').fill('bro@example.com');
+	await create.click();
+	expect(posted).toEqual([{ name: 'Bro', role: 'requester', email: 'bro@example.com', media_user: null, new_account: true }]);
+	await expect(page.getByLabel('Invite message')).toHaveValue(/Accept the Plex invite in your email[\s\S]*Sign in with Plex/);
+});
+
+test('someone on your Plex: picked from it, no invite sent by Plex', async ({ page }) => {
+	const posted = await users(page, { server: 'Plex', plex_pass: true }, [], [{ kind: 'plex', id: 'f-sam', name: 'sam', where: 'friend' }]);
+	await page.getByRole('button', { name: 'Invite someone' }).click();
+	await page.getByPlaceholder('Sam', { exact: true }).fill('Sam');
+	await expect(page.getByLabel('Their Plex account')).toHaveValue('plex:f-sam'); // (the name matched)
+	await expect(page.getByText('Plex Pass')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Create invite' }).click();
+	expect(posted).toMatchObject([{ name: 'Sam', media_user: { kind: 'plex', id: 'f-sam' }, new_account: false }]);
+});
+
+test("a requester not on the server says they can't request", async ({ page }) => {
+	await users(page, { server: 'Plex', plex_pass: true }, [
+		{ ...USER, id: 'a', name: 'Alex' },
+		{ ...USER, id: 'b', name: 'Bro', new_on: 'plex' },
+		{ ...USER, id: 'c', name: 'Sam', media_user: { kind: 'plex', id: 'f-sam', name: 'sam' } }
+	]);
+	const row = (n: string) => page.locator('.users > li').filter({ hasText: n });
+	await expect(row('Alex')).toContainText('No Plex account linked');
+	await expect(row('Alex').getByText("Can't request", { exact: true })).toBeVisible();
+	await expect(row('Bro')).toContainText('Invited to Plex: waiting for them to accept');
+	await expect(row('Sam')).toContainText('Plex: sam');
+	await expect(row('Sam').getByText("Can't request", { exact: true })).toHaveCount(0);
+	await row('Alex').getByRole('button').first().click();
+	await expect(page.getByLabel('Their Plex account')).toBeVisible();
+	await expect(page.getByText('Needed to request. Pick them from the people on your Plex.')).toBeVisible();
+});

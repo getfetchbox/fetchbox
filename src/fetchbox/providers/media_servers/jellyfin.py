@@ -175,10 +175,21 @@ class JellyfinProvider(MediaServerProvider):
         return set().union(*await self.catalog_items(kind))
 
     async def catalog_items(self, kind: str) -> list[set[str]]:
+        return await self._catalog(kind)
+
+    async def catalog_by_library(self, kind: str) -> dict[str, list[set[str]]]:
+        by: dict[str, list[set[str]]] = {}
+        for lib in [x for x in await self.libraries() if x.kind == kind]:
+            by[lib.id.replace("-", "")] = await self._catalog(kind, lib.id)
+        return by
+
+    async def _catalog(self, kind: str, library: str | None = None) -> list[set[str]]:
         kind_type = {"movie": "Movie", "series": "Series"}.get(kind)
         if kind_type is None:
             return []
         params = {"IncludeItemTypes": kind_type, "Recursive": "true", "Fields": "ProviderIds"}
+        if library is not None:
+            params["ParentId"] = library
         r = await self._call("GET", "/Items", params=params)
         back = {k.lower(): scheme for scheme, keys in PROVIDER_KEYS.items() for k in keys}
         out: list[set[str]] = []
@@ -382,6 +393,29 @@ class JellyfinProvider(MediaServerProvider):
         if not user.get("Id"):
             return None
         return str(user["Id"]), str(user.get("Name") or username)
+
+    async def create_user(
+        self, name: str, password: str, libraries: list[str] | None
+    ) -> ServerUser:
+        """/Users/New, then its password and which libraries it sees (its policy)."""
+        if any(u.name.casefold() == name.casefold() for u in await self.users()):
+            raise MediaServerError("conflict", f"{self.product} already has a user called {name}")
+        try:
+            made = (
+                await self._call("POST", "/Users/New", json={"Name": name, "Password": password})
+            ).json()
+            uid = str(made["Id"])
+        except (ValueError, KeyError, TypeError):
+            raise MediaServerError(
+                "invalid_response", f"{self.product} didn't say who it made"
+            ) from None
+        pw = {"CurrentPw": "", "NewPw": password, "ResetPassword": False}
+        await self._call("POST", f"/Users/{uid}/Password", json=pw)
+        if libraries is not None:
+            policy = dict(made.get("Policy") or {})
+            policy.update(EnableAllFolders=False, EnabledFolders=libraries)
+            await self._call("POST", f"/Users/{uid}/Policy", json=policy)
+        return ServerUser(id=uid, name=str(made.get("Name") or name))
 
     async def link(
         self, kind: str, guids: list[str], name: str, year: int | None

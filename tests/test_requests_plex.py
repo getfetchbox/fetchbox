@@ -37,6 +37,7 @@ class FakePlexTv:
         self.users: dict[str, dict[str, str]] = {}  # token -> /api/v2/user
         self.approved: dict[int, str] = {}
         self.guids = {"m-dune": f"tmdb://{DUNE}", "s-sev": f"tmdb://{SEVERANCE}"}
+        self.shared: list[dict[str, Any]] = []  # invites sent (Grant Library Access)
 
     def handle(self, req: httpx.Request) -> httpx.Response:
         token = req.headers.get("x-plex-token")
@@ -46,6 +47,13 @@ class FakePlexTv:
         if req.url.host == "plex.tv" and path.startswith("/api/v2/pins/"):
             return httpx.Response(200, json={"id": 7, "code": "abcd",
                                              "authToken": self.approved.get(7)})  # fmt: skip
+        if path == f"/api/servers/{MACHINE}" and token == OWNER:  # plex.tv's library ids
+            return httpx.Response(200, text='<MediaContainer><Server><Section id="901" key="1"/>'
+                                  '<Section id="902" key="2"/><Section id="903" key="3"/>'
+                                  "</Server></MediaContainer>")  # fmt: skip
+        if path == f"/api/servers/{MACHINE}/shared_servers" and token == OWNER:
+            self.shared.append(json.loads(req.content))
+            return httpx.Response(200, text="<MediaContainer/>")
         if path == "/api/v2/friends":
             return httpx.Response(410)  # retired: friends come from GraphQL
         if path == "/api/v2/home/users" and token == OWNER:
@@ -110,8 +118,16 @@ def plex(server: Running) -> FakePlexTv:
     async def server_users() -> list[dict[str, Any]]:
         return [{"kind": "plex", "id": "1", "name": "me", "email": None, "server": "Plex"}]
 
+    async def plex_first() -> tuple[str, str]:
+        return OWNER, MACHINE
+
+    async def folder_libraries(kind: str, folders: list[str]) -> dict[str, str | None]:
+        # Fetchbox's movie and TV folders are libraries 1 and 2 (3 is someone's else)
+        return {f: ("2" if "tv" in f.lower() or "show" in f.lower() else "1") for f in folders}
+
     integrations.plex_owner, integrations.media_server = plex_owner, media_server
     integrations.sign_in_kinds, integrations.server_users = sign_in_kinds, server_users
+    integrations.plex_first, integrations.folder_libraries = plex_first, folder_libraries
     return fake
 
 
@@ -173,17 +189,29 @@ async def test_a_plex_home_users_watchlist_with_their_pin(
     assert users["Kid"]["watchlist"]["error"]
 
 
-async def test_sign_in_with_plex_needs_it_on_and_access_to_your_server(
+async def test_someone_not_on_your_plex_is_invited_to_it_then_signs_in_with_plex(
     admin: httpx.AsyncClient, plex: FakePlexTv, server: Running
 ) -> None:
-    user = (await admin.post("/users", json={"name": "Alex"})).json()
+    # Alex isn't on your Plex: inviting them sends Plex's invite (your libraries only)
+    r = await admin.post("/users", json={"name": "Alex", "new_account": True})
+    assert r.status_code == 422 and "email" in r.json()["detail"]  # (Plex emails it)
+    r = await admin.post("/users", json={"name": "Alex", "new_account": True,
+                                         "email": "alex@example.com"})  # fmt: skip
+    assert r.status_code == 201, r.text
+    user = r.json()
+    assert user["new_on"] == "plex" and user["media_user"] is None
+    assert plex.shared == [{"server_id": MACHINE, "sharing_settings": {}, "shared_server": {
+        "library_section_ids": [901, 902], "invited_email": "alex@example.com"}}]  # fmt: skip
     token = user["invite"].rsplit("/", 1)[1]
     plex.users["own-alex"] = {"uuid": "u-alex", "username": "alex"}
     async with server.client("") as anyone:
-        assert (await anyone.post("/sign-in/plex")).status_code == 403  # not turned on
-        await admin.patch("/system/config", json={"requests": {"sign_in": ["password", "plex"]}})
-        assert (await anyone.get("/sign-in/options")).json()["plex"]
-        pin = (await anyone.post("/sign-in/plex")).json()["pin_id"]
+        # their invite page: Sign in with Plex, the one way (even with it off for others)
+        info = (await anyone.get(f"/invites/{token}")).json()
+        assert info["new_on"] == "plex" and info["plex"] and not info["jellyfin"]
+        r = await anyone.post(f"/invites/{token}/password", json={"password": "family-pass"})
+        assert r.status_code == 409 and "sign in with Plex" in r.json()["detail"]
+        assert (await anyone.get("/sign-in/options")).json()["plex"]  # (turned on for them)
+        pin = (await anyone.post("/sign-in/plex", json={"invite": token})).json()["pin_id"]
         assert (await anyone.post(f"/invites/{token}/plex", json={"pin_id": pin})).json()[
             "waiting"]  # fmt: skip
         plex.approved[7] = "own-alex"
@@ -253,7 +281,7 @@ async def test_linking_reads_their_watchlist_and_check_now_reads_it_again(
 async def test_their_watchlist_titles_say_what_became_of_each(
     admin: httpx.AsyncClient, plex: FakePlexTv, server: Running
 ) -> None:
-    async def have(kind: str) -> tuple[str, set[str]]:
+    async def have(kind: str, libraries: set[str] | None = None) -> tuple[str, set[str]]:
         return "Plex", ({f"tmdb://{SEVERANCE}"} if kind == "series" else set())
 
     server.app.state.integrations.have = have
@@ -313,3 +341,29 @@ async def test_the_owners_watchlist_card_still_loads_beside_requesters_watchlist
     r = await admin.get("/watchlist/items")
     assert r.status_code == 200 and r.json() == []  # (Sam's are requests, not here)
     assert (await admin.get("/watchlist/accounts")).status_code == 200
+
+
+async def test_invited_to_plex_they_can_sign_in_with_plex_without_the_link(
+    admin: httpx.AsyncClient, plex: FakePlexTv, server: Running
+) -> None:
+    await admin.patch("/system/config", json={"requests": {"sign_in": ["password", "plex"]}})
+    r = await admin.post("/users", json={"name": "Bro", "new_account": True,
+                                         "email": "Bro@Example.com"})  # fmt: skip
+    assert r.status_code == 201, r.text
+    # they accepted Plex's invite with that email, then pressed Sign in with Plex
+    plex.users["own-bro"] = {"uuid": "u-bro", "username": "bro", "email": "bro@example.com"}
+    plex.sees["own-bro"] = {MACHINE}
+    plex.approved[7] = "own-bro"
+    async with server.client("") as anyone:
+        r = await anyone.post("/sign-in/plex/finish", json={"pin_id": 7})
+        assert r.status_code == 200, r.text
+    bro = {u["name"]: u for u in (await admin.get("/users")).json()}["Bro"]
+    assert bro["media_user"]["id"] == "u-bro" and bro["new_on"] is None
+
+
+async def test_a_requester_is_someone_on_the_media_server(
+    admin: httpx.AsyncClient, plex: FakePlexTv, server: Running
+) -> None:
+    r = await admin.post("/users", json={"name": "Nobody"})
+    assert r.status_code == 409 and "Pick their Plex account" in r.json()["detail"]
+    assert (await admin.post("/users", json={"name": "Jo", "role": "admin"})).status_code == 201

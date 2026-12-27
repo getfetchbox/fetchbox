@@ -13,10 +13,11 @@ export function isAdmin(me: S['Me'] | null | undefined): boolean {
  */
 export async function withPlex(
 	finish: (pinId: number) => Promise<S['SignedIn']>,
-	cancelled: () => boolean = () => false
+	cancelled: () => boolean = () => false,
+	invite: string | null = null
 ): Promise<S['SignedIn'] | null> {
 	const tab = window.open('', '_blank'); // opened now: a popup blocker allows it
-	const pin = await post<S['PinOut']>('/sign-in/plex', {});
+	const pin = await post<S['PinOut']>('/sign-in/plex', invite ? { invite } : {});
 	if (tab) tab.location.href = pin.url;
 	else window.open(pin.url, '_blank');
 	const until = Date.now() + 10 * 60_000;

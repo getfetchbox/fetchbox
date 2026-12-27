@@ -18,7 +18,7 @@
 	let name = $state('');
 	let email = $state('');
 	let role = $state<'requester' | 'admin'>('requester');
-	let pick = $state(''); // "plex:7"
+	let pick = $state('new'); // "plex:7", or "new": not on the server yet (invited onto it)
 	let adding = $state(false);
 	let adding_mode = $state<'plex' | 'invite' | null>(null);
 	let openPlex = $state(false);
@@ -120,11 +120,17 @@
 	// a name, or an email, that matches someone on the server: suggested
 	$effect(() => {
 		const n = name.trim().toLowerCase();
-		if (pick || !n) return;
+		if (pick !== 'new' || !n) return;
 		const hit = people.find((m) => m.name.toLowerCase() === n || m.name.toLowerCase().startsWith(n + ' '));
 		if (hit) pick = key(hit);
 	});
 	const noServer = $derived(!!opts && !opts.server);
+	$effect(() => {
+		if (noServer) role = 'admin'; // (requesters need somewhere to watch)
+	});
+	const isPlex = $derived(opts?.server === 'Plex');
+	const inviting = $derived(role === 'requester' && pick === 'new'); // onto the server
+	const emailNeeded = $derived(inviting && isPlex); // (Plex emails its invite)
 
 	async function add(e: SubmitEvent) {
 		e.preventDefault();
@@ -132,16 +138,18 @@
 		adding = true;
 		error = '';
 		try {
-			const who = role === 'requester' ? await withPin(byKey(pick)) : null;
+			const who = role === 'requester' && !inviting ? await withPin(byKey(pick)) : null;
 			if (who === undefined) return; // (the PIN was cancelled)
 			const u = await post<S['UserCreated']>('/users', {
 				name: name.trim(),
 				role,
 				email: email.trim() || null,
-				media_user: who
+				media_user: who,
+				new_account: inviting
 			});
 			openInvite(u, u.invite, u.invite_url);
-			name = email = pick = '';
+			name = email = '';
+			pick = 'new';
 			await load();
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : String(err);
@@ -196,7 +204,14 @@
 	let sent = $state('');
 	function openInvite(user: U | S['UserCreated'], path: string, full: string | null) {
 		const link = full ?? location.origin + path;
-		const server = opts?.server ? tx.invite_server(opts.server) : '';
+		if (user.new_on === 'plex') {
+			// invited onto Plex: accept Plex's invite, then Sign in with Plex at this link
+			invite = { user, link, message: tx.plex_invite_message(user.name, link), to: user.email ?? '' };
+			copied = false;
+			sent = '';
+			return;
+		}
+		const server = !opts?.server ? '' : user.new_on ? tx.invite_server_new(opts.server) : tx.invite_server(opts.server);
 		const message = template().replaceAll('{name}', user.name).replaceAll('{link}', link).replaceAll('{server}', server);
 		invite = { user, link, message, to: user.email ?? '' };
 		copied = false;
@@ -293,11 +308,20 @@
 	const me = $derived(session.me?.id);
 	let expanded = $state<string | null>(null);
 	let checking = $state<string | null>(null);
+	// a requester on the media server: linked, invited onto it, or neither (can't request)
+	const server = $derived(opts?.server || tx.media_server);
+	const linkedHere = (u: U) => !!u.media_user && (!opts?.server || u.media_user.kind === opts.server.toLowerCase());
+	function onServer(u: U): string {
+		if (u.new_on === 'plex') return tx.invited_to_plex_waiting;
+		if (u.new_on) return tx.account_made_on_password(server);
+		return linkedHere(u) ? tx.linked_to(server, u.media_user!.name) : tx.no_account_linked(server);
+	}
+	const cantRequest = (u: U) => u.role === 'requester' && !linkedHere(u) && !u.new_on;
 	// one line under their name: where they are, and their requests
 	function summary(u: U): string {
 		if (u.role === 'admin') return u.invite_pending ? tx.admin_no_password : tx.manages_fetchbox;
 		const parts = [
-			u.media_user ? tx.linked_to(opts?.server || tx.server_word, u.media_user.name) : tx.not_linked_to(opts?.server || tx.the_media_server),
+			onServer(u),
 			u.auto_approve ? tx.approved_automatically : tx.you_approve,
 			tx.n_requests(u.requests)
 		];
@@ -343,9 +367,14 @@
 
 <div class="card stack">
 	<p class="muted small">
-		{noServer ? tx.friends_ask_no_server : tx.friends_and_family_can_ask_for(opts?.server || tx.your_media_server)}
+		{tx.friends_and_family_can_ask_for(opts?.server || tx.your_media_server)}
 		<a href="https://github.com/getfetchbox/fetchbox/blob/main/docs/requests.md" target="_blank" rel="noreferrer">{tx.how_it_works}</a>
 	</p>
+	{#if noServer}
+		<p class="notice warn small">
+			{tx.requests_need_a_media_server_where} <a href="/settings/media-servers">{tx.connect_plex_jellyfin_or_emby}</a>{tx.jellyfin_is_free}
+		</p>
+	{/if}
 	<div class="adders">
 		{#if hasPlex}<button class:primary={adding_mode !== 'plex'} class:on={adding_mode === 'plex'} onclick={() => (adding_mode = adding_mode === 'plex' ? null : 'plex')}>{tx.add_from_plex}</button>{/if}
 		<button class:on={adding_mode === 'invite'} onclick={() => (adding_mode = adding_mode === 'invite' ? null : 'invite')}>{tx.invite_someone}</button>
@@ -372,14 +401,32 @@
 		<!-- anyone else: a link to choose a password -->
 		<form class="panel add" onsubmit={add}>
 			<label class="grow">{tx.name} <input bind:value={name} placeholder={tx.sam} maxlength="100" /></label>
-			<label class="grow">{tx.email} <input type="email" bind:value={email} placeholder={tx.optional_to_email_the_link} maxlength="320" /></label>
 			<label>{tx.role}
 				<select bind:value={role}>
-					<option value="requester">{tx.requester}</option>
+					{#if !noServer}<option value="requester">{tx.requester}</option>{/if}
 					<option value="admin">{tx.admin}</option>
 				</select>
 			</label>
-			<button class="primary" disabled={adding || !name.trim()}>{adding ? tx.adding_ellipsis : tx.create_invite}</button>
+			{#if role === 'requester'}
+				<label class="grow wide">{tx.their_account(server)}
+					<select bind:value={pick}>
+						<option value="new">{tx.not_on_yet_invite(server)}</option>
+						{#each people.filter((m) => !(users ?? []).some((x) => x.media_user && key(x.media_user) === key(m))) as m (key(m))}
+							<option value={key(m)}>{label(m)}</option>
+						{/each}
+					</select>
+				</label>
+			{/if}
+			<label class="grow">{tx.email}
+				<input type="email" bind:value={email} required={emailNeeded} placeholder={emailNeeded ? tx.plex_sends_invite_here : tx.optional_to_email_the_link} maxlength="320" />
+			</label>
+			<button class="primary" disabled={adding || !name.trim() || (emailNeeded && !email.trim())}>{adding ? tx.adding_ellipsis : tx.create_invite}</button>
+			{#if inviting}
+				<p class="hint small full">
+					{isPlex ? tx.invite_onto_plex_hint : tx.invite_onto_server_hint(server)}
+					{#if isPlex && opts?.plex_pass === false}<br /><span class="warn-text">{tx.plex_pass_away_from_home}</span>{/if}
+				</p>
+			{/if}
 		</form>
 	{/if}
 
@@ -430,6 +477,7 @@
 								<span class="tag">{u.role === 'admin' ? tx.role_admin : tx.role_requester}</span>
 								{#if !u.enabled}<span class="tag warn">{tx.off}</span>{/if}
 								{#if u.invite_pending}<span class="tag warn">{tx.invite_not_used}</span>{/if}
+								{#if cantRequest(u)}<span class="tag warn">{tx.cant_request}</span>{/if}
 								{#if u.watchlist?.error}<span class="tag warn">{tx.watchlist_problem}</span>{/if}
 								{#if u.waiting}<span class="tag accent">{tx.waiting(u.waiting)}</span>{/if}
 							</span>
@@ -443,7 +491,7 @@
 							{#if u.role === 'requester'}
 								<section>
 									<h4>{opts?.server || tx.media_server}</h4>
-									<label class="field">{tx.who_they_are_there}
+									<label class="field">{tx.their_account(server)}
 										<select
 											value={key(u.media_user)}
 											disabled={busy === u.id}
@@ -454,15 +502,13 @@
 												else change(u, { media_user: who });
 											}}
 										>
-											<option value="">{tx.not_linked}</option>
+											<option value="">{u.new_on === 'plex' ? tx.invited_to_plex_waiting : tx.not_linked}</option>
 											{#if u.media_user && !byKey(key(u.media_user))}<option value={key(u.media_user)}>{u.media_user.name}</option>{/if}
 											{#each people as m (key(m))}<option value={key(m)}>{label(m)}</option>{/each}
 										</select>
 									</label>
 									<p class="hint small">
-										{u.media_user
-											? tx.linked_keep_until_watched(u.media_user.name)
-											: tx.not_linked_keep_days}
+										{linkedHere(u) ? tx.linked_keep_until_watched : u.new_on ? onServer(u) : tx.needed_to_request(server)}
 									</p>
 									{#if u.watchlist}
 										<div class="wl" class:bad={!!u.watchlist.error}>
@@ -597,6 +643,17 @@
 	}
 	.add select {
 		width: auto;
+		max-width: 100%;
+	}
+	.add .wide {
+		flex-basis: 16rem;
+	}
+	.add .grow select {
+		width: 100%;
+	}
+	.add .full {
+		flex-basis: 100%;
+		margin: 0;
 	}
 	.invite textarea {
 		width: 100%;

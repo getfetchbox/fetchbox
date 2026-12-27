@@ -1690,7 +1690,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Invite Password */
+        /**
+         * Invite Password
+         * @description Their password (Jellyfin, Emby: invited onto it, their account there is made with
+         *     the same username and password).
+         */
         post: operations["invite_password_api_v1_invites__token__password_post"];
         delete?: never;
         options?: never;
@@ -3589,7 +3593,8 @@ export interface paths {
         };
         /**
          * Have
-         * @description What the media server has (Discover marks it "In Plex"; it can't be requested).
+         * @description What the media server has that they can watch there (Discover marks it "In Plex";
+         *     it can't be requested): in the libraries they see.
          */
         get: operations["have_api_v1_requests_have_get"];
         put?: never;
@@ -5423,7 +5428,8 @@ export interface paths {
         put?: never;
         /**
          * Add User
-         * @description Someone new: they open their invite link (7 days) to choose their password.
+         * @description Someone new: they open their invite link (7 days). A requester is someone on the
+         *     media server (to watch what they ask for): ``media_user``, or ``new_account``.
          */
         post: operations["add_user_api_v1_users_post"];
         delete?: never;
@@ -7263,6 +7269,11 @@ export interface components {
             /** Auto Approve */
             auto_approve: boolean;
             /**
+             * Cant Request
+             * @description Why they can't request right now: no media server; invited onto Plex, not accepted yet; not linked to their account on it. Null: they can
+             */
+            cant_request?: ("no_server" | "plex_invite" | "not_linked") | null;
+            /**
              * Default Profiles
              * @description By kind: the default quality
              */
@@ -8606,6 +8617,11 @@ export interface components {
             /** Name */
             name: string;
             /**
+             * New On
+             * @description Invited onto the media server: plex (accept Plex's invite, then sign in with Plex: the only way), jellyfin or emby (the password they choose is also their account there)
+             */
+            new_on?: string | null;
+            /**
              * Plex
              * @description Sign in with Plex
              */
@@ -8625,6 +8641,11 @@ export interface components {
              * @description Who invites come from (the admin's name)
              */
             from_name: string;
+            /**
+             * Plex Pass
+             * @description Your Plex account has Plex Pass (friends watch away from home without paying); null: not Plex, or plex.tv didn't say
+             */
+            plex_pass?: boolean | null;
             /**
              * Public Url
              * @description Settings > Remote access's public address
@@ -10637,6 +10658,14 @@ export interface components {
             unchanged: string[];
             /** Update */
             update: string[];
+        };
+        /** PlexStartIn */
+        PlexStartIn: {
+            /**
+             * Invite
+             * @description Their invite link's token: invited onto your Plex, Plex is their way in (whether or not Sign in with Plex is on for others)
+             */
+            invite?: string | null;
         };
         /** PluginHit */
         PluginHit: {
@@ -14028,6 +14057,11 @@ export interface components {
              */
             name: string;
             /**
+             * New On
+             * @description Invited onto the media server (plex, jellyfin, emby), not on it yet: Plex's invite not accepted, or their account made when they choose a password
+             */
+            new_on?: string | null;
+            /**
              * Notify Email
              * @description Their notifications are emailed
              * @default false
@@ -14085,6 +14119,12 @@ export interface components {
             /** Name */
             name: string;
             /**
+             * New Account
+             * @description A requester not on the media server yet: Plex emails them its invite (``email`` needed); Jellyfin, Emby: their account is made with the password they choose. Only Fetchbox's libraries are shared
+             * @default false
+             */
+            new_account: boolean;
+            /**
              * Role
              * @default requester
              * @enum {string}
@@ -14128,6 +14168,11 @@ export interface components {
              * @description What Fetchbox calls them (their display name)
              */
             name: string;
+            /**
+             * New On
+             * @description Invited onto the media server (plex, jellyfin, emby), not on it yet: Plex's invite not accepted, or their account made when they choose a password
+             */
+            new_on?: string | null;
             /**
              * Notify Email
              * @description Their notifications are emailed
@@ -24593,7 +24638,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PlexStartIn"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -24602,6 +24651,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PinOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

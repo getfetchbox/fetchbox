@@ -25,6 +25,10 @@
 			.catch((e) => (gone = e instanceof ApiError ? e.message : tx.could_not_reach));
 	});
 	const jellyName = $derived(info?.jellyfin ? 'Jellyfin' : info?.emby ? 'Emby' : '');
+	// invited onto the admin's Plex: Sign in with Plex is the one way; onto Jellyfin or Emby:
+	// the password they choose is their account there too
+	const plexOnly = $derived(info?.new_on === 'plex');
+	const newOn = $derived(info?.new_on === 'jellyfin' ? 'Jellyfin' : info?.new_on === 'emby' ? 'Emby' : '');
 
 	async function done() {
 		session.me = await get<S['Me']>('/auth/me');
@@ -54,7 +58,7 @@
 		error = '';
 		plexWaiting = true;
 		try {
-			const got = await withPlex((pin) => post<S['SignedIn']>(`/invites/${token}/plex`, { pin_id: pin }), () => !plexWaiting);
+			const got = await withPlex((pin) => post<S['SignedIn']>(`/invites/${token}/plex`, { pin_id: pin }), () => !plexWaiting, token);
 			if (got) await done();
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : tx.could_not_reach;
@@ -77,6 +81,17 @@
 			<p class="muted">{tx.loading}</p>
 		{:else}
 			<p>{tx.hi(info.name)}</p>
+			{#if plexOnly}
+				<ol class="steps small">
+					<li>{tx.accept_the_plex_invite}</li>
+					<li>{tx.then_sign_in_with_plex}</li>
+				</ol>
+				<button type="button" class="primary plex" onclick={plex} disabled={plexWaiting}>
+					{plexWaiting ? tx.waiting_for_plex_tab : tx.sign_in_with_plex}
+				</button>
+				{#if error}<p class="notice error">{error}</p>{/if}
+			{:else}
+			{#if newOn}<p class="small muted">{tx.also_your_server_login(newOn)}</p>{/if}
 			{#if info.plex}
 				<button type="button" class="primary plex" onclick={plex} disabled={plexWaiting}>
 					{plexWaiting ? tx.waiting_for_plex_tab : tx.sign_in_with_plex}
@@ -102,6 +117,7 @@
 			{/if}
 			{#if error}<p class="notice error">{error}</p>{/if}
 			<button class:primary={!info.plex} disabled={busy}>{way === 'server' ? tx.sign_in_with(jellyName) : tx.set_password_and_sign_in}</button>
+			{/if}
 		{/if}
 	</form>
 </main>
@@ -129,6 +145,12 @@
 		content: '';
 		flex: 1;
 		border-top: 1px solid var(--border);
+	}
+	.steps {
+		margin: 0;
+		padding-left: 1.2rem;
+		display: grid;
+		gap: 0.3rem;
 	}
 	.seg {
 		display: flex;

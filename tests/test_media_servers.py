@@ -45,6 +45,8 @@ class FakeServers:
         self.plex_library: list[dict[str, Any]] = []  # what a section's /all?title= finds
         self.jf_items: list[dict[str, Any]] = []  # Jellyfin's titles (as /Items answers)
         self.jf_episodes: dict[str, list[dict[str, Any]]] = {}  # series id -> its episodes
+        self.jf_users: list[dict[str, Any]] = [{"Id": "admin1", "Name": "me"}]
+        self.jf_calls: list[tuple[str, str, Any]] = []  # (method, path, body) of user changes
         self.down = False
 
     def handle(self, req: httpx.Request) -> httpx.Response:
@@ -72,6 +74,17 @@ class FakeServers:
             if req.url.path.startswith("/Shows/") and req.url.path.endswith("/Episodes"):
                 show = req.url.path.split("/")[2]
                 return httpx.Response(200, json={"Items": self.jf_episodes.get(show, [])})
+            if req.url.path == "/Users" and req.method == "GET":
+                return httpx.Response(200, json=self.jf_users)
+            if req.url.path.startswith("/Users/") and req.method == "POST":
+                body = json.loads(req.content)
+                self.jf_calls.append(("POST", req.url.path, body))
+                if req.url.path == "/Users/New":
+                    policy = {"IsAdministrator": False, "EnableAllFolders": True}
+                    made = {"Id": f"u{len(self.jf_users)}", "Name": body["Name"], "Policy": policy}
+                    self.jf_users.append(made)
+                    return httpx.Response(200, json=made)
+                return httpx.Response(204)
             if req.url.path == "/Library/Media/Updated" and req.method == "POST":
                 self.updated.append([u["Path"] for u in json.loads(req.content)["Updates"]])
                 return httpx.Response(204)
@@ -82,7 +95,9 @@ class FakeServers:
                 return httpx.Response(200, json={"MediaContainer": {"Directory": self.plex_libs}})
             if req.url.path.endswith("/all") and "includeGuids" in req.url.params:
                 t = req.url.params.get("title", "").lower()
-                hits = [m for m in self.plex_library if t in m["title"].lower()]
+                section = req.url.path.split("/")[3]  # (one marked with its section: only there)
+                hits = [m for m in self.plex_library if t in m["title"].lower()
+                        and m.get("section", section) == section]  # fmt: skip
                 return httpx.Response(200, json={"MediaContainer": {"Metadata": hits}})
             if req.url.path.endswith("/all"):
                 items = [{"Media": [{"Part": [{"file": f}]}]} for f in self.plex_files]
@@ -759,3 +774,49 @@ async def test_open_in_plex_on_the_servers_own_page(
     assert r.status_code == 200, r.text
     srv = next(x for x in (await c.get("/media-servers")).json() if x["id"] == row["id"])
     assert srv["settings"]["open_in"] == "server"
+
+
+async def test_what_a_person_can_watch_counts_only_their_libraries(
+    c: httpx.AsyncClient, servers: FakeServers, server: Running
+) -> None:
+    """ "In Plex" for a friend who sees only some libraries (not your 2160p one): only what's
+    in those; for you, everything."""
+    servers.plex_libs.append({"key": "4", "title": "Films 2160p", "type": "movie",
+                              "Location": [{"id": 4, "path": "/data/movies-2160p"}]})  # fmt: skip
+    servers.plex_library = [
+        {"type": "movie", "title": "Dune", "ratingKey": "1", "section": "1",
+         "Guid": [{"id": "tmdb://438631"}]},
+        {"type": "movie", "title": "The Matrix", "ratingKey": "2", "section": "4",
+         "Guid": [{"id": "tmdb://603"}]},
+    ]  # fmt: skip
+    await _add(c, {"kind": "plex", "name": "Plex", "settings": {
+        "url": "http://plex:32400", "token": PLEX_TOKEN}})  # fmt: skip
+    integrations = server.app.state.integrations
+    assert (await integrations.have("movie"))[1] == {"tmdb://438631", "tmdb://603"}
+    assert (await integrations.have("movie", {"1"}))[1] == {"tmdb://438631"}
+    assert (await integrations.have("movie", set()))[1] == set()
+
+
+async def test_a_jellyfin_account_made_for_someone(
+    c: httpx.AsyncClient, servers: FakeServers
+) -> None:
+    """Inviting someone onto Jellyfin (or Emby): their account, with their password, seeing
+    only Fetchbox's libraries; a name it has already is refused, not reused."""
+    from fetchbox.providers.media_servers import MediaServerError
+    from fetchbox.providers.media_servers.jellyfin import JellyfinProvider, JellyfinSettings
+
+    p = JellyfinProvider(JellyfinSettings(url="http://jellyfin:8096", api_key=JF_KEY),
+                         transport=httpx.MockTransport(servers.handle))  # fmt: skip
+    made = await p.create_user("Bro", "family-pass", ["m1", "t1"])
+    assert made.name == "Bro"
+    assert servers.jf_calls == [
+        ("POST", "/Users/New", {"Name": "Bro", "Password": "family-pass"}),
+        ("POST", f"/Users/{made.id}/Password",
+         {"CurrentPw": "", "NewPw": "family-pass", "ResetPassword": False}),
+        ("POST", f"/Users/{made.id}/Policy",
+         {"IsAdministrator": False, "EnableAllFolders": False, "EnabledFolders": ["m1", "t1"]}),
+    ]  # fmt: skip
+    with pytest.raises(MediaServerError) as got:
+        await p.create_user("bro", "x", None)
+    assert got.value.kind == "conflict"
+    await p.aclose()

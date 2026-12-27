@@ -3195,6 +3195,23 @@
       "title": "Auto Approve",
       "type": "boolean"
      },
+     "cant_request": {
+      "anyOf": [
+       {
+        "enum": [
+         "no_server",
+         "plex_invite",
+         "not_linked"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Why they can't request right now: no media server; invited onto Plex, not accepted yet; not linked to their account on it. Null: they can",
+      "title": "Cant Request"
+     },
      "default_profiles": {
       "additionalProperties": {
        "anyOf": [
@@ -6573,6 +6590,18 @@
       "title": "Name",
       "type": "string"
      },
+     "new_on": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Invited onto the media server: plex (accept Plex's invite, then sign in with Plex: the only way), jellyfin or emby (the password they choose is also their account there)",
+      "title": "New On"
+     },
      "plex": {
       "description": "Sign in with Plex",
       "title": "Plex",
@@ -6604,6 +6633,18 @@
       "description": "Who invites come from (the admin's name)",
       "title": "From Name",
       "type": "string"
+     },
+     "plex_pass": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Your Plex account has Plex Pass (friends watch away from home without paying); null: not Plex, or plex.tv didn't say",
+      "title": "Plex Pass"
      },
      "public_url": {
       "anyOf": [
@@ -11232,6 +11273,25 @@
      "unchanged"
     ],
     "title": "PlanPart",
+    "type": "object"
+   },
+   "PlexStartIn": {
+    "properties": {
+     "invite": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Their invite link's token: invited onto your Plex, Plex is their way in (whether or not Sign in with Plex is on for others)",
+      "title": "Invite"
+     }
+    },
+    "title": "PlexStartIn",
     "type": "object"
    },
    "PluginHit": {
@@ -19208,6 +19268,18 @@
       "title": "Name",
       "type": "string"
      },
+     "new_on": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Invited onto the media server (plex, jellyfin, emby), not on it yet: Plex's invite not accepted, or their account made when they choose a password",
+      "title": "New On"
+     },
      "notify_email": {
       "default": false,
       "description": "Their notifications are emailed",
@@ -19333,6 +19405,12 @@
       "title": "Name",
       "type": "string"
      },
+     "new_account": {
+      "default": false,
+      "description": "A requester not on the media server yet: Plex emails them its invite (``email`` needed); Jellyfin, Emby: their account is made with the password they choose. Only Fetchbox's libraries are shared",
+      "title": "New Account",
+      "type": "boolean"
+     },
      "role": {
       "default": "requester",
       "enum": [
@@ -19419,6 +19497,18 @@
       "description": "What Fetchbox calls them (their display name)",
       "title": "Name",
       "type": "string"
+     },
+     "new_on": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Invited onto the media server (plex, jellyfin, emby), not on it yet: Plex's invite not accepted, or their account made when they choose a password",
+      "title": "New On"
      },
      "notify_email": {
       "default": false,
@@ -28472,6 +28562,7 @@
   },
   "/api/v1/invites/{token}/password": {
    "post": {
+    "description": "Their password (Jellyfin, Emby: invited onto it, their account there is made with\nthe same username and password).",
     "operationId": "invite_password_api_v1_invites__token__password_post",
     "parameters": [
      {
@@ -36613,7 +36704,7 @@
   },
   "/api/v1/requests/have": {
    "get": {
-    "description": "What the media server has (Discover marks it \"In Plex\"; it can't be requested).",
+    "description": "What the media server has that they can watch there (Discover marks it \"In Plex\";\nit can't be requested): in the libraries they see.",
     "operationId": "have_api_v1_requests_have_get",
     "parameters": [
      {
@@ -37963,6 +38054,23 @@
    "post": {
     "description": "A PIN to approve on plex.tv (then finish with it).",
     "operationId": "plex_start_api_v1_sign_in_plex_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/PlexStartIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "content": {
@@ -37973,6 +38081,16 @@
        }
       },
       "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
      }
     },
     "security": [
@@ -43182,7 +43300,7 @@
     ]
    },
    "post": {
-    "description": "Someone new: they open their invite link (7 days) to choose their password.",
+    "description": "Someone new: they open their invite link (7 days). A requester is someone on the\nmedia server (to watch what they ask for): ``media_user``, or ``new_account``.",
     "operationId": "add_user_api_v1_users_post",
     "requestBody": {
      "content": {

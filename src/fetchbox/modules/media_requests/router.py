@@ -119,6 +119,11 @@ class UserOut(BaseModel):
         default=None, description="Their Plex watchlist, followed as their requests"
     )
     invite_pending: bool = Field(description="Hasn't used their invite link yet")
+    new_on: str | None = Field(
+        default=None,
+        description="Invited onto the media server (plex, jellyfin, emby), not on it yet: "
+        "Plex's invite not accepted, or their account made when they choose a password",
+    )
     created_at: datetime
     requests: int = Field(default=0, description="Their requests, every state")
     waiting: int = Field(default=0, description="Their requests waiting for an admin")
@@ -134,6 +139,12 @@ class UserIn(BaseModel):
     )
     email: str | None = Field(default=None, max_length=320)
     media_user: MediaUser | None = None
+    new_account: bool = Field(
+        default=False,
+        description="A requester not on the media server yet: Plex emails them its invite "
+        "(``email`` needed); Jellyfin, Emby: their account is made with the password they "
+        "choose. Only Fetchbox's libraries are shared",
+    )
 
 
 class UserCreated(UserOut):
@@ -172,6 +183,11 @@ class InviteOptions(BaseModel):
     public_url: str | None = Field(description="Settings > Remote access's public address")
     server: str = Field(description="The media server's app (Plex), or empty: none on")
     from_name: str = Field(description="Who invites come from (the admin's name)")
+    plex_pass: bool | None = Field(
+        default=None,
+        description="Your Plex account has Plex Pass (friends watch away from home without "
+        "paying); null: not Plex, or plex.tv didn't say",
+    )
 
 
 class EmailIn(BaseModel):
@@ -201,6 +217,7 @@ def _user_out(
                                  already_there=seen.get("in_library", 0))
         if wl is not None else None,
         invite_pending=u.invite_hash is not None, created_at=u.created_at,
+        new_on=u.media_kind if u.media_kind and not u.media_user_id else None,
         requests=n, waiting=waiting,
     )  # fmt: skip
 
@@ -304,11 +321,13 @@ async def _follow(request: Request, user_id: str, m: MediaUser | None, p: Any) -
 async def invite_options(request: Request, p: CurrentPrincipal) -> InviteOptions:
     mailer = await request.app.state.notifications.mailer()
     me = await _auth(request).user(p.id) if p.type == "user" else None
+    kind, app = await request.app.state.integrations.media_server()
     return InviteOptions(
         email=mailer is not None,
         public_url=request.app.state.config.current.network.public_url,
-        server=(await request.app.state.integrations.media_server())[1],
+        server=app,
         from_name=(me.display_name or me.username) if me else "Fetchbox",
+        plex_pass=await request.app.state.watchlist.plex_pass() if kind == "plex" else None,
     )
 
 
@@ -321,10 +340,42 @@ def _link(m: MediaUser | None) -> tuple[str, str, str] | None:
     responses=pr(409),
 )  # fmt: skip
 async def add_user(body: UserIn, request: Request, p: CurrentPrincipal) -> UserCreated:
-    """Someone new: they open their invite link (7 days) to choose their password."""
+    """Someone new: they open their invite link (7 days). A requester is someone on the
+    media server (to watch what they ask for): ``media_user``, or ``new_account``."""
+    link = _link(body.media_user)
+    if body.role == "requester":
+        kind, app = await request.app.state.integrations.media_server()
+        if not kind:
+            why = (
+                "Connect a media server first (Settings > Media servers): it's where they'll watch"
+            )
+            raise ProblemError(409, "Conflict", why, slug="no-media-server")
+        if body.media_user is None and not body.new_account:
+            why = f"Pick their {app} account, or invite them to {app}"
+            raise ProblemError(409, "Conflict", why, slug="no-media-user")
+        if body.media_user is None:
+            libs = await _svc(request).server_libraries(kind, app)
+            if kind == "plex":
+                email = (body.email or "").strip()
+                if not email:
+                    why = "Their email: Plex sends its invite there"
+                    raise ProblemError(422, "Validation Failed", why, slug="validation")
+                await request.app.state.watchlist.share(email, libs)
+                ways = request.app.state.config.current.requests.sign_in
+                if "plex" not in ways:  # (Plex is how they'll sign in: on, as Add from Plex)
+                    await request.app.state.config.update(
+                        {"requests": {"sign_in": [*ways, "plex"]}}, if_match=None,
+                        actor=p.actor(),
+                    )  # fmt: skip
+            elif any(u["name"].casefold() == body.name.strip().casefold()
+                     for u in await request.app.state.integrations.server_users()):  # fmt: skip
+                raise ProblemError(409, "Conflict", f"{app} already has someone called "
+                                   f"{body.name.strip()}: pick them from the list instead",
+                                   slug="name-taken")  # fmt: skip
+            link = (kind, "", "")  # (on the server once they're in: see new_on)
     user, token = await _auth(request).create_user(
         body.name, role=body.role, actor=p.actor(), email=body.email,
-        link=_link(body.media_user), invite=body.invite,
+        link=link, invite=body.invite,
     )  # fmt: skip
     if body.role == "requester" and body.media_user is not None:
         await _follow(request, user.id, body.media_user, p)
@@ -459,6 +510,12 @@ class SignInOptions(BaseModel):
 class InviteInfo(SignInOptions):
     name: str
     username: str
+    new_on: str | None = Field(
+        default=None,
+        description="Invited onto the media server: plex (accept Plex's invite, then sign in "
+        "with Plex: the only way), jellyfin or emby (the password they choose is also "
+        "their account there)",
+    )
 
 
 class PasswordIn(BaseModel):
@@ -551,9 +608,17 @@ async def sign_in_options(request: Request) -> SignInOptions:
 @router.get("/invites/{token}", response_model=InviteInfo, dependencies=_public, responses=pr(410))
 async def invite_info(token: str, request: Request) -> InviteInfo:
     user = await _invited(request, token)
-    return InviteInfo(**(await _options(request)).model_dump(),
-                      name=user.display_name or user.username,
-                      username=user.username)  # fmt: skip
+    new_on = _new_on(user)
+    ways = (await _options(request)).model_dump()
+    if new_on:  # (their one way in)
+        ways = {k: k == new_on == "plex" for k in ways}
+    return InviteInfo(**ways, name=user.display_name or user.username,
+                      username=user.username, new_on=new_on)  # fmt: skip
+
+
+def _new_on(user: AppUser) -> str | None:
+    """Invited onto the media server and not on it yet: its kind."""
+    return user.media_kind if user.media_kind and not user.media_user_id else None
 
 
 @router.post(
@@ -565,8 +630,37 @@ async def invite_info(token: str, request: Request) -> InviteInfo:
 async def invite_password(
     token: str, body: PasswordIn, request: Request, response: Response
 ) -> SignedIn:
-    user = await _auth(request).accept_invite(token, password=body.password,
-                                              username=body.username)  # fmt: skip
+    """Their password (Jellyfin, Emby: invited onto it, their account there is made with
+    the same username and password)."""
+    auth = _auth(request)
+    invited = await _invited(request, token)
+    media = None
+    if (new_on := _new_on(invited)) == "plex":
+        raise ProblemError(409, "Conflict", "Accept Plex's invite (in your email), then sign "
+                           "in with Plex", slug="sign-in-with-plex")  # fmt: skip
+    if new_on:
+        from fetchbox.modules.auth.service import validate_password
+        from fetchbox.providers.media_servers import MediaServerError
+
+        validate_password(body.password)
+        name = (body.username or "").strip() or invited.username
+        if name != invited.username and any(u.username == name for u in await auth.users()):
+            raise ProblemError(409, "Conflict", "That username is taken", slug="username-taken")
+        app = (await request.app.state.integrations.media_server())[1] or new_on.capitalize()
+        libs = await _svc(request).server_libraries(new_on, app)
+        try:
+            media = await request.app.state.integrations.make_account(name, body.password, libs)
+        except MediaServerError as exc:
+            if exc.kind == "conflict":
+                raise ProblemError(
+                    409,
+                    "Conflict",
+                    f"{app} already has someone called {name}: pick another username",
+                    slug="username-taken",
+                ) from None
+            raise ProblemError(502, f"{app} didn't make the account", detail=exc.message) from None
+    user = await auth.accept_invite(token, password=body.password,
+                                    username=body.username, media=media)  # fmt: skip
     return await _session(request, response, user)
 
 
@@ -589,10 +683,20 @@ async def invite_media(
     return await _session(request, response, user)
 
 
+class PlexStartIn(BaseModel):
+    invite: str | None = Field(
+        default=None, max_length=200,
+        description="Their invite link's token: invited onto your Plex, Plex is their way in "
+        "(whether or not Sign in with Plex is on for others)",
+    )  # fmt: skip
+
+
 @router.post("/sign-in/plex", response_model=PinOut, dependencies=_public)
-async def plex_start(request: Request) -> PinOut:
+async def plex_start(request: Request, body: PlexStartIn | None = None) -> PinOut:
     """A PIN to approve on plex.tv (then finish with it)."""
-    await _allowed(request, "plex")
+    invited = await _auth(request).invited(body.invite) if body and body.invite else None
+    if invited is None or _new_on(invited) != "plex":
+        await _allowed(request, "plex")
     got = await request.app.state.watchlist.start_sign_in()
     return PinOut(pin_id=got["pin_id"], url=got["url"])
 
@@ -611,8 +715,10 @@ async def _plex_identity(request: Request, pin_id: int) -> tuple[str, Any] | Non
 async def invite_plex(token: str, body: PinIn, request: Request, response: Response) -> SignedIn:
     """Their Plex account, once approved on plex.tv: they sign in with it, and what they
     watchlist becomes their requests."""
-    _requester_only(await _invited(request, token))
-    await _allowed(request, "plex")
+    invited = await _invited(request, token)
+    _requester_only(invited)
+    if _new_on(invited) != "plex":  # (invited onto Plex: its one way in, whatever's on)
+        await _allowed(request, "plex")
     got = await _plex_identity(request, body.pin_id)
     if got is None:
         return SignedIn(csrf_token=None, waiting=True)
@@ -657,6 +763,14 @@ async def plex_finish(body: PinIn, request: Request, response: Response) -> Sign
         # linked by an admin to this Plex account: it signs them in from now on
         await _can_see(request, plex_token)
         user = await auth.add_login(linked.id, ("plex", str(plex_user.id), plex_user.username))
+    if (
+        user is None
+        and plex_user.email
+        and (pending := await auth.invited_to_plex(plex_user.email))
+    ):
+        # invited onto your Plex by this email, and they've accepted: linked, signed in
+        await _can_see(request, plex_token)
+        user = await auth.add_login(pending.id, ("plex", str(plex_user.id), plex_user.username))
     if user is None and request.app.state.config.current.requests.plex_open:
         # anyone your Plex is shared with: in, as a requester, linked to themselves
         await _can_see(request, plex_token)
@@ -1096,6 +1210,11 @@ class DiscoverOptions(BaseModel):
     default_profiles: dict[str, str | None] = Field(description="By kind: the default quality")
     series_mode: str
     minimum_availability: str
+    cant_request: Literal["no_server", "plex_invite", "not_linked"] | None = Field(
+        default=None,
+        description="Why they can't request right now: no media server; invited onto Plex, "
+        "not accepted yet; not linked to their account on it. Null: they can",
+    )
     server_app: str = Field(
         description="Plex, Jellyfin, Emby: where you watch (empty: none connected)"
     )
@@ -1146,6 +1265,7 @@ async def discover_options(request: Request, p: CurrentPrincipal) -> DiscoverOpt
         series_mode=cfg.rules.series.series_mode,
         minimum_availability=cfg.rules.movie.minimum_availability,
         server_app=app, auto_approve=user.auto_approve or user.role == "admin",
+        cant_request=(got[0] if (got := await _svc(request).blocked(user)) else None),
         version_profiles=[x.id for x in rows if x.kind in ("movie", "series")]
         if user.role == "admin" else (user.version_profiles or []),
     )  # fmt: skip
@@ -1218,9 +1338,15 @@ async def library_facts(
 
 
 @router.get("/requests/have", response_model=ServerHasOut, dependencies=_mine)
-async def have(request: Request, kind: Literal["movie", "series"]) -> ServerHasOut:
-    """What the media server has (Discover marks it "In Plex"; it can't be requested)."""
-    app, ids = await request.app.state.integrations.have(kind)
+async def have(
+    request: Request, p: CurrentPrincipal, kind: Literal["movie", "series"]
+) -> ServerHasOut:
+    """What the media server has that they can watch there (Discover marks it "In Plex";
+    it can't be requested): in the libraries they see."""
+    if p.type == "user":
+        app, ids = await _svc(request).have_for(await _auth(request).user(p.id), kind)
+    else:
+        app, ids = await request.app.state.integrations.have(kind)
     nums = sorted({int(i.split("://", 1)[1]) for i in ids
                    if i.startswith("tmdb://") and i.split("://", 1)[1].isdigit()})  # fmt: skip
     return ServerHasOut(app=app, tmdb_ids=nums)
