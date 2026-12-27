@@ -13,7 +13,7 @@ import pytest
 from fetchbox.built_in import fanart_project_key
 from fetchbox.providers.metadata.fanart import NONE, parse
 from tests.conftest import Running
-from tests.test_music_about import PHOTO, _fakes
+from tests.test_music_about import PHOTO, _fakes, _profile
 from tests.test_musicbrainz import ARTIST, DUMMY
 
 PROJECT = "projectkey0123456789abcdef012345"
@@ -199,3 +199,25 @@ async def test_a_photo_from_fanart_only_when_there_is_none_from_elsewhere(
     _fakes(server, deezer=False, commons=False)
     got = (await c.get("/music/artist-photo", params={"artist": ARTIST, "big": True})).json()
     assert got["photo"] == THUMB
+
+
+async def test_change_picture_offers_fanarts_photos_after_the_others(
+    c: httpx.AsyncClient, server: Running, project: None
+) -> None:
+    """An artist's Change picture: fanart.tv's photos of them (labelled so) after Deezer's
+    and Commons', before the album covers; only with the user's key; never a wide one."""
+    _fakes(server)
+    _fanart(server)
+    r = await c.post("/music/artists", json={"mbid": ARTIST, "profile_id": await _profile(c)})
+    assert r.status_code == 201, r.text
+    tid = r.json()["id"]
+    await server.app.state.music.describe(tid)
+    labels = [o["label"] for o in (await c.get(f"/titles/{tid}/pictures")).json()["options"]]
+    assert "fanart.tv" not in labels  # (no personal key: never asked)
+    await _personal(c, PERSONAL)
+    options = (await c.get(f"/titles/{tid}/pictures")).json()["options"]
+    labels = [o["label"] for o in options]
+    assert labels[:3] == ["Deezer", "Wikimedia Commons", "fanart.tv"]
+    assert options[2]["url"] == THUMB
+    assert {"Dummy", "Third"} <= set(labels[3:])
+    assert BG not in [o["url"] for o in options]
