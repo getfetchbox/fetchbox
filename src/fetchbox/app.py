@@ -532,6 +532,12 @@ def create_app(
         requests.existing = app.state.existing
         requests.storage = app.state.storage
         requests.watchlist = watchlist
+        from fetchbox.modules.media_requests.saving import SaveService
+
+        saves = SaveService(db, bus)  # saving files to their device (Can save files)
+        saves.on_saved = requests.saved
+        requests.saves = saves
+        app.state.saves = saves
 
         # keeping a title only for a while: until it's watched, or for some days
         from fetchbox.modules.media.keeping import EVERY as KEEP_EVERY
@@ -545,6 +551,7 @@ def create_app(
             remove_when_deleted=lambda: config.current.storage.keep_remove_when_deleted,
         )  # fmt: skip
         keeping.notify = requests.notify
+        keeping.busy = saves.busy
         app.state.keeping = keeping
         adds.keeping = keeping
 

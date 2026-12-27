@@ -15,6 +15,7 @@
 	import ResultCard from '#lib/ResultCard.svelte';
 	import { albumMark, artistMark, loadReady, videoMark } from '#lib/ready.svelte.ts';
 	import ReleaseDates from '#lib/ReleaseDates.svelte';
+	import SaveFiles from '#lib/SaveFiles.svelte';
 	import Trending from '#lib/Trending.svelte';
 	import { session } from '#lib/session.svelte.ts';
 	import { untrack } from 'svelte';
@@ -105,7 +106,7 @@
 		if (r?.state === 'pending') return { label: tx.requested, tone: 'upcoming' };
 		const f = facts.get(`${k}:${id}`);
 		// (held: added while the media server had it; In Plex while it still has it)
-		if (f) return f.state.held && typeof id === 'number' && server.ids.has(id) ? { label: tx.in_app(server.app), tone: 'inplex' } : titleStatus(f.state);
+		if (f) return f.state.held && typeof id === 'number' && server.ids.has(id) ? { label: tx.in_app(server.app), tone: 'inplex' } : shown(titleStatus(f.state));
 		if (k !== 'music' && typeof id === 'number' && server.ids.has(id)) return { label: tx.in_app(server.app), tone: 'inplex' };
 		return null;
 	}
@@ -242,7 +243,7 @@
 	let mode = $state('all');
 	let avail = $state('released');
 	let artistMode = $state('all');
-	let keep = $state<'watched' | 'days' | 'forever'>('watched');
+	let keep = $state<'watched' | 'saved' | 'days' | 'forever'>('watched');
 	let days = $state(30);
 	let note = $state('');
 	let sending = $state(false);
@@ -258,6 +259,12 @@
 	// "until I've watched it": when the admin linked them to their media-server user (never
 	// for music)
 	const watchable = (k: Kind) => !!opts?.until_watched && (k === 'movie' || k === 'series');
+	// they save files to their device (Can save files): "until I've saved it", and what's
+	// here is "Ready to save" (a Save button), not "Have it", when they're not on the server
+	const saver = $derived(!!opts?.can_save);
+	const saveOnly = $derived(saver && !opts?.on_server);
+	let saving = $state<{ id: string; name: string } | null>(null);
+	const shown = (st: { label: string; tone: string }) => (saveOnly && st.tone === 'acquired' ? { label: tx.ready_to_save, tone: 'acquired' } : st);
 	// why they can't ask right now: no media server, or not on it yet
 	const blocked = $derived.by(() => {
 		const why = opts?.cant_request;
@@ -278,6 +285,11 @@
 		}
 		const id = p.kind === 'music' ? p.mbid : isPlugin(p.kind) ? p.ref : p.tmdb_id;
 		const st = cardState(p.kind, id);
+		const fact = facts.get(`${p.kind}:${id}`);
+		if (here(st) && saver && fact && fact.state.tone === 'acquired') {
+			saving = { id: fact.title_id, name: p.name }; // (in the library: theirs to save)
+			return;
+		}
 		// in the library already: they may still ask for a version of it, if allowed
 		if (here(st) && (p.kind === 'movie' || p.kind === 'series') && versionChoices(p.kind, '').length) {
 			open_({ ...p, inLibrary: true });
@@ -311,7 +323,7 @@
 		mode = opts?.series_mode && MODES.some((m) => m[0] === opts!.series_mode) ? opts.series_mode : 'all';
 		avail = opts?.minimum_availability ?? 'released';
 		artistMode = 'all';
-		keep = watchable(p.kind) ? 'watched' : 'days';
+		keep = watchable(p.kind) ? 'watched' : saver ? 'saved' : 'days';
 		days = opts?.keep_days[0] ?? 30;
 		note = '';
 		dialogError = '';
@@ -541,7 +553,7 @@
 				const f = byId.get(id);
 				const r = f && asked(kind, kind === 'music' ? f.mbid : isPlugin(kind) ? f.ref : f.tmdb_id);
 				// (not in the library now: null, once read; before: undefined, the list's word stands)
-				return r?.state === 'pending' ? { label: tx.requested, tone: 'upcoming' } : (f ? (f.state.held && f.tmdb_id != null && server.ids.has(f.tmdb_id) ? { label: tx.in_app(server.app), tone: 'inplex' } : titleStatus(f.state)) : factsOf === kind ? null : undefined);
+				return r?.state === 'pending' ? { label: tx.requested, tone: 'upcoming' } : (f ? (f.state.held && f.tmdb_id != null && server.ids.has(f.tmdb_id) ? { label: tx.in_app(server.app), tone: 'inplex' } : shown(titleStatus(f.state))) : factsOf === kind ? null : undefined);
 			}}
 			serverApp={server.app}
 			inServer={(id) => server.ids.has(id)}
@@ -566,6 +578,7 @@
 </main>
 
 {#if toast}<div class="toast" role="status">{toast}</div>{/if}
+{#if saving}<SaveFiles titleId={saving.id} name={saving.name} onclose={() => (saving = null)} />{/if}
 
 <dialog bind:this={dialog} onclose={() => ((pending = null), mh.closed())} aria-label={tx.request}>
 	{#if pending}
@@ -625,9 +638,10 @@
 				<select value={keepValue} onchange={(e) => {
 					const v = e.currentTarget.value;
 					if (v.startsWith('days:')) ((keep = 'days'), (days = Number(v.slice(5))));
-					else keep = v as 'watched' | 'forever';
+					else keep = v as 'watched' | 'saved' | 'forever';
 				}}>
 					{#if watchable(pending.kind)}<option value="watched">{tx.until_i_ve_watched_it}</option>{/if}
+					{#if saver}<option value="saved">{tx.until_i_ve_saved_it}</option>{/if}
 					{#each opts?.keep_days ?? [30, 90] as d (d)}<option value="days:{d}">{tx.for_days(d)}</option>{/each}
 					{#if opts?.keep_forever}<option value="forever">{tx.keep_it_for_good}</option>{/if}
 				</select>

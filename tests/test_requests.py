@@ -40,12 +40,12 @@ def plex_server(server: Running) -> Iterator[list[str]]:
 @asynccontextmanager
 async def requester(
     server: Running, c: httpx.AsyncClient, name: str = "Sam", *, linked: bool = True,
-    **settings: Any,
+    can_save: bool = False, **settings: Any,
 ) -> AsyncIterator[tuple[httpx.AsyncClient, dict[str, Any]]]:  # fmt: skip
     """An invited requester who set a password (linked to their Plex user, unless not):
     their signed-in client, and their user."""
     who = {"kind": "plex", "id": f"p-{name}", "name": name.lower()} if linked else None
-    r = await c.post("/users", json={"name": name, "media_user": who})
+    r = await c.post("/users", json={"name": name, "media_user": who, "can_save": can_save})
     assert r.status_code == 201, r.text
     user = r.json()
     assert user["role"] == "requester" and user["invite_pending"]
@@ -285,7 +285,7 @@ async def test_requests_need_a_media_server(
         assert r.status_code == 409 and "paused" in r.json()["detail"]
         got = (await sam.get("/requests/options")).json()
         assert got["server_app"] == "" and got["cant_request"] == "no_server"
-        r = await c.post("/users", json={"name": "Alex"})
+        r = await c.post("/users", json={"name": "Alex", "can_save": False})
         assert r.status_code == 409 and "media server" in r.json()["detail"]
         assert (await c.post("/users", json={"name": "Jo", "role": "admin"})).status_code == 201
 

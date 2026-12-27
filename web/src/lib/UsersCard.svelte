@@ -18,7 +18,9 @@
 	let name = $state('');
 	let email = $state('');
 	let role = $state<'requester' | 'admin'>('requester');
-	let pick = $state('new'); // "plex:7", or "new": not on the server yet (invited onto it)
+	let pick = $state('new'); // "plex:7", "new": not on the server yet (invited onto it), "none"
+	let canSave = $state(true); // Can save files: on for someone new
+	let saving = $state<S['SavingNow'][]>([]); // who's saving what right now
 	let adding = $state(false);
 	let adding_mode = $state<'plex' | 'invite' | null>(null);
 	let openPlex = $state(false);
@@ -27,6 +29,7 @@
 		try {
 			[users, opts] = await Promise.all([get<U[]>('/users'), get<S['InviteOptions']>('/users/invite-options')]);
 			people = await get<M[]>('/users/media-users').catch(() => []);
+			saving = await get<S['SavingNow'][]>('/users/saving').catch(() => []);
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : String(e);
 		}
@@ -126,10 +129,12 @@
 	});
 	const noServer = $derived(!!opts && !opts.server);
 	$effect(() => {
-		if (noServer) role = 'admin'; // (requesters need somewhere to watch)
+		if (pick === 'none' && !canSave) pick = 'new'; // (no account there: they need Save)
 	});
 	const isPlex = $derived(opts?.server === 'Plex');
-	const inviting = $derived(role === 'requester' && pick === 'new'); // onto the server
+	const inviting = $derived(role === 'requester' && !noServer && pick === 'new'); // onto the server
+	// a requester needs a way to get what they ask for: the server, or saving files
+	const noWay = $derived(role === 'requester' && noServer && !canSave);
 	const emailNeeded = $derived(inviting && isPlex); // (Plex emails its invite)
 
 	async function add(e: SubmitEvent) {
@@ -138,18 +143,20 @@
 		adding = true;
 		error = '';
 		try {
-			const who = role === 'requester' && !inviting ? await withPin(byKey(pick)) : null;
+			const who = role === 'requester' && !inviting && !noServer && pick !== 'none' ? await withPin(byKey(pick)) : null;
 			if (who === undefined) return; // (the PIN was cancelled)
 			const u = await post<S['UserCreated']>('/users', {
 				name: name.trim(),
 				role,
 				email: email.trim() || null,
 				media_user: who,
-				new_account: inviting
+				new_account: inviting,
+				can_save: role === 'admin' || canSave
 			});
 			openInvite(u, u.invite, u.invite_url);
 			name = email = '';
 			pick = 'new';
+			canSave = true;
 			await load();
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : String(err);
@@ -316,12 +323,14 @@
 		if (u.new_on) return tx.account_made_on_password(server);
 		return linkedHere(u) ? tx.linked_to(server, u.media_user!.name) : tx.no_account_linked(server);
 	}
-	const cantRequest = (u: U) => u.role === 'requester' && !linkedHere(u) && !u.new_on;
+	const cantRequest = (u: U) => u.role === 'requester' && !linkedHere(u) && !u.new_on && !u.can_save;
+	const savingOf = (u: U) => saving.find((x) => x.user_id === u.id);
 	// one line under their name: where they are, and their requests
 	function summary(u: U): string {
 		if (u.role === 'admin') return u.invite_pending ? tx.admin_no_password : tx.manages_fetchbox;
 		const parts = [
-			onServer(u),
+			...(noServer && u.can_save ? [] : [onServer(u)]),
+			...(u.can_save ? [tx.saves_files_tag] : []),
 			u.auto_approve ? tx.approved_automatically : tx.you_approve,
 			tx.n_requests(u.requests)
 		];
@@ -371,8 +380,8 @@
 		<a href="https://github.com/getfetchbox/fetchbox/blob/main/docs/requests.md" target="_blank" rel="noreferrer">{tx.how_it_works}</a>
 	</p>
 	{#if noServer}
-		<p class="notice warn small">
-			{tx.requests_need_a_media_server_where} <a href="/settings/media-servers">{tx.connect_plex_jellyfin_or_emby}</a>{tx.jellyfin_is_free}
+		<p class="notice info small">
+			{tx.no_server_they_save} <a href="/settings/media-servers">{tx.connect_plex_jellyfin_or_emby}</a>{tx.jellyfin_is_free}
 		</p>
 	{/if}
 	<div class="adders">
@@ -403,14 +412,15 @@
 			<label class="grow">{tx.name} <input bind:value={name} placeholder={tx.sam} maxlength="100" /></label>
 			<label>{tx.role}
 				<select bind:value={role}>
-					{#if !noServer}<option value="requester">{tx.requester}</option>{/if}
+					<option value="requester">{tx.requester}</option>
 					<option value="admin">{tx.admin}</option>
 				</select>
 			</label>
-			{#if role === 'requester'}
+			{#if role === 'requester' && !noServer}
 				<label class="grow wide">{tx.their_account(server)}
 					<select bind:value={pick}>
 						<option value="new">{tx.not_on_yet_invite(server)}</option>
+						{#if canSave}<option value="none">{tx.none_they_save_files}</option>{/if}
 						{#each people.filter((m) => !(users ?? []).some((x) => x.media_user && key(x.media_user) === key(m))) as m (key(m))}
 							<option value={key(m)}>{label(m)}</option>
 						{/each}
@@ -420,7 +430,14 @@
 			<label class="grow">{tx.email}
 				<input type="email" bind:value={email} required={emailNeeded} placeholder={emailNeeded ? tx.plex_sends_invite_here : tx.optional_to_email_the_link} maxlength="320" />
 			</label>
-			<button class="primary" disabled={adding || !name.trim() || (emailNeeded && !email.trim())}>{adding ? tx.adding_ellipsis : tx.create_invite}</button>
+			<button class="primary" disabled={adding || !name.trim() || (emailNeeded && !email.trim()) || noWay}>{adding ? tx.adding_ellipsis : tx.create_invite}</button>
+			{#if role === 'requester'}
+				<div class="full save-choice">
+					<label class="switch"><input type="checkbox" bind:checked={canSave} /> {tx.can_save_files}</label>
+					<p class="hint small">{tx.can_save_files_hint}{#if canSave}<br /><span class="muted">{tx.files_from_your_connection}</span>{/if}</p>
+					{#if noWay}<p class="hint small warn-text">{tx.no_server_needs_save}</p>{/if}
+				</div>
+			{/if}
 			{#if inviting}
 				<p class="hint small full">
 					{isPlex ? tx.invite_onto_plex_hint : tx.invite_onto_server_hint(server)}
@@ -478,6 +495,7 @@
 								{#if !u.enabled}<span class="tag warn">{tx.off}</span>{/if}
 								{#if u.invite_pending}<span class="tag warn">{tx.invite_not_used}</span>{/if}
 								{#if cantRequest(u)}<span class="tag warn">{tx.cant_request}</span>{/if}
+								{#if savingOf(u)}<span class="tag accent">{tx.saving_now(savingOf(u)!.name)}</span>{/if}
 								{#if u.watchlist?.error}<span class="tag warn">{tx.watchlist_problem}</span>{/if}
 								{#if u.waiting}<span class="tag accent">{tx.waiting(u.waiting)}</span>{/if}
 							</span>
@@ -489,7 +507,7 @@
 					{#if isOpen}
 						<div class="details">
 							{#if u.role === 'requester'}
-								<section>
+								{#if !noServer}<section>
 									<h4>{opts?.server || tx.media_server}</h4>
 									<label class="field">{tx.their_account(server)}
 										<select
@@ -535,7 +553,7 @@
 											{/if}
 										</div>
 									{/if}
-								</section>
+								</section>{/if}
 
 								<section>
 									<h4>{tx.requests}</h4>
@@ -557,6 +575,13 @@
 										<input type="checkbox" checked={u.keep_forever} disabled={busy === u.id} onchange={(e) => change(u, { keep_forever: e.currentTarget.checked })} />
 										{tx.they_can_choose_to_keep_things}
 									</label>
+									<div class="field">
+										<label class="switch">
+											<input type="checkbox" checked={u.can_save} disabled={busy === u.id} onchange={(e) => change(u, { can_save: e.currentTarget.checked })} />
+											{tx.can_save_files}
+										</label>
+										<p class="hint small">{tx.can_save_files_hint}</p>
+									</div>
 									{#if videoProfiles.length}
 										<div class="field">
 											<span>{tx.versions_they_can_ask_for}</span>

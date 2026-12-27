@@ -2127,6 +2127,27 @@ export const en = {
 	pick_a_version: 'Tick at least one version.',
 	also_in: (list: unknown) => `Also in ${sv(list)}`,
 	rescan_copies: (n: number, res: unknown) => (n === 1 ? `Found another ${sv(res)} copy: add a ${sv(res)} version to keep both.` : `Found ${n} more ${sv(res)} copies: add a ${sv(res)} version to keep both.`),
+	// Can save files (saving copies to your device)
+	save_name: (name: unknown) => `Save ${sv(name)}`,
+	save_to_device_hint: 'A copy to keep on this device. A dropped download picks up where it left off. Plays in VLC or a similar player.',
+	nothing_to_save_yet: 'Nothing of it to save yet.',
+	saved_when: (when: unknown) => `saved ${sv(when)}`,
+	subtitles_word: 'Subtitles',
+	save_word: 'Save',
+	saving_word: 'Saving…',
+	ready_to_save: 'Ready to save',
+	saved_on: (when: unknown) => `Saved ${sv(when)}`,
+	until_i_ve_saved_it: 'Until I\'ve saved it',
+	until_they_ve_saved_it: 'Until they\'ve saved it',
+	keep_until_saved: 'Keep until saved',
+	can_save_files: 'Can save files',
+	can_save_files_hint: 'They can save copies of what\'s in your library to their own device, to keep. With it, they can request without a media server account.',
+	files_from_your_connection: 'Files come from your internet connection. Through a Cloudflare tunnel or proxy, big files are against Cloudflare\'s terms and may stop partway.',
+	none_they_save_files: 'None: they save files instead',
+	saving_now: (name: unknown) => `Saving ${sv(name)}`,
+	saves_files_tag: 'Saves files',
+	no_server_they_save: 'No media server: people you invite save what they ask for to their own device. For watching on a server instead:',
+	no_server_needs_save: 'With no media server, they need Can save files to get what they ask for.',
 };
 
 /** Every language has every message, with the same parameters. */

@@ -392,7 +392,7 @@ class AuthService:
     async def create_user(
         self, name: str, *, role: str = "requester", actor: Actor,
         email: str | None = None, link: tuple[str, str, str] | None = None,
-        invite: bool = True,
+        invite: bool = True, can_save: bool = False,
     ) -> tuple[AppUser, str]:  # fmt: skip
         """Someone new, and their invite link's token (shown once: they open it to choose
         their password). ``link``: who they are on the media server (kind, id, name)."""
@@ -403,7 +403,7 @@ class AuthService:
                 role=role, display_name=name.strip()[:100] or None, enabled=True,
                 invite_hash=_sha256(token) if invite else None,
                 invite_expires_at=utcnow() + INVITE_TTL if invite else None,
-                email=(email or "").strip()[:320] or None,
+                email=(email or "").strip()[:320] or None, can_save=can_save,
             )  # fmt: skip
             if link is not None:
                 user.media_kind = link[0]  # (no id yet: invited onto the server)
@@ -563,7 +563,7 @@ class AuthService:
                 if await self._admins(s) <= 1:
                     raise ProblemError(409, "Conflict", "Fetchbox needs an admin: this is "
                                        "the last one", slug="last-admin")  # fmt: skip
-            for k in ("enabled", "role", "auto_approve", "keep_forever", "kinds",
+            for k in ("enabled", "role", "auto_approve", "keep_forever", "can_save", "kinds",
                       "version_profiles", "display_name", "email", "media_kind", "media_user_id",
                       "media_user_name", "notify_email", "ntfy_url"):  # fmt: skip
                 if k in changes:

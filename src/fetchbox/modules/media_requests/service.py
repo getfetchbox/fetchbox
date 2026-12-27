@@ -7,12 +7,13 @@ like Add adds: the same quality, seasons and start-searching choices. Its title 
 where it is (Searching, Downloading, In library), as everywhere else.
 
 Keeping it (``keep``): until they've watched it (removed 7 days after; 90 days at most if
-they never do), for some days, or for good (when they may, or an admin says so). The
-clock starts when it's in the library. Three days before, they're told (and may ask to
-keep it); then its files go to the library's recycle folder (emptied after the days set
-in Settings) and the title leaves the library. Never removed for a request: a title that
-was in the library before it, one someone else's request still keeps, one an admin kept,
-or one someone watched in the last few days.
+they never do), until they've saved it to their device (2 days after), for some days, or
+for good (when they may, or an admin says so). The clock starts when it's in the library.
+Three days before, they're told (and may ask to keep it); then its files go to the
+library's recycle folder (emptied after the days set in Settings) and the title leaves
+the library. Never removed for a request: a title that was in the library before it, one
+someone else's request still keeps, one an admin kept, one someone watched in the last
+few days, or one being saved to someone's device right now.
 """
 
 from __future__ import annotations
@@ -52,9 +53,10 @@ TICK_JOB = "requests.tick"
 EVERY = timedelta(minutes=15)
 SYSTEM = Actor(type="system", id="requests", name="Requests")
 
-KEEPS = ("watched", "days", "forever")
+KEEPS = ("watched", "saved", "days", "forever")
 DAY_CHOICES = (30, 90)  # "For 30 days", "For 90 days"
 AFTER_WATCHED = timedelta(days=7)  # removed this long after they've watched it
+AFTER_SAVED = timedelta(days=2)  # ... after they've saved it (time to save it again)
 NEVER_WATCHED = timedelta(days=90)  # "until watched", never watched: at most this long
 WARN_BEFORE = timedelta(days=3)  # "Leaving in 3 days"
 RECENTLY = timedelta(days=3)  # watched by anyone this recently: not removed yet
@@ -151,6 +153,7 @@ class RequestsService:
         self.plugin_kinds: Callable[[], list[str]] = list
         self.plugins_add: Any = None
         self._visible: dict[str, tuple[float, set[str] | None]] = {}
+        self.saves: Any = None  # saving files to their device (set at startup)
 
     # ---- notifications (the bell) -------------------------------------------------------
 
@@ -289,18 +292,28 @@ class RequestsService:
     async def have_for(self, user: AppUser, kind: str) -> tuple[str, set[str]]:
         """What the media server has that this person can watch there: in the libraries
         they see (an admin, or one it can't say: everything)."""
+        if user.role != "admin" and not await self.on_server(user):
+            # (not on it: nothing there is theirs to watch; they save files instead)
+            return (await self.integrations.media_server())[1], set()
         libs = None if user.role == "admin" else await self.visible(user)
         got: tuple[str, set[str]] = await self.integrations.have(kind, libs)
         return got
 
+    async def on_server(self, user: AppUser) -> bool:
+        """Linked to their account on the connected media server."""
+        kind, _ = await self.integrations.media_server()
+        return bool(kind) and user.media_kind == kind and bool(user.media_user_id)
+
     async def blocked(self, user: AppUser) -> tuple[str, str] | None:
         """Why they can't request, (no_server | plex_invite | not_linked, the app), or None:
-        they can. Requests need a media server, and a requester linked to their account
-        on it (an admin needn't be)."""
+        they can. A requester needs a way to get what they ask for: their account on the
+        media server, or Can save files (an admin needn't have either)."""
         kind, app = await self.integrations.media_server()
+        if user.role == "admin" or user.can_save:
+            return None
         if not kind:
             return "no_server", ""
-        if user.role == "admin" or (user.media_kind == kind and user.media_user_id):
+        if user.media_kind == kind and user.media_user_id:
             return None
         if user.media_kind == kind == "plex":
             return "plex_invite", app
@@ -384,11 +397,16 @@ class RequestsService:
         keep = data.get("keep") or "watched"
         days = data.get("keep_days")
         if keep not in KEEPS:
-            raise _bad("body.keep", "watched, days or forever")
+            raise _bad("body.keep", "watched, saved, days or forever")
         if keep == "days" and days not in DAY_CHOICES:
             raise _bad("body.keep_days", f"one of {', '.join(map(str, DAY_CHOICES))}")
+        if keep == "watched" and not self.can_watch(user, kind) and user.can_save:
+            keep = "saved"  # (what "until" means for someone who saves files)
         if keep == "watched" and not self.can_watch(user, kind):
             raise ConflictError("“Until you've watched it” isn't one of your choices: pick "
+                                "a number of days")  # fmt: skip
+        if keep == "saved" and not (user.can_save or user.role == "admin"):
+            raise ConflictError("“Until you've saved it” isn't one of your choices: pick "
                                 "a number of days")  # fmt: skip
         if keep == "forever" and not user.keep_forever:
             raise ConflictError("Keeping it for good isn't one of your choices: ask the admin")
@@ -880,8 +898,10 @@ class RequestsService:
             return None
         if req.keep == "days":
             return req.available_at + timedelta(days=req.keep_days or DAY_CHOICES[0])
-        if req.watched_at is not None:
-            return req.watched_at + AFTER_WATCHED
+        ends = [t for t in (req.watched_at and req.watched_at + AFTER_WATCHED,
+                            req.saved_at and req.saved_at + AFTER_SAVED) if t]  # fmt: skip
+        if ends:  # (watched or saved: whichever came first)
+            return min(ends)
         return req.available_at + NEVER_WATCHED
 
     async def _check_available(self, req: MediaRequest) -> None:
@@ -902,9 +922,15 @@ class RequestsService:
             row.expires_at = None if row.owned_before else self._deadline(row)
             await s.commit()
             await s.refresh(row)
-        app = await self._server_app()
-        where = f": watch it in {app}" if app else ""
-        await self.notify([row.user_id], "available", f"{row.name} is ready{where}", req=row)
+        user = await self._user(row.user_id)
+        app = await self._server_app() if await self.on_server(user) else ""
+        if app:
+            text = f"{row.name} is ready: watch it in {app}"
+        elif user.can_save:
+            text = f"{row.name} is ready to save"
+        else:
+            text = f"{row.name} is ready"
+        await self.notify([row.user_id], "available", text, req=row)
 
     async def _check_versions(self, req: MediaRequest) -> int:
         """Each extra version asked for, once all of it is here: "ready in 2160p", once."""
@@ -965,7 +991,8 @@ class RequestsService:
                 continue
             if req.owned_before or req.keep == "forever":
                 continue
-            unwatched = req.keep == "watched" and req.watched_at is None and user.media_kind
+            unwatched = (req.keep in ("watched", "saved") and req.watched_at is None
+                         and user.media_kind)  # fmt: skip
             if unwatched and (when := await self._watched(req, user)):
                 async with self.db.sessionmaker() as s:
                     row = await s.get(MediaRequest, req.id)
@@ -992,6 +1019,14 @@ class RequestsService:
                                   req=req)  # fmt: skip
                 counts["warned"] += 1
         return counts
+
+    async def saved(self, user: AppUser, title_id: str) -> None:
+        """They've saved something of this title: the requests it completes are saved
+        (until they've saved it: removed 2 days later)."""
+        from fetchbox.modules.media_requests.saving import mark_saved
+
+        for req in await mark_saved(self.db, self.saves, user, title_id, self._deadline):
+            log.info("requests.saved", request=req.id, name=req.name)
 
     async def _watched(self, req: MediaRequest, user: AppUser) -> datetime | None:
         if req.title_id is None or not user.media_kind or not user.media_user_id:
@@ -1039,6 +1074,13 @@ class RequestsService:
         if why := await self._keeps(req, by_admin=by_admin):
             log.info("requests.kept", request=req.id, name=req.name, why=why)
             return await self._end(req, "done")
+        if req.title_id and self.saves is not None and self.saves.busy(req.title_id):
+            async with self.db.sessionmaker() as s:  # being saved right now: in an hour
+                row = await s.get(MediaRequest, req.id)
+                assert row is not None
+                row.expires_at = utcnow() + timedelta(hours=1)
+                await s.commit()
+            return await self.get(req.id)
         if not early and req.title_id and await self._watched_lately(req.title_id):
             async with self.db.sessionmaker() as s:  # someone's watching: look again later
                 row = await s.get(MediaRequest, req.id)

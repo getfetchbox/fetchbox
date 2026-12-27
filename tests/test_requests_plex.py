@@ -361,9 +361,11 @@ async def test_invited_to_plex_they_can_sign_in_with_plex_without_the_link(
     assert bro["media_user"]["id"] == "u-bro" and bro["new_on"] is None
 
 
-async def test_a_requester_is_someone_on_the_media_server(
+async def test_a_requester_is_someone_on_the_media_server_or_saves_files(
     admin: httpx.AsyncClient, plex: FakePlexTv, server: Running
 ) -> None:
-    r = await admin.post("/users", json={"name": "Nobody"})
+    r = await admin.post("/users", json={"name": "Nobody", "can_save": False})
     assert r.status_code == 409 and "Pick their Plex account" in r.json()["detail"]
+    r = await admin.post("/users", json={"name": "Saver"})  # (Can save files: on by default)
+    assert r.status_code == 201 and r.json()["can_save"] and r.json()["media_user"] is None
     assert (await admin.post("/users", json={"name": "Jo", "role": "admin"})).status_code == 201

@@ -1,14 +1,19 @@
 # Requests from friends and family
 
 Friends and family can ask for movies, shows and music. You approve, Fetchbox downloads,
-and they watch in your media server (Plex, Jellyfin or Emby), as they already do.
+and they get it one of two ways (or both):
 
-Requests need a connected media server, and everyone who requests is on it: it's where
-they watch what they asked for. No server yet? Connect one under **Settings → Media
-servers** ([Jellyfin](https://jellyfin.org) is free). Until then, only admins can be added.
+- **Watch it** in your media server (Plex, Jellyfin or Emby), as they already do.
+- **Save it** to their own computer or phone (**Can save files**), and play it there. No
+  media server needed, on either side.
+
+Everyone who requests has at least one of these. With no media server connected, people
+you invite save files (connect one under **Settings → Media servers** to let them watch
+instead; [Jellyfin](https://jellyfin.org) is free).
 
 - [For you (the owner)](#for-you-the-owner)
 - [For them (friends and family)](#for-them-friends-and-family)
+- [Saving files to your device](#saving-files-to-your-device)
 - [How long things are kept](#how-long-things-are-kept)
 - [Questions](#questions)
 
@@ -28,7 +33,7 @@ They sign in with Plex. That's it.
 > Users). Then everyone you share Plex with can sign in by themselves.
 
 **Anyone else: Settings → Users → Invite someone.** Their name, then **Their Plex account**
-(or Jellyfin, Emby):
+(or Jellyfin, Emby; not asked when no media server is connected):
 
 - **Not on Plex yet: invite them** (the default): add their email. Plex emails them an
   invite to your Plex; they make a free Plex account if they need one, accept it, then open
@@ -39,6 +44,12 @@ They sign in with Plex. That's it.
 - **Someone already on your server** (a managed Plex Home user, like a child's profile, or
   someone you shared with): pick them from the list. They open the link and choose a
   password.
+- **None: they save files instead**: no account on your server. They open the link, choose
+  a password, and save what they ask for to their device.
+
+**Can save files** is on for everyone you invite (switch it off in the invite, or later in
+their row). It lets them save copies of what's in your library to their own device, to
+keep. See [Saving files to your device](#saving-files-to-your-device).
 
 Only the libraries Fetchbox downloads into are shared. Then send them the message Fetchbox
 writes: **Copy message**, **Share…**, or **Send by email** (when email is set up under
@@ -48,9 +59,9 @@ Settings → Notifications). The link works once, for 7 days.
 > with your Plex Pass, or their own Remote Watch Pass. Fetchbox says so when you invite
 > someone and your Plex account has no Plex Pass. Jellyfin and Emby have no such rule.
 
-Someone not linked to an account on your server (from before, or after you switch servers)
-shows **Can't request** in Settings → Users. Open their row and pick them under **Their Plex
-account**.
+Someone with neither an account on your server nor Can save files (from before, or after
+you switch servers) shows **Can't request** in Settings → Users. Open their row and pick
+them under **Their Plex account**, or switch on **Can save files**.
 
 ### Approving requests
 
@@ -68,7 +79,7 @@ Click someone in **Settings → Users** to open their row:
 | Group | What's there |
 |---|---|
 | **Plex** (or your server) | **Their Plex account**: who they are on your server. Needed to request; it also lets "keep until watched" follow what they watch, and makes their Plex watchlist their requests. "In Plex" counts only the libraries they can see. **Check now** reads their watchlist straight away. **Show titles** lists what's on it and what became of each title. |
-| **Requests** | Ask me first or approve automatically; what they can request (movies, TV, music); whether they can keep things for good. |
+| **Requests** | Ask me first or approve automatically; what they can request (movies, TV, music); whether they can keep things for good; **Can save files** (copies to their own device). |
 | **Account** | Allowed to sign in; a new link (a forgotten password); sign out everywhere; make admin; delete. |
 
 ### What they can't see
@@ -105,9 +116,37 @@ Plex already has it.
 
 ### Hearing back
 
-The **bell** tells you when a request is approved, declined, ready to watch, or leaving
-soon. **My requests** shows each one: waiting, on its way, in the library. Watch it in Plex
-(or Jellyfin, Emby) as usual.
+The **bell** tells you when a request is approved, declined, ready (to watch, or to save),
+or leaving soon. **My requests** shows each one: waiting, on its way, in the library (or
+**Ready to save**). Watch it in Plex (or Jellyfin, Emby) as usual, or press **Save**.
+
+## Saving files to your device
+
+With **Can save files** (the owner turns it on for you; it's on for people invited since
+0.21.78):
+
+- **Save** is on each ready request in **My requests**, and on anything already in the
+  library on **Discover** (it says **Ready to save**). It lists what there is: each version
+  of a movie (1080p, 2160p) with its size, each episode of a show, an album as one zip, and
+  subtitle files beside a video.
+- Press **Save** on one: your browser downloads it. A dropped download picks up where it
+  left off. It's saved once all of it has arrived; **Saved** shows the date.
+- Files play in [VLC](https://www.videolan.org/vlc/) or a similar player (iPhones save to
+  the Files app; .mkv files need an app like VLC or Infuse).
+- A Save link is only yours, and works for a day: press **Save** again for a new one. Two
+  saves at a time.
+
+**For the owner:**
+
+- Files come from your home internet connection: a 2160p movie can be 20–60 GB, so it's
+  slow for them, and your upload is busy meanwhile.
+- They reach Fetchbox at its **Public address** (see above). Through a **Cloudflare tunnel
+  or proxy**, big files are against Cloudflare's terms and may stop partway; a port forward
+  or Tailscale is fine.
+- You're giving them copies to keep, not a stream. Turn **Can save files** off for someone
+  and their links stop working at once.
+- **Activity** shows "Sam saved Dune (2021) 2160p.mkv"; **Settings → Users** shows who's
+  saving right now. Nothing is removed while someone is saving it.
 
 ## How long things are kept
 
@@ -116,6 +155,7 @@ When you request something you choose how long it stays:
 | Choice | It's removed… |
 |---|---|
 | **Until I've watched it** | a week after you finish it (or after 90 days if you never do). Only when the owner has linked you to your media-server account; never for music. |
+| **Until I've saved it** | 2 days after you've saved all of it (time to save it again), or after 90 days if you never do. Only with Can save files. With both, watching or saving, whichever comes first. |
 | **For 30 / 90 days** | that long after it's ready (a song or an album: just its files; the artist and anything else of theirs stay). |
 | **Keep it for good** | never (only if the owner allows it for you). |
 
