@@ -173,7 +173,9 @@ warns if that's the case.
 
 ## Not linked to anything
 
-At the bottom of the Queue, shown only when there's something in it:
+At the bottom of the Queue, shown only when there's something in it, as one line: how many
+there are and how much space they take, with **Clean up** right there. Click the line to
+see each one (the health warning's link opens it straight away):
 
 - **In the downloader:** torrents the built-in downloader has that no download owns (one
   you removed whose torrent stayed, say). **Remove, keep files** or **Remove with files**.
