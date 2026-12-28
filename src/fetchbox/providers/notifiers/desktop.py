@@ -16,6 +16,9 @@ from pydantic import BaseModel
 from fetchbox.core.providers import TestResult, registry
 from fetchbox.providers.notifiers import Notification, NotifierError, NotifierProvider
 
+# the variable the tray starts its server with (fetchbox.modules.auth.deps.TRAY_ENV; a
+# provider doesn't import modules)
+TRAY_ENV = "FETCHBOX_SUPERVISOR_TOKEN"
 WAITING: deque[dict[str, Any]] = deque(maxlen=20)  # (the oldest go when the tray's away)
 _last_seen = 0.0  # when the tray last took its messages (monotonic)
 AWAY_AFTER = 60.0  # seconds without the tray checking in: it isn't running
@@ -23,8 +26,6 @@ AWAY_AFTER = 60.0  # seconds without the tray checking in: it isn't running
 
 def tray_started() -> bool:
     """This server was started by the desktop tray."""
-    from fetchbox.modules.auth.deps import TRAY_ENV
-
     return bool(os.environ.get(TRAY_ENV))
 
 

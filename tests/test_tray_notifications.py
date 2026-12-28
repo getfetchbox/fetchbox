@@ -171,3 +171,9 @@ def test_the_tray_shows_them_and_offers_install_at_once() -> None:
     updates.notes = [{"event": "import.completed", "title": "Downloaded Dune"}]
     show_notes(quiet, updates)  # type: ignore[arg-type]
     assert updates.notes == []
+
+
+def test_the_same_variable_as_the_tray_s_sign_in() -> None:
+    from fetchbox.modules.auth.deps import TRAY_ENV
+
+    assert desktop.TRAY_ENV == TRAY_ENV
