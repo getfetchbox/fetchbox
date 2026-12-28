@@ -86,3 +86,34 @@ async def test_an_episode_swapped_by_hand_takes_the_new_file(
     assert out["adopted"] == 1 and out["copies"] == []
     files = (await c.get(f"/titles/{t['id']}/files")).json()
     assert [f["relative_path"].split("/")[-1] for f in files] == [good.name]
+
+
+async def test_an_episode_swapped_while_fetchbox_looks_for_a_better_copy(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    """Its record of the gone file is dropped whatever the episode is doing (here: being
+    searched for an upgrade), so the file put in its place is taken in."""
+    from sqlalchemy import update
+
+    from fetchbox.modules.media.models import WantedItem
+
+    body = {"kind": "series", "tmdb_id": 95396, "monitor_mode": "all",
+            "profile_id": await standard_hd(c), "search": False}  # fmt: skip
+    t = (await c.post("/titles", json=body)).json()
+    folder = Path((await c.get(f"/titles/{t['id']}/folder")).json()["path"])
+    (folder / "Season 01").mkdir(parents=True, exist_ok=True)
+    bad = folder / "Season 01" / "Severance - S01E01 - WEBDL-1080p.mkv"
+    bad.write_bytes(b"x" * 5000)
+    assert (await c.post(f"/titles/{t['id']}/rescan")).json()["adopted"] == 1
+    async with server.app.state.fb.db.sessionmaker() as s:
+        await s.execute(update(WantedItem).where(WantedItem.title_id == t["id"],
+                                                 WantedItem.state == "acquired")
+                        .values(state="searching"))  # fmt: skip
+        await s.commit()
+    bad.unlink()
+    good = folder / "Season 01" / "Severance - S01E01 - Bluray-1080p.mkv"
+    good.write_bytes(b"y" * 7000)
+    out = (await c.post(f"/titles/{t['id']}/rescan")).json()
+    assert out["adopted"] == 1 and out["copies"] == []
+    files = (await c.get(f"/titles/{t['id']}/files")).json()
+    assert [f["relative_path"].split("/")[-1] for f in files] == [good.name]

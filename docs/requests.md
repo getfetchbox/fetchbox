@@ -91,7 +91,8 @@ settings, or other people's requests.
 - **Save** is on each ready request in **My requests**, and on anything in the library on
   **Discover** (**Ready to save**). Pick a version (1080p, 2160p), an episode, an album
   (one zip) or subtitles.
-- Your browser downloads it. A dropped download picks up where it left off.
+- Your browser downloads it. A dropped movie or episode picks up where it left off; an
+  album starts again.
 - Play it in [VLC](https://www.videolan.org/vlc/) or similar (iPhone: the Files app, and an
   app like VLC or Infuse for .mkv).
 - Each Save link is yours alone and lasts a day. Two saves at a time.

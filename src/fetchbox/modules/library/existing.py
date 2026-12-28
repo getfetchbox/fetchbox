@@ -601,10 +601,12 @@ class ExistingLibrary:
                 mine = [vitems.get((vid, by_key[k].episode_id)) for k in keys] if vid else []
                 if vid and all(mine):
                     adopted += int(await self.library.adopt(title, dest, p, [w for w in mine if w]))
-                elif all(by_key[k].state == "acquired" for k in keys) and not (
-                    # its recorded file gone from disk (replaced by hand): this one instead
-                    await self._replaced(by_key, keys)
-                ):
+                    continue
+                # its recorded file gone from disk (replaced by hand): dropped, so this one
+                # is taken instead; whatever the episode is doing (searching for a better
+                # copy, say), not only when it's "have it"
+                gone = await self._replaced(by_key, keys)
+                if all(by_key[k].state == "acquired" for k in keys) and not gone:
                     copies.append({"path": p, "resolution": _res(p)})  # a second copy
                 elif await self.library.adopt(title, dest, p, [by_key[k] for k in keys]):
                     adopted += 1

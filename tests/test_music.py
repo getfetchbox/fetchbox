@@ -374,7 +374,8 @@ async def test_rss_grabs_a_wanted_album(
     music.transport, music.interval = fake_mb(), 0
     lossless = next(p["id"] for p in (await c.get("/quality-profiles")).json()
                     if p["name"] == "Lossless")  # fmt: skip
-    body = {"mbid": ARTIST, "profile_id": lossless, "monitor_mode": "latest"}
+    # (no search on adding it: that could grab Third before the feed is read)
+    body = {"mbid": ARTIST, "profile_id": lossless, "monitor_mode": "latest", "search": False}
     artist = (await c.post("/music/artists", json=body)).json()
     await music.fill_editions()
     mb = 1_000_000
@@ -517,9 +518,10 @@ async def test_a_better_format_upgrades_the_album(
             ).json()
             best = next(x for x in rel["releases"] if x["candidate"]["title"] == name)
             assert best["accepted"], best["rejections"]
+            # (201; or 200, already grabbed: by the search adding the artist started)
             assert (
                 await c.post("/grabs", json={"release_id": best["release_id"]})
-            ).status_code == 201
+            ).status_code in (200, 201)
 
             async def imported() -> bool:
                 with contextlib.suppress(Exception):

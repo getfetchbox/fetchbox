@@ -438,21 +438,24 @@
 						</label>
 						<div class="row">
 							<span class="badge {tone(d)}">{label(d)}</span>
-							{#if d.status === 'paused'}
-								<button onclick={() => act(d.id, () => post(`/downloads/${d.id}/resume`))} disabled={!!busy}>{tx.resume}</button>
-							{:else}
-								<button onclick={() => act(d.id, () => post(`/downloads/${d.id}/pause`))} disabled={!!busy}>{tx.pause}</button>
-							{/if}
-							<button class="danger" onclick={() => remove(d)} disabled={!!busy}>{tx.remove}</button>
-							<RowMenu items={activeMenu(d)} disabled={!!busy} />
+							<!-- (kept together: on a phone the menu doesn't wrap onto a line by itself) -->
+							<span class="buttons">
+								{#if d.status === 'paused'}
+									<button onclick={() => act(d.id, () => post(`/downloads/${d.id}/resume`))} disabled={!!busy}>{tx.resume}</button>
+								{:else}
+									<button onclick={() => act(d.id, () => post(`/downloads/${d.id}/pause`))} disabled={!!busy}>{tx.pause}</button>
+								{/if}
+								<button class="danger" onclick={() => remove(d)} disabled={!!busy}>{tx.remove}</button>
+								<RowMenu items={activeMenu(d)} disabled={!!busy} />
+							</span>
 						</div>
 					</div>
 					<div class="progress" aria-label={tx.progress}><div style="width: {Math.round(d.progress * 100)}%"></div></div>
-					<div class="row small muted">
+					<div class="row small muted dots">
 						<span>{tx.of(Math.floor(d.progress * 100), bytes(d.size))}</span>
 						{#if d.live}
-							<span>· ↓ {rate(d.live.download_rate)}</span>
-							<span>· ↑ {rate(d.live.upload_rate)}</span>
+							<span>↓ {rate(d.live.download_rate)}</span>
+							<span>↑ {rate(d.live.upload_rate)}</span>
 							{#if !usenet.has(d.client_id ?? '')}<span>{tx.seeds_peers(d.live.seeds, d.live.peers)}</span>{/if}
 							{#if d.live.eta_seconds}<span>{tx.left(duration(d.live.eta_seconds))}</span>{/if}
 						{/if}
@@ -779,6 +782,11 @@
 		.finished td.actions .row:empty {
 			display: none;
 		}
+	}
+	.buttons {
+		display: inline-flex;
+		gap: 0.5rem;
+		align-items: center;
 	}
 	.link {
 		border: 0;
