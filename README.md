@@ -109,7 +109,8 @@ What it does:
   music looks as before. See [Built in, and optional extras](#built-in-and-optional-extras).
 - **Around it:** the Queue and Activity show what's happening (Activity leaves out
   Fetchbox's own housekeeping, such as starting up and health changes, unless you ask for
-  it), and notifications go to email, Discord or a webhook.
+  it), and notifications go to email, Discord, a webhook, or (the desktop app) pop up on
+  your computer, telling of new versions to start with.
 - **Plugins** add subtitles, comics, or a kind of media or service of your own; see
   [Plugins](#plugins).
 

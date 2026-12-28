@@ -18401,6 +18401,29 @@
     "title": "TranslationsOut",
     "type": "object"
    },
+   "TrayNote": {
+    "properties": {
+     "body": {
+      "default": "",
+      "title": "Body",
+      "type": "string"
+     },
+     "event": {
+      "title": "Event",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "event",
+     "title"
+    ],
+    "title": "TrayNote",
+    "type": "object"
+   },
    "TrayRequestsOut": {
     "properties": {
      "install": {
@@ -18414,6 +18437,15 @@
       ],
       "description": "A version to install now",
       "title": "Install"
+     },
+     "notifications": {
+      "default": [],
+      "description": "To show on this computer (notifications to \"This computer\")",
+      "items": {
+       "$ref": "#/components/schemas/TrayNote"
+      },
+      "title": "Notifications",
+      "type": "array"
      }
     },
     "required": [
@@ -21289,7 +21321,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.21.81"
+  "version": "0.21.82"
  },
  "openapi": "3.1.0",
  "paths": {

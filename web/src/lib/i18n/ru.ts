@@ -1344,6 +1344,7 @@ export const messages: Messages = {
 	discord_help: 'В Discord: настройки канала › Интеграция › Вебхуки › Новый вебхук › Копировать URL вебхука.',
 	email_label: 'Email',
 	email_help: 'Gmail: сервер smtp.gmail.com, порт 587, ваш адрес Gmail как имя пользователя и пароль приложения (Аккаунт Google › Безопасность › Двухэтапная аутентификация › Пароли приложений), а не обычный пароль.',
+	desktop_help: 'Всплывает на этом компьютере из значка Fetchbox у часов (настольное приложение).',
 	webhook_help: 'Fetchbox отправляет POST с JSON (event, title, body, level, data) на этот адрес: Home Assistant, n8n, мосты ntfy…',
 	stop_sending_confirm: (name: unknown) => `Больше не отправлять уведомления в ${name}?`,
 	sending_ellipsis: 'Отправка…',
@@ -2278,6 +2279,7 @@ export const server: [string, string][] = [
 	['An indexer is failing', 'Индексатор не работает'],
 	["A media server couldn't rescan", 'Медиасервер не смог пересканировать'],
 	["Fetchbox's health changed", 'Состояние Fetchbox изменилось'],
+	['A new Fetchbox version is out', 'Вышла новая версия Fetchbox'],
 	['Folders carry the TMDB/TVDB id so the server always matches the right title; quality in the file name', 'В папках есть ID TMDB/TVDB, чтобы сервер всегда сопоставлял верное название; качество — в имени файла'],
 	['Title (Year) folders; Kodi-style S01E01E02 for multi-episode files', 'Папки «Название (Год)»; S01E01E02 в стиле Kodi для файлов с несколькими эпизодами'],
 	['Just titles and numbers, nothing else', 'Только названия и номера, ничего больше'],
@@ -2325,6 +2327,7 @@ export const server: [string, string][] = [
 // The activity log, by event (category.action): the same values as the English.
 export const activity: Record<string, string> = {
 	'system.started': 'Fetchbox {version} запущен',
+	'system.update_available': 'Вышел Fetchbox {version}',
 	'system.stopping': 'Fetchbox завершает работу',
 	'system.health_changed': 'Общее состояние теперь: {status}',
 	'auth.key_created': 'API-ключ «{name}» ({prefix}) создан',

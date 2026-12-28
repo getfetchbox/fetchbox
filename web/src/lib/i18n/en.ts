@@ -1332,6 +1332,7 @@ export const en = {
 	discord_help: 'In Discord: channel settings › Integrations › Webhooks › New Webhook › Copy Webhook URL.',
 	email_label: 'Email',
 	email_help: 'Gmail: server smtp.gmail.com, port 587, your Gmail address as the user name, and an app password (Google Account › Security › 2-Step Verification › App passwords), not your normal password.',
+	desktop_help: 'Pops up on this computer, from Fetchbox\'s icon by the clock (the desktop app).',
 	webhook_help: 'Fetchbox POSTs JSON (event, title, body, level, data) to this address: Home Assistant, n8n, ntfy bridges…',
 	stop_sending_confirm: (name: unknown) => `Stop sending notifications to ${name}?`,
 	sending_ellipsis: 'Sending…',

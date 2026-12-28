@@ -146,6 +146,11 @@ EVENTS: dict[str, Callable[[dict[str, Any]], tuple[str, str]]] = {
     "media_server.refresh_failed": lambda d: (
         f"{d.get('name', '')} は再スキャンできませんでした", d.get("error") or ""
     ),
+    "system.update_available": lambda d: (
+        f"Fetchbox {d.get('version', '')} が出ました",
+        "時計の横の Fetchbox アイコン、または「設定 > このコンピューター」からインストールできます。"
+        if d.get("tray") else f"新機能：{d.get('url') or ''}",
+    ),
     "system.health_changed": lambda d: (
         f"Fetchbox の状態：{_HEALTH.get(d.get('status', ''), d.get('status', ''))}",
         "詳しくは「設定 > このコンピューター」",

@@ -150,8 +150,8 @@ async def test_install_from_the_web_ui_goes_through_the_tray(
         # only the tray takes it
         assert (await c.post("/system/tray/requests")).status_code == 403
         tray = {TRAY_HEADER: "tray-token"}
-        assert (await c.post("/system/tray/requests", headers=tray)).json() == {"install": "v9.0.0"}
-        assert (await c.post("/system/tray/requests", headers=tray)).json() == {"install": None}
+        assert (await c.post("/system/tray/requests", headers=tray)).json()["install"] == "v9.0.0"
+        assert (await c.post("/system/tray/requests", headers=tray)).json()["install"] is None
 
 
 def test_the_tray_installs_what_the_web_ui_asked_for(monkeypatch: pytest.MonkeyPatch) -> None:

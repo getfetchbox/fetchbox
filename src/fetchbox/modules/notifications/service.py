@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import structlog
@@ -61,6 +62,12 @@ def _downloaded(d: dict[str, Any]) -> tuple[str, str, Level]:
             "\n".join(x for x in (d.get("path"), d.get("quality")) if x), "success")  # fmt: skip
 
 
+def _update(d: dict[str, Any]) -> tuple[str, str, Level]:
+    how = ("Install it from Fetchbox's icon by the clock, or in Settings > This computer."
+           if d.get("tray") else f"What's new: {d.get('url') or ''}")  # fmt: skip
+    return f"Fetchbox {d.get('version', '')} is out", how.strip(), "info"
+
+
 # event -> (label for Settings, on by default, message maker)
 Maker = Callable[[dict[str, Any]], tuple[str, str, Level]]
 EVENTS: dict[str, tuple[str, bool, Maker]] = {
@@ -94,11 +101,13 @@ EVENTS: dict[str, tuple[str, bool, Maker]] = {
         f"Indexer failing: {d.get('name', '')}", d.get("error") or "", "warning")),
     "media_server.refresh_failed": ("A media server couldn't rescan", False, lambda d: (
         f"{d.get('name', '')} couldn't rescan", d.get("error") or "", "warning")),
+    "system.update_available": ("A new Fetchbox version is out", False, _update),
     "system.health_changed": ("Fetchbox's health changed", False, lambda d: (
         f"Fetchbox health: {d.get('status', '')}", "Details under Settings > This computer",
         _health_level(d.get("status", "")))),
 }  # fmt: skip
 DEFAULT_EVENTS = [k for k, (_, on, _) in EVENTS.items() if on]
+DESKTOP_MARKER = "desktop-notifications"  # (in the data folder: "This computer" was set up)
 
 
 _BY_LANGUAGE = languages.EVENTS  # each language's: fetchbox.core.lang
@@ -238,7 +247,30 @@ class NotificationsService:
     # ---- targets ------------------------------------------------------------------------------
 
     def kinds(self) -> list[str]:
-        return [c.kind for c in self.providers.of("notifier")]
+        from fetchbox.providers.notifiers.desktop import tray_started
+
+        # (this computer's pop-ups: only where the desktop tray is there to show them)
+        return [c.kind for c in self.providers.of("notifier")
+                if c.kind != "desktop" or tray_started()]  # fmt: skip
+
+    async def desktop_once(self, data_dir: Path) -> None:
+        """The desktop app: "This computer" set up once, telling of new versions (more
+        can be ticked). Removed, it stays removed."""
+        from fetchbox.providers.notifiers.desktop import tray_started
+
+        marker = data_dir / DESKTOP_MARKER
+        if not tray_started() or marker.exists():
+            return
+        if not any(t.kind == "desktop" for t in await self.all()):
+            async with self.db.sessionmaker() as s:
+                taken = {n for (n,) in (await s.execute(select(NotificationTarget.name))).all()}
+                name = next(n for n in ("This computer", "This computer (tray)", new_id())
+                            if n not in taken)  # fmt: skip
+                events = ["system.update_available"]
+                s.add(NotificationTarget(id=new_id(), kind="desktop", name=name, enabled=True,
+                                         settings={}, events=events))  # fmt: skip
+                await s.commit()
+        marker.write_text("made\n", encoding="utf-8")
 
     def view(self, row: NotificationTarget) -> dict[str, Any]:
         return mask_settings(self.providers.get("notifier", row.kind).Settings, row.settings)

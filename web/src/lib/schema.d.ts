@@ -13775,6 +13775,18 @@ export interface components {
                 string
             ][];
         };
+        /** TrayNote */
+        TrayNote: {
+            /**
+             * Body
+             * @default
+             */
+            body: string;
+            /** Event */
+            event: string;
+            /** Title */
+            title: string;
+        };
         /** TrayRequestsOut */
         TrayRequestsOut: {
             /**
@@ -13782,6 +13794,12 @@ export interface components {
              * @description A version to install now
              */
             install: string | null;
+            /**
+             * Notifications
+             * @description To show on this computer (notifications to "This computer")
+             * @default []
+             */
+            notifications: components["schemas"]["TrayNote"][];
         };
         /** TrayUpdatingIn */
         TrayUpdatingIn: {
