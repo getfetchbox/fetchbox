@@ -128,13 +128,11 @@
 		if (hit) pick = key(hit);
 	});
 	const noServer = $derived(!!opts && !opts.server);
-	$effect(() => {
-		if (pick === 'none' && !canSave) pick = 'new'; // (no account there: they need Save)
-	});
 	const isPlex = $derived(opts?.server === 'Plex');
 	const inviting = $derived(role === 'requester' && !noServer && pick === 'new'); // onto the server
 	// a requester needs a way to get what they ask for: the server, or saving files
 	const noWay = $derived(role === 'requester' && noServer && !canSave);
+	const saveOnly = $derived(role === 'requester' && !noServer && pick === 'none'); // (saving is how they get things)
 	const emailNeeded = $derived(inviting && isPlex); // (Plex emails its invite)
 
 	async function add(e: SubmitEvent) {
@@ -151,7 +149,7 @@
 				email: email.trim() || null,
 				media_user: who,
 				new_account: inviting,
-				can_save: role === 'admin' || canSave
+				can_save: role === 'admin' || saveOnly || canSave
 			});
 			openInvite(u, u.invite, u.invite_url);
 			name = email = '';
@@ -329,8 +327,9 @@
 	function summary(u: U): string {
 		if (u.role === 'admin') return u.invite_pending ? tx.admin_no_password : tx.manages_fetchbox;
 		const parts = [
-			...(noServer && u.can_save ? [] : [onServer(u)]),
-			...(u.can_save ? [tx.saves_files_tag] : []),
+			...(u.can_save && !linkedHere(u) && !u.new_on
+				? [noServer ? tx.saves_files_tag : tx.saves_files_no_account(server)]
+				: [onServer(u), ...(u.can_save ? [tx.saves_files_tag] : [])]),
 			u.auto_approve ? tx.approved_automatically : tx.you_approve,
 			tx.n_requests(u.requests)
 		];
@@ -376,7 +375,7 @@
 
 <div class="card stack">
 	<p class="muted small">
-		{tx.friends_and_family_can_ask_for(opts?.server || tx.your_media_server)}
+		{noServer ? tx.friends_and_family_save : tx.friends_and_family_can_ask_for(opts?.server || tx.your_media_server)}
 		<a href="https://github.com/getfetchbox/fetchbox/blob/main/docs/requests.md" target="_blank" rel="noreferrer">{tx.how_it_works}</a>
 	</p>
 	{#if noServer}
@@ -387,6 +386,7 @@
 	<div class="adders">
 		{#if hasPlex}<button class:primary={adding_mode !== 'plex'} class:on={adding_mode === 'plex'} onclick={() => (adding_mode = adding_mode === 'plex' ? null : 'plex')}>{tx.add_from_plex}</button>{/if}
 		<button class:on={adding_mode === 'invite'} onclick={() => (adding_mode = adding_mode === 'invite' ? null : 'invite')}>{tx.invite_someone}</button>
+		{#if hasPlex}<span class="muted small">{tx.add_or_invite_hint}</span>{/if}
 	</div>
 
 	{#if adding_mode === 'plex'}
@@ -420,7 +420,7 @@
 				<label class="grow wide">{tx.their_account(server)}
 					<select bind:value={pick}>
 						<option value="new">{tx.not_on_yet_invite(server)}</option>
-						{#if canSave}<option value="none">{tx.none_they_save_files}</option>{/if}
+						<option value="none">{tx.none_they_save_files}</option>
 						{#each people.filter((m) => !(users ?? []).some((x) => x.media_user && key(x.media_user) === key(m))) as m (key(m))}
 							<option value={key(m)}>{label(m)}</option>
 						{/each}
@@ -430,11 +430,10 @@
 			<label class="grow">{tx.email}
 				<input type="email" bind:value={email} required={emailNeeded} placeholder={emailNeeded ? tx.plex_sends_invite_here : tx.optional_to_email_the_link} maxlength="320" />
 			</label>
-			<button class="primary" disabled={adding || !name.trim() || (emailNeeded && !email.trim()) || noWay}>{adding ? tx.adding_ellipsis : tx.create_invite}</button>
 			{#if role === 'requester'}
 				<div class="full save-choice">
-					<label class="switch"><input type="checkbox" bind:checked={canSave} /> {tx.can_save_files}</label>
-					<p class="hint small">{tx.can_save_files_hint}{#if canSave}<br /><span class="muted">{tx.files_from_your_connection}</span>{/if}</p>
+					{#if !saveOnly}<label class="switch"><input type="checkbox" bind:checked={canSave} /> {tx.can_save_files}</label>{/if}
+					<p class="hint small">{tx.can_save_files_hint}{#if canSave || saveOnly}<br /><span class="muted">{tx.files_from_your_connection}</span>{/if}</p>
 					{#if noWay}<p class="hint small warn-text">{tx.no_server_needs_save}</p>{/if}
 				</div>
 			{/if}
@@ -444,6 +443,9 @@
 					{#if isPlex && opts?.plex_pass === false}<br /><span class="warn-text">{tx.plex_pass_away_from_home}</span>{/if}
 				</p>
 			{/if}
+			<div class="full submit">
+				<button class="primary" disabled={adding || !name.trim() || (emailNeeded && !email.trim()) || noWay}>{adding ? tx.adding_ellipsis : tx.create_invite}</button>
+			</div>
 		</form>
 	{/if}
 
@@ -471,12 +473,6 @@
 	{/if}
 	{#if error}<p class="notice error">{error}</p>{/if}
 
-	{#if !noServer && hasPlex}
-		<div class="ways small">
-			<label class="switch"><input type="checkbox" checked={openPlex} onchange={(e) => setOpen(e.currentTarget.checked)} /> {tx.anyone_i_share_plex_with_can}</label>
-			<span class="muted">{tx.off_only_people_added_here}</span>
-		</div>
-	{/if}
 
 	{#if users === null}
 		<p class="muted">{tx.loading}</p>
@@ -526,7 +522,7 @@
 										</select>
 									</label>
 									<p class="hint small">
-										{linkedHere(u) ? tx.linked_keep_until_watched : u.new_on ? onServer(u) : tx.needed_to_request(server)}
+										{linkedHere(u) ? tx.linked_keep_until_watched : u.new_on ? onServer(u) : u.can_save ? tx.optional_to_watch(server) : tx.needed_to_request(server)}
 									</p>
 									{#if u.watchlist}
 										<div class="wl" class:bad={!!u.watchlist.error}>
@@ -652,6 +648,12 @@
 				</li>
 			{/each}
 		</ul>
+	{/if}
+	{#if !noServer && hasPlex}
+		<div class="ways small">
+			<label class="switch"><input type="checkbox" checked={openPlex} onchange={(e) => setOpen(e.currentTarget.checked)} /> {tx.anyone_i_share_plex_with_can}</label>
+			<span class="muted">{tx.off_only_people_added_here}</span>
+		</div>
 	{/if}
 </div>
 
@@ -860,6 +862,16 @@
 	.notify input[type='email'] {
 		flex: 1 1 12rem;
 		min-width: 0;
+	}
+	.field > span:first-child {
+		font-size: 0.9rem;
+	}
+	.adders > span {
+		align-self: center;
+	}
+	.submit {
+		display: flex;
+		justify-content: flex-end;
 	}
 	.checks {
 		display: flex;

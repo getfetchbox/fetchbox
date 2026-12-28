@@ -62,6 +62,8 @@ async function users(page: Page, options: object, list: object[] = [], people: o
 test('no media server: people invited save what they ask for to their device', async ({ page }) => {
 	const posted = await users(page, {});
 	await expect(page.getByText('No media server: people you invite save what they ask for')).toBeVisible();
+	await expect(page.getByText('you approve, and they save the files to their device')).toBeVisible();
+	await expect(page.getByText('Already share Plex with them?')).toHaveCount(0);
 	await expect(page.getByRole('link', { name: 'Connect Plex, Jellyfin or Emby' })).toHaveAttribute('href', '/settings/media-servers');
 	await page.getByRole('button', { name: 'Invite someone' }).click();
 	await expect(page.getByLabel('Role').locator('option')).toHaveText(['Requester', 'Admin']);
@@ -119,18 +121,39 @@ test("a requester not on the server says they can't request", async ({ page }) =
 	await expect(row('Bro')).toContainText('Invited to Plex: waiting for them to accept');
 	await expect(row('Sam')).toContainText('Plex: sam');
 	await expect(row('Sam').getByText("Can't request", { exact: true })).toHaveCount(0);
-	await expect(row('Kim')).toContainText('Saves files'); // (no Plex account: saves files instead)
+	await expect(row('Kim')).toContainText('Saves files (no Plex account)'); // (not a warning: saving is how they get things)
+	await expect(row('Kim')).not.toContainText('No Plex account linked');
 	await expect(row('Kim').getByText("Can't request", { exact: true })).toHaveCount(0);
 	await row('Alex').getByRole('button').first().click();
 	await expect(page.getByLabel('Their Plex account')).toBeVisible();
 	await expect(page.getByText('Needed to request. Pick them from the people on your Plex.')).toBeVisible();
+	await row('Kim').getByRole('button').first().click();
+	await expect(page.getByText('Optional: they save files. Link them to watch in Plex too.')).toBeVisible();
 });
 
 test('Plex: someone who only saves files, no Plex account', async ({ page }) => {
 	const posted = await users(page, { server: 'Plex', plex_pass: true });
 	await page.getByRole('button', { name: 'Invite someone' }).click();
 	await page.getByPlaceholder('Sam', { exact: true }).fill('Bro');
-	await page.getByLabel('Their Plex account').selectOption('none');
+	const account = page.getByLabel('Their Plex account');
+	await page.getByLabel('Can save files').uncheck();
+	await expect(account).toHaveValue('new'); // (unchanged by the switch)
+	await expect(account.locator('option')).toHaveText(['Not on Plex yet: invite them', 'None: they save files instead']);
+	await account.selectOption('none');
+	await expect(page.getByLabel('Can save files')).toHaveCount(0); // (None: saving is how they get things)
+	await expect(page.getByText('They can save copies of what')).toBeVisible();
 	await page.getByRole('button', { name: 'Create invite' }).click();
 	expect(posted).toEqual([{ name: 'Bro', role: 'requester', email: null, media_user: null, new_account: false, can_save: true }]);
+});
+
+test('the page: what it says, which button to use, Create invite last, the sign-in switch under the people', async ({ page }) => {
+	await users(page, { server: 'Plex', plex_pass: true }, [{ ...USER, id: 'a', name: 'Alex' }], [{ kind: 'plex', id: 'f-sam', name: 'sam', where: 'friend' }]);
+	await expect(page.getByText('you approve, and they watch in Plex or save the files to their device')).toBeVisible();
+	await expect(page.getByText('Already share Plex with them? Add from Plex. Anyone else: Invite someone.')).toBeVisible();
+	const signIn = page.getByLabel('Anyone I share Plex with can sign in');
+	const list = page.locator('.users');
+	expect((await signIn.boundingBox())!.y).toBeGreaterThan((await list.boundingBox())!.y);
+	await page.getByRole('button', { name: 'Invite someone' }).click();
+	const create = page.getByRole('button', { name: 'Create invite' });
+	expect((await create.boundingBox())!.y).toBeGreaterThan((await page.getByLabel('Can save files').boundingBox())!.y);
 });

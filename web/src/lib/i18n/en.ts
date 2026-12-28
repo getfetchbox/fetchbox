@@ -293,7 +293,7 @@ export const en = {
 	formats: 'Formats',
 	found: (ch: unknown) => `found, ${sv(ch)}`,
 	found_took_none: (what: unknown) => `Found ${sv(what)}, took none:`,
-	friends_and_family_can_ask_for: (server: unknown) => `Friends and family can ask for movies and shows (and music); you approve, and they watch in ${sv(server)}.`,
+	friends_and_family_can_ask_for: (server: unknown) => `Friends and family can ask for movies and shows (and music); you approve, and they watch in ${sv(server)} or save the files to their device.`,
 	requests_need_a_media_server_where: 'Requests need a media server, where people watch what they asked for.',
 	connect_plex_jellyfin_or_emby: 'Connect Plex, Jellyfin or Emby',
 	jellyfin_is_free: ' (Jellyfin is free).',
@@ -2148,6 +2148,10 @@ export const en = {
 	saves_files_tag: 'Saves files',
 	no_server_they_save: 'No media server: people you invite save what they ask for to their own device. For watching on a server instead:',
 	no_server_needs_save: 'With no media server, they need Can save files to get what they ask for.',
+	friends_and_family_save: 'Friends and family can ask for movies and shows (and music); you approve, and they save the files to their device.',
+	add_or_invite_hint: 'Already share Plex with them? Add from Plex. Anyone else: Invite someone.',
+	saves_files_no_account: (server: unknown) => `Saves files (no ${sv(server)} account)`,
+	optional_to_watch: (server: unknown) => `Optional: they save files. Link them to watch in ${sv(server)} too.`,
 };
 
 /** Every language has every message, with the same parameters. */

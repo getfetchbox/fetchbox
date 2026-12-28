@@ -307,7 +307,7 @@ export const messages: Messages = {
 	formats: '形式',
 	found: (ch: unknown) => `見つかりました、${sv(ch)}`,
 	found_took_none: (what: unknown) => `${sv(what)} が見つかりましたが、どれも取得しませんでした：`,
-	friends_and_family_can_ask_for: (server: unknown) => `友人や家族が映画や番組（と音楽）をリクエストでき、あなたが承認すると ${sv(server)} で見られます。`,
+	friends_and_family_can_ask_for: (server: unknown) => `友人や家族が映画や番組（と音楽）をリクエストでき、あなたが承認すると ${sv(server)} で見るか、ファイルを自分のデバイスに保存できます。`,
 	requests_need_a_media_server_where: 'リクエストには、頼んだものを見るためのメディアサーバーが必要です。',
 	connect_plex_jellyfin_or_emby: 'Plex、Jellyfin、Emby に接続',
 	jellyfin_is_free: '（Jellyfin は無料）。',
@@ -2158,6 +2158,10 @@ export const messages: Messages = {
 	saves_files_tag: 'ファイルを保存',
 	no_server_they_save: 'メディアサーバーがありません：招待した人は、リクエストしたものを自分の端末に保存します。サーバーで見てもらうには：',
 	no_server_needs_save: 'メディアサーバーがないので、リクエストしたものを受け取るには「ファイルを保存できる」が必要です。',
+	friends_and_family_save: '友人や家族が映画や番組（と音楽）をリクエストでき、あなたが承認するとファイルを自分のデバイスに保存できます。',
+	add_or_invite_hint: 'すでに Plex を共有している人は「Plex から追加」、それ以外は「誰かを招待」。',
+	saves_files_no_account: (server: unknown) => `ファイルを保存（${sv(server)} アカウントなし）`,
+	optional_to_watch: (server: unknown) => `任意：ファイルを保存できます。連携すると ${sv(server)} でも見られます。`,
 };
 
 // ---- the server's text ----
