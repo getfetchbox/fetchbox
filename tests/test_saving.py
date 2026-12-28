@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import time
 import zipfile
 from collections.abc import Iterator
 from datetime import timedelta
@@ -19,6 +20,7 @@ from sqlalchemy import select
 from fetchbox.core.db import utcnow
 from fetchbox.modules.library.models import MediaFile, MediaFileItem
 from fetchbox.modules.media.models import Album, Title, WantedItem
+from fetchbox.modules.media_requests import saving
 from fetchbox.modules.media_requests.models import MediaRequest
 from fetchbox.modules.media_requests.saving import covers, merge, parse_range
 from fetchbox.modules.profiles.models import QualityProfile
@@ -75,6 +77,14 @@ async def _file(server: Running, title_id: str, data: bytes, rel: str) -> str:
         s.add(MediaFileItem(media_file_id=f.id, wanted_item_id=item))
         await s.commit()
         return f.id
+
+
+def _going(server: Running, user_id: str, title_id: str | None) -> dict[str, Any]:
+    """Someone saving one of the title's files right now (as a save under way says)."""
+    entry = {"user_id": user_id, "user": "x", "name": "x", "title_id": title_id,
+             "started_at": utcnow(), "seen": time.monotonic()}  # fmt: skip
+    server.app.state.saves._going.append(entry)
+    return entry
 
 
 async def _until(check: Any) -> None:
@@ -167,12 +177,12 @@ async def test_nothing_is_removed_while_its_being_saved(
     svc = server.app.state.requests
     await svc.tick()
     saves = server.app.state.saves
-    saves._titles[req["title_id"]] += 1  # (someone's saving it right now)
+    entry = _going(server, user["id"], req["title_id"])  # (someone's saving it right now)
     await _age(server, req["id"], expires_at=utcnow() - timedelta(minutes=1))
     await svc.tick()
     mine = (await bro.get("/requests/mine")).json()[0]
     assert mine["state"] == "approved"  # (looked at again in an hour)
-    saves._titles[req["title_id"]] -= 1
+    saves._going.remove(entry)
     await _age(server, req["id"], expires_at=utcnow() - timedelta(minutes=1))
     assert (await svc.tick())["removed"] == 1
 
@@ -187,16 +197,47 @@ async def test_two_saves_at_once_per_person(
     fid = await _file(server, req["title_id"], b"z" * 1000, "Dune (2021)/Dune (2021).mkv")
     link = (await bro.post("/requests/files/link", json={
         "title_id": req["title_id"], "target": "file", "id": fid})).json()  # fmt: skip
-    server.app.state.saves._running[user["id"]] = 2
+    _going(server, user["id"], None)
+    _going(server, user["id"], None)
     async with server.client("") as anyone:
         r = await anyone.get(HOST + link["url"])
         assert r.status_code == 429 and "already saving 2" in r.json()["detail"]
-    server.app.state.saves._running[user["id"]] = 0
+    server.app.state.saves._going[:] = []
 
 
-async def test_an_album_saves_as_one_zip(
-    c: httpx.AsyncClient, fakes: Fakes, server: Running
+async def test_a_save_that_cant_start_or_never_gets_going_doesnt_stick(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """A file gone since its link, or a save that never sent anything: neither keeps
+    counting (the person's two at once, the title "being saved")."""
+    await standard_hd(c)
+    bro, user = await _saver(server, c)
+    await c.patch(f"/users/{user['id']}", json={"auto_approve": True})
+    req = (await bro.post("/requests", json=_ask())).json()
+    rel = "Dune (2021)/Dune (2021).mkv"
+    fid = await _file(server, req["title_id"], b"z" * 1000, rel)
+    ask = {"title_id": req["title_id"], "target": "file", "id": fid}
+    saves = server.app.state.saves
+    link = (await bro.post("/requests/files/link", json=ask)).json()
+    dest = await server.app.state.storage.default_destination("movie")
+    (Path(dest.path) / rel).unlink()  # (gone since)
+    async with server.client("") as anyone:
+        for _ in range(3):
+            assert (await anyone.get(HOST + link["url"])).status_code == 404
+    assert saves.now == [] and not saves.busy(req["title_id"])
+    # a save started but never sent: counted for a while, then not
+    (Path(dest.path) / rel).write_bytes(b"z" * 1000)
+    row, who = await saves.by_token(link["url"].rsplit("/", 1)[1])
+    body = await saves.send_file(row, who, 0, 1000)  # (never read)
+    assert saves.busy(req["title_id"]) and len(saves.now) == 1
+    monkeypatch.setattr(saving, "STALE", 0.0)
+    await asyncio.sleep(0.01)
+    assert saves.now == [] and not saves.busy(req["title_id"])
+    del body
+
+
+async def _album(server: Running) -> tuple[str, Path]:
+    """An artist with one album of two tracks in the library; (its id, the folder)."""
     st = server.app.state
     dest = await st.storage.default_destination("music")
     async with st.fb.db.sessionmaker() as s:
@@ -223,6 +264,13 @@ async def test_an_album_saves_as_one_zip(
             s.add(MediaFileItem(media_file_id=f.id, wanted_item_id=w.id))
         await s.commit()
         title_id = t.id
+    return title_id, Path(dest.path) / "Someone/First"
+
+
+async def test_an_album_saves_as_one_zip(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    title_id, _ = await _album(server)
     bro, _ = await _saver(server, c)
     files = (await bro.get("/requests/files", params={"title_id": title_id})).json()
     assert [(f["target"], f["label"], f["size"]) for f in files] == [("album", "First", 10000)]
@@ -241,6 +289,24 @@ async def test_an_album_saves_as_one_zip(
         return bool(got[0]["saved_at"])
 
     await _until(saved)
+
+
+async def test_an_album_that_cant_be_zipped_ends_instead_of_hanging(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    title_id, folder = await _album(server)
+    bro, _ = await _saver(server, c)
+    files = (await bro.get("/requests/files", params={"title_id": title_id})).json()
+    link = (await bro.post("/requests/files/link", json={
+        "title_id": title_id, "target": "album", "id": files[0]["id"]})).json()  # fmt: skip
+    (folder / "02 Song 2.flac").unlink()  # (gone partway through)
+    async with server.client("") as anyone:
+        r = await asyncio.wait_for(anyone.get(HOST + link["url"]), timeout=20)
+    assert r.status_code == 200 and len(r.content) < 10000  # (cut short, not hung)
+    saves = server.app.state.saves
+    await _until(lambda: asyncio.sleep(0, result=saves.now == []))
+    got = (await bro.get("/requests/files", params={"title_id": title_id})).json()
+    assert got[0]["saved_at"] is None  # (not counted as saved)
 
 
 async def test_subtitles_beside_a_video_save_too(

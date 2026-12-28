@@ -6,7 +6,8 @@ from the library, for someone who watches on their own player instead of the med
 - A Save link is only that person's, and works for a day (a new one each time they press
   Save). It stops working at once when Can save files is turned off, or they're switched
   off.
-- A dropped download picks up where it left off (byte ranges); it counts as saved only
+- A dropped file picks up where it left off (byte ranges; an album's zip, made as it
+  goes out, starts again); it counts as saved only
   once every byte of it has gone out, over however many tries.
 - Two at once per person, so one person can't use up the whole upload.
 - Files are streamed from disk (never read whole into memory). On Windows they're opened
@@ -23,8 +24,8 @@ import queue
 import secrets
 import sys
 import threading
+import time
 import zipfile
-from collections import Counter
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -46,6 +47,9 @@ log = structlog.get_logger(__name__)
 LINK_TTL = timedelta(days=1)
 AT_ONCE = 2  # saves running at once, per person
 CHUNK = 1024 * 1024
+# a save that sent nothing for this long isn't counted any more (one that never got going,
+# say: the person's limit and the title's "being saved" never stay stuck)
+STALE = 10 * 60.0
 SUBTITLES = (".srt", ".ass", ".ssa", ".vtt", ".sub", ".idx", ".sup")
 
 
@@ -123,9 +127,7 @@ class SaveService:
     def __init__(self, db: Database, bus: EventBus) -> None:
         self.db = db
         self.bus = bus
-        self._running: Counter[str] = Counter()  # user id: saves going now
-        self._titles: Counter[str] = Counter()  # title id: saves of it going now
-        self.now: list[dict[str, Any]] = []  # who's saving what, right now
+        self._going: list[dict[str, Any]] = []  # saves under way, each with when it last sent
         self._tasks: set[asyncio.Task[Any]] = set()
         self.on_saved: Callable[[AppUser, str], Any] | None = None  # (user, title id)
 
@@ -355,27 +357,34 @@ class SaveService:
 
     # ---- sending -------------------------------------------------------------------------
 
+    def _live(self) -> list[dict[str, Any]]:
+        cut = time.monotonic() - STALE
+        self._going = [e for e in self._going if e["seen"] >= cut]
+        return self._going
+
+    @property
+    def now(self) -> list[dict[str, Any]]:
+        """Who's saving what, right now."""
+        return [{k: v for k, v in e.items() if k != "seen"} for e in self._live()]
+
     def busy(self, title_id: str | None) -> bool:
         """Someone is saving one of its files right now (it isn't removed meanwhile)."""
-        return bool(title_id) and self._titles[title_id or ""] > 0
+        return bool(title_id) and any(e["title_id"] == title_id for e in self._live())
 
     def _start(self, row: FileSave, user: AppUser) -> dict[str, Any]:
-        if self._running[user.id] >= AT_ONCE:
+        if sum(e["user_id"] == user.id for e in self._live()) >= AT_ONCE:
             raise ProblemError(429, "Too Many Requests", f"You're already saving {AT_ONCE} "
                                "files: wait for one to finish", slug="saving-already",
                                headers={"Retry-After": "60"})  # fmt: skip
-        self._running[user.id] += 1
-        self._titles[row.title_id or ""] += 1
         entry = {"user_id": user.id, "user": user.display_name or user.username,
-                 "name": row.name, "title_id": row.title_id, "started_at": utcnow()}  # fmt: skip
-        self.now.append(entry)
+                 "name": row.name, "title_id": row.title_id, "started_at": utcnow(),
+                 "seen": time.monotonic()}  # fmt: skip
+        self._going.append(entry)
         return entry
 
-    def _stop(self, row: FileSave, user: AppUser, entry: dict[str, Any]) -> None:
-        self._running[user.id] -= 1
-        self._titles[row.title_id or ""] -= 1
+    def _stop(self, entry: dict[str, Any]) -> None:
         with contextlib.suppress(ValueError):
-            self.now.remove(entry)
+            self._going.remove(entry)
 
     def _later(self, coro: Any) -> None:
         task = asyncio.get_running_loop().create_task(coro)
@@ -424,8 +433,12 @@ class SaveService:
     ) -> AsyncIterator[bytes]:
         """Bytes [start, end) of the file, then what went out recorded."""
         path = await self.open(row)
-        entry = self._start(row, user)
-        fh = await asyncio.to_thread(open_shared, path)
+        fh = await asyncio.to_thread(open_shared, path)  # (before it counts: it may fail)
+        try:
+            entry = self._start(row, user)
+        except ProblemError:
+            fh.close()
+            raise
 
         async def gen() -> AsyncIterator[bytes]:
             sent = 0
@@ -437,11 +450,12 @@ class SaveService:
                     if not chunk:
                         break
                     yield chunk
+                    entry["seen"] = time.monotonic()
                     sent += len(chunk)
                     left -= len(chunk)
             finally:
                 fh.close()
-                self._stop(row, user, entry)
+                self._stop(entry)
                 self._later(self._record(row.id, user, start, start + sent))
 
         return gen()
@@ -457,6 +471,8 @@ class SaveService:
 
         class Pipe:
             def write(self, b: bytes) -> int:
+                if not b:  # (zipfile writes nothing sometimes; b"" means "ended" here)
+                    return 0
                 while not stop.is_set():
                     try:
                         q.put(bytes(b), timeout=0.5)
@@ -479,29 +495,35 @@ class SaveService:
             except Exception as exc:
                 if not stop.is_set():
                     log.warning("saving.zip_failed", album=row.name, error=str(exc))
-                with contextlib.suppress(queue.Full):
-                    q.put_nowait(b"")  # (wakes the reader; it then sees the end)
-                stop.set()
+                stop.set()  # (the reader sees it ended: it stops waiting)
 
         worker = threading.Thread(target=make, daemon=True)
 
+        def take() -> bytes | None:
+            """The zip's next piece; b"" once it stopped without finishing."""
+            while True:
+                try:
+                    return q.get(timeout=0.5)
+                except queue.Empty:
+                    if stop.is_set() or not worker.is_alive():
+                        return b""
+
         async def gen() -> AsyncIterator[bytes]:
             finished = False
-            sent = 0
             worker.start()
             try:
                 while True:
-                    chunk = await asyncio.to_thread(q.get)
+                    chunk = await asyncio.to_thread(take)
                     if chunk is None:
                         finished = True
                         break
-                    if not chunk and stop.is_set():
+                    if not chunk:
                         break
-                    sent += len(chunk)
                     yield chunk
+                    entry["seen"] = time.monotonic()
             finally:
                 stop.set()
-                self._stop(row, user, entry)
+                self._stop(entry)
                 self._later(self._record(row.id, user, 0, 0, whole=finished))
 
         return gen()

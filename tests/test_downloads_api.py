@@ -289,7 +289,8 @@ async def test_stalls_requeue_then_fail(
     await svc.poll()
     failed = (await c.get(f"/downloads/{d['id']}")).json()
     assert failed["status"] == "failed" and "stalled 2 times" in failed["error"]
-    assert await _wanted_state(c, g["movie"]["id"]) == "missing"
+    # wanted again (already being looked for again, when the search loop got to it first)
+    assert await _wanted_state(c, g["movie"]["id"]) in ("missing", "searching")
     assert [b["info_hash"] for b in (await c.get("/blocklist")).json()] == [t.info_hash]
 
 

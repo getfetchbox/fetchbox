@@ -321,7 +321,18 @@ async def test_gate_a_song_downloads_alone(
         try:
             await until(imported, within=60)
         except Exception as exc:  # (what it was doing, to tell why: it happens rarely)
+            from sqlalchemy import select
+
+            from fetchbox.modules.downloads.models import Download
+
+            async with server.app.state.fb.db.sessionmaker() as s:
+                imports = [(d.import_status, d.import_error, d.import_attempts,
+                            str(d.import_retry_at)) for d in (await s.execute(
+                                select(Download))).scalars()]  # fmt: skip
+            jobs = (await c.get("/jobs", params={"limit": 20})).json()
             seen = {
+                "imports": imports,  # (why it wasn't imported: its import's own state)
+                "jobs": jobs,
                 "downloads": (await c.get("/downloads")).json(),
                 "history": (await c.get(f"/titles/{artist['id']}/history")).json(),
             }

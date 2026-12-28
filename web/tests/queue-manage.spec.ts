@@ -201,3 +201,17 @@ for (const width of [1280, 360]) {
 		});
 	});
 }
+
+test.describe('a download on a phone', () => {
+	test.use({ viewport: { width: 360, height: 900 } });
+	test("its buttons stay together, and no line of its numbers starts with a dot", async ({ page }) => {
+		await open(page);
+		const card = page.locator('.card.item', { hasText: 'Fringe.2008.S03' });
+		const pause = await card.getByRole('button', { name: 'Pause', exact: true }).boundingBox();
+		const more = await card.getByRole('button', { name: 'More actions' }).boundingBox();
+		expect(Math.abs(pause!.y - more!.y)).toBeLessThan(4); // (the menu isn't on a line by itself)
+		const stats = card.locator('div.row.dots');
+		await expect(stats).toContainText('4 seeds, 4 peers');
+		for (const t of await stats.locator('span').allTextContents()) expect(t.trim().startsWith('·')).toBe(false);
+	});
+});
