@@ -305,7 +305,7 @@ export const messages: Messages = {
 	formats: 'Форматы',
 	found: (ch: unknown) => `найдено, ${sv(ch)}`,
 	found_took_none: (what: unknown) => `Найдено: ${sv(what)}, ничего не взято:`,
-	friends_and_family_can_ask_for: (server: unknown) => `Друзья и семья могут просить фильмы и сериалы (и музыку); вы одобряете, а они смотрят в ${sv(server)}.`,
+	friends_and_family_can_ask_for: (server: unknown) => `Друзья и семья могут просить фильмы и сериалы (и музыку); вы одобряете, а они смотрят в ${sv(server)} или сохраняют файлы на своё устройство.`,
 	requests_need_a_media_server_where: 'Для запросов нужен медиасервер, где люди смотрят то, что попросили.',
 	connect_plex_jellyfin_or_emby: 'Подключите Plex, Jellyfin или Emby',
 	jellyfin_is_free: ' (Jellyfin бесплатный).',
@@ -2156,6 +2156,10 @@ export const messages: Messages = {
 	saves_files_tag: 'Сохраняет файлы',
 	no_server_they_save: 'Нет медиасервера: приглашённые сохраняют запрошенное на своё устройство. Чтобы смотреть на сервере:',
 	no_server_needs_save: 'Без медиасервера им нужно «Может сохранять файлы», чтобы получить запрошенное.',
+	friends_and_family_save: 'Друзья и семья могут просить фильмы и сериалы (и музыку); вы одобряете, а они сохраняют файлы на своё устройство.',
+	add_or_invite_hint: 'Уже делитесь с ними Plex? «Добавить из Plex». Остальных: «Пригласить».',
+	saves_files_no_account: (server: unknown) => `Сохраняет файлы (без аккаунта ${sv(server)})`,
+	optional_to_watch: (server: unknown) => `Необязательно: они сохраняют файлы. Свяжите, чтобы смотреть и в ${sv(server)}.`,
 };
 
 // ---- the server's text ----
