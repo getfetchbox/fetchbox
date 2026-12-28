@@ -134,6 +134,7 @@
 	const noWay = $derived(role === 'requester' && noServer && !canSave);
 	const saveOnly = $derived(role === 'requester' && !noServer && pick === 'none'); // (saving is how they get things)
 	const emailNeeded = $derived(inviting && isPlex); // (Plex emails its invite)
+	const askEmail = $derived(emailNeeded || !!opts?.email); // (else nothing would use it)
 
 	async function add(e: SubmitEvent) {
 		e.preventDefault();
@@ -146,7 +147,7 @@
 			const u = await post<S['UserCreated']>('/users', {
 				name: name.trim(),
 				role,
-				email: email.trim() || null,
+				email: (askEmail && email.trim()) || null,
 				media_user: who,
 				new_account: inviting,
 				can_save: role === 'admin' || saveOnly || canSave
@@ -427,9 +428,11 @@
 					</select>
 				</label>
 			{/if}
-			<label class="grow">{tx.email}
-				<input type="email" bind:value={email} required={emailNeeded} placeholder={emailNeeded ? tx.plex_sends_invite_here : tx.optional_to_email_the_link} maxlength="320" />
-			</label>
+			{#if askEmail}
+				<label class="grow">{tx.email}
+					<input type="email" bind:value={email} required={emailNeeded} placeholder={emailNeeded ? tx.plex_sends_invite_here : tx.optional_to_email_the_link} maxlength="320" />
+				</label>
+			{/if}
 			{#if role === 'requester'}
 				<div class="full save-choice">
 					{#if !saveOnly}<label class="switch"><input type="checkbox" bind:checked={canSave} /> {tx.can_save_files}</label>{/if}

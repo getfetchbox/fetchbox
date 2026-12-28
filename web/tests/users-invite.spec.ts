@@ -157,3 +157,22 @@ test('the page: what it says, which button to use, Create invite last, the sign-
 	const create = page.getByRole('button', { name: 'Create invite' });
 	expect((await create.boundingBox())!.y).toBeGreaterThan((await page.getByLabel('Can save files').boundingBox())!.y);
 });
+
+test('the invite asks for an email only when something will use it', async ({ page }) => {
+	await users(page, { server: 'Plex', plex_pass: true }); // (email not set up)
+	await page.getByRole('button', { name: 'Invite someone' }).click();
+	await expect(page.getByPlaceholder('Plex emails it here')).toBeVisible(); // (Plex sends its invite there)
+	await page.getByLabel('Their Plex account').selectOption('none');
+	await expect(page.getByLabel('Email', { exact: true })).toHaveCount(0);
+});
+
+test('with email set up, the invite can take an email to send the link to', async ({ page }) => {
+	const posted = await users(page, { server: 'Plex', plex_pass: true, email: true });
+	await page.getByRole('button', { name: 'Invite someone' }).click();
+	await page.getByPlaceholder('Sam', { exact: true }).fill('Bro');
+	await page.getByLabel('Their Plex account').selectOption('none');
+	await page.getByPlaceholder('Optional: to email the link').fill('bro@example.com');
+	await page.getByRole('button', { name: 'Create invite' }).click();
+	expect(posted).toMatchObject([{ name: 'Bro', email: 'bro@example.com', can_save: true }]);
+	await expect(page.getByRole('button', { name: 'Send by email' })).toBeVisible();
+});
