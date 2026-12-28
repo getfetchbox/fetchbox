@@ -41,6 +41,7 @@ MESSAGES: dict[str, str] = {
     "system.started": "Fetchbox {version} started",
     "system.stopping": "Fetchbox is shutting down",
     "system.health_changed": "Overall health is now {status}",
+    "system.update_available": "Fetchbox {version} is out",
     "auth.key_created": "API key '{name}' ({prefix}) created",
     "auth.key_rotated": "API key '{name}' rotated (new prefix {prefix})",
     "auth.key_revoked": "API key '{name}' ({prefix}) revoked",

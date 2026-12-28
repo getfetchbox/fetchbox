@@ -429,6 +429,7 @@ class Updates:
         self.busy = ""
         self.error = ""
         self._checked = 0.0
+        self.notes: list[dict[str, Any]] = []  # notifications to "This computer", to show
 
     @property
     def label(self) -> str:
@@ -461,7 +462,11 @@ class Updates:
         if not self.sup.healthy or self.busy:
             return False
         r = self.sup.call("POST", "/system/tray/requests")
-        if r is None or r.status_code != 200 or not r.json().get("install"):
+        if r is None or r.status_code != 200:
+            return False
+        asked = r.json()
+        self.notes.extend(asked.get("notifications") or [])
+        if not asked.get("install"):
             return False
         self.maybe_check(force=True)  # the installer for this computer, fresh
         return bool(self.files)
@@ -495,6 +500,34 @@ class Updates:
         # installer ends what's left). A tray that doesn't quit when told would leave
         # Fetchbox stopped and not updated, so it's ended here; the server already stopped.
         threading.Timer(QUIT_GRACE, os._exit, args=(0,)).start()
+
+
+def note_text(notes: list[dict[str, Any]]) -> tuple[str, str]:
+    """(title, message) for the system's pop-up: one at a time shows, so several that
+    came together are put in one. Kept within Windows' limits (64 and 256 characters)."""
+    if len(notes) == 1:
+        title, body = str(notes[0].get("title") or "Fetchbox"), str(notes[0].get("body") or "")
+    else:
+        title, body = (
+            f"Fetchbox: {len(notes)} notifications",
+            "\n".join(str(n.get("title") or "") for n in notes),
+        )
+    return title[:63], (body or title)[:255]
+
+
+def show_notes(icon: Any, updates: Updates) -> None:
+    notes, updates.notes = updates.notes, []
+    if not notes:
+        return
+    if any(n.get("event") == "system.update_available" for n in notes):
+        updates.maybe_check(force=True)  # (the menu offers Install at once)
+    if not getattr(icon, "HAS_NOTIFICATION", False):
+        return
+    title, body = note_text(notes)
+    try:
+        icon.notify(body, title)
+    except Exception as exc:  # (a pop-up that can't show never stops the tray)
+        print(f"notification not shown: {exc}", file=sys.stderr)
 
 
 QUIT_GRACE = 10.0  # seconds for the tray to quit by itself after starting an update
@@ -618,6 +651,7 @@ def run(settings: Settings) -> int:
             updates.maybe_check()
             if updates.asked():
                 install_update(icon)
+            show_notes(icon, updates)
             if sup.healthy and not opened:  # on start: open the UI once it answers
                 opened = True
                 open_ui()

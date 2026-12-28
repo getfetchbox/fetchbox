@@ -1346,6 +1346,7 @@ export const messages: Messages = {
 	discord_help: 'Discord で：チャンネル設定 › 連携サービス › ウェブフック › 新しいウェブフック › ウェブフック URL をコピー。',
 	email_label: 'メール',
 	email_help: 'Gmail：サーバー smtp.gmail.com、ポート 587、ユーザー名は Gmail アドレス、パスワードは通常のものではなくアプリパスワード（Google アカウント › セキュリティ › 2 段階認証プロセス › アプリパスワード）。',
+	desktop_help: 'このコンピューターに、時計の横の Fetchbox アイコンから表示されます（デスクトップアプリ）。',
 	webhook_help: 'Fetchbox はこのアドレスに JSON（event、title、body、level、data）を POST します：Home Assistant、n8n、ntfy のブリッジなど。',
 	stop_sending_confirm: (name: unknown) => `${name} への通知の送信をやめますか？`,
 	sending_ellipsis: '送信中…',
@@ -2287,6 +2288,7 @@ export const server: [string, string][] = [
 	['An indexer is failing', 'インデクサーが失敗しているとき'],
 	["A media server couldn't rescan", 'メディアサーバーが再スキャンできなかったとき'],
 	["Fetchbox's health changed", 'Fetchbox の状態が変わったとき'],
+	['A new Fetchbox version is out', 'Fetchbox の新しいバージョンが出たとき'],
 
 	// ---- naming (Settings > Library) ----
 	['Folders carry the TMDB/TVDB id so the server always matches the right title; quality in the file name', 'フォルダに TMDB/TVDB の ID を付けるので、サーバーが常に正しいタイトルと照合できます。ファイル名に品質を入れます'],
@@ -2341,6 +2343,7 @@ export const server: [string, string][] = [
 // English is MESSAGES in fetchbox/modules/system/activity.py).
 export const activity: Record<string, string> = {
 	'system.started': 'Fetchbox {version} を起動しました',
+	'system.update_available': 'Fetchbox {version} が出ました',
 	'system.stopping': 'Fetchbox を終了しています',
 	'system.health_changed': '全体の状態が {status} になりました',
 	'auth.key_created': "API キー「{name}」（{prefix}）を作成しました",

@@ -8,6 +8,7 @@
 	type Target = S['TargetOut'];
 	let targets = $state<Target[]>([]);
 	let events = $state<S['EventKindOut'][]>([]);
+	let kinds = $state<string[]>(['discord', 'email', 'webhook']); // (the server's: This computer only in the desktop app)
 	let results = $state<Record<string, S['TestResult']>>({});
 	let editing = $state<string | null>(null); // a target id, or 'new'
 	const blank = () => ({
@@ -48,6 +49,16 @@
 				return tx.email_help;
 			}
 		},
+		desktop: {
+			get label() {
+				return tx.this_computer;
+			},
+			field: '',
+			placeholder: '',
+			get help() {
+				return tx.desktop_help;
+			}
+		},
 		webhook: {
 			label: 'Webhook',
 			field: 'url',
@@ -60,10 +71,13 @@
 
 	async function load() {
 		try {
-			[targets, events] = await Promise.all([
+			let k: unknown;
+			[targets, events, k] = await Promise.all([
 				get<Target[]>('/notifications/targets'),
-				get<S['EventKindOut'][]>('/notifications/events')
+				get<S['EventKindOut'][]>('/notifications/events'),
+				get<string[]>('/notifications/kinds').catch(() => null)
 			]);
+			if (Array.isArray(k)) kinds = k;
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : String(e);
 		}
@@ -116,7 +130,9 @@
 		act('save', async () => {
 			const orNull = (x: string) => x.trim() || null;
 			const settings: Record<string, string | number | null> =
-				draft.kind === 'email'
+				draft.kind === 'desktop'
+					? {}
+					: draft.kind === 'email'
 					? {
 							host: draft.host.trim(),
 							port: Number(draft.port) || 587,
@@ -195,7 +211,7 @@
 	<form class="stack" onsubmit={save}>
 		{#if editing === 'new'}
 			<div class="row seg" role="radiogroup" aria-label={tx.kind}>
-				{#each Object.entries(KINDS) as [k, v] (k)}
+				{#each Object.entries(KINDS).filter(([k]) => kinds.includes(k)) as [k, v] (k)}
 					<button type="button" role="radio" aria-checked={draft.kind === k} class:on={draft.kind === k}
 						onclick={() => ((draft.kind = k), (draft.name = v.label))}>{v.label}</button>
 				{/each}
@@ -221,6 +237,8 @@
 			<label>{tx.from} <span class="muted small">{tx.optional_the_user_name_when_empty}</span>
 				<input bind:value={draft.sender} placeholder={tx.fetchbox_example_com} autocomplete="off" spellcheck="false" />
 			</label>
+		{:else if draft.kind === 'desktop'}
+			<label>{tx.name} <input bind:value={draft.name} required /></label>
 		{:else}
 			<div class="row">
 				<label class="grow">{tx.name} <input bind:value={draft.name} required /></label>

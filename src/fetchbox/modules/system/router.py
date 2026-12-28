@@ -634,8 +634,17 @@ async def tray_updating(body: TrayUpdatingIn, request: Request, p: CurrentPrinci
     return Response(status_code=204)
 
 
+class TrayNote(BaseModel):
+    event: str
+    title: str
+    body: str = ""
+
+
 class TrayRequestsOut(BaseModel):
     install: str | None = Field(description="A version to install now")
+    notifications: list[TrayNote] = Field(
+        default=[], description='To show on this computer (notifications to "This computer")'
+    )
 
 
 @router.post("/tray/requests", response_model=TrayRequestsOut, dependencies=_write)
@@ -643,6 +652,8 @@ async def tray_requests(request: Request, p: CurrentPrincipal) -> TrayRequestsOu
     """For the desktop tray (polled): what the web UI asked it to do. Taken once."""
     if p.id != "tray":
         raise ProblemError(403, "Forbidden", "only the desktop tray asks this", slug="forbidden")
+    from fetchbox.providers.notifiers import desktop
+
     asked = getattr(request.app.state, "install_requested", None)
     request.app.state.install_requested = None
-    return TrayRequestsOut(install=asked)
+    return TrayRequestsOut(install=asked, notifications=[TrayNote(**n) for n in desktop.take()])

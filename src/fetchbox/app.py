@@ -347,6 +347,7 @@ def create_app(
         notifications = NotificationsService(db, bus, box, provider_registry)
         notifications.public_only = lambda: config.current.network.block_private_webhooks
         app.state.notifications = notifications
+        await notifications.desktop_once(settings.data_dir)  # (the desktop app: new versions)
         app.state.integrations = integrations
 
         # (a title an older Plex agent matched, an IMDb or TVDB id only: its TMDB id)

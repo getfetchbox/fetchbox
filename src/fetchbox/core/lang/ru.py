@@ -150,6 +150,11 @@ EVENTS: dict[str, Callable[[dict[str, Any]], tuple[str, str]]] = {
     "media_server.refresh_failed": lambda d: (
         f"{d.get('name', '')} не удалось пересканировать", d.get("error") or ""
     ),
+    "system.update_available": lambda d: (
+        f"Вышел Fetchbox {d.get('version', '')}",
+        "Установите его из значка Fetchbox у часов или в «Настройки > Этот компьютер»."
+        if d.get("tray") else f"Что нового: {d.get('url') or ''}",
+    ),
     "system.health_changed": lambda d: (
         f"Состояние Fetchbox: {_HEALTH.get(d.get('status', ''), d.get('status', ''))}",
         "Подробности: «Настройки > Этот компьютер»",
