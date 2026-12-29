@@ -17,6 +17,8 @@ import httpx
 
 API = "https://api.deezer.com"
 TIMEOUT = httpx.Timeout(15.0, connect=8.0)
+SONG_POOL = 50  # songs asked for: a song's studio album is often only further down
+SONG_ALBUMS = 8  # albums of the songs called what was searched for, at most
 
 
 class DeezerError(Exception):
@@ -74,6 +76,13 @@ class Artist:
 _VERSION = re.compile(
     r"\s*[\(\[][^)\]]*(remaster|deluxe|edition|expanded|anniversary|bonus)[^)\]]*[\)\]]",
     re.I,
+)
+
+
+# a song's other takes, by its version ("Tomb Raider Mix / Remastered 2024", "Live From
+# Milan"): not the song as released (a remaster alone is)
+_OTHER_TAKE = re.compile(
+    r"\b(live|mix|remix|acoustic|demo|karaoke|instrumental|session|cover)\b", re.I
 )
 
 
@@ -188,18 +197,24 @@ class Deezer:
         return [x for x in rows or [] if isinstance(x, dict)]
 
     async def search(
-        self, query: str, *, songs: int = 8, records: int = 8, artists: int = 6
+        self, query: str, *, songs: int = 8, records: int = 12, artists: int = 6
     ) -> tuple[list[Song], list[Record], list[Artist]]:
         """Songs, albums (and singles, EPs) and artists for ``query``, most popular first;
-        one of each (a remaster, a deluxe edition: the same song or album) kept."""
+        one of each (a remaster, a deluxe edition: the same song or album) kept. Albums: the
+        ones a song called ``query`` is on, the most played song's first (its studio copies':
+        "elevation" finds U2's All That You Can't Leave Behind, which Deezer's album search,
+        by album title, never does), then those called ``query``, then the rest."""
         t, a, r = await asyncio.gather(
-            self._search("track", query, songs * 3),
-            self._search("album", query, records * 2),
+            self._search("track", query, max(songs * 3, SONG_POOL)),
+            self._search("album", query, 16),
             self._search("artist", query, artists),
         )
         out_songs = _songs(t, songs)
-        out_records: list[Record] = []
+        named: list[Record] = []  # (called what was searched for)
+        rest: list[Record] = []
+        found: dict[str, Record] = {}  # (the album search's, by artist and title)
         seen: set[str] = set()
+        q = _key(query)
         for x in a:
             artist = str((x.get("artist") or {}).get("name") or "")
             title = plain(str(x.get("title") or ""))
@@ -207,12 +222,56 @@ class Deezer:
             if not artist or not title or k in seen:
                 continue
             seen.add(k)
-            out_records.append(Record(title=title, artist=artist,
-                                      kind=str(x.get("record_type") or "album"),
-                                      tracks=x.get("nb_tracks"),
-                                      cover=_picture(x, "cover_medium")))  # fmt: skip
-            if len(out_records) >= records:
-                break
+            rec = Record(title=title, artist=artist, kind=str(x.get("record_type") or "album"),
+                         tracks=x.get("nb_tracks"), cover=_picture(x, "cover_medium"))  # fmt: skip
+            (named if _key(title) == q else rest).append(rec)
+            found[k] = rec
+        # the albums a song called it is on: each song's together (U2's Elevation: U218
+        # Singles and All That You Can't Leave Behind), the most played song's first (the
+        # original's, ahead of its covers: Queen's A Night at the Opera for "bohemian
+        # rhapsody", not a dozen cover singles)
+        by_song: dict[str, list[Record]] = {}
+        played: dict[str, int] = {}
+        for x in t:
+            artist = str((x.get("artist") or {}).get("name") or "")
+            title = plain(str(x.get("title_short") or x.get("title") or ""))
+            version = str(x.get("title_version") or "")
+            album = x.get("album") or {}
+            name = plain(str(album.get("title") or ""))
+            # the song as released (a remaster too), not a live take, a mix, a karaoke one
+            # (its subtitle aside: "Running Up That Hill (A Deal With God)" for "running up
+            # that hill")
+            bare = re.sub(r"\s*[\(\[][^)\]]*[\)\]]", "", title).strip()
+            if (
+                not artist
+                or not name
+                or _OTHER_TAKE.search(version)
+                or q not in (_key(title), _key(bare))
+            ):
+                continue
+            k = _key(artist, name)
+            group = by_song.setdefault(_key(artist), [])
+            # (the album search found it too: its own record, kind and all, moved up here)
+            if k in found:
+                if found[k] not in group:
+                    group.append(found[k])
+            elif k not in seen:  # (another copy's album: once)
+                seen.add(k)
+                # (a song's track says nothing of its album's kind: one called the song is
+                # its single)
+                kind = "single" if _key(name) == q else "album"
+                group.append(Record(title=name, artist=artist, kind=kind, tracks=None,
+                                    cover=_picture(album, "cover_medium")))  # fmt: skip
+            rank = x.get("rank")
+            if isinstance(rank, int):
+                played[_key(artist)] = played.get(_key(artist), 0) + rank
+        # (how much it's played on all the albums it's on: a known song is on several and
+        # played on each, Queen's, Blur's, U2's, ahead of a cover played once, or a cover
+        # band's on many compilations played little; each song's three albums at most)
+        order = sorted(by_song, key=lambda a: -played.get(a, 0))
+        on = [x for a in order for x in by_song[a][:3]][:SONG_ALBUMS]
+        ons = {id(x) for x in on}
+        out_records = (on + [x for x in named + rest if id(x) not in ons])[:records]
         return out_songs, out_records, [_artist(x) for x in r if x.get("name")]
 
     async def top_songs(self, artist: int, limit: int = 20) -> list[Song]:

@@ -92,7 +92,10 @@ async def test_deezer_search_one_of_each_and_no_live_takes() -> None:
     # the 2012 remaster and the Special Edition's copy: the same song, listed once; the
     # Wembley live take: not the song as released
     assert sum(1 for s in songs if s.artist == "Blur") == 1
-    assert records[0].kind == "single" and artists[0].name == "Blur" and artists[0].picture
+    # the albums Song 2 is on first (Blur's), then those called it (singles)
+    assert [(r.title, r.artist) for r in records[:2]] == [("Blur: The Best Of", "Blur"),
+                                                          ("Blur", "Blur")]  # fmt: skip
+    assert records[2].kind == "single" and artists[0].name == "Blur" and artists[0].picture
 
 
 async def test_a_song_comes_from_its_single_else_its_album() -> None:
@@ -355,3 +358,94 @@ async def test_gate_a_song_downloads_alone(
     hist = (await c.get(f"/titles/{artist['id']}/history")).json()["items"]
     assert next(h for h in hist if h["type"] == "imported")["data"]["tracks"] == 1
     assert await music.have(ARTIST, DUMMY, None) is None  # (not the whole album)
+
+
+async def test_search_lists_the_albums_a_song_is_on() -> None:
+    """Deezer's album search goes by album title: "elevation" finds albums called that, never
+    U2's All That You Can't Leave Behind. The songs called it bring the albums they're on
+    (a remaster too, never a live take or a mix), the best-known song's first (the most
+    played on all the albums it's on), ahead of albums called it; at most 12."""
+
+    def track(artist: str, album: str, rank: int, version: str = "") -> dict[str, Any]:
+        return {"title": "Elevation", "title_short": "Elevation", "title_version": version,
+                "rank": rank, "artist": {"name": artist}, "album": {"title": album}}  # fmt: skip
+
+    tracks = [
+        # (a single called the song, on one album: played more than any one of U2's copies,
+        # less than all of them)
+        track("Somebody", "Elevation", 400_000),
+        track("U2", "U218 Singles (Deluxe Version)", 302_319),
+        track("U2", "Elevation (Remastered 2024)", 303_951, "(Tomb Raider Mix / Remastered 2024)"),
+        track("U2", "U218 Singles (Deluxe Version)", 337_864, "(2005 Live From Milan)"),
+        track("U2", "All That You Can’t Leave Behind (20th Anniversary Edition)", 153_204),
+        track("U2", "All That You Can't Leave Behind", 77_365),
+    ]
+    named = [{"title": "ELEVATION", "artist": {"name": "The Black Eyed Peas"},
+              "record_type": "album", "nb_tracks": 12}]  # fmt: skip
+    others = [{"title": f"Other {i}", "artist": {"name": f"Band {i}"}, "record_type": "album"}
+              for i in range(20)]  # fmt: skip
+
+    def handle(req: httpx.Request) -> httpx.Response:
+        what = req.url.path.rsplit("/", 1)[-1]
+        if what == "track":
+            assert req.url.params["limit"] == "50"  # (a song's studio album: often further down)
+            return httpx.Response(200, json={"data": tracks})
+        if what == "album":
+            return httpx.Response(200, json={"data": named + others})
+        return httpx.Response(200, json={"data": []})
+
+    dz = Deezer(transport=httpx.MockTransport(handle))
+    _, records, _ = await dz.search("elevation")
+    await dz.aclose()
+    got = [(r.title, r.artist, r.kind) for r in records]
+    assert got[:4] == [
+        ("U218 Singles", "U2", "album"),
+        ("All That You Can’t Leave Behind", "U2", "album"),  # (its two editions: one)
+        ("Elevation", "Somebody", "single"),
+        ("ELEVATION", "The Black Eyed Peas", "album"),
+    ], got
+    assert len(records) == 12
+    assert not any(r.title.startswith("Elevation (") for r in records)  # (the remix single)
+
+
+async def test_search_moves_up_the_album_both_searches_found_and_reads_past_a_subtitle() -> None:
+    """An album Deezer's album search found too (Coldplay's Viva La Vida or Death and All
+    His Friends, for "viva la vida") moves up with its song, its own kind kept; a song
+    with a subtitle ("Running Up That Hill (A Deal With God)") is still the song; a single
+    or radio version is the song too, a live one isn't."""
+    VIVA = "Viva La Vida or Death and All His Friends"
+    tracks = [
+        {"title_short": "Viva La Vida", "title_version": "", "rank": 951_268,
+         "artist": {"name": "Coldplay"}, "album": {"title": VIVA}},
+        {"title_short": "Viva La Vida", "title_version": "(Live)", "rank": 519_972,
+         "artist": {"name": "Coldplay"}, "album": {"title": "Live 2012"}},
+        {"title_short": "Viva La Vida", "title_version": "(Single Version)", "rank": 100_000,
+         "artist": {"name": "Coldplay"}, "album": {"title": "Viva La Vida"}},
+    ]  # fmt: skip
+    hill = [{"title_short": "Running Up That Hill (A Deal With God)", "title_version": "",
+             "rank": 900_000, "artist": {"name": "Kate Bush"},
+             "album": {"title": "Hounds Of Love"}}]  # fmt: skip
+    albums = [{"title": f"Cover {i}", "artist": {"name": f"Band {i}"}, "record_type": "single"}
+              for i in range(10)] + [{"title": "Viva La Vida or Death and All His Friends",
+                                      "artist": {"name": "Coldplay"}, "record_type": "album",
+                                      "nb_tracks": 10}]  # fmt: skip
+
+    def handle(req: httpx.Request) -> httpx.Response:
+        what = req.url.path.rsplit("/", 1)[-1]
+        q = req.url.params["q"]
+        if what == "track":
+            return httpx.Response(200, json={"data": tracks if q == "viva la vida" else hill})
+        if what == "album":
+            return httpx.Response(200, json={"data": albums if q == "viva la vida" else []})
+        return httpx.Response(200, json={"data": []})
+
+    dz = Deezer(transport=httpx.MockTransport(handle))
+    _, viva, _ = await dz.search("viva la vida")
+    _, kate, _ = await dz.search("running up that hill")
+    await dz.aclose()
+    assert [(r.title, r.kind, r.tracks) for r in viva[:2]] == [
+        ("Viva La Vida or Death and All His Friends", "album", 10),  # (the album search's own)
+        ("Viva La Vida", "single", None),  # (its single version: the song)
+    ]
+    assert not any(r.title == "Live 2012" for r in viva)
+    assert [(r.title, r.artist) for r in kate] == [("Hounds Of Love", "Kate Bush")]
