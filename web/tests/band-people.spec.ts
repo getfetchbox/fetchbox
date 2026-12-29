@@ -216,3 +216,29 @@ test("Add's dialog: the members, not who they worked with (Add's own look-ups fi
 	await page.waitForTimeout(400);
 	expect(asked.length).toBe(1);
 });
+
+test('back to the tab: the page reads its title again, but the members and who they worked with stay as they are', async ({ page }) => {
+	const asked = { members: 0, worked: 0 };
+	await serve(page, {
+		...titlePage('t-band', BAND, 'Radiohead'),
+		'music/members': () => (asked.members++, { kind: 'members', people: [who(THOM, 'Thom Yorke')] }),
+		[`trending/explore/artist/${BAND}/worked-with`]: () => (asked.worked++, { people: [] }),
+		'music/artist-photo': { photo: null }
+	});
+	const titleReads: string[] = [];
+	page.on('request', (r) => r.url().endsWith('/titles/t-band') && titleReads.push(r.url()));
+	await page.goto('/title/t-band');
+	await expect(faces(page)).toHaveCount(1);
+	await expect.poll(() => asked.worked).toBe(1);
+	const reads = titleReads.length;
+	await page.evaluate(() => {
+		for (const s of ['hidden', 'visible']) {
+			Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => s });
+			document.dispatchEvent(new Event('visibilitychange'));
+		}
+	});
+	await expect.poll(() => titleReads.length).toBeGreaterThan(reads);
+	await page.waitForTimeout(1000);
+	expect(asked).toEqual({ members: 1, worked: 1 });
+	await expect(faces(page)).toHaveCount(1);
+});

@@ -17,8 +17,12 @@
 	let withThem = $state<S['WorkedWithOut'] | null>(null);
 	let photos = $state<Record<string, string>>({});
 	let selfPerson = $state<number | null>(null); // (a solo artist on TMDB: their person page)
+	// (the id itself, not the page's title it's read from: the page reads its title again,
+	// when you come back to the tab or something of it changes, and the same artist's row
+	// stays as it is rather than blanking and asking MusicBrainz again)
+	const artist = $derived(mbid);
 	$effect(() => {
-		const id = mbid;
+		const id = artist;
 		got = null;
 		withThem = null;
 		photos = {};
@@ -75,7 +79,7 @@
 	}
 	// who they've made music with: not the ones in the row above (a band's member, their band)
 	const together = $derived.by(() => {
-		const shown = new Set([mbid, ...(got?.people ?? []).map((p) => p.mbid)]);
+		const shown = new Set([artist, ...(got?.people ?? []).map((p) => p.mbid)]);
 		return (withThem?.people ?? [])
 			.filter((p) => !shown.has(p.mbid))
 			.map((p) => ({
