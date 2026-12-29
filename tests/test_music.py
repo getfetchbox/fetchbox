@@ -176,10 +176,12 @@ async def test_search_for_an_album(c: httpx.AsyncClient, server: Running, fakes:
     assert "wrong_album" in why("Portishead Discography 1994-2008 [FLAC]")
     assert "not by Portishead" in why("Massive Attack - Mezzanine (1998) [FLAC]")
     assert "size_too_small" in why("Portishead - Dummy [FLAC]")
-    # the indexer was asked for music, by artist and album
-    req = fakes.torznab["musicidx"].requests[-1]
-    assert req.url.params["t"] == "search" and req.url.params["cat"] == "3000"
-    assert req.url.params["q"] == "Portishead Dummy"
+    # the indexer was asked for music, by artist and album (among the other albums' own
+    # searches, started in the background when the artist was added: not always the last)
+    asked = [dict(q.url.params) for q in fakes.torznab["musicidx"].requests]
+    assert {"t": "search", "cat": "3000", "q": "Portishead Dummy"}.items() <= next(
+        (a for a in asked if a.get("q") == "Portishead Dummy"), {}
+    ).items(), asked
 
 
 async def test_an_album_with_no_track_list_yet(
