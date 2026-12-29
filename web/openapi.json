@@ -504,6 +504,46 @@
     "title": "AlbumStats",
     "type": "object"
    },
+   "AlbumTrackOut": {
+    "properties": {
+     "disc": {
+      "title": "Disc",
+      "type": "integer"
+     },
+     "length_ms": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Length Ms"
+     },
+     "number": {
+      "title": "Number",
+      "type": "integer"
+     },
+     "recording": {
+      "title": "Recording",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "disc",
+     "number",
+     "title",
+     "length_ms",
+     "recording"
+    ],
+    "title": "AlbumTrackOut",
+    "type": "object"
+   },
    "ApiKeyCreate": {
     "properties": {
      "expires_at": {
@@ -11053,6 +11093,21 @@
         "type": "null"
        }
       ]
+     },
+     "songs": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/SongIn"
+        },
+        "maxItems": 500,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Songs"
      }
     },
     "required": [
@@ -17246,6 +17301,74 @@
     "title": "TestSent",
     "type": "object"
    },
+   "ThemeIn": {
+    "properties": {
+     "colors": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "description": "Every colour token, each #rrggbb",
+      "title": "Colors",
+      "type": "object"
+     },
+     "name": {
+      "maxLength": 40,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "scheme": {
+      "enum": [
+       "dark",
+       "light"
+      ],
+      "title": "Scheme",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "scheme",
+     "colors"
+    ],
+    "title": "ThemeIn",
+    "type": "object"
+   },
+   "ThemeOut": {
+    "properties": {
+     "colors": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Colors",
+      "type": "object"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "scheme": {
+      "enum": [
+       "dark",
+       "light"
+      ],
+      "title": "Scheme",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "scheme",
+     "colors"
+    ],
+    "title": "ThemeOut",
+    "type": "object"
+   },
    "Tier": {
     "properties": {
      "name": {
@@ -17379,6 +17502,22 @@
        }
       ],
       "description": "Series: just this episode is monitored (the show's mode is then none: nothing added later); e.g. from a Most downloaded card that names one"
+     },
+     "monitor_episodes": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/EpisodeRef"
+        },
+        "maxItems": 5000,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Series: just these episodes are monitored (chosen in Add's dialog; the show's mode is then none: nothing added later). With monitor_episode: both",
+      "title": "Monitor Episodes"
      },
      "monitor_mode": {
       "anyOf": [
@@ -20489,6 +20628,22 @@
        }
       ],
       "description": "Just this song of it; empty: all of it"
+     },
+     "songs": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/SongIn"
+        },
+        "maxItems": 500,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Just these songs of it (chosen in Add's dialog); with song: both",
+      "title": "Songs"
      },
      "title_folder": {
       "anyOf": [
@@ -31334,6 +31489,95 @@
     ]
    }
   },
+  "/api/v1/music/album-tracks": {
+   "get": {
+    "description": "An album's track list, to choose songs from in Add's dialog: its standard edition's,\nor the edition a song (``recording``) is on. MusicBrainz busy: 409.",
+    "operationId": "album_tracks_api_v1_music_album_tracks_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "album_mbid",
+      "required": true,
+      "schema": {
+       "maxLength": 36,
+       "minLength": 36,
+       "title": "Album Mbid",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "recording",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 36,
+         "minLength": 36,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Recording"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/AlbumTrackOut"
+         },
+         "title": "Response Album Tracks Api V1 Music Album Tracks Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Album Tracks",
+    "tags": [
+     "music"
+    ]
+   }
+  },
   "/api/v1/music/art": {
    "get": {
     "description": "fanart.tv's artwork for an artist, by their MusicBrainz id (never by name): wide\nbackgrounds, a photo, their albums' disc images. Only with the user's own fanart.tv\npersonal key (Settings > Posters & info), else `on` false and nothing; nothing too when\nfanart.tv has none or can't be reached. It adds to the pictures from elsewhere.",
@@ -40016,6 +40260,249 @@
     "summary": "Get Version",
     "tags": [
      "system"
+    ]
+   }
+  },
+  "/api/v1/themes": {
+   "get": {
+    "description": "The admin's themes, by name: anyone signed in can pick one.",
+    "operationId": "list_themes_api_v1_themes_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ThemeOut"
+         },
+         "title": "Response List Themes Api V1 Themes Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "List Themes",
+    "tags": [
+     "themes"
+    ]
+   },
+   "post": {
+    "description": "A new theme. Its name taken (by another theme or a built-in, however written): 409,\nsaying a free one (\"Nord 2\").",
+    "operationId": "create_theme_api_v1_themes_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ThemeIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ThemeOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Create Theme",
+    "tags": [
+     "themes"
+    ]
+   }
+  },
+  "/api/v1/themes/{theme_id}": {
+   "delete": {
+    "description": "A theme gone: whoever had it picked is on Dark the next time they open Fetchbox.",
+    "operationId": "delete_theme_api_v1_themes__theme_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "theme_id",
+      "required": true,
+      "schema": {
+       "title": "Theme Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Delete Theme",
+    "tags": [
+     "themes"
+    ]
+   },
+   "put": {
+    "description": "A theme changed: its name, light or dark, its colours (all of them).",
+    "operationId": "update_theme_api_v1_themes__theme_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "theme_id",
+      "required": true,
+      "schema": {
+       "title": "Theme Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ThemeIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ThemeOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Update Theme",
+    "tags": [
+     "themes"
     ]
    }
   },

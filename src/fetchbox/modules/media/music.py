@@ -42,6 +42,7 @@ from fetchbox.providers.metadata.musicbrainz import (
     EditionResult,
     MusicBrainzClient,
     MusicBrainzError,
+    TrackResult,
     _group,
     _same,
     cover_url,
@@ -150,6 +151,8 @@ class MusicService:
         self._about_cache: dict[tuple[str, str], dict[str, Any]] = {}
         self._links: dict[str, tuple[float, ArtistLinks]] = {}
         self._photos: dict[tuple[str, bool], tuple[float, str | None]] = {}
+        # an album's track list before it's added (to choose songs), by (album, song)
+        self._tracks: dict[tuple[str, str], tuple[float, list[TrackResult]]] = {}
         self._linkings: dict[str, asyncio.Task[Any]] = {}  # (_linking's, by their words)
         self.covers: Any = None  # (albums' covers, kept: the app's Covers)
         self.config: Any = None  # (the settings: the user's fanart.tv key; set at startup)
@@ -518,6 +521,7 @@ class MusicService:
         album_mbid: str,
         *,
         song: dict[str, str] | None = None,
+        songs: list[dict[str, str]] | None = None,
         profile_id: str,
         actor: Actor,
         search_after: datetime | None = None,
@@ -525,8 +529,10 @@ class MusicService:
         title_folder: str | None = None,
         catalogue_later: bool = False,
     ) -> tuple[Title, Album]:
-        """One album, or one song of it (``{"recording", "title"}``), and nothing else of the
-        artist's: the artist is added first when new, with nothing else wanted."""
+        """One album, or some songs of it (``song``, or ``songs``: each ``{"recording",
+        "title"}``), and nothing else of the artist's: the artist is added first when new,
+        with nothing else wanted."""
+        picked = [*(songs or []), *([song] if song else [])] or None
         async with self.db.sessionmaker() as s:
             title = (
                 await s.execute(
@@ -590,12 +596,13 @@ class MusicService:
                     await s.execute(select(WantedItem).where(WantedItem.album_id == album.id))
                 ).scalar_one()
                 whole_wanted = album.songs is None and w.monitored
-                if song is None:
+                if picked is None:
                     album.songs = None
                 elif not whole_wanted:
                     have = list(album.songs or [])
-                    if not any(x.get("recording") == song["recording"] for x in have):
-                        have.append({"recording": song["recording"], "title": song["title"]})
+                    for x in picked:
+                        if not any(h.get("recording") == x["recording"] for h in have):
+                            have.append({"recording": x["recording"], "title": x["title"]})
                     album.songs = have
                     if w.state == "acquired" and w.lock == "acquired":
                         # another song of an album already here: downloaded again for it
@@ -613,6 +620,31 @@ class MusicService:
                                album_id=album.id,
                                songs=[x["title"] for x in songs or []])  # fmt: skip
         return title, await self._album(album.id)
+
+    async def album_tracks(
+        self, album_mbid: str, recording: str | None = None
+    ) -> list[TrackResult]:
+        """An album's track list (by its MusicBrainz id), to choose songs from before adding
+        it: its standard edition's, or (a song searched for) the edition with that song on
+        it. Kept a day."""
+        key = (album_mbid, recording or "")
+        kept = self._tracks.get(key)
+        if kept is not None and time.monotonic() - kept[0] < LINKS_KEEP:
+            return kept[1]
+        mb = self.client()
+        try:
+            eds = await mb.editions(album_mbid)
+        except MusicBrainzError as exc:
+            raise _problem(exc) from None
+        finally:
+            await mb.aclose()
+        fits = [e for e in eds if any(t.recording_id == recording for t in e.tracks)]
+        chosen = pick_edition(fits or eds) if recording else pick_edition(eds)
+        got = list(chosen.tracks) if chosen else []
+        if len(self._tracks) > 200:
+            self._tracks.pop(next(iter(self._tracks)))
+        self._tracks[key] = (time.monotonic(), got)
+        return got
 
     async def album_item(self, title_id: str, album_id: str) -> str:
         """The album's wanted item (the album is this artist's: else not found)."""
@@ -757,6 +789,7 @@ class MusicService:
 
             t, _ = await self.want(
                 pick["artist_mbid"], pick["album_mbid"], song=pick.get("song"),
+                songs=pick.get("songs"),
                 profile_id=payload["profile_id"], actor=Actor(**(payload.get("actor") or {})),
                 search_after=datetime.fromisoformat(later) if later else None,
                 folder=folder, title_folder=payload.get("title_folder"), catalogue_later=True,

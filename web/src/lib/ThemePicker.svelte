@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { applyTheme, currentTheme, THEMES, type ThemeId } from './themes.ts';
+	import { allThemes, applyTheme, currentTheme, type ThemeId } from './themes.ts';
+	import { customId, loadThemes } from './customThemes.svelte.ts';
 	import { i18n, LANGUAGES, tx, type Lang } from './i18n/index.svelte.ts';
 	import { patch } from './api.ts';
 	import { loadPluginWords } from './i18n/pluginWords.ts';
@@ -9,7 +10,21 @@
 	let theme = $state<ThemeId>(currentTheme());
 	let open = $state(false);
 	let root = $state<HTMLElement>();
+	const THEMES = $derived(allThemes());
 	const now = $derived(THEMES.find((t) => t.id === theme) ?? THEMES[0]);
+	// a theme put in use elsewhere (Settings > Appearance): shown here
+	$effect(() => {
+		const follow = (e: Event) => (theme = (e as CustomEvent<string>).detail);
+		window.addEventListener('fetchbox-theme', follow);
+		return () => window.removeEventListener('fetchbox-theme', follow);
+	});
+	// the admin's themes, read again (one made, changed or deleted meanwhile); the one this
+	// browser had, deleted: back to Dark
+	$effect(() => {
+		void loadThemes().then((list) => {
+			if (theme.startsWith('custom-') && !list.some((t) => customId(t.id) === theme)) pick('dark');
+		});
+	});
 	const langName = $derived(LANGUAGES.find((l) => l.code === i18n.lang)?.name ?? 'English');
 
 	function pick(id: ThemeId) {

@@ -46,6 +46,8 @@
 	const mh = modalHistory('add');
 	import Trending from '#lib/Trending.svelte';
 	import ResultCard from '#lib/ResultCard.svelte';
+	import PickList from '#lib/PickList.svelte';
+	import { dayText } from '#lib/days.ts';
 	import { albumMark, artistMark, checkReady, loadReady, nameKey, readyDetail, videoMark } from '#lib/ready.svelte.ts';
 	import { albumStatus } from '#lib/albumStatus.svelte.ts';
 	import OtherDownload, { type OtherPick } from '#lib/OtherDownload.svelte';
@@ -168,6 +170,10 @@
 		['other', tx.remixes_soundtracks]
 	]);
 	let monitorMode = $state('future');
+	// a show's episodes ticked (Download: Choose episodes), "season:episode"; from a card or
+	// a search naming one, just it; chosen from a show, all of them to start with
+	let epChosen = $state<Set<string>>(new Set());
+	const epKey = (season: number, episode: number) => `${season}:${episode}`;
 	let availability = $state('released');
 	const MODES: [string, string][] = $derived([
 		['all', tx.import_mode_all],
@@ -272,6 +278,10 @@
 		problem: string | null;
 		missing?: boolean; // MusicBrainz answered: it doesn't have it (else busy: added later)
 		token: number; // which click (a lookup answering late is for an earlier one)
+		// its track list, to choose songs from (null: still coming, or MusicBrainz busy: then
+		// a song is just that song, an album all of it, as before)
+		tracks?: S['AlbumTrackOut'][] | null;
+		chosen?: Set<string>; // the songs ticked (their recordings)
 	};
 	let pending = $state<
 		| { kind: 'movie' | 'series'; r: S['TitleSummary']; episode?: string | null; picked?: boolean } // (from a card naming one: "S03E10"; picked: an episode found by its name)
@@ -301,6 +311,7 @@
 				p.release.pick = pick;
 				p.a.mbid = pick.artist_mbid;
 				p.a.name = pick.artist;
+				loadTracks(token, pick);
 			})
 			.catch((err) => {
 				const p = pending;
@@ -309,6 +320,38 @@
 				p.release.missing = err instanceof ApiError && err.status === 404;
 			});
 	}
+	// The album's songs, ticked as what was searched for says: a song, just it (on the
+	// edition it's on); an album, all of it. Untick or tick any; all ticked is the album.
+	function loadTracks(token: number, pick: S['PickOut']) {
+		get<S['AlbumTrackOut'][]>('/music/album-tracks', { album_mbid: pick.album_mbid, ...(pick.recording ? { recording: pick.recording } : {}) })
+			.then((tracks) => {
+				const p = pending;
+				if (p?.kind !== 'music' || p.release?.token !== token || !tracks.length) return;
+				const song = p.release.what === 'song' ? (tracks.find((t) => t.recording === pick.recording) ?? tracks.find((t) => sameSong(t.title, pick.title ?? p.release!.name))) : null;
+				// (a song not on its track list after all: none chosen for it, nothing offered)
+				if (p.release.what === 'song' && !song) return;
+				p.release.tracks = tracks;
+				p.release.chosen = new Set(song ? [song.recording] : tracks.map((t) => t.recording));
+			})
+			.catch(() => {}); // (MusicBrainz busy: the song alone, or the whole album, as before)
+	}
+	const songsPicked = (r: Release) => (r.tracks ?? []).filter((t) => r.chosen?.has(t.recording)).length;
+	// what's ticked comes to: no song, one, some, or the whole album (its track list not
+	// had: a song is that song, an album all of it)
+	function pickShape(r: Release): 'none' | 'one' | 'some' | 'all' {
+		if (!r.tracks || !r.chosen) return r.what === 'song' ? 'one' : 'all';
+		const n = songsPicked(r);
+		return n === 0 ? 'none' : n === r.tracks.length ? 'all' : n === 1 ? 'one' : 'some';
+	}
+	const sameSong = (a: string, b: string) => a.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '') === b.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+	// what a release's choice sends: just the songs ticked, or (all of them) the whole album
+	function songChoice(r: Release, pick: S['PickOut']) {
+		const song = pick.recording && pick.title ? { recording: pick.recording, title: pick.title } : null;
+		if (!r.tracks || !r.chosen) return { song, songs: null };
+		const ticked = r.tracks.filter((t) => r.chosen!.has(t.recording));
+		if (ticked.length === r.tracks.length) return { song: null, songs: null }; // (the album)
+		return { song: null, songs: ticked.map((t) => ({ recording: t.recording, title: t.title })) };
+	}
 	// Added while MusicBrainz is busy or still looking: done in the background (it appears
 	// under its artist once found; the bell says if it can't be)
 	async function addLater(r: Release, pick: S['PickOut'] | null) {
@@ -316,7 +359,7 @@
 		const { job_id } = await post<S['WantLaterOut']>('/music/want-later', {
 			what: r.what,
 			find: r.find,
-			pick: pick ? { artist_mbid: pick.artist_mbid, album_mbid: pick.album_mbid, song: pick.recording && pick.title ? { recording: pick.recording, title: pick.title } : null } : null,
+			pick: pick ? { artist_mbid: pick.artist_mbid, album_mbid: pick.album_mbid, ...songChoice(r, pick) } : null,
 			profile_id: profile,
 			search: searchNow,
 			...folderChoice('music'),
@@ -381,6 +424,11 @@
 	let shots = $state<string[]>([]);
 	let cast = $state<S['CastMember'][]>([]);
 	let detail = $state<S['MovieDetail'] | S['SeriesDetail'] | null>(null);
+	// (a show's episodes, from its details: what Choose episodes lists)
+	const showEps = $derived(
+		detail && 'seasons' in detail ? detail.seasons.flatMap((x) => x.episodes.map((e) => ({ ...e, season: x.number }))) : []
+	);
+	const epsPicked = $derived(showEps.filter((e) => epChosen.has(epKey(e.season, e.number))).length);
 	let playing = $state<S['Video'][] | null>(null); // its trailers, shown over the dialog
 	$effect(() => {
 		const p = pending;
@@ -554,7 +602,9 @@
 		error = null;
 		// each time: the Download rules' defaults for its type, unless you change them here
 		const r = rules?.[p.kind];
-		monitorMode = p.kind === 'series' && p.episode ? 'episode' : (r?.series_mode ?? 'all');
+		monitorMode = p.kind === 'series' && p.episode ? 'choose' : (r?.series_mode ?? 'all');
+		const named = p.kind === 'series' && p.episode ? /^S(\d+)E(\d+)$/.exec(p.episode) : null;
+		epChosen = new Set(named ? [epKey(Number(named[1]), Number(named[2]))] : []);
 		artistMode = 'future';
 		availability = r?.minimum_availability ?? 'released';
 		albumKinds = r?.album_kinds ? [...r.album_kinds] : ['album'];
@@ -875,7 +925,7 @@
 	}
 
 	// what adding a movie or show sends: the dialog's choices (Add, and "Add the other N")
-	function titleBody(r: S['TitleSummary'], kind: 'movie' | 'series', ep: RegExpExecArray | null = null, mine = true) {
+	function titleBody(r: S['TitleSummary'], kind: 'movie' | 'series', mine = true) {
 		return {
 			kind,
 			tmdb_id: r.tmdb_id,
@@ -886,12 +936,30 @@
 			...folderChoice(kind),
 			...(mine ? ownChoice() : {}), // (its own folder: the title's alone)
 			...keepBody(keepFor),
-			...(kind === 'series'
-				? ep
-					? { monitor_episode: { season: Number(ep[1]), episode: Number(ep[2]) } }
-					: { monitor_mode: monitorMode }
-				: { minimum_availability: availability })
+			...(kind === 'series' ? seriesChoice() : { minimum_availability: availability })
 		};
+	}
+	// the Download line's words for the episodes ticked: the one named ("Just S05E14"), how
+	// many, or all of them
+	function episodesSummary(): string {
+		const p = pending;
+		if (!showEps.length) return p?.kind === 'series' && p.episode ? tx.just_episode(p.episode) : tx.choose_episodes;
+		if (epsPicked === showEps.length) return tx.import_mode_all;
+		if (epsPicked === 1) {
+			const e = showEps.find((x) => epChosen.has(epKey(x.season, x.number)))!;
+			return tx.just_episode(`S${String(e.season).padStart(2, '0')}E${String(e.number).padStart(2, '0')}`);
+		}
+		return tx.n_episodes_chosen(epsPicked);
+	}
+	// a show's Download: its mode, or the episodes ticked (every one of them: the whole show,
+	// new episodes too)
+	function seriesChoice() {
+		if (monitorMode !== 'choose') return { monitor_mode: monitorMode };
+		if (showEps.length && epsPicked === showEps.length) return { monitor_mode: 'all' };
+		const ticked = showEps.length
+			? showEps.filter((e) => epChosen.has(epKey(e.season, e.number))).map((e) => ({ season: e.season, episode: e.number }))
+			: [...epChosen].map((k) => k.split(':').map(Number)).map(([season, episode]) => ({ season, episode })); // (its episodes not had yet: the one named)
+		return { monitor_episodes: ticked };
 	}
 	// a title's page from the dialog: the dialog closed if it's the page it's open on (a
 	// title's related row: the title itself), else that page in place of the dialog
@@ -931,11 +999,10 @@
 
 	async function add(r: S['TitleSummary']) {
 		const kind = r.kind === 'series' ? 'series' : 'movie'; // the title's own (a show found searching movies)
-		const ep = pending?.kind !== 'music' && monitorMode === 'episode' ? /^S(\d+)E(\d+)$/.exec(pending?.episode ?? '') : null;
 		adding = r.tmdb_id;
 		error = null;
 		try {
-			const body = titleBody(r, kind, ep);
+			const body = titleBody(r, kind);
 			const name = `${local(r)?.name || r.name}${r.year ? ` (${r.year})` : ''}`;
 			// in Plex already: count the file in its folder now (if it's in one of Fetchbox's
 			// library folders), rather than at the next library check
@@ -1061,9 +1128,15 @@
 					{/if}
 				{:else if !rel.pick}
 					<p class="muted small">{tx.finding_it_on_musicbrainz}</p>
-				{:else if rel.what === 'song'}
+				{:else if pickShape(rel) === 'none' || pickShape(rel) === 'some'}
+					<!-- songs ticked: none (Add waits), or some of them (just those) -->
+					<p class="small about" class:warn-text={pickShape(rel) === 'none'}>
+						{pickShape(rel) === 'none' ? tx.tick_a_song : tx.only_the_songs_ticked(songsPicked(rel), rel.pick.album)}
+					</p>
+				{:else if pickShape(rel) === 'one'}
+					{@const one = rel.tracks?.find((t) => rel.chosen?.has(t.recording))}
 					<p class="small about">
-						{tx.from_the(KIND_WORD[rel.pick.album_kind] ?? tx.kw_release)} <strong>{rel.pick.album}</strong>{tx.only_this_song_is_downloaded(rel.pick.year ? ` (${rel.pick.year})` : '', rel.pick.album_kind === 'single' ? '' : tx.not_rest_of_album)}
+						{#if one && one.recording !== rel.pick.recording}<strong>{one.title}</strong> · {/if}{tx.from_the(KIND_WORD[rel.pick.album_kind] ?? tx.kw_release)} <strong>{rel.pick.album}</strong>{tx.only_this_song_is_downloaded(rel.pick.year ? ` (${rel.pick.year})` : '', rel.pick.album_kind === 'single' ? '' : tx.not_rest_of_album)}
 					</p>
 					<!-- a song from an album: that album's description here, not under the song -->
 					{#if rel.pick.album_kind !== 'single' && inLang(musicAbout?.album)}
@@ -1072,6 +1145,21 @@
 					{/if}
 				{:else}
 					<p class="small about">{tx.only_this_is_downloaded_not_the(KIND_WORD[rel.pick.album_kind] ?? 'album', rel.pick.artist)}</p>
+				{/if}
+				{#if rel.pick && rel.tracks && rel.chosen && rel.tracks.length > 1}
+					<!-- its songs, ticked as the search says (a song: it; an album: all); any
+					     changed here, before it's added -->
+					{@const discs = [...new Set(rel.tracks.map((t) => t.disc))]}
+					<PickList
+						label={tx.songs_of(rel.pick.album)}
+						bind:chosen={rel.chosen}
+						disabled={addingArtist !== null}
+						groups={discs.map((d) => ({
+							key: `disc${d}`,
+							label: tx.disc_n(d),
+							items: rel!.tracks!.filter((t) => t.disc === d).map((t) => ({ key: t.recording, label: `${t.number}. ${t.title}`, detail: t.length_ms ? minutes(Math.round(t.length_ms / 1000)) : '' }))
+						}))}
+					/>
 				{/if}
 			{/if}
 			{#if shots.length}
@@ -1093,11 +1181,13 @@
 			{#if pending.kind === 'music' && !pending.release && pending.a.mbid}<BandPeople mbid={pending.a.mbid} as="small" onopen={(href) => void mh.leave(href)} />{/if}
 
 			<div class="settings stack">
-			<details class="change">
+			<!-- (open by itself for an episode named on a card or found by name: its episodes
+			     are the choice, in view straight away) -->
+			<details class="change" open={pending.kind === 'series' && !!pending.episode}>
 			<summary>
 				{[profile, ...versionsPicked.filter((v) => v !== profile)].map(profileName).filter(Boolean).join(' + ')}
-				{#if pending.kind === 'series'}· {monitorMode === 'episode' && pending.episode ? tx.just_episode(pending.episode) : (MODES.find(([v]) => v === monitorMode)?.[1] ?? monitorMode)}{:else if pending.kind !== 'music'}· {AVAIL.find(([v]) => v === availability)?.[1] ?? availability}{/if}
-				{#if pending.kind === 'series' && monitorMode === 'episode'}
+				{#if pending.kind === 'series'}· {monitorMode === 'choose' ? episodesSummary() : (MODES.find(([v]) => v === monitorMode)?.[1] ?? monitorMode)}{:else if pending.kind !== 'music'}· {AVAIL.find(([v]) => v === availability)?.[1] ?? availability}{/if}
+				{#if pending.kind === 'series' && monitorMode === 'choose' && pending.episode}
 					<span class="muted small">{pending.picked ? tx.from_the_episode : tx.from_the_card}</span>
 				{:else}
 					<!-- (plain words here: a link inside a summary can't be reached by keyboard) -->
@@ -1107,7 +1197,7 @@
 			<!-- (its own grid: a <details>'s contents sit in one box of their own, so the
 			     details' gap doesn't space them) -->
 			<div class="change-body">
-			{#if !(pending.kind === 'series' && monitorMode === 'episode')}
+			{#if !(pending.kind === 'series' && monitorMode === 'choose' && pending.episode)}
 				<p class="muted small rules-link"><a href="/settings/rules">{tx.download_rules}</a></p>
 			{/if}
 			<label class="field">
@@ -1132,12 +1222,38 @@
 			{#if pending.kind === 'series'}
 				<label class="field">
 					{tx.download}
-					<select bind:value={monitorMode}>
-						<!-- from a Most downloaded card that names an episode: just it (offered there only) -->
-						{#if pending.episode}<option value="episode">{tx.just_episode(pending.episode)}</option>{/if}
+					<select
+						bind:value={monitorMode}
+						onchange={() => {
+							// chosen from the show itself: every episode ticked to start with
+							if (monitorMode === 'choose' && epChosen.size === 0) epChosen = new Set(showEps.map((e) => epKey(e.season, e.number)));
+						}}
+					>
 						{#each MODES as [v, l] (v)}<option value={v}>{l}</option>{/each}
+						<!-- (its episodes not had yet: offered once they are, unless one's named) -->
+						<option value="choose" disabled={!showEps.length && !pending.episode}>{tx.choose_episodes}</option>
 					</select>
 				</label>
+				{#if monitorMode === 'choose' && showEps.length}
+					<PickList
+						label={tx.episodes_of(name)}
+						bind:chosen={epChosen}
+						disabled={adding !== null}
+						groups={detail && 'seasons' in detail
+							? detail.seasons
+									.filter((x) => x.episodes.length)
+									.map((x) => ({
+										key: `s${x.number}`,
+										label: x.number === 0 ? tx.specials : tx.season_n(x.number),
+										items: x.episodes.map((e) => ({
+											key: epKey(x.number, e.number),
+											label: `${e.number}. ${e.name || tx.episode_n(e.number)}`,
+											detail: e.air_date ? dayText(e.air_date) : ''
+										}))
+									}))
+							: []}
+					/>
+				{/if}
 			{:else if pending.kind === 'music' && !rel}
 				<label class="field">
 					{tx.download}
@@ -1219,8 +1335,12 @@
 			<KeepField kind={pending.kind} bind:value={keepFor} />
 			</div>
 			<p class="muted small hint">
-				{#if pending.kind === 'series' && monitorMode === 'episode'}
-					{tx.only_this_episode_is_downloaded}
+				{#if pending.kind === 'series' && monitorMode === 'choose' && epsPicked === 0 && showEps.length}
+					<span class="warn-text">{tx.tick_an_episode}</span>
+				{:else if pending.kind === 'series' && monitorMode === 'choose' && showEps.length && epsPicked === showEps.length}
+					{tx.every_episode_and_new_ones}
+				{:else if pending.kind === 'series' && monitorMode === 'choose'}
+					{tx.only_the_episodes_ticked}
 				{:else if pending.kind === 'series' && monitorMode === 'future'}
 					{tx.episodes_that_have_already_aired_aren}
 				{:else if rel}
@@ -1246,7 +1366,7 @@
 				<button type="button" onclick={close}>{adding !== null || addingArtist !== null ? tx.close : tx.cancel}</button>
 				<button
 					class="primary"
-					disabled={adding !== null || addingArtist !== null || !profile || (isMusic && !rel && albumKinds.length === 0) || (!!rel && !!rel.missing)}
+					disabled={adding !== null || addingArtist !== null || !profile || (isMusic && !rel && albumKinds.length === 0) || (!!rel && !!rel.missing) || (!!rel && pickShape(rel) === 'none') || (pending.kind === 'series' && monitorMode === 'choose' && showEps.length > 0 && epsPicked === 0)}
 				>
 					{#if adding !== null || addingArtist !== null}
 						{tx.adding_ellipsis}

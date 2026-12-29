@@ -242,3 +242,22 @@ async def test_just_one_episode(c: httpx.AsyncClient, fakes: Fakes) -> None:
     assert t["monitor_mode"] == "none"
     seasons = (await c.get(f"/titles/{t['id']}/episodes")).json()
     assert _monitored(seasons) == {(2, 3)}
+
+
+async def test_just_the_episodes_chosen(c: httpx.AsyncClient, fakes: Fakes) -> None:
+    """Chosen in Add's dialog: just those episodes (across seasons, the one named on a card
+    too), nothing added later; one the show doesn't have: refused, nothing added."""
+    body = {"kind": "series", "tmdb_id": 95396, "profile_id": await _hd(c), "search": False,
+            "monitor_mode": "all"}  # fmt: skip
+    bad = [{"season": 1, "episode": 1}, {"season": 9, "episode": 99}]
+    r = await c.post("/titles", json={**body, "monitor_episodes": bad})
+    assert r.status_code == 422 and "S09E99" in r.text, r.text
+    assert (await c.get("/titles")).json()["items"] == []
+    chosen = [{"season": 1, "episode": 1}, {"season": 1, "episode": 2}, {"season": 2, "episode": 3}]
+    r = await c.post("/titles", json={**body, "monitor_episodes": chosen,
+                                      "monitor_episode": {"season": 2, "episode": 4}})  # fmt: skip
+    assert r.status_code == 201, r.text
+    t = r.json()
+    assert t["monitor_mode"] == "none"
+    seasons = (await c.get(f"/titles/{t['id']}/episodes")).json()
+    assert _monitored(seasons) == {(1, 1), (1, 2), (2, 3), (2, 4)}

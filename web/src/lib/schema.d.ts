@@ -2294,6 +2294,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/music/album-tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Album Tracks
+         * @description An album's track list, to choose songs from in Add's dialog: its standard edition's,
+         *     or the edition a song (``recording``) is on. MusicBrainz busy: 409.
+         */
+        get: operations["album_tracks_api_v1_music_album_tracks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/music/art": {
         parameters: {
             query?: never;
@@ -4564,6 +4585,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/themes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Themes
+         * @description The admin's themes, by name: anyone signed in can pick one.
+         */
+        get: operations["list_themes_api_v1_themes_get"];
+        put?: never;
+        /**
+         * Create Theme
+         * @description A new theme. Its name taken (by another theme or a built-in, however written): 409,
+         *     saying a free one ("Nord 2").
+         */
+        post: operations["create_theme_api_v1_themes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/themes/{theme_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Theme
+         * @description A theme changed: its name, light or dark, its colours (all of them).
+         */
+        put: operations["update_theme_api_v1_themes__theme_id__put"];
+        post?: never;
+        /**
+         * Delete Theme
+         * @description A theme gone: whoever had it picked is on Dark the next time they open Fetchbox.
+         */
+        delete: operations["delete_theme_api_v1_themes__theme_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titles": {
         parameters: {
             query?: never;
@@ -6335,6 +6405,19 @@ export interface components {
             missing: number;
             /** Monitored */
             monitored: number;
+        };
+        /** AlbumTrackOut */
+        AlbumTrackOut: {
+            /** Disc */
+            disc: number;
+            /** Length Ms */
+            length_ms: number | null;
+            /** Number */
+            number: number;
+            /** Recording */
+            recording: string;
+            /** Title */
+            title: string;
         };
         /** ApiKeyCreate */
         ApiKeyCreate: {
@@ -10699,6 +10782,8 @@ export interface components {
             /** Artist Mbid */
             artist_mbid: string;
             song?: components["schemas"]["SongIn"] | null;
+            /** Songs */
+            songs?: components["schemas"]["SongIn"][] | null;
         };
         /**
          * PickOut
@@ -13390,6 +13475,39 @@ export interface components {
              */
             push: string | null;
         };
+        /** ThemeIn */
+        ThemeIn: {
+            /**
+             * Colors
+             * @description Every colour token, each #rrggbb
+             */
+            colors: {
+                [key: string]: string;
+            };
+            /** Name */
+            name: string;
+            /**
+             * Scheme
+             * @enum {string}
+             */
+            scheme: "dark" | "light";
+        };
+        /** ThemeOut */
+        ThemeOut: {
+            /** Colors */
+            colors: {
+                [key: string]: string;
+            };
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Scheme
+             * @enum {string}
+             */
+            scheme: "dark" | "light";
+        };
         /** Tier */
         Tier: {
             /** Name */
@@ -13450,6 +13568,11 @@ export interface components {
             minimum_availability?: ("announced" | "in_cinemas" | "released") | null;
             /** @description Series: just this episode is monitored (the show's mode is then none: nothing added later); e.g. from a Most downloaded card that names one */
             monitor_episode?: components["schemas"]["EpisodeRef"] | null;
+            /**
+             * Monitor Episodes
+             * @description Series: just these episodes are monitored (chosen in Add's dialog; the show's mode is then none: nothing added later). With monitor_episode: both
+             */
+            monitor_episodes?: components["schemas"]["EpisodeRef"][] | null;
             /**
              * Monitor Mode
              * @description Series: all, future, missing, first_season, latest_season or none; empty: the Download rules' default
@@ -14711,6 +14834,11 @@ export interface components {
             search?: boolean | null;
             /** @description Just this song of it; empty: all of it */
             song?: components["schemas"]["SongIn"] | null;
+            /**
+             * Songs
+             * @description Just these songs of it (chosen in Add's dialog); with song: both
+             */
+            songs?: components["schemas"]["SongIn"][] | null;
             /** Title Folder */
             title_folder?: string | null;
         };
@@ -20869,6 +20997,48 @@ export interface operations {
             };
         };
     };
+    album_tracks_api_v1_music_album_tracks_get: {
+        parameters: {
+            query: {
+                album_mbid: string;
+                recording?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumTrackOut"][];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     artist_art_api_v1_music_art_get: {
         parameters: {
             query: {
@@ -25917,6 +26087,165 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VersionInfo"];
+                };
+            };
+        };
+    };
+    list_themes_api_v1_themes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThemeOut"][];
+                };
+            };
+        };
+    };
+    create_theme_api_v1_themes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThemeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThemeOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    update_theme_api_v1_themes__theme_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                theme_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThemeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThemeOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    delete_theme_api_v1_themes__theme_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                theme_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

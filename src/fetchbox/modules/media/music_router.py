@@ -699,6 +699,35 @@ async def find_album(
     )  # fmt: skip
 
 
+class AlbumTrackOut(BaseModel):
+    disc: int
+    number: int
+    title: str
+    length_ms: int | None
+    recording: str
+
+
+@router.get("/music/album-tracks", response_model=list[AlbumTrackOut], dependencies=_read,
+            responses=pr(409))  # fmt: skip
+async def album_tracks(
+    request: Request,
+    album_mbid: str = Query(min_length=36, max_length=36),
+    recording: str | None = Query(default=None, min_length=36, max_length=36),
+) -> list[AlbumTrackOut]:
+    """An album's track list, to choose songs from in Add's dialog: its standard edition's,
+    or the edition a song (``recording``) is on. MusicBrainz busy: 409."""
+    return [
+        AlbumTrackOut(
+            disc=t.disc,
+            number=t.number,
+            title=t.title,
+            length_ms=t.length_ms,
+            recording=t.recording_id,
+        )
+        for t in await _music(request).album_tracks(album_mbid, recording)
+    ]
+
+
 class FindIn(BaseModel):
     title: str | None = Field(default=None, max_length=500, description="The song's or album's")
     artist: str | None = Field(default=None, max_length=500)
@@ -711,6 +740,7 @@ class PickIn(BaseModel):
     artist_mbid: str = Field(min_length=36, max_length=36)
     album_mbid: str = Field(min_length=36, max_length=36)
     song: SongIn | None = None
+    songs: list[SongIn] | None = Field(default=None, max_length=500)
 
 
 class WantLaterIn(BaseModel):
@@ -742,6 +772,10 @@ class WantIn(BaseModel):
     artist_mbid: str = Field(min_length=36, max_length=36)
     album_mbid: str = Field(min_length=36, max_length=36)
     song: SongIn | None = Field(default=None, description="Just this song of it; empty: all of it")
+    songs: list[SongIn] | None = Field(
+        default=None, max_length=500,
+        description="Just these songs of it (chosen in Add's dialog); with song: both",
+    )  # fmt: skip
     profile_id: str | None = None
     search: bool | None = Field(default=None, description="Search now; empty: the Download rules'")
     folder: str | None = Field(default=None, max_length=4000)
@@ -769,6 +803,7 @@ async def want_music(
     t, _ = await music.want(
         body.artist_mbid, body.album_mbid,
         song=body.song.model_dump() if body.song else None,
+        songs=[x.model_dump() for x in body.songs] if body.songs else None,
         profile_id=profile_id, actor=p.actor(), search_after=later,
         folder=_folder(request, "music", body.folder, p),
         title_folder=own_folder(body.title_folder),

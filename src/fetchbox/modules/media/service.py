@@ -161,12 +161,33 @@ def _apply_movie(t: Title, m: MovieDetail) -> None:
     t.meta = _keep_poster(t.meta, _movie_meta(m))
 
 
-def _check_only(detail: SeriesDetail, only: tuple[int, int] | None) -> None:
-    """ "Just that episode": refused when the show has no such episode."""
-    if only is None:
+# "Just these episodes" of a show: (season, episode) pairs
+Only = frozenset[tuple[int, int]]
+
+
+def only_of(v: Any) -> Only | None:
+    """Episodes chosen, as given or kept in a job: (s, e) pairs, or one pair alone (how an
+    add queued before choosing several said its one); none or empty: None."""
+    if not v:
+        return None
+    if isinstance(v, list | tuple) and len(v) == 2 and all(isinstance(x, int) for x in v):
+        return frozenset({(int(v[0]), int(v[1]))})
+    return frozenset((int(a), int(b)) for a, b in v) or None
+
+
+def only_list(only: Only | None) -> list[list[int]] | None:
+    """As a job keeps it (JSON), in order."""
+    return [[a, b] for a, b in sorted(only)] if only else None
+
+
+def _check_only(detail: SeriesDetail, only: Only | None) -> None:
+    """ "Just these episodes": refused when the show has no such episode."""
+    if not only:
         return
-    if only not in {(e.season, e.number) for x in detail.seasons for e in x.episodes}:
-        raise _invalid("body.monitor_episode", f"{detail.name} has no S{only[0]:02d}E{only[1]:02d}")
+    have = {(e.season, e.number) for x in detail.seasons for e in x.episodes}
+    if missing := sorted(only - have):
+        s, e = missing[0]
+        raise _invalid("body.monitor_episodes", f"{detail.name} has no S{s:02d}E{e:02d}")
 
 
 EPISODES_JOB = "series.episodes"  # a show's episodes, after its page has opened
@@ -228,7 +249,7 @@ class MediaService:
             p = ctx.payload
             later = p.get("search_after")
             n = await self.fill_episodes(
-                p["title_id"], p["monitor_mode"], tuple(p["only"]) if p.get("only") else None,
+                p["title_id"], p["monitor_mode"], only_of(p.get("only")),
                 datetime.fromisoformat(later) if later else None,
             )  # fmt: skip
             return {"episodes": n}
@@ -338,11 +359,11 @@ class MediaService:
         search_after: datetime | None = None,
         folder: Callable[[], Awaitable[str | None]] | None = None,
         title_folder: str | None = None,
-        only: tuple[int, int] | None = None,
+        only: Only | None = None,
         episodes_later: bool = False,
     ) -> Title:
         """A series with every season and episode TMDB lists; one wanted item per episode,
-        monitored per ``monitor_mode``. ``only`` (season, episode): just that one is
+        monitored per ``monitor_mode``. ``only`` ((season, episode) pairs): just those are
         monitored, and the show's mode is none (nothing added later). ``episodes_later``:
         the show now (one request: its page opens), its seasons and episodes by a job."""
         if monitor_mode not in SERIES_MODES:
@@ -363,7 +384,7 @@ class MediaService:
             profile_id=profile_id,
             destination_id=destination_id,
             folder=title_folder,
-            monitor_mode="none" if only is not None else monitor_mode,
+            monitor_mode="none" if only else monitor_mode,
             refreshed_at=utcnow(),
         )
         _apply_series(title, detail)
@@ -380,7 +401,7 @@ class MediaService:
         if episodes_later:
             await self._jobs.enqueue(EPISODES_JOB, {
                 "title_id": title.id, "monitor_mode": monitor_mode,
-                "only": list(only) if only else None,
+                "only": only_list(only),
                 "search_after": search_after.isoformat() if search_after else None,
             }, dedupe_key=f"{EPISODES_JOB}:{title.id}")  # fmt: skip
         n = sum(len(x.episodes) for x in detail.seasons)
@@ -388,7 +409,7 @@ class MediaService:
         return title
 
     async def fill_episodes(
-        self, title_id: str, monitor_mode: SeriesMode, only: tuple[int, int] | None,
+        self, title_id: str, monitor_mode: SeriesMode, only: Only | None,
         search_after: datetime | None,
     ) -> int:  # fmt: skip
         """A series added with ``episodes_later``: its seasons and episodes, monitored as
@@ -404,7 +425,10 @@ class MediaService:
         try:
             _check_only(detail, only)
         except ProblemError:
-            only, monitor_mode = None, "none"  # (that episode isn't TMDB's any more: none)
+            # (one of them isn't TMDB's any more: those that still are)
+            have = {(e.season, e.number) for x in detail.seasons for e in x.episodes}
+            only = frozenset(only & have) if only else None
+            monitor_mode = "none"
         async with self.db.sessionmaker() as s:
             title = await s.get(Title, title_id)
             if title is None:
@@ -415,17 +439,18 @@ class MediaService:
 
     async def _episodes(
         self, s: AsyncSession, title: Title, detail: SeriesDetail, monitor_mode: SeriesMode,
-        only: tuple[int, int] | None, search_after: datetime | None,
+        only: Only | None, search_after: datetime | None,
     ) -> None:  # fmt: skip
-        """Its seasons and episodes, each episode a wanted item monitored per the mode."""
+        """Its seasons and episodes, each episode a wanted item monitored per the mode (or
+        just ``only``'s)."""
         eps = [Ep(e.season, e.number, e.air_date) for x in detail.seasons for e in x.episodes]
-        if only is not None:
+        if only:
             monitor_mode = "none"
         # Absolute numbers (anime) from TVDB when a key is set; TMDB has none.
         absolute = await self.discovery.absolute_numbers(detail.tvdb_id)
         flags = monitor_initial(monitor_mode, eps, utcnow().date())
-        if only is not None:
-            flags = {k: k == only for k in flags}
+        if only:
+            flags = {k: k in only for k in flags}
         season_flags = seasons_monitored(monitor_mode, flags)
         for sd in detail.seasons:
             season = Season(

@@ -169,3 +169,24 @@ def test_the_bells_words_in_every_language() -> None:
     assert "TMDB has no such title" in notice(
         FAILED.format(name="Dune", why="TMDB has no such title"), "ja"
     )
+
+
+async def test_the_episodes_chosen_in_the_background(c: httpx.AsyncClient, fakes: Fakes) -> None:
+    """Added in the background (Add's dialog): its episodes from a job after, just the ones
+    chosen monitored; an add queued before choosing several (its one episode) still works."""
+    from fetchbox.modules.media.service import only_of
+
+    assert only_of([1, 3]) == {(1, 3)} and only_of([[1, 3], [2, 4]]) == {(1, 3), (2, 4)}
+    assert only_of(None) is None and only_of([]) is None
+    body = {"kind": "series", "tmdb_id": 95396, "profile_id": await _profile(c),
+            "monitor_episodes": [{"season": 1, "episode": 3}, {"season": 1, "episode": 4}],
+            "search": False}  # fmt: skip
+    r = await c.post("/titles", params={"background": "true"}, json=body)
+    tid = (await _done(c, r.json()["job_id"]))["result"]["title_id"]
+
+    async def episodes() -> bool:
+        return (await c.get(f"/titles/{tid}")).json()["episodes"]["episodes"] == 19
+
+    await until(episodes)
+    t = (await c.get(f"/titles/{tid}")).json()
+    assert t["monitor_mode"] == "none" and t["episodes"]["monitored"] == 2

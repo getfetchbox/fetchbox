@@ -36,6 +36,7 @@ from fetchbox.modules.media.service import (
     available_from,
     calendar,
     gone_since,
+    only_list,
     poster_of,
     release_unknown,
 )
@@ -348,6 +349,19 @@ class TitleIn(BaseModel):
         description="Series: just this episode is monitored (the show's mode is then none: "
         "nothing added later); e.g. from a Most downloaded card that names one",
     )
+    monitor_episodes: list[EpisodeRef] | None = Field(
+        default=None,
+        max_length=5000,
+        description="Series: just these episodes are monitored (chosen in Add's dialog; the "
+        "show's mode is then none: nothing added later). With monitor_episode: both",
+    )
+
+    def only(self) -> frozenset[tuple[int, int]] | None:
+        """The episodes chosen (monitor_episode and monitor_episodes), or None."""
+        refs = [*(self.monitor_episodes or []), *([self.monitor_episode] if self.monitor_episode
+                                                   else [])]  # fmt: skip
+        return frozenset((r.season, r.episode) for r in refs) or None
+
     minimum_availability: Availability | None = Field(
         default=None,
         description="Movies: start searching once it is announced, in cinemas, or released "
@@ -478,8 +492,7 @@ async def add_title(
         }  # fmt: skip
         if body.kind == "series":
             args |= {"monitor_mode": body.monitor_mode or rules.series_mode,
-                     "only": [body.monitor_episode.season, body.monitor_episode.episode]
-                     if body.monitor_episode else None}  # fmt: skip
+                     "only": only_list(body.only())}  # fmt: skip
         else:
             args |= {"monitored": body.monitored,
                      "minimum_availability": body.minimum_availability
@@ -496,9 +509,7 @@ async def add_title(
             body.tmdb_id,
             profile_id=profile_id,
             monitor_mode=body.monitor_mode or rules.series_mode,
-            only=(body.monitor_episode.season, body.monitor_episode.episode)
-            if body.monitor_episode
-            else None,
+            only=body.only(),
             actor=p.actor(),
             search_after=later,
             folder=folder,

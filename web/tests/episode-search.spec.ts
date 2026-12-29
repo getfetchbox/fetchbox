@@ -49,7 +49,7 @@ test('an episode by its name: its own row, and Add for just it', async ({ page }
 	await expect(dialog).toContainText('(the episode picked)');
 	await dialog.getByRole('button', { name: 'Add', exact: true }).click();
 	await expect.poll(() => asked.length).toBe(1);
-	expect(asked[0]).toMatchObject({ kind: 'series', tmdb_id: 1396, monitor_episode: { season: 5, episode: 14 } });
+	expect(asked[0]).toMatchObject({ kind: 'series', tmdb_id: 1396, monitor_episodes: [{ season: 5, episode: 14 }] });
 });
 
 test('a show searched by its own name: no episodes row from its episodes', async ({ page }) => {
