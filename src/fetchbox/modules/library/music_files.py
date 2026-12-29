@@ -183,6 +183,28 @@ def only_songs(
     return [t for t in every if t.id in ids]
 
 
+def to_take(
+    every: list[WantedTrack],
+    rows: list[Any],
+    songs: list[dict[str, str]] | None,
+    *,
+    chosen: list[str] | None,
+    reason: str,
+    here: set[str],
+) -> list[WantedTrack]:
+    """The tracks a download of an album is for: the songs chosen for it (Choose a release
+    on a song: their recordings); else those wanted, and of those, found by a search (not
+    chosen by hand, not an upgrade), only the ones not here yet (``here``: track ids with a
+    file), unless every one is."""
+    if chosen:
+        ids = {r.id for r in rows if r.recording_mbid in set(chosen)}
+        return [t for t in every if t.id in ids]
+    wanted = only_songs(every, rows, songs)
+    if reason in ("search", "rss"):
+        return [t for t in wanted if t.id not in here] or wanted
+    return wanted
+
+
 def _stem_title(rel: str) -> str:
     """A file name's song title: "02 - Blur - Song 2.flac" -> "song 2"."""
     stem = PurePosixPath(rel).stem

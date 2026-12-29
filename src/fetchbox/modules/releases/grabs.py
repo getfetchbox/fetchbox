@@ -85,8 +85,10 @@ class GrabsService:
         reason: Reason,
         actor: Actor,
         idempotency_key: str | None = None,
+        songs: Sequence[str] | None = None,
     ) -> tuple[Grab, bool]:
-        """Returns (grab, created). ``created`` is False for a duplicate grab."""
+        """Returns (grab, created). ``created`` is False for a duplicate grab. ``songs``: of
+        an album, just these songs (their MusicBrainz recordings) are taken from it."""
         c = decision.candidate
         ids = list(dict.fromkeys(wanted_item_ids))
         async with self.db.sessionmaker() as s:
@@ -113,8 +115,11 @@ class GrabsService:
                     "remove that download first"
                 )
             title = await s.get(Title, items[0].title_id)
+            if songs and (len(items) != 1 or items[0].album_id is None):
+                raise ProblemError(422, "Validation Failed", "songs: of one album only")
             grab = Grab(
-                release=decision.model_dump(mode="json"),
+                release=decision.model_dump(mode="json")
+                | ({"songs": list(songs)} if songs else {}),
                 indexer_id=c.source_id or None,
                 info_hash=c.info_hash,
                 release_title=c.title,

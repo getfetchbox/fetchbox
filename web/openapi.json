@@ -421,6 +421,21 @@
       "title": "Secondary Types",
       "type": "array"
      },
+     "song_ids": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Those songs' MusicBrainz recordings, in the same order",
+      "title": "Song Ids"
+     },
      "songs": {
       "anyOf": [
        {
@@ -461,6 +476,49 @@
      "tracks"
     ],
     "title": "AlbumOut",
+    "type": "object"
+   },
+   "AlbumSongsIn": {
+    "properties": {
+     "delete_files": {
+      "default": false,
+      "description": "The files of songs no longer wanted go too: each to its library folder's recycle folder (at once where it has none). Not given: they stay",
+      "title": "Delete Files",
+      "type": "boolean"
+     },
+     "search": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A song newly wanted: searched now; empty: the Download rules'",
+      "title": "Search"
+     },
+     "songs": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/SongIn"
+        },
+        "maxItems": 500,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The songs of it wanted: null all of it, [] none (no longer monitored)",
+      "title": "Songs"
+     }
+    },
+    "required": [
+     "songs"
+    ],
+    "title": "AlbumSongsIn",
     "type": "object"
    },
    "AlbumStats": {
@@ -4769,6 +4827,18 @@
       "title": "Size",
       "type": "integer"
      },
+     "track_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Music: the track it is",
+      "title": "Track Id"
+     },
      "wanted_item_ids": {
       "items": {
        "type": "string"
@@ -5641,6 +5711,22 @@
       "description": "From GET /releases",
       "title": "Release Id",
       "type": "string"
+     },
+     "songs": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 500,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "An album's: just these songs taken from it (their MusicBrainz recordings; Choose a release on a song). Empty: the songs wanted",
+      "title": "Songs"
      },
      "wanted_item_ids": {
       "anyOf": [
@@ -8898,6 +8984,38 @@
     "title": "MigrateConnectIn",
     "type": "object"
    },
+   "MineOut": {
+    "properties": {
+     "here": {
+      "description": "Its songs with a file in the library",
+      "items": {
+       "$ref": "#/components/schemas/SongIn"
+      },
+      "title": "Here",
+      "type": "array"
+     },
+     "wanted": {
+      "description": "The songs of it wanted (when not all of it)",
+      "items": {
+       "$ref": "#/components/schemas/SongIn"
+      },
+      "title": "Wanted",
+      "type": "array"
+     },
+     "whole": {
+      "description": "All of it is wanted (monitored)",
+      "title": "Whole",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "whole",
+     "wanted",
+     "here"
+    ],
+    "title": "MineOut",
+    "type": "object"
+   },
    "MonitoredIn": {
     "properties": {
      "monitored": {
@@ -11162,6 +11280,17 @@
       ],
       "description": "Already in the library (all of the album, or this song), or on its way",
       "title": "Have"
+     },
+     "mine": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MineOut"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What of the album the library has or wants already"
      },
      "recording": {
       "anyOf": [
@@ -18433,6 +18562,12 @@
       "title": "Disc",
       "type": "integer"
      },
+     "here": {
+      "default": false,
+      "description": "It has a file in the library",
+      "title": "Here",
+      "type": "boolean"
+     },
      "id": {
       "title": "Id",
       "type": "string"
@@ -18455,6 +18590,18 @@
      "number": {
       "title": "Number",
       "type": "integer"
+     },
+     "recording": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Its MusicBrainz recording",
+      "title": "Recording"
      }
     },
     "required": [
@@ -19417,6 +19564,31 @@
      "search_job_id"
     ],
     "title": "UnlockOut",
+    "type": "object"
+   },
+   "UnwantIn": {
+    "properties": {
+     "delete_files": {
+      "default": false,
+      "description": "Their files too (each to its library folder's recycle folder; at once where it has none): their downloads under way stopped, no longer counted as here. A file another episode shares stays",
+      "title": "Delete Files",
+      "type": "boolean"
+     },
+     "wanted_ids": {
+      "description": "Episodes' wanted items",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 5000,
+      "minItems": 1,
+      "title": "Wanted Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "wanted_ids"
+    ],
+    "title": "UnwantIn",
     "type": "object"
    },
    "UpdateOut": {
@@ -21510,7 +21682,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.21.88"
+  "version": "0.21.89"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -41252,6 +41424,95 @@
     ]
    }
   },
+  "/api/v1/titles/{title_id}/albums/{album_id}/songs": {
+   "put": {
+    "description": "Which songs of an album are wanted, as ticked on its artist's page: those newly\nticked looked for, those unticked no longer (their files kept, or deleted with\n``delete_files``). None ticked with ``delete_files``: as removing the album is.",
+    "operationId": "set_album_songs_api_v1_titles__title_id__albums__album_id__songs_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "title_id",
+      "required": true,
+      "schema": {
+       "title": "Title Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "album_id",
+      "required": true,
+      "schema": {
+       "title": "Album Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AlbumSongsIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Set Album Songs",
+    "tags": [
+     "music"
+    ]
+   }
+  },
   "/api/v1/titles/{title_id}/episodes": {
    "get": {
     "description": "A series' seasons and episodes, each with its wanted item (state, monitored...).",
@@ -42797,6 +43058,85 @@
      }
     ],
     "summary": "Title Text",
+    "tags": [
+     "media"
+    ]
+   }
+  },
+  "/api/v1/titles/{title_id}/unwant": {
+   "post": {
+    "description": "Episodes unticked on a show's page: no longer monitored (their other versions with\nthem), their files kept, or deleted with ``delete_files``.",
+    "operationId": "unwant_episodes_api_v1_titles__title_id__unwant_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "title_id",
+      "required": true,
+      "schema": {
+       "title": "Title Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UnwantIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Unwant Episodes",
     "tags": [
      "media"
     ]

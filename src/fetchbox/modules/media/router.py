@@ -808,6 +808,39 @@ async def update_season(
     return await _one(svc, await svc.get_title(title_id))
 
 
+class UnwantIn(BaseModel):
+    wanted_ids: list[str] = Field(min_length=1, max_length=5000,
+                                  description="Episodes' wanted items")  # fmt: skip
+    delete_files: bool = Field(
+        default=False,
+        description="Their files too (each to its library folder's recycle folder; at once "
+        "where it has none): their downloads under way stopped, no longer counted as here. "
+        "A file another episode shares stays",
+    )
+
+
+@router.post(
+    "/titles/{title_id}/unwant", status_code=204, dependencies=_write, responses=pr(404, 409)
+)
+async def unwant_episodes(
+    title_id: str, body: UnwantIn, request: Request, p: CurrentPrincipal
+) -> Response:
+    """Episodes unticked on a show's page: no longer monitored (their other versions with
+    them), their files kept, or deleted with ``delete_files``."""
+    svc = _svc(request)
+    items = await svc.unwant_items(title_id, body.wanted_ids, actor=p.actor())
+    if body.delete_files:
+        await request.app.state.downloads.stop_for_items(items, actor=p.actor())
+        library = request.app.state.library
+        mine, forgotten = set(items), set()
+        for f, its in await library.files(title_id):
+            if its and set(its) <= mine:
+                await library.delete_file(f.id, delete_from_disk=True, actor=p.actor())
+                forgotten.update(its)
+        await svc.forget_items(sorted(forgotten))
+    return Response(status_code=204)
+
+
 @router.delete(
     "/titles/{title_id}", status_code=204, dependencies=_write, responses=pr(404, 409, 412)
 )

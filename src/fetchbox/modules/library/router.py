@@ -73,6 +73,7 @@ class FileOut(BaseModel):
         "languages; null for containers Fetchbox can't read"
     )
     wanted_item_ids: list[str]
+    track_id: str | None = Field(default=None, description="Music: the track it is")
     imported_at: datetime
     sidecars: list[SidecarOut] = Field(
         default_factory=list, description="Files plugins added beside it (subtitles, say)"
@@ -103,6 +104,7 @@ def _file(f: MediaFile, items: list[str], sidecars: list[Any] | None = None) -> 
         original_name=f.original_name,
         link_mode=f.link_mode,
         wanted_item_ids=items,
+        track_id=f.track_id,
         imported_at=f.imported_at,
     )
 

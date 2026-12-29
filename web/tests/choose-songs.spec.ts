@@ -10,7 +10,7 @@ const rec = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0'
 const TRACKS = ['Beautiful Day', 'Stuck in a Moment', 'Elevation', 'Walk On', 'Kite'].map((title, i) => ({ disc: 1, number: i + 1, title, length_ms: 240_000, recording: rec(i + 1) }));
 const PICK = { artist_mbid: U2, artist: 'U2', album_mbid: ATYCLB, album: "All That You Can't Leave Behind", album_kind: 'album', year: 2000, cover: '' };
 
-async function open(page: Page, what: 'song' | 'album'): Promise<unknown[]> {
+async function open(page: Page, what: 'song' | 'album', mine: unknown = null): Promise<unknown[]> {
 	const sent: unknown[] = [];
 	await serve(page, {
 		'music/find': {
@@ -20,8 +20,8 @@ async function open(page: Page, what: 'song' | 'album'): Promise<unknown[]> {
 			first: what === 'song' ? 'songs' : 'albums',
 			problem: null
 		},
-		'music/song': { ...PICK, recording: rec(3), title: 'Elevation', have: null },
-		'music/album': { ...PICK, recording: null, title: null, have: null },
+		'music/song': { ...PICK, recording: rec(3), title: 'Elevation', have: null, mine },
+		'music/album': { ...PICK, recording: null, title: null, have: null, mine },
 		'music/album-tracks': (u: URL) => (expect(u.searchParams.get('album_mbid')).toBe(ATYCLB), TRACKS),
 		'music/about': { album: {}, artist: {}, photo: null },
 		'quality-profiles': [{ id: 'p1', name: 'Lossless', kind: 'music', media: 'music', ladder: [{ name: 'FLAC', qualities: ['FLAC'] }], cutoff: 'FLAC' }],
@@ -89,4 +89,48 @@ test('an album with one song unticked: the other four', async ({ page }) => {
 	await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click();
 	await expect.poll(() => sent.length).toBe(1);
 	expect((sent[0] as { pick: { songs: { title: string }[] } }).pick.songs.map((x) => x.title)).toEqual(['Beautiful Day', 'Elevation', 'Walk On', 'Kite']);
+});
+
+// some of the album yours already: ticked for good (said: here, or looked for), and only
+// what's newly ticked is sent; all of it ticked: the album
+const MINE = { whole: false, wanted: [{ recording: rec(1), title: 'Beautiful Day' }, { recording: rec(4), title: 'Walk On' }], here: [{ recording: rec(1), title: 'Beautiful Day' }] };
+
+test('songs yours already: ticked for good, said so; only the new one sent', async ({ page }) => {
+	const sent = await open(page, 'song', MINE);
+	const dialog = page.getByRole('dialog');
+	await expect(box(page, 1, 'Beautiful Day')).toBeChecked();
+	await expect(box(page, 1, 'Beautiful Day')).toBeDisabled();
+	await expect(box(page, 4, 'Walk On')).toBeChecked();
+	await expect(box(page, 4, 'Walk On')).toBeDisabled();
+	await expect(list(page).getByText('Have it')).toHaveCount(1);
+	await expect(list(page).getByText('Looking for it')).toHaveCount(1);
+	await expect(box(page, 3, 'Elevation')).toBeChecked();
+	await expect(dialog).toContainText('Only this song is downloaded');
+	// Select all off: yours stay ticked; nothing new, Add waits
+	await list(page).getByRole('checkbox', { name: '3 selected' }).check(); // (–: all, then none)
+	await list(page).getByRole('checkbox', { name: 'Select all' }).uncheck();
+	await expect(box(page, 1, 'Beautiful Day')).toBeChecked();
+	await expect(box(page, 3, 'Elevation')).not.toBeChecked();
+	await expect(dialog).toContainText('The songs ticked are yours already');
+	await expect(dialog.getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
+	await box(page, 3, 'Elevation').check();
+	await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+	await expect.poll(() => sent.length).toBe(1);
+	expect(sent[0]).toMatchObject({ pick: { song: null, songs: [{ recording: rec(3), title: 'Elevation' }] } });
+});
+
+test('the rest of an album some of which is yours: sent as the album', async ({ page }) => {
+	const sent = await open(page, 'album', MINE);
+	for (const [i, t] of TRACKS.entries()) await expect(box(page, i + 1, t.title)).toBeChecked();
+	await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click();
+	await expect.poll(() => sent.length).toBe(1);
+	expect(sent[0]).toMatchObject({ pick: { song: null, songs: null } });
+});
+
+test('all of it yours: nothing to add, said so', async ({ page }) => {
+	await open(page, 'album', { whole: true, wanted: [], here: [] });
+	const dialog = page.getByRole('dialog');
+	await expect(box(page, 2, 'Stuck in a Moment')).toBeDisabled();
+	await expect(dialog).toContainText('All of it is yours already');
+	await expect(dialog.getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
 });

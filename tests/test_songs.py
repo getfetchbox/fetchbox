@@ -296,6 +296,23 @@ async def test_gate_a_song_downloads_alone(
     files["folder.jpg"] = b"\xff\xd8\xff not really"
     song_file = next(k for k in files if k.endswith("Sour Times.flac"))
     whole = sum(len(b) for b in files.values())
+    # Mysterons here already, no longer wanted, its file kept: it stays through the import
+    from fetchbox.modules.library.models import MediaFile, MediaFileItem
+
+    typed = ["Album"] if source == "type folders" else []
+    folder = Path(music_dest["path"]).joinpath("Portishead", *typed, "Dummy (1994)")
+    folder.mkdir(parents=True)
+    (folder / "01 - Mysterons.flac").write_bytes(b"flac")
+    dest = await server.app.state.storage.default_destination("music")
+    async with server.app.state.fb.db.sessionmaker() as s:
+        kept = str((folder / "01 - Mysterons.flac").relative_to(dest.path))
+        first = dummy["tracks"][0]["id"]
+        f = MediaFile(storage_node_id=dest.node_id, destination_id=dest.id, relative_path=kept,
+                      size=4, quality={"name": "FLAC"}, track_id=first)  # fmt: skip
+        s.add(f)
+        await s.flush()
+        s.add(MediaFileItem(media_file_id=f.id, wanted_item_id=dummy["wanted"]["id"]))
+        await s.commit()
     name = "Portishead - Dummy (1994) [FLAC]"
     made = _album_torrent(tmp_path / "seedroot", name, files)
     seed = await seeder(made)
@@ -344,9 +361,10 @@ async def test_gate_a_song_downloads_alone(
     finally:
         await seed.stop()
 
-    typed = ["Album"] if source == "type folders" else []
-    folder = Path(music_dest["path"]).joinpath("Portishead", *typed, "Dummy (1994)")
-    assert sorted(p.name for p in folder.iterdir()) == ["02 - Sour Times.flac"]
+    assert sorted(p.name for p in folder.iterdir()) == [
+        "01 - Mysterons.flac",
+        "02 - Sour Times.flac",
+    ]
     [dl] = (await c.get("/downloads")).json()
     assert await music.have(ARTIST, DUMMY, SOUR_TIMES) == "song"
     if source != "torrent":
@@ -486,3 +504,208 @@ async def test_songs_chosen_from_an_album(c: httpx.AsyncClient, server: Running)
     async with music.db.sessionmaker() as s:
         row = (await s.execute(select(Album).where(Album.mbid == DUMMY))).scalar_one()
     assert row.songs == [mysterons, sour, strangers]
+
+
+async def test_songs_ticked_on_the_artists_page(c: httpx.AsyncClient, server: Running) -> None:
+    """An album's songs ticked and unticked on its artist's page: those ticked wanted (looked
+    for when not here), those unticked not (their files kept, or deleted when asked); all
+    ticked the album, none no longer monitored. Add's dialog is told what's there already."""
+    from sqlalchemy import select
+
+    from fetchbox.modules.library.models import MediaFile, MediaFileItem
+    from fetchbox.modules.media.models import Album, WantedItem
+
+    music = server.app.state.music
+    music.transport, music.interval = fake_mb(), 0
+    st = server.app.state
+    profile = await _lossless(c)
+    tracks = (await c.get("/music/album-tracks", params={"album_mbid": DUMMY})).json()
+    song = [{"recording": t["recording"], "title": t["title"]} for t in tracks]
+    mysterons, sour, strangers = song[0], song[1], song[2]
+    r = await c.post("/music/want", json={"artist_mbid": ARTIST, "album_mbid": DUMMY,
+                                          "songs": [mysterons, sour], "profile_id": profile,
+                                          "search": False})  # fmt: skip
+    assert r.status_code == 201, r.text
+    artist = r.json()["id"]
+    base = f"/titles/{artist}/albums"
+
+    async def dummy() -> dict[str, Any]:
+        return next(a for a in (await c.get(base)).json() if a["mbid"] == DUMMY)
+
+    a = await dummy()
+    assert a["song_ids"] == [mysterons["recording"], SOUR_TIMES]
+    assert len(a["tracks"]) == 11 and a["tracks"][1]["recording"] == SOUR_TIMES
+    assert not any(t["here"] for t in a["tracks"])
+    # Mysterons downloaded (its file on disk, the album counted as here)
+    dest = await st.storage.default_destination("music")
+    rel = "Portishead/Dummy (1994)/01 - Mysterons.flac"
+    on_disk = Path(dest.path) / rel
+    on_disk.parent.mkdir(parents=True, exist_ok=True)
+    on_disk.write_bytes(b"flac")
+    async with st.fb.db.sessionmaker() as s:
+        w = await s.get(WantedItem, a["wanted"]["id"])
+        assert w is not None
+        w.state, w.lock = "acquired", "acquired"
+        f = MediaFile(storage_node_id=dest.node_id, destination_id=dest.id, relative_path=rel,
+                      size=4, quality={"name": "FLAC"}, track_id=a["tracks"][0]["id"])  # fmt: skip
+        s.add(f)
+        await s.flush()
+        s.add(MediaFileItem(media_file_id=f.id, wanted_item_id=w.id))
+        await s.commit()
+    a = await dummy()
+    assert [t["here"] for t in a["tracks"][:2]] == [True, False]
+    # Add's dialog: what of it is wanted, what's here
+    from types import SimpleNamespace as NS
+
+    async def find_album(**_: Any) -> Any:
+        return NS(id=ARTIST, name="Portishead"), NS(id=DUMMY, title="Dummy", kind="album",
+                                                    release_date=None)  # fmt: skip
+
+    music.find_album = find_album
+    pick = (await c.get("/music/album", params={"mbid": DUMMY})).json()
+    assert pick["mine"] == {"whole": False, "wanted": [mysterons, sour], "here": [mysterons]}
+
+    async def put(songs: Any, **kw: Any) -> None:
+        r = await c.put(f"{base}/{a['id']}/songs", json={"songs": songs, "search": False, **kw})
+        assert r.status_code == 204, r.text
+
+    async def row() -> tuple[Any, str, bool]:
+        async with st.fb.db.sessionmaker() as s:
+            al = (await s.execute(select(Album).where(Album.mbid == DUMMY))).scalar_one()
+            w = await s.get(WantedItem, a["wanted"]["id"])
+            assert w is not None
+            return al.songs, w.state, w.monitored
+
+    # a song ticked that isn't here: looked for
+    await put([mysterons, sour, strangers])
+    assert await row() == ([mysterons, sour, strangers], "missing", True)
+    # unticked again, and Sour Times: every song wanted is here
+    await put([mysterons])
+    assert await row() == ([mysterons], "acquired", True)
+    assert on_disk.exists()
+    # Mysterons unticked, its file kept; Strangers ticked
+    await put([strangers])
+    assert (await row())[:2] == ([strangers], "missing")
+    assert on_disk.exists() and (await dummy())["tracks"][0]["here"]
+    # Mysterons again, then unticked with its file deleted
+    await put([mysterons, strangers])
+    await put([strangers], delete_files=True)
+    assert not on_disk.exists() and not (await dummy())["tracks"][0]["here"]
+    assert (await row())[0] == [strangers]
+    # every song ticked: the album
+    await put(song)
+    assert (await row())[0] is None
+    await put([strangers])
+    await put(None)
+    assert (await row())[:3:2] == (None, True)
+    # none: no longer monitored
+    await put([])
+    assert (await row())[2] is False
+    assert (await dummy())["wanted"]["monitored"] is False
+    pick = (await c.get("/music/album", params={"mbid": DUMMY})).json()
+    assert pick["mine"] == {"whole": False, "wanted": [], "here": []}
+    # another artist's album, or none: not found
+    r = await c.put(f"{base}/nope/songs", json={"songs": None})
+    assert r.status_code == 404
+
+
+async def test_the_whole_album_after_some_songs_gets_the_rest(
+    c: httpx.AsyncClient, server: Running
+) -> None:
+    """Some songs here, then the whole album wanted: the rest looked for, not counted as
+    here already."""
+    from fetchbox.modules.media.models import WantedItem
+
+    music = server.app.state.music
+    music.transport, music.interval = fake_mb(), 0
+    profile = await _lossless(c)
+    sour = {"recording": SOUR_TIMES, "title": "Sour Times"}
+    r = await c.post("/music/want", json={"artist_mbid": ARTIST, "album_mbid": DUMMY,
+                                          "song": sour, "profile_id": profile,
+                                          "search": False})  # fmt: skip
+    artist = r.json()["id"]
+    a = next(x for x in (await c.get(f"/titles/{artist}/albums")).json() if x["mbid"] == DUMMY)
+    async with server.app.state.fb.db.sessionmaker() as s:
+        w = await s.get(WantedItem, a["wanted"]["id"])
+        assert w is not None
+        w.state, w.lock = "acquired", "acquired"
+        await s.commit()
+    r = await c.post("/music/want", json={"artist_mbid": ARTIST, "album_mbid": DUMMY,
+                                          "search": False})  # fmt: skip
+    assert r.status_code == 201
+    a = next(x for x in (await c.get(f"/titles/{artist}/albums")).json() if x["mbid"] == DUMMY)
+    assert (a["songs"], a["wanted"]["state"]) == (None, "missing")
+
+
+def test_what_a_download_of_an_album_is_for() -> None:
+    """Chosen for a song: just it; found by a search: the songs wanted not here yet (all
+    of them when every one is); chosen by hand or an upgrade: every song wanted."""
+    from types import SimpleNamespace as NS
+
+    every = [_wt(n, name) for n, name in enumerate(["Mysterons", "Sour Times", "Strangers"], 1)]
+    rows = [NS(id=t.id, name=t.name, recording_mbid=f"rec{t.number}") for t in every]
+    two = [
+        {"recording": "rec1", "title": "Mysterons"},
+        {"recording": "rec2", "title": "Sour Times"},
+    ]
+    here = {every[0].id}
+
+    def take(songs: Any, reason: str, chosen: Any = None) -> list[str]:
+        return [t.name for t in mfiles.to_take(every, rows, songs, chosen=chosen, reason=reason,
+                                               here=here)]  # fmt: skip
+
+    assert take(two, "search") == ["Sour Times"]
+    assert take(two, "rss") == ["Sour Times"]
+    assert take(two, "manual") == ["Mysterons", "Sour Times"]
+    assert take(two, "upgrade") == ["Mysterons", "Sour Times"]
+    assert take(None, "search") == ["Sour Times", "Strangers"]  # (the whole album now)
+    assert take(None, "manual") == ["Mysterons", "Sour Times", "Strangers"]
+    assert take(two, "manual", chosen=["rec3"]) == ["Strangers"]
+    assert take(two[:1], "search") == ["Mysterons"]  # (every one here: all of them)
+
+
+async def test_a_torrents_files_skipped_for_what_it_is_for(
+    c: httpx.AsyncClient, server: Running
+) -> None:
+    """Of an album's torrent: found by a search, only the songs wanted not here yet are
+    downloaded; chosen by hand, every song wanted; chosen for a song, just it."""
+    from fetchbox.modules.library.models import MediaFile, MediaFileItem
+    from fetchbox.modules.releases.models import Grab, GrabItem
+
+    music = server.app.state.music
+    music.transport, music.interval = fake_mb(), 0
+    st = server.app.state
+    profile = await _lossless(c)
+    tracks = (await c.get("/music/album-tracks", params={"album_mbid": DUMMY})).json()
+    two = [{"recording": t["recording"], "title": t["title"]} for t in tracks[:2]]
+    r = await c.post("/music/want", json={"artist_mbid": ARTIST, "album_mbid": DUMMY,
+                                          "songs": two, "profile_id": profile,
+                                          "search": False})  # fmt: skip
+    artist = r.json()["id"]
+    a = next(x for x in (await c.get(f"/titles/{artist}/albums")).json() if x["mbid"] == DUMMY)
+    item = a["wanted"]["id"]
+    dest = await st.storage.default_destination("music")
+    async with st.fb.db.sessionmaker() as s:  # Mysterons here
+        f = MediaFile(storage_node_id=dest.node_id, destination_id=dest.id, relative_path="m.flac",
+                      size=4, quality={"name": "FLAC"}, track_id=a["tracks"][0]["id"])  # fmt: skip
+        s.add(f)
+        await s.flush()
+        s.add(MediaFileItem(media_file_id=f.id, wanted_item_id=item))
+        await s.commit()
+    paths = [f"Dummy/{t['number']:02d} - {t['name']}.flac" for t in a["tracks"]]
+
+    async def kept(reason: str, songs: list[str] | None = None) -> list[str]:
+        async with st.fb.db.sessionmaker() as s:
+            g = Grab(release={"songs": songs} if songs else {}, release_title="Dummy",
+                     reason=reason, actor="t")  # fmt: skip
+            s.add(g)
+            await s.flush()
+            s.add(GrabItem(grab_id=g.id, wanted_item_id=item))
+            await s.commit()
+        skip = await music.skip_for(g.id, paths)
+        assert isinstance(skip, list)
+        return [p.split(" - ", 1)[1].removesuffix(".flac") for p in paths if p not in skip]
+
+    assert await kept("search") == ["Sour Times"]
+    assert await kept("manual") == ["Mysterons", "Sour Times"]
+    assert await kept("manual", [a["tracks"][2]["recording"]]) == ["Strangers"]

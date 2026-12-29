@@ -541,15 +541,18 @@ class ReleasesService:
         uploaded: Candidate | None = None,
     ) -> InteractiveResult:  # fmt: skip
         """A whole season: packs and single episodes, judged against every episode of it
-        that isn't on disk yet (or all of them when every one is); the main version's, or
-        an extra version's."""
+        ticked that isn't on disk yet (or all of those when every one is); the main
+        version's, or an extra version's."""
         title = await self.media.get_title(title_id)
         if title.kind != "series":
             raise ProblemError(409, "Conflict", "only series have seasons", slug="conflict")
         rows = await self.media.episode_items(title_id, season=season, version_id=version_id)
         if not rows:
             raise NotFoundError("season", f"{title_id}/{season}")
-        items = [w for _, _, w in rows if w.state != "acquired"] or [w for _, _, w in rows]
+        # the episodes ticked (none ticked: every one), of those the ones not here yet, else
+        # all of them
+        ticked = [w for _, _, w in rows if w.monitored] or [w for _, _, w in rows]
+        items = [w for w in ticked if w.state != "acquired"] or ticked
         n, outcome, plan = await self.run(items, mode="interactive", actor=actor, season_query=True,
                                           uploaded=uploaded)  # fmt: skip
         return InteractiveResult(None, n, outcome, self._cache(plan, outcome), title_id, season)
@@ -657,6 +660,7 @@ class ReleasesService:
         reason: Reason,
         allow_rejected: bool,
         actor: Actor,
+        songs: list[str] | None = None,
     ) -> tuple[Grab, bool]:
         """Grab a release from a recent search. A rejected release needs ``allow_rejected``:
         manual grabs may override the decision engine, but only on purpose."""
@@ -682,4 +686,4 @@ class ReleasesService:
                 ],
             )
         ids = wanted_item_ids or list(hit.wanted_item_ids) or [hit.wanted_item_id]
-        return await self.grabs.grab(d, ids, reason=reason, actor=actor)
+        return await self.grabs.grab(d, ids, reason=reason, actor=actor, songs=songs)

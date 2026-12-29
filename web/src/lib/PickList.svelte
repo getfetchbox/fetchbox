@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	export type PickItem = { key: string; label: string; detail?: string };
+	export type PickItem = { key: string; label: string; detail?: string; locked?: { label: string; here: boolean } }; // (locked: yours already, said so, ticked for good: here, or looked for)
 	export type PickGroup = { key: string; label: string; items: PickItem[] };
 </script>
 
@@ -20,10 +20,11 @@
 	const every = $derived(groups.flatMap((g) => g.items.map((i) => i.key)));
 	const count = $derived(every.filter((k) => chosen.has(k)).length);
 	const inGroup = (g: PickGroup) => g.items.filter((i) => chosen.has(i.key)).length;
+	const fixed = $derived(new Set(groups.flatMap((g) => g.items.filter((i) => i.locked).map((i) => i.key))));
 	const set = (keys: string[], on: boolean) => {
 		const next = new Set(chosen);
 		for (const k of keys) {
-			if (on) next.add(k);
+			if (on || fixed.has(k)) next.add(k);
 			else next.delete(k);
 		}
 		chosen = next;
@@ -40,7 +41,7 @@
 			checked={every.length > 0 && count === every.length}
 			indeterminate={count > 0 && count < every.length}
 			onchange={(e) => set(every, e.currentTarget.checked)}
-			{disabled}
+			disabled={disabled || fixed.size === every.length}
 		/>
 		{count && count < every.length ? tx.n_selected(count) : tx.select_all}
 	</label>
@@ -49,8 +50,8 @@
 			{#each groups[0].items as i (i.key)}
 				<li>
 					<label class="inline check">
-						<input type="checkbox" checked={chosen.has(i.key)} onchange={(e) => set([i.key], e.currentTarget.checked)} {disabled} />
-						<span class="name">{i.label}</span>{#if i.detail}<span class="muted small">{i.detail}</span>{/if}
+						<input type="checkbox" checked={chosen.has(i.key) || !!i.locked} onchange={(e) => set([i.key], e.currentTarget.checked)} disabled={disabled || !!i.locked} />
+						<span class="name">{i.label}</span>{#if i.detail}<span class="muted small">{i.detail}</span>{/if}{#if i.locked}<span class="mine small" class:here={i.locked.here}>{i.locked.label}</span>{/if}
 					</label>
 				</li>
 			{/each}
@@ -70,7 +71,7 @@
 								g.items.map((i) => i.key),
 								e.currentTarget.checked
 							)}
-							{disabled}
+							disabled={disabled || g.items.every((i) => i.locked)}
 						/>
 						<span class="name">{g.label}</span>
 					</label>
@@ -84,8 +85,8 @@
 						{#each g.items as i (i.key)}
 							<li>
 								<label class="inline check">
-									<input type="checkbox" checked={chosen.has(i.key)} onchange={(e) => set([i.key], e.currentTarget.checked)} {disabled} />
-									<span class="name">{i.label}</span>{#if i.detail}<span class="muted small">{i.detail}</span>{/if}
+									<input type="checkbox" checked={chosen.has(i.key) || !!i.locked} onchange={(e) => set([i.key], e.currentTarget.checked)} disabled={disabled || !!i.locked} />
+									<span class="name">{i.label}</span>{#if i.detail}<span class="muted small">{i.detail}</span>{/if}{#if i.locked}<span class="mine small" class:here={i.locked.here}>{i.locked.label}</span>{/if}
 								</label>
 							</li>
 						{/each}
@@ -131,6 +132,14 @@
 	.muted.small {
 		margin-left: 0.35rem;
 		white-space: nowrap;
+	}
+	.mine {
+		margin-left: 0.45rem;
+		color: var(--accent);
+		white-space: nowrap;
+	}
+	.mine.here {
+		color: var(--ok);
 	}
 	.group {
 		display: grid;

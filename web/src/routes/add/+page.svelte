@@ -282,6 +282,7 @@
 		// a song is just that song, an album all of it, as before)
 		tracks?: S['AlbumTrackOut'][] | null;
 		chosen?: Set<string>; // the songs ticked (their recordings)
+		yours?: Map<string, boolean>; // songs yours already (wanted: here or not), ticked for good
 	};
 	let pending = $state<
 		| { kind: 'movie' | 'series'; r: S['TitleSummary']; episode?: string | null; picked?: boolean } // (from a card naming one: "S03E10"; picked: an episode found by its name)
@@ -330,27 +331,43 @@
 				const song = p.release.what === 'song' ? (tracks.find((t) => t.recording === pick.recording) ?? tracks.find((t) => sameSong(t.title, pick.title ?? p.release!.name))) : null;
 				// (a song not on its track list after all: none chosen for it, nothing offered)
 				if (p.release.what === 'song' && !song) return;
+				// what of it is yours already (wanted, or here): ticked, and can't be unticked here
+				const m = pick.mine;
+				const yours = new Map<string, boolean>();
+				const among = (t: S['AlbumTrackOut'], xs: S['SongIn'][]) => xs.some((x) => x.recording === t.recording || sameSong(x.title, t.title));
+				for (const t of tracks) {
+					const here = !!m && among(t, m.here);
+					if (here || (m && (m.whole || among(t, m.wanted)))) yours.set(t.recording, here);
+				}
 				p.release.tracks = tracks;
-				p.release.chosen = new Set(song ? [song.recording] : tracks.map((t) => t.recording));
+				p.release.yours = yours;
+				p.release.chosen = new Set([...yours.keys(), ...(song ? [song.recording] : tracks.map((t) => t.recording))]);
 			})
 			.catch(() => {}); // (MusicBrainz busy: the song alone, or the whole album, as before)
 	}
-	const songsPicked = (r: Release) => (r.tracks ?? []).filter((t) => r.chosen?.has(t.recording)).length;
-	// what's ticked comes to: no song, one, some, or the whole album (its track list not
+	// the songs newly ticked (not yours already)
+	const newlyTicked = (r: Release) => (r.tracks ?? []).filter((t) => r.chosen?.has(t.recording) && !r.yours?.has(t.recording));
+	const songsPicked = (r: Release) => newlyTicked(r).length;
+	// what's ticked comes to: no song new, one, some, or the whole album (its track list not
 	// had: a song is that song, an album all of it)
 	function pickShape(r: Release): 'none' | 'one' | 'some' | 'all' {
 		if (!r.tracks || !r.chosen) return r.what === 'song' ? 'one' : 'all';
 		const n = songsPicked(r);
-		return n === 0 ? 'none' : n === r.tracks.length ? 'all' : n === 1 ? 'one' : 'some';
+		if (n === 0) return 'none';
+		return r.tracks.every((t) => r.chosen!.has(t.recording)) ? 'all' : n === 1 ? 'one' : 'some';
+	}
+	// nothing new ticked: why (all of it yours, the ticked ones yours, or none ticked)
+	function noneWords(r: Release) {
+		const mine = r.yours?.size ?? 0;
+		return mine && mine === r.tracks?.length ? tx.all_of_it_is_yours : mine ? tx.ticked_songs_are_yours : tx.tick_a_song;
 	}
 	const sameSong = (a: string, b: string) => a.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '') === b.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 	// what a release's choice sends: just the songs ticked, or (all of them) the whole album
 	function songChoice(r: Release, pick: S['PickOut']) {
 		const song = pick.recording && pick.title ? { recording: pick.recording, title: pick.title } : null;
 		if (!r.tracks || !r.chosen) return { song, songs: null };
-		const ticked = r.tracks.filter((t) => r.chosen!.has(t.recording));
-		if (ticked.length === r.tracks.length) return { song: null, songs: null }; // (the album)
-		return { song: null, songs: ticked.map((t) => ({ recording: t.recording, title: t.title })) };
+		if (r.tracks.every((t) => r.chosen!.has(t.recording))) return { song: null, songs: null }; // (the album)
+		return { song: null, songs: newlyTicked(r).map((t) => ({ recording: t.recording, title: t.title })) }; // (added to what's yours)
 	}
 	// Added while MusicBrainz is busy or still looking: done in the background (it appears
 	// under its artist once found; the bell says if it can't be)
@@ -1131,10 +1148,10 @@
 				{:else if pickShape(rel) === 'none' || pickShape(rel) === 'some'}
 					<!-- songs ticked: none (Add waits), or some of them (just those) -->
 					<p class="small about" class:warn-text={pickShape(rel) === 'none'}>
-						{pickShape(rel) === 'none' ? tx.tick_a_song : tx.only_the_songs_ticked(songsPicked(rel), rel.pick.album)}
+						{pickShape(rel) === 'none' ? noneWords(rel) : tx.only_the_songs_ticked(songsPicked(rel), rel.pick.album)}
 					</p>
 				{:else if pickShape(rel) === 'one'}
-					{@const one = rel.tracks?.find((t) => rel.chosen?.has(t.recording))}
+					{@const one = newlyTicked(rel)[0]}
 					<p class="small about">
 						{#if one && one.recording !== rel.pick.recording}<strong>{one.title}</strong> · {/if}{tx.from_the(KIND_WORD[rel.pick.album_kind] ?? tx.kw_release)} <strong>{rel.pick.album}</strong>{tx.only_this_song_is_downloaded(rel.pick.year ? ` (${rel.pick.year})` : '', rel.pick.album_kind === 'single' ? '' : tx.not_rest_of_album)}
 					</p>
@@ -1157,7 +1174,10 @@
 						groups={discs.map((d) => ({
 							key: `disc${d}`,
 							label: tx.disc_n(d),
-							items: rel!.tracks!.filter((t) => t.disc === d).map((t) => ({ key: t.recording, label: `${t.number}. ${t.title}`, detail: t.length_ms ? minutes(Math.round(t.length_ms / 1000)) : '' }))
+							items: rel!.tracks!.filter((t) => t.disc === d).map((t) => {
+								const here = rel!.yours?.get(t.recording);
+								return { key: t.recording, label: `${t.number}. ${t.title}`, detail: t.length_ms ? minutes(Math.round(t.length_ms / 1000)) : '', locked: here === undefined ? undefined : { label: here ? tx.chip_in_library.replace('✓ ', '') : tx.song_wanted, here } };
+							})
 						}))}
 					/>
 				{/if}
