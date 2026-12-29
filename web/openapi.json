@@ -21321,7 +21321,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.21.84"
+  "version": "0.21.85"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -40576,6 +40576,96 @@
      }
     ],
     "summary": "List Albums",
+    "tags": [
+     "music"
+    ]
+   }
+  },
+  "/api/v1/titles/{title_id}/albums/{album_id}": {
+   "delete": {
+    "description": "Take an album (or the songs of it wanted) off, as removing a title does for one: its\ndownloads under way stopped, its files forgotten (or deleted), no longer wanted. The\nalbum stays in the artist's list, to want again. A file that can't be deleted: 409.",
+    "operationId": "remove_album_api_v1_titles__title_id__albums__album_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "title_id",
+      "required": true,
+      "schema": {
+       "title": "Title Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "album_id",
+      "required": true,
+      "schema": {
+       "title": "Album Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Its files too: each to its library folder's recycle folder (deleted for good after the days set there; at once where it has none), media servers told. Not given: files on disk are kept, only no longer counted",
+      "in": "query",
+      "name": "delete_files",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "Its files too: each to its library folder's recycle folder (deleted for good after the days set there; at once where it has none), media servers told. Not given: files on disk are kept, only no longer counted",
+       "title": "Delete Files",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Remove Album",
     "tags": [
      "music"
     ]

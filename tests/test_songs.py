@@ -61,12 +61,13 @@ def fake_mb_songs(single: bool = True) -> httpx.MockTransport:
         if p.startswith("/isrc/"):
             return httpx.Response(200, json=_json(FIX / "song2_isrc.json"))
         if p == f"/recording/{SONG2}":
-            return httpx.Response(200, json=_json(FIX / "song2_recording.json"))
-        if p == "/release-group":
-            body = _json(FIX / "song2_singles.json")
-            if not single:
-                body["release-groups"] = []
+            body = _json(FIX / "song2_recording.json")
+            if not single:  # (the song isn't on the single called it: only remixes are)
+                body["releases"] = [r for r in body["releases"]
+                                    if r["release-group"]["title"] != "Song 2"]  # fmt: skip
             return httpx.Response(200, json=body)
+        if p == "/release-group":  # (a single called the song: there, either way)
+            return httpx.Response(200, json=_json(FIX / "song2_singles.json"))
         return httpx.Response(404)
 
     return httpx.MockTransport(handle)
@@ -100,8 +101,8 @@ async def test_a_song_comes_from_its_single_else_its_album() -> None:
     assert p is not None
     assert (p.recording_id, p.title, p.artist.id) == (SONG2, "Song 2", BLUR)
     assert (p.album.title, p.album.kind) == ("Song 2", "single")
-    # no single of its own (only a remix's): the studio album it came out on, not a
-    # compilation or soundtrack it was also on
+    # a single called the song that the song isn't on (U2's Elevation: only remixes of it):
+    # the studio album it came out on, not a compilation or soundtrack it was also on
     mb = MusicBrainzClient(transport=fake_mb_songs(single=False), interval=0)
     p = await find_song(mb, "Song 2", "Blur", "GBAYE9600015")
     await mb.aclose()

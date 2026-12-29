@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-import random
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -69,16 +68,15 @@ async def seeder(made: Made) -> BuiltinClient:
 
 async def listening(e: BuiltinClient) -> None:
     """Until the engine has a port others can connect to. On Windows a random port (":0")
-    can land in a range Windows reserves (Hyper-V's excluded ports): the bind fails with
-    "access forbidden", the engine has port 0, and no peer can reach it. Then try a
-    port outside the dynamic range (a different value, so libtorrent really reopens)."""
-    for _ in range(6):
-        for _ in range(30):
-            if e.listen_port:
-                return
-            await asyncio.sleep(0.1)
-        port = random.randint(20000, 40000)
-        e._s().apply_settings({"listen_interfaces": f"127.0.0.1:{port}"})
+    can land in a range Windows reserves (Hyper-V's excluded ports): the bind is refused and
+    the engine tries other ports by itself, every 2 seconds, 5 times (_ensure_listening).
+    Only waited for here: choosing a port here as well raced the engine's own, and a
+    seeder's port could move after a test had read it, leaving the test connecting to a
+    port nothing listened on (a download that never started)."""
+    for _ in range(150):
+        if e.listen_port:
+            return
+        await asyncio.sleep(0.1)
     raise RuntimeError("the engine never opened a listen port")
 
 

@@ -38,6 +38,7 @@
 	import { loads } from '#lib/loads.ts';
 	import Section from '#lib/Section.svelte';
 	import PluginBits, { pluginActions, runAction, type Act } from '#lib/PluginBits.svelte';
+	import SaveFiles from '#lib/SaveFiles.svelte';
 	import { ago, ApiError, bytes, del, duration, get, patch, post, postForm, put, type S, type Title } from '#lib/api.ts';
 
 	const id = $derived(page.params.id ?? '');
@@ -349,6 +350,7 @@
 		return () => clearTimeout(t);
 	});
 	let busy = $state('');
+	let saving = $state(false); // (Save a copy's dialog open)
 	// Plugins' actions for one episode (none when no plugin offers any)
 	let itemActions = $state<Act[]>([]);
 	$effect(() => {
@@ -1241,6 +1243,34 @@
 	// out of Fetchbox, asked first: with files, whether they stay (the first choice: the safe
 	// one) or are deleted too (each to its library folder's recycle folder, at once where that
 	// has none; saying how many, how big)
+	// An album (or the songs of it wanted) taken off, asked as removing the title is: its
+	// files kept (only forgotten) or deleted too; it stays in the list, to get again
+	const removeAlbum = async (a: S['AlbumOut']) => {
+		const going = comingFor([a.wanted]).length;
+		const stops = going ? `\n\n${tx.remove_title_stops_downloads(going)}` : '';
+		const its = files.filter((f) => f.wanted_item_ids.length > 0 && f.wanted_item_ids.every((w) => w === a.wanted.id));
+		let deleteFiles = false;
+		if (!its.length) {
+			if (!(await ask(tx.remove_album_question(a.name) + stops, tx.remove, true))) return;
+		} else {
+			const n = its.length;
+			const size = bytes(its.reduce((sum, f) => sum + (f.size ?? 0), 0));
+			const recycled = its.every((f) => destinations.find((d) => d.id === f.destination_id)?.recycle ?? true);
+			const got = await askChoice(tx.remove_album_question(a.name) + stops, [
+				{ value: 'keep', label: tx.keep_its_files, detail: tx.keep_its_files_detail(n), ok: tx.remove },
+				{
+					value: 'delete',
+					label: tx.delete_its_files_too,
+					detail: recycled ? tx.delete_its_files_detail(n, size) : tx.delete_its_files_detail_for_good(n, size),
+					ok: tx.delete_with_files_ok,
+					danger: true
+				}
+			]);
+			if (got === null) return;
+			deleteFiles = got === 'delete';
+		}
+		act('remove', () => del(`/titles/${id}/albums/${a.id}`, deleteFiles ? { delete_files: true } : undefined), tx.album_removed(a.name));
+	};
 	const remove = async () => {
 		const t = title!;
 		const all = [...(t.wanted ?? []), ...seasons.flatMap((x) => x.episodes.map((e) => e.wanted)), ...versionItems];
@@ -1459,6 +1489,12 @@
 	{/if}
 {/snippet}
 
+{#snippet saveCopy()}
+	<!-- a copy of its files to this device (away from home, say): what friends with Can save
+	     files get on Requests, every title here -->
+	{#if files.length}<button type="button" onclick={() => (saving = true)} title={tx.save_to_device_hint}>{tx.save_a_copy}</button>{/if}
+{/snippet}
+
 {#snippet plex()}
 	<a class="button primary" href={watchAt?.url} target="_blank" rel="noreferrer" title={tx.open_it_in(watchAt?.server)}>{tx.open_in(watchAt?.app || 'Plex')}</a>
 {/snippet}
@@ -1607,6 +1643,7 @@
 					{@const watching = wanted.state === 'acquired' && !!watchAt}
 					<div class="row actions">
 						{#if watching}{@render plex()}{/if}
+						{@render saveCopy()}
 						{@render trailer()}
 						<!-- searching: a button of its own, in front of the menu (every title page) -->
 						<span class="search-and-menu"><button type="button" class="search-btn" onclick={searchNow} disabled={!!busy || wanted.state === 'acquired'} title={wanted.state === 'acquired' ? tx.nothing_missing : undefined}>{tx.search_missing}</button>
@@ -1670,6 +1707,7 @@
 					{@const watching = !!watchAt && !!title.albums && title.albums.acquired > 0 && !title.albums.missing}
 					<div class="row actions">
 						{#if watching}{@render plex()}{/if}
+						{@render saveCopy()}
 						{#if youtube?.id === title.id}<a class="button" href={localUrl(youtube.url)} target="_blank" rel="noreferrer">YouTube ↗</a>{/if}
 						{#if filmPerson?.id === title.id}<a class="button" href="/add?person={filmPerson.tmdb}" title={tx.artist_movies_shows_hint}>{tx.artist_movies_shows}</a>{/if}
 						<!-- searching: a button of its own, in front of the menu (every title page) -->
@@ -1721,6 +1759,7 @@
 					{@const watching = !!watchAt && !!title.episodes && title.episodes.acquired > 0 && !title.episodes.missing}
 					<div class="row actions">
 						{#if watching}{@render plex()}{/if}
+						{@render saveCopy()}
 						{@render trailer()}
 						<!-- searching: a button of its own, in front of the menu (every title page) -->
 						<span class="search-and-menu"><button type="button" class="search-btn" onclick={searchNow} disabled={!!busy || !title.episodes?.missing} title={title.episodes?.missing ? tx.every_season_with_aired_episodes_still : tx.nothing_missing}>{tx.search_missing}</button>
@@ -1954,7 +1993,8 @@
 											items={[
 												(a.wanted.state === 'acquired' || busyItem(a.wanted.state)) && { label: tx.file_info, run: () => infoAlbum(a) },
 												{ label: tx.choose_a_release, run: () => chooseAlbum(a), disabled: !released(a) },
-												a.wanted.state === 'acquired' && { label: tx.download_a_different_release, run: () => differentRelease(a.name, `/wanted/${a.wanted.id}/redownload`) }
+												a.wanted.state === 'acquired' && { label: tx.download_a_different_release, run: () => differentRelease(a.name, `/wanted/${a.wanted.id}/redownload`) },
+												mine(a) && { label: tx.remove_from_fetchbox, run: () => removeAlbum(a), danger: true }
 											]}
 										/>
 									</span>
@@ -2298,6 +2338,8 @@
 		}}
 	/>
 </main>
+
+{#if saving && title}<SaveFiles titleId={title.id} name={title.name} onclose={() => (saving = false)} />{/if}
 
 <!-- Notices float at the bottom, over the page, without moving it: what an action did
      (gone after a few seconds), an error (until closed), a plugin's answer -->
