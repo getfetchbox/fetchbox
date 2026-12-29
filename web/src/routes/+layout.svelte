@@ -403,7 +403,6 @@
 		font-size: 0.8rem;
 		color: var(--muted);
 		border-top: 1px solid var(--border);
-		position: relative; /* (above a title's picture where it runs on past a short page) */
 	}
 	.dl {
 		display: inline-flex;

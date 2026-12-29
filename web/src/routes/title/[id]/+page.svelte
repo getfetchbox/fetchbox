@@ -2574,22 +2574,24 @@
 		padding: 3.5rem max(1.25rem, calc((var(--page-width, 100%) - 100%) / 2)) 1.5rem;
 		margin: calc(-1 * var(--main-top, 1.5rem)) calc((100% - var(--page-width, 100%)) / 2) 0;
 		min-height: 22rem;
-		position: relative; /* (no stacking context of its own: the picture goes under what follows) */
 	}
-	/* the page: the layer the picture behind its header is drawn in (under what follows) */
+	/* the page: the layer the picture behind its header is drawn in (under what follows),
+	   and what it's measured against */
 	.title-page {
 		position: relative;
 		isolation: isolate;
 	}
-	/* the whole picture, never cropped: the page's width at the picture's own shape (TMDB's
-	   and fanart's scenes are 16:9), behind the header and on under it; evenly dimmed so
-	   any text on it reads, in every theme, and faded into the page at its bottom. Nothing on
-	   the page moves for it */
+	/* the whole picture: the page's width at the picture's own shape (TMDB's and fanart's
+	   scenes are 16:9), behind the header and on under it, but never past the page's
+	   content (cut off there, faded); evenly dimmed so any text on it reads, in every
+	   theme. Nothing on the page moves for it */
 	.head.backdrop::before {
 		content: '';
 		position: absolute;
-		inset: 0 0 auto;
-		aspect-ratio: 16 / 9;
+		top: 0;
+		left: calc((100% - var(--page-width, 100%)) / 2);
+		width: var(--page-width, 100%);
+		height: min(calc(var(--page-width, 100vw) * 9 / 16), 100%);
 		z-index: -1;
 		pointer-events: none;
 		background-image:
