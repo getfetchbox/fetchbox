@@ -4767,6 +4767,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/titles/{title_id}/background": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Title Background
+         * @description The wide picture chosen for the title (Change background), from Fetchbox's copy.
+         *     404: none chosen, or it can't be fetched.
+         */
+        get: operations["title_background_api_v1_titles__title_id__background_get"];
+        /**
+         * Set Title Background
+         * @description Show this wide picture behind the title's page, kept when its details are refreshed;
+         *     ``url`` null: its sources' again.
+         */
+        put: operations["set_title_background_api_v1_titles__title_id__background_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titles/{title_id}/backgrounds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Title Backgrounds
+         * @description The wide picture behind the title's page, and others to choose from instead (its
+         *     sources' wide pictures first, then its other pictures).
+         */
+        get: operations["title_backgrounds_api_v1_titles__title_id__backgrounds_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titles/{title_id}/episodes": {
         parameters: {
             query?: never;
@@ -9497,8 +9544,16 @@ export interface components {
             eta_seconds: number | null;
             /** Peers */
             peers: number;
-            /** Seeds */
+            /**
+             * Seeds
+             * @description Seeders connected to now
+             */
             seeds: number;
+            /**
+             * Seeds Total
+             * @description The swarm's seeders; null: not known
+             */
+            seeds_total?: number | null;
             /** State */
             state: string;
             /** Upload Rate */
@@ -13755,6 +13810,16 @@ export interface components {
              * @description Movies: when automatic search starts (null: now)
              */
             available_from?: string | null;
+            /**
+             * Background Copy
+             * @description The same from Fetchbox's copy: a path on this server
+             */
+            background_copy?: string | null;
+            /**
+             * Background Url
+             * @description The wide picture chosen for it (Change background): its address
+             */
+            background_url?: string | null;
             /**
              * Byline
              * @description Who made it: a book's author, a series' creators (plugin kinds, API 1.5)
@@ -26840,6 +26905,134 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    title_background_api_v1_titles__title_id__background_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                title_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_title_background_api_v1_titles__title_id__background_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                title_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PictureIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    title_backgrounds_api_v1_titles__title_id__backgrounds_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                title_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PicturesOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

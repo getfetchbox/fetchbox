@@ -307,6 +307,16 @@
 	// The ⋯ menu: closes once something in it is chosen
 	let menuOpen = $state(false);
 	let picking = $state(false); // Change picture
+	let pickingWide = $state(false); // Change background
+	// behind the header: the wide picture chosen (Fetchbox's copy, its own address under it in
+	// case the copy can't be had), else its sources'
+	const behind = $derived(
+		title?.background_copy && title.background_url
+			? `url("${title.background_copy}"), url("${title.background_url}")`
+			: backdrop
+				? `url("${backdrop}")`
+				: null
+	);
 	// an artist: what Wikipedia says, in the reader's language where it has an article
 	const about = $derived(title?.kind === 'music' ? (title.about?.[i18n.lang] ?? title.about?.en ?? null) : null);
 	// …opening leftwards when there's no room for it on the right (a phone)
@@ -1646,7 +1656,7 @@
 	}}>{tx.trailer}</a>{/if}
 {/snippet}
 
-<main>
+<main class="title-page">
 	<!-- the page couldn't load: say so here (once it has, notices float: see the end) -->
 	{#if error && title === null}<p class="notice error">{error}</p>{/if}
 
@@ -1658,7 +1668,7 @@
 	{:else if title === null}
 		{#if !error}<p class="muted">{tx.loading}</p>{/if}
 	{:else}
-		<div class="head hero" class:backdrop={!!backdrop} style:--backdrop={backdrop ? `url("${backdrop}")` : null}>
+		<div class="head hero" class:backdrop={!!behind} style:--backdrop={behind}>
 			<!-- the poster opens it in Plex when you have it, else on TMDB; every title has
 			     one: its name on its colour until the picture loads (or when there's none) -->
 			{#if posterHref}
@@ -1681,7 +1691,7 @@
 						{#if extra.certification}<span><span class="cert">{extra.certification}</span></span>{/if}
 						{#if extra.rating}<span class="rating" title={tx.viewers_rating}>★ {extra.rating.toFixed(1)}</span>{/if}
 						{#if title.runtime}<span>{tx.min(title.runtime)}</span>{/if}
-						{#if fanartBehind}<span><a href="https://fanart.tv" target="_blank" rel="noreferrer" >{tx.fanart_credit}</a></span>{/if}
+						{#if title.background_url ? title.background_url.includes("fanart.tv") : fanartBehind}<span><a href="https://fanart.tv" target="_blank" rel="noreferrer" >{tx.fanart_credit}</a></span>{/if}
 						{#if title.tmdb_id && !title.gone}
 							<span><a href={localUrl(`https://www.themoviedb.org/${series ? 'tv' : 'movie'}/${title.tmdb_id}`)} target="_blank" rel="noreferrer">{tx.tmdb}</a></span>
 						{/if}
@@ -1761,6 +1771,7 @@
 								<button role="menuitem" onclick={pick(refreshTitle)} disabled={!!busy} title={tx.read_again_from_tmdb}>{tx.refresh_info}</button>
 								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.show_file_sizes}</button>{/if}
 								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_poster}</button>
+								<button role="menuitem" onclick={pick(() => (pickingWide = true))}>{tx.change_background}</button>
 								<hr />
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove_from_fetchbox}</button>
 							</div>
@@ -1822,6 +1833,7 @@
 								{#if files.length}<button role="menuitem" onclick={pick(infoTitle)}>{tx.file_info}</button>{/if}
 								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.show_file_sizes}</button>{/if}
 								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_picture}</button>
+								<button role="menuitem" onclick={pick(() => (pickingWide = true))}>{tx.change_background}</button>
 								<hr />
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove_from_fetchbox}</button>
 							</div>
@@ -1875,6 +1887,7 @@
 								<button role="menuitem" onclick={pick(refreshTitle)} disabled={!!busy} title={tx.read_again_from_tmdb}>{tx.refresh_info}</button>
 								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.show_file_sizes}</button>{/if}
 								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_poster}</button>
+								<button role="menuitem" onclick={pick(() => (pickingWide = true))}>{tx.change_background}</button>
 								<hr />
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove_from_fetchbox}</button>
 							</div>
@@ -1920,6 +1933,7 @@
 								<button role="menuitem" onclick={pick(refreshPlugin)} disabled={!!busy} title={tx.ask_the_plugin_again_for_its}>{tx.refresh_info}</button>
 								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.show_file_sizes}</button>{/if}
 								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_picture}</button>
+								<button role="menuitem" onclick={pick(() => (pickingWide = true))}>{tx.change_background}</button>
 								<hr />
 								<button role="menuitem" class="danger" onclick={pick(remove)} disabled={!!busy}>{tx.remove_from_fetchbox}</button>
 							</div>
@@ -2134,7 +2148,7 @@
 															<!-- wanted or not: ticked here (unticking one you have asks about its file) -->
 															<td class="tick"><input type="checkbox" aria-label={tx.monitored_2(t.name)} checked={songWanted(a, t)} onchange={(e) => tickSong(a, t, e.currentTarget)} disabled={!!busy || !t.recording} /></td>
 															<td class="num muted">{multiDisc(a) ? `${t.disc}-` : ''}{t.number}</td>
-															<td>{t.name}{#if t.here}<span class="track-here" title={tx.chip_in_library.replace('✓ ', '')}><Badge state="acquired" iconOnly /></span>{/if}</td>
+															<td>{t.name}{#if t.here}<span class="track-here" title={tx.chip_in_library.replace('✓ ', '')}><Badge state="acquired" iconOnly /></span>{:else if songWanted(a, t) && a.wanted.monitored && a.wanted.state === 'missing' && released(a)}<span class="track-here"><Badge state="missing" askedOnly={a.wanted.asked_only || !!title.gone} iconOnly /></span>{/if}</td>
 															<td class="muted small">{fmtLen(t.length_ms)}</td>
 															<td class="act">
 																<RowMenu
@@ -2459,6 +2473,12 @@
 			if (local) local = { ...local, poster_url: null }; // (the one chosen, in every language)
 		}}
 	/>
+	<PictureChooser
+		wide
+		title={pickingWide && title ? title : null}
+		onclose={() => (pickingWide = false)}
+		onchanged={(t) => (title = t)}
+	/>
 </main>
 
 {#if saving && title}<SaveFiles titleId={title.id} name={title.name} onclose={() => (saving = false)} />{/if}
@@ -2554,29 +2574,33 @@
 		padding: 3.5rem max(1.25rem, calc((var(--page-width, 100%) - 100%) / 2)) 1.5rem;
 		margin: calc(-1 * var(--main-top, 1.5rem)) calc((100% - var(--page-width, 100%)) / 2) 0;
 		min-height: 22rem;
-		/* the text stays readable on any picture (an all-white one in a dark theme, an
-		   all-black one in the light): the theme's own colour, strong behind the text on the
-		   left, fading out to the right where the picture shows; and down into the page */
+		position: relative; /* (no stacking context of its own: the picture goes under what follows) */
+	}
+	/* the page: the layer the picture behind its header is drawn in (under what follows) */
+	.title-page {
+		position: relative;
+		isolation: isolate;
+	}
+	/* the whole picture, never cropped: the page's width at the picture's own shape (TMDB's
+	   and fanart's scenes are 16:9), behind the header and on under it; evenly dimmed so
+	   any text on it reads, in every theme, and faded into the page at its bottom. Nothing on
+	   the page moves for it */
+	.head.backdrop::before {
+		content: '';
+		position: absolute;
+		inset: 0 0 auto;
+		aspect-ratio: 16 / 9;
+		z-index: -1;
+		pointer-events: none;
 		background-image:
 			linear-gradient(
 				to bottom,
-				transparent 0%,
-				color-mix(in srgb, var(--bg) 25%, transparent) 65%,
+				color-mix(in srgb, var(--bg) 72%, transparent) 0%,
+				color-mix(in srgb, var(--bg) 72%, transparent) 80%,
 				var(--bg) 100%
-			),
-			linear-gradient(
-				to right,
-				color-mix(in srgb, var(--bg) 84%, transparent) 0%,
-				/* where the text is, measured from the left of the page's 1200px column (so the
-				   same on any screen width): shaded, the picture soft behind it; then clear */
-				color-mix(in srgb, var(--bg) 80%, transparent) calc(max(0px, (100% - 1200px) / 2) + 960px),
-				color-mix(in srgb, var(--bg) 35%, transparent) calc(max(0px, (100% - 1200px) / 2) + 1120px),
-				transparent calc(max(0px, (100% - 1200px) / 2) + 1320px)
 			),
 			var(--backdrop);
 		background-size: cover;
-		/* from the picture's top edge: what's cropped is at the bottom, where it fades into
-		   the page anyway (people's heads, a title at the top stay in) */
 		background-position: center top;
 	}
 	.hero h1 {
@@ -3164,14 +3188,6 @@
 		.head.backdrop {
 			padding-top: 1.25rem;
 			min-height: 0;
-			background-image:
-				linear-gradient(
-					to bottom,
-					color-mix(in srgb, var(--bg) 35%, transparent) 0%,
-					color-mix(in srgb, var(--bg) 85%, transparent) 45%,
-					var(--bg) 100%
-				),
-				var(--backdrop);
 		}
 		.poster,
 		.poster.square {

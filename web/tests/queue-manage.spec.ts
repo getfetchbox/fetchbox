@@ -37,7 +37,7 @@ const dl = (id: string, name: string, status: string, extra: Record<string, unkn
 });
 
 const DOWNLOADS = [
-	dl('a1', 'Fringe.2008.S03.1080p.REPACK.WEBRip-DataDiva', 'downloading', { live: { state: 'downloading', download_rate: 1000, upload_rate: 0, seeds: 4, peers: 4, eta_seconds: 100, downloaded: 1, uploaded: 0 } }),
+	dl('a1', 'Fringe.2008.S03.1080p.REPACK.WEBRip-DataDiva', 'downloading', { live: { state: 'downloading', download_rate: 1000, upload_rate: 0, seeds: 4, seeds_total: 62, peers: 4, eta_seconds: 100, downloaded: 1, uploaded: 0 } }),
 	dl('a2', 'Second.Download.2026.1080p.WEB', 'downloading'),
 	dl('s1', 'Fringe S02 S02 (1080p Bluray x265 HEVC AAC 5.1 Joy)[UTR]', 'completed', { now: 'seeding' }),
 	dl('p1', 'Paused.Sharing.2026.1080p', 'completed', { now: 'paused' }),
@@ -211,7 +211,7 @@ test.describe('a download on a phone', () => {
 		const more = await card.getByRole('button', { name: 'More actions' }).boundingBox();
 		expect(Math.abs(pause!.y - more!.y)).toBeLessThan(4); // (the menu isn't on a line by itself)
 		const stats = card.locator('div.row.dots');
-		await expect(stats).toContainText('4 seeds, 4 peers');
+		await expect(stats).toContainText('4 of 62 seeds, 4 peers');
 		for (const t of await stats.locator('span').allTextContents()) expect(t.trim().startsWith('·')).toBe(false);
 	});
 });

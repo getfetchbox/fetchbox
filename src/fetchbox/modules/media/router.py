@@ -28,6 +28,7 @@ from fetchbox.modules.media.models import (
 )
 from fetchbox.modules.media.series import SeriesMode
 from fetchbox.modules.media.service import (
+    BACKGROUND_CHOICE,
     CALENDAR_MAX_DAYS,
     POSTER_CHOICE,
     MediaService,
@@ -176,6 +177,12 @@ class TitleOut(_Versioned):
         description="The picture chosen for it (Change picture), from Fetchbox's copy (comes "
         "at once): a path on this server; poster_url is the picture's own address",
     )
+    background_url: str | None = Field(
+        default=None, description="The wide picture chosen for it (Change background): its address"
+    )
+    background_copy: str | None = Field(
+        default=None, description="The same from Fetchbox's copy: a path on this server"
+    )
     genres: list[str] = []
     rating: float | None = Field(
         None, description="0-10, its viewers' (none with too few votes; kept on refresh)"
@@ -271,6 +278,8 @@ def title_out(
         overview=meta.get("overview") or "",
         poster_url=poster_of(meta),
         picture_copy=_copy_of(t.id, meta),
+        background_url=meta.get(BACKGROUND_CHOICE) or None,
+        background_copy=_copy_of(t.id, meta, background=True),
         genres=meta.get("genres") or [],
         rating=meta.get("rating") if isinstance(meta.get("rating"), int | float) else None,
         alt_titles=meta.get("alt_titles") or [],
@@ -677,11 +686,84 @@ async def title_pictures(title_id: str, request: Request) -> PicturesOut:
                        options=await _picture_options(request, t))  # fmt: skip
 
 
-def _copy_of(title_id: str, meta: dict[str, Any]) -> str | None:
-    chosen = meta.get(POSTER_CHOICE)
+def _copy_of(title_id: str, meta: dict[str, Any], *, background: bool = False) -> str | None:
+    chosen = meta.get(BACKGROUND_CHOICE if background else POSTER_CHOICE)
     if not isinstance(chosen, str) or not chosen:
         return None
-    return f"/api/v1/titles/{title_id}/picture?v={picture_key(chosen)}"
+    which = "background" if background else "picture"
+    return f"/api/v1/titles/{title_id}/{which}?v={picture_key(chosen)}"
+
+
+async def _wide_options(request: Request, t: Title) -> list[PictureOption]:
+    """A title's wide pictures: TMDB's scenes of a film or show, fanart.tv's backgrounds of
+    an artist (with the user's own fanart.tv key)."""
+    if t.kind in ("movie", "series") and t.tmdb_id:
+        discovery = request.app.state.discovery
+        try:
+            d = await (discovery.movie(t.tmdb_id) if t.kind == "movie"
+                       else discovery.series(t.tmdb_id))  # fmt: skip
+        except Exception as exc:  # (no TMDB key, or it's down)
+            log.info("pictures.unavailable", title=t.id, error=str(exc))
+            return []
+        return [PictureOption(url=u, label="TMDB") for u in getattr(d, "backdrop_urls", [])]
+    if t.kind == "music" and t.mbid:
+        art = await request.app.state.music.art(t.mbid)
+        return [PictureOption(url=u, label="fanart.tv") for u in (art.backgrounds if art else [])]
+    return []
+
+
+@router.get(
+    "/titles/{title_id}/backgrounds", response_model=PicturesOut, dependencies=_read,
+    responses=pr(404),
+)  # fmt: skip
+async def title_backgrounds(title_id: str, request: Request) -> PicturesOut:
+    """The wide picture behind the title's page, and others to choose from instead (its
+    sources' wide pictures first, then its other pictures)."""
+    t = await _svc(request).get_title(title_id)
+    meta = t.meta or {}
+    wide = await _wide_options(request, t)
+    automatic = wide[0].url if wide else None
+    chosen = meta.get(BACKGROUND_CHOICE) or None
+    options: list[PictureOption] = []
+    for o in [*wide, *await _picture_options(request, t)]:
+        if all(o.url != x.url for x in options):
+            options.append(o)
+    return PicturesOut(current=chosen or automatic, automatic=automatic, chosen=bool(chosen),
+                       options=options)  # fmt: skip
+
+
+@router.get(
+    "/titles/{title_id}/background",
+    dependencies=[Depends(authenticated())],
+    response_class=Response,
+    responses={200: {"content": {"image/jpeg": {}}}, **pr(404)},
+)
+async def title_background(title_id: str, request: Request) -> Response:
+    """The wide picture chosen for the title (Change background), from Fetchbox's copy.
+    404: none chosen, or it can't be fetched."""
+    chosen = ((await _svc(request).get_title(title_id)).meta or {}).get(BACKGROUND_CHOICE)
+    path = await request.app.state.pictures.get(chosen) if isinstance(chosen, str) else None
+    if path is None:
+        raise ProblemError(404, "Not Found", "No copy of a chosen picture", slug="not-found")
+    body = await asyncio.to_thread(path.read_bytes)
+    return Response(body, media_type=image_type(body[:16]) or "image/jpeg",
+                    headers={"Cache-Control": "private, max-age=31536000, immutable"})  # fmt: skip
+
+
+@router.put(
+    "/titles/{title_id}/background", response_model=TitleOut, dependencies=_write,
+    responses=pr(404, 422),
+)  # fmt: skip
+async def set_title_background(
+    title_id: str, body: PictureIn, request: Request, response: Response, p: CurrentPrincipal
+) -> TitleOut:
+    """Show this wide picture behind the title's page, kept when its details are refreshed;
+    ``url`` null: its sources' again."""
+    svc = _svc(request)
+    t = await svc.set_picture(title_id, body.url, actor=p.actor(), background=True)
+    if body.url:
+        request.app.state.pictures.warm(body.url)
+    return await _one(svc, t, response)
 
 
 @router.get(

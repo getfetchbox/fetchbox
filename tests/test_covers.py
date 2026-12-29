@@ -167,3 +167,45 @@ async def test_a_chosen_picture_comes_from_fetchboxs_copy(
     # automatic again: no copy
     t3 = (await c.put(f"/titles/{tid}/picture", json={"url": None})).json()
     assert t3["picture_copy"] is None
+
+
+async def test_a_chosen_background_comes_from_fetchboxs_copy(
+    c: httpx.AsyncClient, server: Running
+) -> None:
+    """Change background: the wide picture behind a title's page, chosen as its picture is
+    (Fetchbox's copy, its own address too), its poster left alone; kept through a refresh
+    of its details; none again: its sources'. Offered: its other pictures too."""
+    from tests.test_music_about import _fakes, _profile
+    from tests.test_musicbrainz import ARTIST
+
+    wide = "https://pictures.example.com/portishead-wide.jpg"
+
+    def handle(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=JPEG) if str(req.url) == wide else httpx.Response(404)
+
+    server.app.state.pictures.transport = httpx.MockTransport(handle)
+    _fakes(server)
+    r = await c.post("/music/artists", json={"mbid": ARTIST, "profile_id": await _profile(c)})
+    tid = r.json()["id"]
+    assert r.json()["background_copy"] is None and r.json()["background_url"] is None
+    assert (await c.get(f"/titles/{tid}/background")).status_code == 404
+    offered = (await c.get(f"/titles/{tid}/backgrounds")).json()
+    assert offered["chosen"] is False
+    assert all(o["url"] for o in offered["options"])
+    t = (await c.put(f"/titles/{tid}/background", json={"url": wide})).json()
+    assert t["background_url"] == wide
+    assert t["picture_copy"] is None
+    copy = t["background_copy"]
+    assert copy.startswith(f"/api/v1/titles/{tid}/background?v=")
+    got = await c.get(copy.removeprefix("/api/v1"))
+    assert got.status_code == 200 and got.content == JPEG
+    offered = (await c.get(f"/titles/{tid}/backgrounds")).json()
+    assert offered["chosen"] is True and offered["current"] == wide
+    from fetchbox.modules.media.service import _keep_poster
+
+    kept = _keep_poster({"background_choice": wide}, {})  # (its details read again)
+    assert kept["background_choice"] == wide
+    t2 = (await c.put(f"/titles/{tid}/background", json={"url": None})).json()
+    assert t2["background_copy"] is None and t2["background_url"] is None
+    bad = await c.put(f"/titles/{tid}/background", json={"url": "ftp://x"})
+    assert bad.status_code == 422

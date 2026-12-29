@@ -8068,8 +8068,21 @@
       "type": "integer"
      },
      "seeds": {
+      "description": "Seeders connected to now",
       "title": "Seeds",
       "type": "integer"
+     },
+     "seeds_total": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The swarm's seeders; null: not known",
+      "title": "Seeds Total"
      },
      "state": {
       "title": "State",
@@ -17833,6 +17846,30 @@
       ],
       "description": "Movies: when automatic search starts (null: now)",
       "title": "Available From"
+     },
+     "background_copy": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The same from Fetchbox's copy: a path on this server",
+      "title": "Background Copy"
+     },
+     "background_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The wide picture chosen for it (Change background): its address",
+      "title": "Background Url"
      },
      "byline": {
       "default": "",
@@ -41510,6 +41547,206 @@
     "summary": "Set Album Songs",
     "tags": [
      "music"
+    ]
+   }
+  },
+  "/api/v1/titles/{title_id}/background": {
+   "get": {
+    "description": "The wide picture chosen for the title (Change background), from Fetchbox's copy.\n404: none chosen, or it can't be fetched.",
+    "operationId": "title_background_api_v1_titles__title_id__background_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "title_id",
+      "required": true,
+      "schema": {
+       "title": "Title Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "image/jpeg": {}
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Title Background",
+    "tags": [
+     "media"
+    ]
+   },
+   "put": {
+    "description": "Show this wide picture behind the title's page, kept when its details are refreshed;\n``url`` null: its sources' again.",
+    "operationId": "set_title_background_api_v1_titles__title_id__background_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "title_id",
+      "required": true,
+      "schema": {
+       "title": "Title Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PictureIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TitleOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Set Title Background",
+    "tags": [
+     "media"
+    ]
+   }
+  },
+  "/api/v1/titles/{title_id}/backgrounds": {
+   "get": {
+    "description": "The wide picture behind the title's page, and others to choose from instead (its\nsources' wide pictures first, then its other pictures).",
+    "operationId": "title_backgrounds_api_v1_titles__title_id__backgrounds_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "title_id",
+      "required": true,
+      "schema": {
+       "title": "Title Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PicturesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Title Backgrounds",
+    "tags": [
+     "media"
     ]
    }
   },

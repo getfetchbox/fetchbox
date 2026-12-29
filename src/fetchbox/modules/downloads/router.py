@@ -41,8 +41,9 @@ class LiveOut(BaseModel):
     state: str
     download_rate: int = Field(description="Bytes/s")
     upload_rate: int
-    seeds: int
+    seeds: int = Field(description="Seeders connected to now")
     peers: int
+    seeds_total: int | None = Field(None, description="The swarm's seeders; null: not known")
     eta_seconds: int | None
     downloaded: int
     uploaded: int

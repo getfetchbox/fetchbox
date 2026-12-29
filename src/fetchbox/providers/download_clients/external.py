@@ -124,6 +124,11 @@ _QBIT: dict[str, TorrentState] = {
 }  # fmt: skip  # everything else (downloading, stalledDL, queuedDL, moving...) downloads
 
 
+def _known(n: object) -> int | None:
+    """A swarm count a client reports (-1, 0 or missing: not known)."""
+    return n if isinstance(n, int) and n > 0 else None
+
+
 def _ref(t: dict[str, Any]) -> str:
     """The v1 info hash (Fetchbox's ref) of a qBittorrent torrent row."""
     v1 = str(t.get("infohash_v1") or "").lower()
@@ -231,6 +236,7 @@ class QbittorrentClient(_External):
             upload_rate=int(t.get("upspeed", 0)),
             seeds=int(t.get("num_seeds", 0)),
             peers=int(t.get("num_leechs", 0)),
+            seeds_total=_known(t.get("num_complete")),
             ratio=float(t.get("ratio", 0.0)),
             seed_seconds=int(t.get("seeding_time", 0)),
             save_path=t.get("save_path", ""),
@@ -314,7 +320,7 @@ _FIELDS = [
     "hashString", "name", "status", "percentDone", "metadataPercentComplete", "sizeWhenDone",
     "downloadedEver", "uploadedEver", "rateDownload", "rateUpload", "peersSendingToUs",
     "peersGettingFromUs", "uploadRatio", "secondsSeeding", "downloadDir", "error",
-    "errorString", "eta", "isPrivate",
+    "errorString", "eta", "isPrivate", "trackerStats",
 ]  # fmt: skip
 
 
@@ -407,6 +413,9 @@ class TransmissionClient(_External):
             upload_rate=int(t.get("rateUpload", 0)),
             seeds=int(t.get("peersSendingToUs", 0)),
             peers=int(t.get("peersGettingFromUs", 0)),
+            seeds_total=_known(
+                max((s.get("seederCount", -1) for s in t.get("trackerStats") or []), default=None)
+            ),
             ratio=max(float(t.get("uploadRatio", 0.0)), 0.0),
             seed_seconds=int(t.get("secondsSeeding", 0)),
             save_path=t.get("downloadDir", ""),
@@ -487,6 +496,7 @@ _DELUGE_FIELDS = [
     "name", "state", "progress", "total_wanted", "all_time_download", "total_uploaded",
     "download_payload_rate", "upload_payload_rate", "num_seeds", "num_peers", "ratio",
     "seeding_time", "save_path", "eta", "message", "is_finished", "private",
+    "total_seeds",
 ]  # fmt: skip
 
 
@@ -585,6 +595,7 @@ class DelugeClient(_External):
             upload_rate=int(t.get("upload_payload_rate", 0)),
             seeds=int(t.get("num_seeds", 0)),
             peers=int(t.get("num_peers", 0)),
+            seeds_total=_known(t.get("total_seeds")),
             ratio=max(float(t.get("ratio", 0.0)), 0.0),
             seed_seconds=int(t.get("seeding_time", 0)),
             save_path=t.get("save_path", ""),

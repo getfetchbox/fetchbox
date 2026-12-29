@@ -237,3 +237,21 @@ async def test_add_client_and_download_through_it(
     assert (await c.delete(f"/download-clients/{qb['id']}")).status_code == 204
     [d] = (await c.get("/downloads")).json()
     assert d["client_id"] is None  # history kept
+
+
+def test_the_whole_swarms_seeders_beside_those_connected() -> None:
+    """Each client's count of the swarm's seeders (its trackers'), beside those connected
+    now: "1 of 62 seeds"; a client that doesn't know (-1, 0, none): None."""
+    base = {"hashString": "ab" * 20, "name": "x", "status": 4}
+    q = QbittorrentClient(ExternalSettings(url="http://q"))
+    t = q._torrent({"hash": "ab" * 20, "num_seeds": 1, "num_complete": 62})
+    assert (t.seeds, t.seeds_total) == (1, 62)
+    assert q._torrent({"hash": "ab" * 20, "num_complete": -1}).seeds_total is None
+    tr = TransmissionClient(TransmissionSettings(url="http://t"))
+    stats = [{"seederCount": -1}, {"seederCount": 62}, {"seederCount": 40}]
+    t = tr._torrent(base | {"peersSendingToUs": 1, "trackerStats": stats})
+    assert (t.seeds, t.seeds_total) == (1, 62)
+    assert tr._torrent(base).seeds_total is None
+    d = DelugeClient(ExternalSettings(url="http://d"))
+    t = d._torrent("ab" * 20, {"num_seeds": 1, "total_seeds": 62, "state": "Downloading"})
+    assert (t.seeds, t.seeds_total) == (1, 62)

@@ -567,6 +567,7 @@ class BuiltinClient(DownloadClientProvider):
             upload_rate=int(st.upload_payload_rate),
             seeds=int(st.num_seeds),
             peers=int(st.num_peers),
+            seeds_total=max(int(st.num_complete), int(st.list_seeds)) or None,
             ratio=round(uploaded / wanted, 3) if wanted else 0.0,
             seed_seconds=int(st.seeding_duration.total_seconds())
             if hasattr(st.seeding_duration, "total_seconds")

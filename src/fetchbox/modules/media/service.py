@@ -199,13 +199,16 @@ def _keep_poster(old: dict[str, Any] | None, new: dict[str, Any]) -> dict[str, A
     from before (TMDB's, say) stays. The picture chosen for it stays too."""
     if not new.get("poster_url") and (old or {}).get("poster_url"):
         new["poster_url"] = (old or {})["poster_url"]
-    if (old or {}).get(POSTER_CHOICE):
-        new[POSTER_CHOICE] = (old or {})[POSTER_CHOICE]
+    for chosen in (POSTER_CHOICE, BACKGROUND_CHOICE):
+        if (old or {}).get(chosen):
+            new[chosen] = (old or {})[chosen]
     return new
 
 
 # the picture chosen for a title (Change picture), shown instead of its sources' poster
 POSTER_CHOICE = "poster_choice"
+# the wide picture chosen for it (Change background), behind its page's header
+BACKGROUND_CHOICE = "background_choice"
 
 
 def poster_of(meta: dict[str, Any] | None) -> str | None:
@@ -924,18 +927,21 @@ class MediaService:
         await self._emit("title.updated", row, actor, fields=sorted(changes))
         return row
 
-    async def set_picture(self, title_id: str, url: str | None, *, actor: Actor) -> Title:
-        """Show ``url`` as the title's picture, kept through refreshes; None: its sources'
-        again."""
+    async def set_picture(
+        self, title_id: str, url: str | None, *, actor: Actor, background: bool = False
+    ) -> Title:
+        """Show ``url`` as the title's picture (``background``: behind its page's header),
+        kept through refreshes; None: its sources' again."""
+        key = BACKGROUND_CHOICE if background else POSTER_CHOICE
         for attempt in range(3):
             try:
                 async with self.db.sessionmaker() as s:
                     row = await self._title(s, title_id)
                     meta = dict(row.meta or {})
                     if url:
-                        meta[POSTER_CHOICE] = url
+                        meta[key] = url
                     else:
-                        meta.pop(POSTER_CHOICE, None)
+                        meta.pop(key, None)
                     row.meta = meta
                     await s.commit()
                     await s.refresh(row)
@@ -943,7 +949,8 @@ class MediaService:
             except StaleDataError:  # a background save landed meanwhile: on the new version
                 if attempt == 2:
                     raise
-        await self._emit("title.updated", row, actor, fields=["picture"])
+        await self._emit("title.updated", row, actor,
+                         fields=["background" if background else "picture"])  # fmt: skip
         return row
 
     async def chosen_pictures(self) -> set[str]:

@@ -52,8 +52,10 @@ class ClientTorrent(BaseModel):
     uploaded: int
     download_rate: int  # bytes/s
     upload_rate: int
-    seeds: int
+    seeds: int  # connected to now
     peers: int
+    # the whole swarm's seeders, as its trackers report them (None: not known)
+    seeds_total: int | None = None
     ratio: float
     seed_seconds: int
     save_path: str
