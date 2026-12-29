@@ -382,6 +382,8 @@ class TrackOut(BaseModel):
     number: int
     name: str
     length_ms: int | None
+    recording: str | None = Field(default=None, description="Its MusicBrainz recording")
+    here: bool = Field(default=False, description="It has a file in the library")
 
 
 class AlbumOut(BaseModel):
@@ -399,6 +401,9 @@ class AlbumOut(BaseModel):
     songs: list[str] | None = Field(
         default=None, description="Only these songs of it are wanted (added on their own)"
     )
+    song_ids: list[str] | None = Field(
+        default=None, description="Those songs' MusicBrainz recordings, in the same order"
+    )
     about: dict[str, AboutText] = Field(
         default={}, description="What Wikipedia says about it, by language; empty where none"
     )
@@ -412,6 +417,7 @@ class AlbumOut(BaseModel):
 )
 async def list_albums(title_id: str, request: Request) -> list[AlbumOut]:
     """An artist's albums, newest first, each with its wanted item and tracks."""
+    here = await request.app.state.library.tracks_here(title_id)
     return [
         AlbumOut(
             id=a.id,
@@ -425,10 +431,19 @@ async def list_albums(title_id: str, request: Request) -> list[AlbumOut]:
             editions=len((a.meta or {}).get("editions") or []),
             wanted=WantedOut.model_validate(w),
             tracks=[
-                TrackOut(id=t.id, disc=t.disc, number=t.number, name=t.name, length_ms=t.length_ms)
+                TrackOut(
+                    id=t.id,
+                    disc=t.disc,
+                    number=t.number,
+                    name=t.name,
+                    length_ms=t.length_ms,
+                    recording=t.recording_mbid,
+                    here=t.id in here,
+                )
                 for t in tracks
             ],
             songs=[str(x.get("title") or "") for x in a.songs] if a.songs else None,
+            song_ids=[str(x.get("recording") or "") for x in a.songs] if a.songs else None,
             about=about_out((a.meta or {}).get("about")),
         )
         for a, w, tracks in await _music(request).albums(title_id)
@@ -646,6 +661,41 @@ class PickOut(BaseModel):
     have: Literal["album", "song", "wanted"] | None = Field(
         description="Already in the library (all of the album, or this song), or on its way"
     )
+    mine: MineOut | None = Field(
+        default=None, description="What of the album the library has or wants already"
+    )
+
+
+class SongIn(BaseModel):
+    recording: str = Field(min_length=36, max_length=36)
+    title: str = Field(min_length=1, max_length=500)
+
+
+class MineOut(BaseModel):
+    whole: bool = Field(description="All of it is wanted (monitored)")
+    wanted: list[SongIn] = Field(description="The songs of it wanted (when not all of it)")
+    here: list[SongIn] = Field(description="Its songs with a file in the library")
+
+
+async def _mine(request: Request, artist_mbid: str, album_mbid: str) -> MineOut | None:
+    got = await _music(request).album_of(artist_mbid, album_mbid)
+    if got is None:
+        return None
+    album, w, tracks = got
+    here = await request.app.state.library.tracks_here(album.title_id)
+
+    def song(t: Any) -> SongIn | None:
+        return SongIn(recording=t.recording_mbid, title=t.name) if t.recording_mbid else None
+
+    return MineOut(
+        whole=w.monitored and album.songs is None,
+        wanted=[
+            SongIn(recording=str(x["recording"]), title=str(x["title"]))
+            for x in album.songs or []
+            if w.monitored and x.get("recording")
+        ],
+        here=[x for t in tracks if t.id in here and (x := song(t)) is not None],
+    )
 
 
 @router.get("/music/song", response_model=PickOut, dependencies=_read, responses=pr(404, 409))
@@ -670,6 +720,7 @@ async def find_song(
         year=p.album.release_date.year if p.album.release_date else None,
         cover=cover_url(p.album.id), recording=p.recording_id, title=p.title,
         have=await music.have(p.artist.id, p.album.id, p.recording_id, p.title),
+        mine=await _mine(request, p.artist.id, p.album.id),
     )  # fmt: skip
 
 
@@ -696,6 +747,7 @@ async def find_album(
         artist_mbid=a.id, artist=a.name, album_mbid=g.id, album=g.title, album_kind=g.kind,
         year=g.release_date.year if g.release_date else None, cover=cover_url(g.id),
         recording=None, title=None, have=await music.have(a.id, g.id, None),
+        mine=await _mine(request, a.id, g.id),
     )  # fmt: skip
 
 
@@ -761,11 +813,6 @@ class WantLaterIn(BaseModel):
 
 class WantLaterOut(BaseModel):
     job_id: str = Field(description="The job adding it (Activity shows it)")
-
-
-class SongIn(BaseModel):
-    recording: str = Field(min_length=36, max_length=36)
-    title: str = Field(min_length=1, max_length=500)
 
 
 class WantIn(BaseModel):
@@ -839,6 +886,58 @@ async def remove_album(
         if set(items) == {item}:  # (a file shared with another album: stays)
             await library.delete_file(f.id, delete_from_disk=delete_files, actor=p.actor())
     await music.unwant_album(title_id, album_id, actor=p.actor())
+    return Response(status_code=204)
+
+
+class AlbumSongsIn(BaseModel):
+    songs: list[SongIn] | None = Field(
+        max_length=500,
+        description="The songs of it wanted: null all of it, [] none (no longer monitored)",
+    )
+    delete_files: bool = Field(
+        default=False,
+        description="The files of songs no longer wanted go too: each to its library "
+        "folder's recycle folder (at once where it has none). Not given: they stay",
+    )
+    search: bool | None = Field(
+        default=None, description="A song newly wanted: searched now; empty: the Download rules'"
+    )
+
+
+@router.put(
+    "/titles/{title_id}/albums/{album_id}/songs", status_code=204, dependencies=_write,
+    responses=pr(404, 409, 422),
+)  # fmt: skip
+async def set_album_songs(
+    title_id: str, album_id: str, body: AlbumSongsIn, request: Request, p: CurrentPrincipal
+) -> Response:
+    """Which songs of an album are wanted, as ticked on its artist's page: those newly
+    ticked looked for, those unticked no longer (their files kept, or deleted with
+    ``delete_files``). None ticked with ``delete_files``: as removing the album is."""
+    music = _music(request)
+    item = await music.album_item(title_id, album_id)
+    library = request.app.state.library
+    if body.songs == [] and body.delete_files:
+        await request.app.state.downloads.stop_for_items([item], actor=p.actor())
+        for f, items in await library.files(title_id):
+            if set(items) == {item}:
+                await library.delete_file(f.id, delete_from_disk=True, actor=p.actor())
+        await music.unwant_album(title_id, album_id, actor=p.actor())
+        return Response(status_code=204)
+    cfg = request.app.state.config.current
+    search = cfg.rules.music.search_on_add if body.search is None else body.search
+    later = None if search else utcnow() + timedelta(hours=cfg.search.missing_every_hours)
+    here = await library.tracks_here(title_id)
+    gone = await music.set_songs(
+        title_id, album_id,
+        None if body.songs is None else [x.model_dump() for x in body.songs],
+        here=here, search_after=later, actor=p.actor(),
+    )  # fmt: skip
+    if body.delete_files and gone:
+        drop = set(gone)
+        for f, items in await library.files(title_id):
+            if f.track_id in drop and set(items) == {item}:
+                await library.delete_file(f.id, delete_from_disk=True, actor=p.actor())
     return Response(status_code=204)
 
 

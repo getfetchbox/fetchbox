@@ -597,6 +597,8 @@ class MusicService:
                 ).scalar_one()
                 whole_wanted = album.songs is None and w.monitored
                 if picked is None:
+                    if album.songs is not None and w.state == "acquired" and w.lock == "acquired":
+                        w.state, w.lock = "missing", None  # (some songs here: the rest got)
                     album.songs = None
                 elif not whole_wanted:
                     have = list(album.songs or [])
@@ -620,6 +622,109 @@ class MusicService:
                                album_id=album.id,
                                songs=[x["title"] for x in songs or []])  # fmt: skip
         return title, await self._album(album.id)
+
+    async def album_of(
+        self, artist_mbid: str, album_mbid: str
+    ) -> tuple[Album, WantedItem, list[Track]] | None:
+        """The library's album (by its artist's and its MusicBrainz ids), its wanted item and
+        its track list; None when it isn't in the library."""
+        async with self.db.sessionmaker() as s:
+            row = (
+                await s.execute(
+                    select(Album, WantedItem)
+                    .join(Title, Title.id == Album.title_id)
+                    .join(WantedItem, WantedItem.album_id == Album.id)
+                    .where(
+                        Title.kind == "music", Title.mbid == artist_mbid, Album.mbid == album_mbid
+                    )
+                )
+            ).first()
+            if row is None:
+                return None
+            tracks = list(
+                (
+                    await s.execute(
+                        select(Track)
+                        .where(Track.album_id == row[0].id)
+                        .order_by(Track.disc, Track.number)
+                    )
+                ).scalars()
+            )
+        return row[0], row[1], tracks
+
+    async def set_songs(
+        self,
+        title_id: str,
+        album_id: str,
+        songs: list[dict[str, str]] | None,
+        *,
+        here: set[str],
+        search_after: datetime | None,
+        actor: Actor,
+    ) -> list[str]:
+        """The songs of an album wanted, as ticked on its artist's page: ``None`` all of it,
+        ``[]`` none (no longer monitored; its files stay, counted as here), else just those.
+        A song newly wanted that isn't here (``here``: the tracks with a file) is looked
+        for; the album counts as here once every song wanted is. Returns the tracks no
+        longer wanted (their ids), for their files to go when asked."""
+
+        def wants(t: Track, picked: list[dict[str, str]]) -> bool:
+            return any((t.recording_mbid is not None and x["recording"] == t.recording_mbid)
+                       or _same(x["title"], t.name) for x in picked)  # fmt: skip
+
+        lock = self._locks.setdefault(album_id, asyncio.Lock())
+        async with lock:
+            async with self.db.sessionmaker() as s:
+                album = await s.get(Album, album_id)
+                title = await s.get(Title, title_id)
+                if album is None or title is None or album.title_id != title_id:
+                    raise NotFoundError("album", album_id)
+                w = (
+                    await s.execute(select(WantedItem).where(WantedItem.album_id == album_id))
+                ).scalar_one()
+                tracks = list(
+                    (await s.execute(select(Track).where(Track.album_id == album_id))).scalars()
+                )
+                was = album.songs
+                before = [t for t in tracks if w.monitored and (was is None or wants(t, was))]
+                if songs is not None and tracks and all(wants(t, songs) for t in tracks):
+                    songs = None  # (every song ticked: the album)
+                if songs == []:
+                    w.monitored = False
+                    album.songs = None
+                    after: list[Track] = []
+                else:
+                    if songs is None:
+                        album.songs = None
+                    else:
+                        kept: list[dict[str, str]] = []
+                        for x in songs:
+                            if not any(k["recording"] == x["recording"] for k in kept):
+                                kept.append({"recording": x["recording"], "title": x["title"]})
+                        album.songs = kept
+                    w.monitored = True
+                    after = [t for t in tracks if album.songs is None or wants(t, album.songs)]
+                    new = [t for t in after if t not in before]
+                    short = [t for t in after if t.id not in here]
+                    if short and w.state == "acquired":  # more wanted than here: got
+                        w.state, w.lock = "missing", None
+                    elif not short and after and w.state == "missing" and here:
+                        w.state, w.lock = "acquired", "acquired"  # (every one wanted: here)
+                    if w.state == "missing" and (new or not before):
+                        w.next_search_at = search_after
+                w.version += 1
+                await s.commit()
+                picked = album.songs
+                edition = album.edition_mbid
+                name = album.name
+            if picked:
+                await self._edition_with(album_id, picked, edition)
+        if w.monitored:
+            await self.media._emit("album.wanted", title, actor, album=name, album_id=album_id,
+                                   songs=[x["title"] for x in picked or []])  # fmt: skip
+        else:
+            await self.media._emit("title.updated", title, actor, fields=[f"{name} monitored"])
+        return [t.id for t in before if t not in after]
 
     async def album_tracks(
         self, album_mbid: str, recording: str | None = None
@@ -677,24 +782,28 @@ class MusicService:
         await self.media._emit("album.removed", title, actor, album=name, album_id=album_id)
 
     async def skip_for(self, grab_id: str, paths: list[str]) -> list[str] | str:
-        """A torrent's files to skip, for songs wanted from an album (else none)."""
+        """A torrent's files to skip: of an album, those of songs it isn't for (not wanted,
+        here already when a search found it, or not the song it was chosen for)."""
         from fetchbox.modules.library import music_files as mfiles
-        from fetchbox.modules.releases.models import GrabItem
+        from fetchbox.modules.library.models import MediaFile, MediaFileItem
+        from fetchbox.modules.releases.models import Grab, GrabItem
 
         async with self.db.sessionmaker() as s:
-            albums = list(
-                (
-                    await s.execute(
-                        select(Album)
-                        .join(WantedItem, WantedItem.album_id == Album.id)
-                        .join(GrabItem, GrabItem.wanted_item_id == WantedItem.id)
-                        .where(GrabItem.grab_id == grab_id)
-                    )
-                ).scalars()
-            )
-            if len(albums) != 1 or not albums[0].songs:
+            rows_ = (
+                await s.execute(
+                    select(Album, WantedItem.id)
+                    .join(WantedItem, WantedItem.album_id == Album.id)
+                    .join(GrabItem, GrabItem.wanted_item_id == WantedItem.id)
+                    .where(GrabItem.grab_id == grab_id)
+                )
+            ).all()
+            grab = await s.get(Grab, grab_id)
+            if len(rows_) != 1 or grab is None:
                 return []
-            album = albums[0]
+            album, item = rows_[0]
+            chosen = (grab.release or {}).get("songs") or None
+            if not album.songs and not chosen and grab.reason not in ("search", "rss"):
+                return []
             rows = list(
                 (
                     await s.execute(
@@ -704,9 +813,22 @@ class MusicService:
                     )
                 ).scalars()
             )
+            here = {
+                str(t)
+                for t in (
+                    await s.execute(
+                        select(MediaFile.track_id)
+                        .join(MediaFileItem, MediaFileItem.media_file_id == MediaFile.id)
+                        .where(
+                            MediaFileItem.wanted_item_id == item, MediaFile.track_id.is_not(None)
+                        )
+                    )
+                ).scalars()
+            }
         every = [mfiles.WantedTrack(t.id, t.disc, t.number, t.name, t.length_ms) for t in rows]
-        songs = mfiles.only_songs(every, rows, album.songs)
-        if not songs:
+        songs = mfiles.to_take(every, rows, album.songs, chosen=chosen, reason=grab.reason,
+                               here=here)  # fmt: skip
+        if not songs or len(songs) == len(every):
             return []
         return mfiles.files_to_skip(paths, every, songs)
 

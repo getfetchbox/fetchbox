@@ -1118,6 +1118,53 @@ class MediaService:
         async with self.db.sessionmaker() as s:
             check_if_match(await self._title(s, title_id), if_match)
 
+    async def unwant_items(self, title_id: str, ids: list[str], *, actor: Actor) -> list[str]:
+        """Episodes of a show (their wanted items) no longer monitored, their other
+        versions with them. Returns every item of those episodes (versions too)."""
+        async with self.db.sessionmaker() as s:
+            title = await self._title(s, title_id)
+            rows = list(
+                (
+                    await s.execute(
+                        select(WantedItem).where(
+                            WantedItem.id.in_(ids), WantedItem.title_id == title_id
+                        )
+                    )
+                ).scalars()
+            )
+            if len(rows) != len(set(ids)) or any(w.episode_id is None for w in rows):
+                raise NotFoundError("episode", ",".join(sorted(set(ids) - {w.id for w in rows})))
+            eps = {w.episode_id for w in rows}
+            every = list(
+                (
+                    await s.execute(
+                        select(WantedItem).where(
+                            WantedItem.title_id == title_id, WantedItem.episode_id.in_(eps)
+                        )
+                    )
+                ).scalars()
+            )
+            for w in every:
+                if w.monitored:
+                    w.monitored = False
+                    w.version += 1
+            await s.commit()
+        await self._emit("title.updated", title, actor, fields=["episodes monitored"])
+        return [w.id for w in every]
+
+    async def forget_items(self, ids: list[str]) -> None:
+        """Items whose files went: no longer counted as here (unmonitored, not looked for)."""
+        if not ids:
+            return
+        async with self.db.sessionmaker() as s:
+            await s.execute(
+                update(WantedItem)
+                .where(WantedItem.id.in_(ids), WantedItem.state == "acquired")
+                .values(state="missing", lock=None, version=WantedItem.version + 1)
+                .execution_options(synchronize_session=False)
+            )
+            await s.commit()
+
     async def only_its_items(self, title_id: str, item_ids: list[str]) -> bool:
         """These wanted items are all this title's (a file covering another title's too: no)."""
         if not item_ids:

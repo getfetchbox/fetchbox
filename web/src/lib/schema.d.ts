@@ -4745,6 +4745,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/titles/{title_id}/albums/{album_id}/songs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Album Songs
+         * @description Which songs of an album are wanted, as ticked on its artist's page: those newly
+         *     ticked looked for, those unticked no longer (their files kept, or deleted with
+         *     ``delete_files``). None ticked with ``delete_files``: as removing the album is.
+         */
+        put: operations["set_album_songs_api_v1_titles__title_id__albums__album_id__songs_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titles/{title_id}/episodes": {
         parameters: {
             query?: never;
@@ -5078,6 +5100,27 @@ export interface paths {
         get: operations["title_text_api_v1_titles__title_id__text_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/titles/{title_id}/unwant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unwant Episodes
+         * @description Episodes unticked on a show's page: no longer monitored (their other versions with
+         *     them), their files kept, or deleted with ``delete_files``.
+         */
+        post: operations["unwant_episodes_api_v1_titles__title_id__unwant_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6372,6 +6415,11 @@ export interface components {
             /** Secondary Types */
             secondary_types: string[];
             /**
+             * Song Ids
+             * @description Those songs' MusicBrainz recordings, in the same order
+             */
+            song_ids?: string[] | null;
+            /**
              * Songs
              * @description Only these songs of it are wanted (added on their own)
              */
@@ -6379,6 +6427,25 @@ export interface components {
             /** Tracks */
             tracks: components["schemas"]["TrackOut"][];
             wanted: components["schemas"]["WantedOut"];
+        };
+        /** AlbumSongsIn */
+        AlbumSongsIn: {
+            /**
+             * Delete Files
+             * @description The files of songs no longer wanted go too: each to its library folder's recycle folder (at once where it has none). Not given: they stay
+             * @default false
+             */
+            delete_files: boolean;
+            /**
+             * Search
+             * @description A song newly wanted: searched now; empty: the Download rules'
+             */
+            search?: boolean | null;
+            /**
+             * Songs
+             * @description The songs of it wanted: null all of it, [] none (no longer monitored)
+             */
+            songs: components["schemas"]["SongIn"][] | null;
         };
         /** AlbumStats */
         AlbumStats: {
@@ -8084,6 +8151,11 @@ export interface components {
             sidecars?: components["schemas"]["SidecarOut"][];
             /** Size */
             size: number;
+            /**
+             * Track Id
+             * @description Music: the track it is
+             */
+            track_id?: string | null;
             /** Wanted Item Ids */
             wanted_item_ids: string[];
         };
@@ -8421,6 +8493,11 @@ export interface components {
              * @description From GET /releases
              */
             release_id: string;
+            /**
+             * Songs
+             * @description An album's: just these songs taken from it (their MusicBrainz recordings; Choose a release on a song). Empty: the songs wanted
+             */
+            songs?: string[] | null;
             /**
              * Wanted Item Ids
              * @description Defaults to the item the search was for
@@ -9851,6 +9928,24 @@ export interface components {
              */
             url: string;
         };
+        /** MineOut */
+        MineOut: {
+            /**
+             * Here
+             * @description Its songs with a file in the library
+             */
+            here: components["schemas"]["SongIn"][];
+            /**
+             * Wanted
+             * @description The songs of it wanted (when not all of it)
+             */
+            wanted: components["schemas"]["SongIn"][];
+            /**
+             * Whole
+             * @description All of it is wanted (monitored)
+             */
+            whole: boolean;
+        };
         /** MonitoredIn */
         MonitoredIn: {
             /**
@@ -10813,6 +10908,8 @@ export interface components {
              * @description Already in the library (all of the album, or this song), or on its way
              */
             have: ("album" | "song" | "wanted") | null;
+            /** @description What of the album the library has or wants already */
+            mine?: components["schemas"]["MineOut"] | null;
             /**
              * Recording
              * @description A song: its MusicBrainz recording
@@ -13914,6 +14011,12 @@ export interface components {
         TrackOut: {
             /** Disc */
             disc: number;
+            /**
+             * Here
+             * @description It has a file in the library
+             * @default false
+             */
+            here: boolean;
             /** Id */
             id: string;
             /** Length Ms */
@@ -13922,6 +14025,11 @@ export interface components {
             name: string;
             /** Number */
             number: number;
+            /**
+             * Recording
+             * @description Its MusicBrainz recording
+             */
+            recording?: string | null;
         };
         /** TraktUserIn */
         TraktUserIn: {
@@ -14315,6 +14423,20 @@ export interface components {
              */
             search_job_id: string | null;
             wanted: components["schemas"]["WantedOut"];
+        };
+        /** UnwantIn */
+        UnwantIn: {
+            /**
+             * Delete Files
+             * @description Their files too (each to its library folder's recycle folder; at once where it has none): their downloads under way stopped, no longer counted as here. A file another episode shares stays
+             * @default false
+             */
+            delete_files: boolean;
+            /**
+             * Wanted Ids
+             * @description Episodes' wanted items
+             */
+            wanted_ids: string[];
         };
         /** UpdateOut */
         UpdateOut: {
@@ -26667,6 +26789,61 @@ export interface operations {
             };
         };
     };
+    set_album_songs_api_v1_titles__title_id__albums__album_id__songs_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                title_id: string;
+                album_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlbumSongsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
     list_episodes_api_v1_titles__title_id__episodes_get: {
         parameters: {
             query?: never;
@@ -27576,6 +27753,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TitleTextOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unwant_episodes_api_v1_titles__title_id__unwant_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                title_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnwantIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
                 };
             };
             /** @description Validation Error */

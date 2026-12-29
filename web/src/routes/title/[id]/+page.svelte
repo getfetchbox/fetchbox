@@ -684,7 +684,10 @@
 			return postForm<S['InteractiveOut']>('/releases/upload', form);
 		}
 	});
-	const choose = (what: string, r: Pick<ReleasesTab, 'load' | 'upload'>, more: Partial<ReleasesAsk> = {}) => {
+	// (Choose a release on a song: just it taken from the album chosen)
+	let grabSongs = $state<string[] | null>(null);
+	const choose = (what: string, r: Pick<ReleasesTab, 'load' | 'upload'>, more: Partial<ReleasesAsk> = {}, songs: string[] | null = null) => {
+		grabSongs = songs;
 		choosing = { heading: tx.choose_a_release_for(what), ...r, ...more };
 	};
 	const releasesFor = (w: { id: string; version_id?: string | null }): ReleasesTab => ({
@@ -737,6 +740,7 @@
 			await post('/grabs', {
 				release_id: r.release_id,
 				...(item ? { wanted_item_ids: [item] } : {}),
+				...(grabSongs ? { songs: grabSongs } : {}),
 				allow_rejected: !r.accepted
 			});
 			choosing = null;
@@ -1040,6 +1044,97 @@
 		act('monitor', () => patch(`/titles/${id}/seasons/${n}`, { monitored: on }));
 	const monitorEpisode = (w: S['WantedOut'], on: boolean) =>
 		act('monitor', () => patch(`/wanted/${w.id}`, { monitored: on }, w.etag));
+	// Something unticked that has files here: whether they stay (still yours) or are deleted
+	// too, asked first (nothing asked when it has none)
+	async function filesChoice(name: string, its: S['FileOut'][], confirm = false): Promise<'keep' | 'delete' | null> {
+		if (!its.length) return !confirm || (await ask(tx.stop_getting_question(name), tx.remove, true)) ? 'keep' : null;
+		const n = its.length;
+		const size = bytes(its.reduce((sum, f) => sum + (f.size ?? 0), 0));
+		const recycled = its.every((f) => destinations.find((d) => d.id === f.destination_id)?.recycle ?? true);
+		const got = await askChoice(tx.stop_wanting_question(name, n), [
+			{ value: 'keep', label: tx.keep_the_files, detail: tx.keep_the_files_detail(n), ok: tx.keep_files_ok },
+			{
+				value: 'delete',
+				label: tx.delete_its_files_too,
+				detail: recycled ? tx.delete_its_files_detail(n, size) : tx.delete_its_files_detail_for_good(n, size),
+				ok: tx.delete_files_ok,
+				danger: true
+			}
+		]);
+		return got === 'keep' || got === 'delete' ? got : null;
+	}
+	// the files only these items have (one shared with anything else: not theirs alone)
+	const filesOnlyOf = (ids: Set<string>) => files.filter((f) => f.wanted_item_ids.length > 0 && f.wanted_item_ids.every((w) => ids.has(w)));
+	// an episode's items: its own and its other versions'
+	const epItems = (e: S['EpisodeOut']) => [e.wanted.id, ...extrasFor(e.id).map((w) => w.id)];
+	// Episodes unticked: their files kept (as before) or deleted with them
+	async function untickEpisodes(eps: S['EpisodeOut'][], name: string, keep: () => Promise<void>, confirm = false): Promise<boolean> {
+		const got = await filesChoice(name, filesOnlyOf(new Set(eps.flatMap(epItems))), confirm);
+		if (got === null) return false;
+		if (got === 'keep') await keep();
+		else await act('monitor', () => post(`/titles/${id}/unwant`, { wanted_ids: eps.map((e) => e.wanted.id), delete_files: true }), tx.files_deleted_of(name));
+		return true;
+	}
+	// a tick box put back as it was (a question answered Cancel)
+	const putBack = (el: HTMLInputElement, checked: boolean, indeterminate = false) => {
+		el.checked = checked;
+		el.indeterminate = indeterminate;
+	};
+	async function tickEpisode(x: S['SeasonOut'], e: S['EpisodeOut'], el: HTMLInputElement) {
+		if (el.checked) return monitorEpisode(e.wanted, true);
+		if (!(await untickEpisodes([e], epCode(x.number, e), () => monitorEpisode(e.wanted, false)))) putBack(el, true);
+	}
+	async function tickSeason(x: S['SeasonOut'], el: HTMLInputElement) {
+		const was = { checked: x.episodes.length ? ticked(x) === x.episodes.length : x.monitored, some: ticked(x) > 0 && ticked(x) < x.episodes.length };
+		if (el.checked || !x.episodes.length) return monitorSeason(x.number, el.checked);
+		if (!(await untickEpisodes(x.episodes, seasonName(x.number), () => monitorSeason(x.number, false)))) putBack(el, was.checked, was.some);
+	}
+	// An album's songs, ticked on its track list: all of it, some, or none (its own box: the
+	// whole album, – when some)
+	const songWanted = (a: S['AlbumOut'], t: S['TrackOut']) =>
+		a.wanted.monitored && (!a.songs || (!!t.recording && (a.song_ids ?? []).includes(t.recording)) || a.songs.some((x) => x.toLowerCase() === t.name.toLowerCase()));
+	const multiDisc = (a: S['AlbumOut']) => a.tracks.some((x) => x.disc > 1);
+	const songsWanted = (a: S['AlbumOut']) => a.tracks.filter((t) => songWanted(a, t)).length;
+	const albumWhole = (a: S['AlbumOut']) => a.wanted.monitored && (!a.songs || (a.tracks.length > 0 && songsWanted(a) === a.tracks.length));
+	const albumSome = (a: S['AlbumOut']) => a.wanted.monitored && !albumWhole(a) && !!a.songs;
+	const albumOnly = (a: S['AlbumOut']) => new Set([a.wanted.id]);
+	const setSongs = (a: S['AlbumOut'], picked: S['TrackOut'][] | null, del = false) =>
+		act('songs', () => put(`/titles/${id}/albums/${a.id}/songs`, {
+			songs: picked === null || (a.tracks.length > 0 && picked.length === a.tracks.length) ? null : picked.map((t) => ({ recording: t.recording ?? '', title: t.name })),
+			...(del ? { delete_files: true } : {})
+		}));
+	async function tickAlbum(a: S['AlbumOut'], el: HTMLInputElement) {
+		if (el.checked) return setSongs(a, null);
+		const got = await filesChoice(a.name, filesOnlyOf(albumOnly(a)));
+		if (got === null) return putBack(el, albumWhole(a), albumSome(a));
+		await setSongs(a, [], got === 'delete');
+	}
+	async function tickSong(a: S['AlbumOut'], t: S['TrackOut'], el: HTMLInputElement) {
+		const now = a.tracks.filter((x) => songWanted(a, x));
+		if (el.checked) return setSongs(a, [...now, t]);
+		const got = await filesChoice(t.name, filesOnlyOf(albumOnly(a)).filter((f) => f.track_id === t.id));
+		if (got === null) return putBack(el, true);
+		await setSongs(a, now.filter((x) => x.id !== t.id), got === 'delete');
+	}
+	async function tickDisc(a: S['AlbumOut'], disc: number, el: HTMLInputElement) {
+		const on = a.tracks.filter((t) => t.disc === disc);
+		const now = a.tracks.filter((x) => songWanted(a, x));
+		if (el.checked) return setSongs(a, [...now.filter((x) => x.disc !== disc), ...on]);
+		const ids = new Set(on.map((t) => t.id));
+		const got = await filesChoice(tx.disc_of(disc, a.name), filesOnlyOf(albumOnly(a)).filter((f) => !!f.track_id && ids.has(f.track_id)));
+		const n = on.filter((t) => songWanted(a, t)).length;
+		if (got === null) return putBack(el, n === on.length, n > 0 && n < on.length);
+		await setSongs(a, now.filter((x) => x.disc !== disc), got === 'delete');
+	}	// Remove… (an episode's, a season's, a song's ⋯): as unticking it, asked first
+	const removeEpisode = (x: S['SeasonOut'], e: S['EpisodeOut']) =>
+		untickEpisodes([e], epCode(x.number, e), () => monitorEpisode(e.wanted, false), true);
+	const removeSeason = (x: S['SeasonOut']) =>
+		untickEpisodes(x.episodes.filter((e) => e.wanted.monitored), seasonName(x.number), () => monitorSeason(x.number, false), true);
+	async function removeSong(a: S['AlbumOut'], t: S['TrackOut']) {
+		const got = await filesChoice(t.name, filesOnlyOf(albumOnly(a)).filter((f) => f.track_id === t.id), true);
+		if (got !== null) await setSongs(a, a.tracks.filter((x) => songWanted(a, x) && x.id !== t.id), got === 'delete');
+	}
+
 	const setMode = (mode: string) =>
 		act('mode', () => patch(`/titles/${id}`, { monitor_mode: mode }, title!.etag));
 	const setAvailability = (v: string) =>
@@ -1117,6 +1212,10 @@
 		act('whole', () => post('/music/want', { artist_mbid: title?.mbid ?? '', album_mbid: a.mbid, search: true }), tx.all_of_wanted(a.name));
 	const chooseAlbum = (a: S['AlbumOut']) =>
 		choose(a.name, rel({ wanted_item_id: a.wanted.id }), { have: haveLine(a.wanted.id) });
+	// a song of it: the album's releases, just the song taken from the one chosen (wanted
+	// from now on, if it wasn't)
+	const chooseSong = (a: S['AlbumOut'], t: S['TrackOut']) =>
+		choose(`${t.name} (${a.name})`, rel({ wanted_item_id: a.wanted.id }), {}, [t.recording ?? '']);
 	async function toggleAlbum(a: S['AlbumOut']) {
 		openAlbum = { ...openAlbum, [a.id]: !openAlbum[a.id] };
 		if (openAlbum[a.id] && !editions[a.id] && a.editions) {
@@ -1987,7 +2086,7 @@
 									</button>
 									<span class="a-state small">
 										{#if a.wanted.state === 'missing' && !a.wanted.monitored}{@render stateIcon(tx.not_monitored, 'unmonitored', '')}{:else if a.wanted.state === 'missing' && !released(a)}{@render stateIcon(notOut(a.release_date), 'upcoming', '')}{:else}<Badge state={a.wanted.state} why={title.gone ? goneWhy(title) : ''} askedOnly={a.wanted.asked_only || !!title.gone} iconOnly />{/if}
-										<label class="monitor"><input type="checkbox" aria-label={tx.monitored_2(a.name)} checked={a.wanted.monitored} onchange={(e) => monitorAlbum(a, e.currentTarget.checked)} disabled={!!busy} /><span class="mon-word">{tx.monitored}</span></label>
+										<label class="monitor" title={tx.want_every_song}><input type="checkbox" aria-label={tx.monitored_2(a.name)} checked={albumWhole(a)} indeterminate={albumSome(a)} onchange={(e) => tickAlbum(a, e.currentTarget)} disabled={!!busy} /><span class="mon-word">{tx.monitored}</span></label>
 										<RowMenu
 											disabled={!!busy}
 											items={[
@@ -2021,11 +2120,32 @@
 										{#if a.tracks.length}
 											<table class="tracks">
 												<tbody>
-													{#each a.tracks as t (t.id)}
-														<tr class:other={!!a.songs && a.wanted.monitored && !a.songs.some((x) => x.toLowerCase() === t.name.toLowerCase())}>
-															<td class="num muted">{a.tracks.some((x) => x.disc > 1) ? `${t.disc}-` : ''}{t.number}</td>
-															<td>{t.name}</td>
+													{#each a.tracks as t, i (t.id)}
+														{#if multiDisc(a) && (i === 0 || a.tracks[i - 1].disc !== t.disc)}
+															<!-- a disc's own box over its songs' (all, none, or some: –) -->
+															{@const on = a.tracks.filter((x) => x.disc === t.disc)}
+															{@const n = on.filter((x) => songWanted(a, x)).length}
+															<tr class="disc-head">
+																<td class="tick"><input type="checkbox" aria-label={tx.disc_of(t.disc, a.name)} checked={n === on.length} indeterminate={n > 0 && n < on.length} onchange={(e) => tickDisc(a, t.disc, e.currentTarget)} disabled={!!busy || on.some((x) => !x.recording)} /></td>
+																<td colspan="4"><strong>{tx.disc_n(t.disc)}</strong></td>
+															</tr>
+														{/if}
+														<tr class:other={!songWanted(a, t)}>
+															<!-- wanted or not: ticked here (unticking one you have asks about its file) -->
+															<td class="tick"><input type="checkbox" aria-label={tx.monitored_2(t.name)} checked={songWanted(a, t)} onchange={(e) => tickSong(a, t, e.currentTarget)} disabled={!!busy || !t.recording} /></td>
+															<td class="num muted">{multiDisc(a) ? `${t.disc}-` : ''}{t.number}</td>
+															<td>{t.name}{#if t.here}<span class="track-here" title={tx.chip_in_library.replace('✓ ', '')}><Badge state="acquired" iconOnly /></span>{/if}</td>
 															<td class="muted small">{fmtLen(t.length_ms)}</td>
+															<td class="act">
+																<RowMenu
+																	disabled={!!busy || !t.recording}
+																	label={tx.more_for(t.name)}
+																	items={[
+																		{ label: tx.choose_a_release, run: () => chooseSong(a, t), disabled: !released(a) },
+																		songWanted(a, t) && { label: tx.remove_from_fetchbox, run: () => removeSong(a, t), danger: true }
+																	]}
+																/>
+															</td>
 														</tr>
 													{/each}
 												</tbody>
@@ -2158,7 +2278,7 @@
 														aria-label={tx.whole_season_monitored}
 														checked={x.episodes.length ? ticked(x) === x.episodes.length : x.monitored}
 														indeterminate={ticked(x) > 0 && ticked(x) < x.episodes.length}
-														onchange={(e) => monitorSeason(x.number, e.currentTarget.checked)}
+														onchange={(e) => tickSeason(x, e.currentTarget)}
 														disabled={!!busy}
 													/><span class="mon-word">{tx.monitored}</span>
 												</label>
@@ -2175,7 +2295,7 @@
 												aria-label={tx.whole_season_monitored}
 												checked={x.episodes.length ? ticked(x) === x.episodes.length : x.monitored}
 												indeterminate={ticked(x) > 0 && ticked(x) < x.episodes.length}
-												onchange={(e) => monitorSeason(x.number, e.currentTarget.checked)}
+												onchange={(e) => tickSeason(x, e.currentTarget)}
 												disabled={!!busy}
 											/><span class="mon-word">{tx.monitored}</span>
 										</label>
@@ -2192,6 +2312,7 @@
 												},
 												'-',
 												(canVersion || seasonVersions(x).length > 0) && x.episodes.length > 0 && { label: tx.versions_menu, run: () => addVersion({ season: x.number }, seasonName(x.number), 'season') },
+												ticked(x) > 0 && { label: tx.remove_from_fetchbox, run: () => removeSeason(x), danger: true },
 												'-',
 												...seasonPlugins.map((a) => ({ label: srv(a.label), run: () => runItem(a, `${title!.id}:${x.number}`) }))
 											]}
@@ -2232,7 +2353,7 @@
 												{#if keptLabel(e.wanted.id)}<span class="muted small kept">{keptLabel(e.wanted.id)}</span>{/if}
 											</td>
 											<td class="mon">
-												<label class="monitor"><input type="checkbox" aria-label={tx.monitored_2(epCode(x.number, e))} checked={e.wanted.monitored} onchange={(ev) => monitorEpisode(e.wanted, ev.currentTarget.checked)} disabled={!!busy} /><span class="mon-word">{tx.monitored}</span></label>
+												<label class="monitor"><input type="checkbox" aria-label={tx.monitored_2(epCode(x.number, e))} checked={e.wanted.monitored} onchange={(ev) => tickEpisode(x, e, ev.currentTarget)} disabled={!!busy} /><span class="mon-word">{tx.monitored}</span></label>
 											</td>
 											<td class="act">
 												<RowMenu
@@ -2252,6 +2373,7 @@
 															})),
 														'-',
 														(canVersion || extrasFor(e.id).length > 0) && { label: tx.versions_menu, run: () => addVersion({ itemIds: [e.wanted.id] }, epCode(x.number, e), 'episode') },
+														e.wanted.monitored && { label: tx.remove_from_fetchbox, run: () => removeEpisode(x, e), danger: true },
 														'-',
 														...itemActionsHere.filter((a) => !a.needs_file || e.wanted.state === 'acquired').map((a) => ({ label: srv(a.label), run: () => runItem(a, e.wanted.id) }))
 													]}
@@ -2372,7 +2494,8 @@
 	.nowrap {
 		white-space: nowrap;
 	}
-	tr.other td {
+	/* (not its ⋯: a dimmed cell would draw its menu under the rows after it) */
+	tr.other td:not(.act):not(.tick) {
 		opacity: 0.5;
 	}
 	.toasts {
@@ -3103,6 +3226,17 @@
 		width: 100%;
 		margin-top: 0.4rem;
 	}
+	.tracks td.tick {
+		width: 1.75rem;
+	}
+	.tracks td.tick input {
+		margin: 0;
+	}
+	.track-here {
+		display: inline-flex;
+		vertical-align: middle;
+		margin-left: 0.4rem;
+	}
 	.tracks td.num {
 		width: 3rem;
 		text-align: right;
@@ -3396,7 +3530,7 @@
 	.date {
 		white-space: nowrap;
 	}
-	tr.unmonitored td {
+	tr.unmonitored td:not(.act) {
 		opacity: 0.55;
 	}
 	.count {

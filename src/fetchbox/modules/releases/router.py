@@ -225,6 +225,11 @@ class GrabIn(BaseModel):
     )
     reason: Literal["manual", "rss", "search", "upgrade"] = "manual"
     allow_rejected: bool = Field(default=False, description="Grab even though it was rejected")
+    songs: list[str] | None = Field(
+        default=None, max_length=500,
+        description="An album's: just these songs taken from it (their MusicBrainz "
+        "recordings; Choose a release on a song). Empty: the songs wanted",
+    )  # fmt: skip
 
 
 class GrabOut(BaseModel):
@@ -286,6 +291,7 @@ async def create_grab(
             reason=body.reason,
             allow_rejected=body.allow_rejected,
             actor=p.actor(),
+            songs=body.songs,
         )
         _, items = await _grabs(request).get(grab.id)
         out = _grab_out(grab, items).model_dump(mode="json")

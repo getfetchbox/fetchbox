@@ -167,7 +167,11 @@ class UnlockService:
         rows = await self.autosearch.media.episode_items(title_id, season=season)
         if not rows:
             raise NotFoundError("season", f"{title_id}/{season}")
-        mine = [w for _n, _ep, w in rows if w.state == "acquired"]
+        got = [w for _n, _ep, w in rows if w.state == "acquired"]
+        # the episodes ticked (one unticked, its file kept: left as it is); none ticked: all
+        mine = [w for w in got if w.monitored] or (
+            [] if any(w.monitored for *_, w in rows) else got
+        )
         if not mine:
             raise ConflictError(f"nothing in season {season} is downloaded")
         for w in mine:

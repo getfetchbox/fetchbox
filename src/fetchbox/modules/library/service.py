@@ -827,14 +827,20 @@ class LibraryService:
             src = await self._on_disk(d, f)
             audio.append(await asyncio.to_thread(mfiles.read, src, f.path))
         every = [mfiles.WantedTrack(t.id, t.disc, t.number, t.name, t.length_ms) for t in rows]
-        # some songs wanted, not the album: only theirs are filed
-        tracks = mfiles.only_songs(every, rows, album.songs)
+        # some songs wanted, not the album: only theirs are filed; found by a search, only
+        # those not here yet; chosen for a song, just it
+        here = {of.track_id for of in old if of.track_id}
+        wanted = mfiles.only_songs(every, rows, album.songs)
+        chosen = (grab.release or {}).get("songs") or None
+        tracks = mfiles.to_take(every, rows, album.songs, chosen=chosen, reason=grab.reason,
+                                here=here)  # fmt: skip
         if not tracks:
             raise ImportProblem(
                 "the wanted song isn't on this edition of the album: choose the edition "
                 "that has it", retry=False,
             )  # fmt: skip
-        m = mfiles.match_songs(audio, tracks) if album.songs else mfiles.match(audio, tracks)
+        some = len(tracks) < len(every)
+        m = mfiles.match_songs(audio, tracks) if some else mfiles.match(audio, tracks)
         if m.missing:
             names = ", ".join(f"{t.number}. {t.name}" for t in m.missing[:5])
             more = f" and {len(m.missing) - 5} more" if len(m.missing) > 5 else ""
@@ -844,6 +850,10 @@ class LibraryService:
                 "download again",
                 retry=False,
             )
+        # songs no longer wanted whose files were kept: they stay (only the songs filed now
+        # replace their own)
+        filing = {t.id for t in tracks}
+        old = [of for of in old if not (of.track_id and of.track_id not in filing)]
         quality = mfiles.album_quality(list(m.pairs.values()))
         discs = max(t.disc for t in every)
         year = album.release_date.year if album.release_date else None
@@ -945,12 +955,15 @@ class LibraryService:
                 s.add(MediaFileItem(media_file_id=row.id, wanted_item_id=w.id))
                 first = first or row
                 album_files.append(row.id)
+            # every song wanted here now (else still looked for: a song chosen alone, the
+            # others not here yet)
+            complete = all(t.id in here or t.id in filing for t in wanted)
             await s.execute(
                 update(WantedItem)
                 .where(WantedItem.id == w.id)
                 .values(
-                    state="acquired",
-                    lock="acquired",
+                    state="acquired" if complete else "missing",
+                    lock="acquired" if complete else None,
                     cutoff_met=cutoff_met,
                     version=WantedItem.version + 1,
                 )
@@ -983,7 +996,7 @@ class LibraryService:
         await self._announce(
             title, dest, first, placed[0][1], quality, mode, replaced, file_ids=album_files,
             album={"name": album.name, "year": year, "tracks": len(placed),
-                   "songs": [t.name for t, *_ in placed] if album.songs else None},
+                   "songs": [t.name for t, *_ in placed] if some else None},
         )  # fmt: skip
         return {
             "album": album.name,
@@ -1890,6 +1903,17 @@ class LibraryService:
                 ).scalars()
                 out.append((f, list(items)))
             return out
+
+    async def tracks_here(self, title_id: str) -> set[str]:
+        """An artist's tracks that have a file (their ids)."""
+        async with self.db.sessionmaker() as s:
+            rows = await s.execute(
+                select(MediaFile.track_id)
+                .join(MediaFileItem, MediaFileItem.media_file_id == MediaFile.id)
+                .join(WantedItem, WantedItem.id == MediaFileItem.wanted_item_id)
+                .where(WantedItem.title_id == title_id, MediaFile.track_id.is_not(None))
+            )
+            return {str(r) for r in rows.scalars()}
 
     async def file(self, file_id: str) -> tuple[MediaFile, list[str]]:
         async with self.db.sessionmaker() as s:

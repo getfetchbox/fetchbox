@@ -261,3 +261,93 @@ async def test_just_the_episodes_chosen(c: httpx.AsyncClient, fakes: Fakes) -> N
     assert t["monitor_mode"] == "none"
     seasons = (await c.get(f"/titles/{t['id']}/episodes")).json()
     assert _monitored(seasons) == {(1, 1), (1, 2), (2, 3), (2, 4)}
+
+
+async def test_episodes_unticked_with_their_files(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    """Episodes unticked on the show's page, their files deleted: gone from disk, no longer
+    monitored or counted as here; a file another episode shares stays."""
+    from pathlib import Path
+
+    from fetchbox.modules.library.models import MediaFile, MediaFileItem
+    from fetchbox.modules.media.models import WantedItem
+
+    t = await _add(c)
+    seasons = (await c.get(f"/titles/{t['id']}/episodes")).json()
+    eps = {(x["number"], e["number"]): e["wanted"] for x in seasons for e in x["episodes"]}
+    st = server.app.state
+    dest = await st.storage.default_destination("series")
+
+    async def have(rel: str, *keys: tuple[int, int]) -> Path:
+        p = Path(dest.path) / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"mkv")
+        async with st.fb.db.sessionmaker() as s:
+            f = MediaFile(storage_node_id=dest.node_id, destination_id=dest.id,
+                          relative_path=rel, size=3, quality={"name": "WEBDL-1080p"})  # fmt: skip
+            s.add(f)
+            await s.flush()
+            for k in keys:
+                w = await s.get(WantedItem, eps[k]["id"])
+                assert w is not None
+                w.state, w.lock = "acquired", "acquired"
+                s.add(MediaFileItem(media_file_id=f.id, wanted_item_id=w.id))
+            await s.commit()
+        return p
+
+    one = await have("Show/Season 01/S01E01.mkv", (1, 1))
+    pair = await have("Show/Season 01/S01E02-E03.mkv", (1, 2), (1, 3))
+    r = await c.post(f"/titles/{t['id']}/unwant",
+                     json={"wanted_ids": [eps[(1, 1)]["id"], eps[(1, 2)]["id"]],
+                           "delete_files": True})  # fmt: skip
+    assert r.status_code == 204, r.text
+    assert not one.exists() and pair.exists()  # (S01E03 shares that one: kept)
+    after = (await c.get(f"/titles/{t['id']}/episodes")).json()
+    now = {(x["number"], e["number"]): e["wanted"] for x in after for e in x["episodes"]}
+    assert (now[(1, 1)]["state"], now[(1, 1)]["monitored"]) == ("missing", False)
+    assert (now[(1, 2)]["state"], now[(1, 2)]["monitored"]) == ("acquired", False)
+    assert now[(1, 3)]["monitored"] is True
+    # kept: just no longer monitored
+    r = await c.post(f"/titles/{t['id']}/unwant", json={"wanted_ids": [eps[(1, 3)]["id"]]})
+    assert r.status_code == 204 and pair.exists()
+    # another title's item, or none: not found
+    r = await c.post(f"/titles/{t['id']}/unwant", json={"wanted_ids": ["nope"]})
+    assert r.status_code == 404
+
+
+async def test_a_season_release_is_for_the_episodes_ticked(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    """A season's Choose a release and Download a different release: just the episodes
+    ticked (one unticked, its file kept: left alone, not downloaded again)."""
+    from fetchbox.modules.media.models import WantedItem
+    from tests.fake_torznab import Item
+    from tests.pipeline import _indexer
+
+    t = await _add(c)
+    seasons = (await c.get(f"/titles/{t['id']}/episodes")).json()
+    one = next(x for x in seasons if x["number"] == 1)["episodes"]
+    ids = [e["wanted"]["id"] for e in one]
+    # E01 here, unticked (kept); E02 here, ticked; the rest ticked, still to get
+    async with server.app.state.fb.db.sessionmaker() as s:
+        for i, wid in enumerate(ids[:2]):
+            w = await s.get(WantedItem, wid)
+            assert w is not None
+            w.state, w.lock, w.monitored = "acquired", "acquired", i == 1
+        await s.commit()
+    pack = "Severance.S01.1080p.WEB-DL.DDP5.1.H.264-GRP"
+    magnet = f"magnet:?xt=urn:btih:{'a' * 40}"
+    item = Item(pack, size=20_000_000_000, category=5040, infohash="a" * 40, magnet=magnet)
+    await _indexer(c, fakes, "one", [item])
+    res = (await c.get("/releases", params={"title_id": t["id"], "season": 1})).json()
+    [rel] = [x for x in res["releases"] if x["candidate"]["title"] == pack]
+    r = await c.post("/grabs", json={"release_id": rel["release_id"], "allow_rejected": True})
+    assert r.status_code == 201, r.text
+    assert sorted(r.json()["wanted_item_ids"]) == sorted(ids[2:])  # (not E01, nor E02: here)
+    r = await c.post(f"/titles/{t['id']}/seasons/1/redownload", json={"blocklist": False})
+    assert r.status_code == 202, r.text
+    assert r.json()["episodes"] == 1  # E02 alone
+    now = (await c.get(f"/titles/{t['id']}/episodes")).json()
+    after = {e["wanted"]["id"]: e["wanted"] for x in now for e in x["episodes"]}
+    assert after[ids[0]]["state"] == "acquired" and after[ids[1]]["state"] != "acquired"
