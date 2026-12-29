@@ -23,6 +23,7 @@
 	import PlexWatchlistCard from '#lib/PlexWatchlistCard.svelte';
 	import UsersCard from '#lib/UsersCard.svelte';
 	import KeysCard from '#lib/KeysCard.svelte';
+	import ThemesCard from '#lib/ThemesCard.svelte';
 	import ApiWebsitesCard from '#lib/ApiWebsitesCard.svelte';
 	import DownloadRules from '#lib/DownloadRules.svelte';
 	import DownloadFolderCard from '#lib/DownloadFolderCard.svelte';
@@ -37,7 +38,7 @@
 	const GROUPS = [
 		['media', ['library', 'rules', 'indexers', 'downloads', 'metadata']],
 		['sharing', ['media-servers', 'notifications', 'users', 'apps']],
-		['fetchbox', ['network', 'plugins', 'system', 'backup']]
+		['fetchbox', ['network', 'plugins', 'appearance', 'system', 'backup']]
 	] as const;
 	type Tab = (typeof GROUPS)[number][1][number];
 	const TABS: Tab[] = GROUPS.flatMap(([, t]) => [...t]);
@@ -54,6 +55,7 @@
 		apps: tx.tab_apps,
 		network: tx.tab_network,
 		plugins: tx.tab_plugins,
+		appearance: tx.tab_appearance,
 		system: tx.tab_system,
 		backup: tx.tab_backup
 	});
@@ -76,6 +78,7 @@
 		network: 'network',
 		plugins: 'plugins',
 		backups: 'backup',
+		themes: 'appearance',
 		'move-settings': 'backup',
 		'delete-all-data': 'backup'
 	};
@@ -123,6 +126,7 @@
 		[tx.reverse_proxy, 'reverse proxy nginx caddy traefik', '/settings/network'],
 		[tx.webhooks, 'webhooks private addresses', '/settings/network'],
 		[tx.plugins, 'plugins comics books subtitles install', '/settings/plugins'],
+		[tx.themes_heading, 'themes theme colours colors dark light appearance look custom', '/settings/appearance#themes'],
 		[tx.version, 'version updates update install upgrade fetchbox', '/settings/system'],
 		[tx.health, 'health status problems disk space', '/settings/system#health'],
 		[tx.logs, 'logs errors debug', '/settings/system#logs'],
@@ -1284,6 +1288,13 @@
 	<section id="plugins">
 		<h2>{tx.plugins}</h2>
 		<PluginsCard />
+	</section>
+	</div>
+
+	<div hidden={tab !== 'appearance'}>
+	<section id="themes">
+		<h2>{tx.themes_heading}</h2>
+		<ThemesCard />
 	</section>
 	</div>
 

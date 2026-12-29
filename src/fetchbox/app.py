@@ -68,6 +68,7 @@ from fetchbox.modules.system import (
     config_router,
     jobs_router,
     logs_router,
+    themes,
 )
 from fetchbox.modules.system import jobs as system_jobs
 from fetchbox.modules.system import router as system_router
@@ -124,6 +125,7 @@ API_ROUTERS: tuple[APIRouter, ...] = (
     plugins_router.router,
     backups_router.router,
     config_router.router,
+    themes.router,
 )
 
 

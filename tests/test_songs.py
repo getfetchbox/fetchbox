@@ -449,3 +449,40 @@ async def test_search_moves_up_the_album_both_searches_found_and_reads_past_a_su
     ]
     assert not any(r.title == "Live 2012" for r in viva)
     assert [(r.title, r.artist) for r in kate] == [("Hounds Of Love", "Kate Bush")]
+
+
+async def test_songs_chosen_from_an_album(c: httpx.AsyncClient, server: Running) -> None:
+    """Add's album dialog: its track list (the standard edition's), and just the songs
+    ticked wanted, several at once; ticked all: the whole album."""
+    music = server.app.state.music
+    music.transport, music.interval = fake_mb(), 0
+    profile = await _lossless(c)
+    r = await c.get("/music/album-tracks", params={"album_mbid": DUMMY})
+    assert r.status_code == 200, r.text
+    tracks = r.json()
+    assert len(tracks) == 11 and tracks[1] == {"disc": 1, "number": 2, "title": "Sour Times",
+                                                "length_ms": tracks[1]["length_ms"],
+                                                "recording": SOUR_TIMES}  # fmt: skip
+    # a song searched for: the edition it's on (here every one has it)
+    r = await c.get("/music/album-tracks", params={"album_mbid": DUMMY, "recording": SOUR_TIMES})
+    assert any(t["recording"] == SOUR_TIMES for t in r.json())
+    mysterons = {"recording": tracks[0]["recording"], "title": "Mysterons"}
+    sour = {"recording": SOUR_TIMES, "title": "Sour Times"}
+    r = await c.post("/music/want", json={"artist_mbid": ARTIST, "album_mbid": DUMMY,
+                                          "songs": [mysterons, sour], "profile_id": profile,
+                                          "search": False})  # fmt: skip
+    assert r.status_code == 201, r.text
+    from sqlalchemy import select
+
+    from fetchbox.modules.media.models import Album
+
+    async with music.db.sessionmaker() as s:
+        row = (await s.execute(select(Album).where(Album.mbid == DUMMY))).scalar_one()
+    assert row.songs == [mysterons, sour]
+    # chosen again with one more: added to them, none twice
+    strangers = {"recording": tracks[2]["recording"], "title": "Strangers"}
+    r = await c.post("/music/want", json={"artist_mbid": ARTIST, "album_mbid": DUMMY,
+                                          "songs": [sour, strangers], "search": False})  # fmt: skip
+    async with music.db.sessionmaker() as s:
+        row = (await s.execute(select(Album).where(Album.mbid == DUMMY))).scalar_one()
+    assert row.songs == [mysterons, sour, strangers]
