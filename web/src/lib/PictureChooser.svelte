@@ -9,18 +9,20 @@
 	import Cover from './Cover.svelte';
 	import { small } from './imageSizes.ts';
 
+	// ``wide``: Change background (the wide picture behind its page's header)
 	let {
 		title,
+		wide = false,
 		onclose,
 		onchanged
-	}: { title: { id: string; name: string; kind: string } | null; onclose: () => void; onchanged: (t: S['TitleOut']) => void } = $props();
+	}: { title: { id: string; name: string; kind: string } | null; wide?: boolean; onclose: () => void; onchanged: (t: S['TitleOut']) => void } = $props();
 
 	let dialog = $state<HTMLDialogElement | null>(null);
 	let pics = $state<S['PicturesOut'] | null>(null);
 	let link = $state('');
 	let busy = $state(false);
 	let error = $state('');
-	const square = $derived(title?.kind === 'music');
+	const square = $derived(!wide && title?.kind === 'music');
 
 	// opened for a title (not again when the page's copy of it reloads, or once chosen)
 	const forId = $derived(title?.id ?? null);
@@ -36,7 +38,7 @@
 			dialog.showModal();
 			dialog.focus(); // (not the link box: a phone's keyboard would cover the pictures)
 		}
-		get<S['PicturesOut']>(`/titles/${id}/pictures`)
+		get<S['PicturesOut']>(`/titles/${id}/${wide ? 'backgrounds' : 'pictures'}`)
 			.then((p) => {
 				if (forId === id) pics = p;
 			})
@@ -51,7 +53,7 @@
 		busy = true;
 		error = '';
 		try {
-			onchanged(await put<S['TitleOut']>(`/titles/${t.id}/picture`, { url }));
+			onchanged(await put<S['TitleOut']>(`/titles/${t.id}/${wide ? 'background' : 'picture'}`, { url }));
 			dialog?.close();
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : String(err);
@@ -82,14 +84,14 @@
 	{#if title}
 		<div class="stack">
 			<div>
-				<h2 id="picture-title">{tx.picture_for(title.name)}</h2>
+				<h2 id="picture-title">{wide ? tx.background_for(title.name) : tx.picture_for(title.name)}</h2>
 				<p class="muted small">{tx.picture_hint}</p>
 			</div>
 			{#if error}<p class="notice error small">{error}</p>{/if}
 			{#if !pics && !error}
 				<p class="muted small">{tx.loading}</p>
 			{:else if pics}
-				<ul class="pics" class:square>
+				<ul class="pics" class:square class:wide>
 					<!-- its sources' own picture first: what Automatic shows -->
 					<li>
 						<button type="button" class="pic" class:current={!pics.chosen} onclick={() => choose(null)} disabled={busy} aria-pressed={!pics.chosen}>
@@ -179,6 +181,12 @@
 	}
 	.square .art {
 		aspect-ratio: 1;
+	}
+	.wide {
+		grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+	}
+	.wide .art {
+		aspect-ratio: 16 / 9;
 	}
 	.pic:hover:not(:disabled) .art,
 	.pic:focus-visible .art {

@@ -254,3 +254,45 @@ test("an unticked episode's ⋯ opens over the rows after it", async ({ page }) 
 	await page.getByRole('checkbox', { name: 'S01E01 monitored' }).locator('xpath=ancestor::tr[1]').getByRole('button', { name: 'More actions' }).click();
 	await page.getByRole('menuitem', { name: 'Choose a release' }).click({ trial: true, timeout: 3000 });
 });
+
+// ---- each wanted song's own state; Change background ----------------------------------------
+
+test("each wanted song not here yet shows it's looked for; one you have, ✓; unticked, nothing", async ({ page }) => {
+	await serve(page, {
+		...common('t-band'),
+		'titles/t-band': artist,
+		'titles/t-band/albums': [{ ...album([1, 2]), wanted: wanted('w-ok', 't-band', 'missing', true) }],
+		'titles/t-band/files': [file('f1', 'w-ok', { track_id: 'tr1' })]
+	});
+	await page.goto('/title/t-band');
+	await page.getByRole('button', { name: /OK Computer/ }).first().click();
+	const row = (name: string) => page.locator('table.tracks tr', { hasText: name });
+	await expect(row('Airbag').getByRole('img', { name: 'Have it' })).toBeVisible();
+	await expect(row('Paranoid Android').getByRole('img', { name: 'Looking for it' })).toBeVisible();
+	await expect(row('Subterranean').getByRole('img')).toHaveCount(0);
+});
+
+test('Change background: under Change picture; its wide pictures to choose from, the chosen one behind the header', async ({ page }) => {
+	const wide = 'https://assets.fanart.tv/fanart/music/x/artistbackground/radiohead.jpg';
+	await serve(page, {
+		...common('t-band'),
+		'titles/t-band': artist,
+		'titles/t-band/albums': [album(null)],
+		'titles/t-band/files': [],
+		'titles/t-band/backgrounds': { automatic: null, chosen: false, current: null, options: [{ url: wide, label: 'fanart.tv' }] }
+	});
+	const sent: Sent[] = [];
+	await page.route(/\/api\/v1\/titles\/t-band\/background$/, (r) => {
+		sent.push({ method: r.request().method(), url: '', body: r.request().postDataJSON() });
+		return r.fulfill({ json: { ...artist, background_url: wide, background_copy: '/api/v1/titles/t-band/background?v=1' } });
+	});
+	await page.goto('/title/t-band');
+	await page.locator('summary[aria-label="More actions"]').first().click();
+	const items = await page.getByRole('menuitem').allTextContents();
+	expect(items.indexOf('Change background')).toBe(items.indexOf('Change picture') + 1);
+	await page.getByRole('menuitem', { name: 'Change background' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Background for Radiohead' });
+	await dialog.getByRole('button', { name: 'fanart.tv' }).click();
+	await expect.poll(() => sent).toEqual([{ method: 'PUT', url: '', body: { url: wide } }]);
+	await expect(page.locator('.head.backdrop')).toHaveAttribute('style', /titles\/t-band\/background\?v=1.*radiohead\.jpg/);
+});

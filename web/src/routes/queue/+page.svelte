@@ -456,7 +456,7 @@
 						{#if d.live}
 							<span>↓ {rate(d.live.download_rate)}</span>
 							<span>↑ {rate(d.live.upload_rate)}</span>
-							{#if !usenet.has(d.client_id ?? '')}<span>{tx.seeds_peers(d.live.seeds, d.live.peers)}</span>{/if}
+							{#if !usenet.has(d.client_id ?? '')}<span>{(d.live.seeds_total ?? 0) > d.live.seeds ? tx.seeds_of_peers(d.live.seeds, d.live.seeds_total, d.live.peers) : tx.seeds_peers(d.live.seeds, d.live.peers)}</span>{/if}
 							{#if d.live.eta_seconds}<span>{tx.left(duration(d.live.eta_seconds))}</span>{/if}
 						{/if}
 						{#if d.stalls}<span>{tx.stalled(d.stalls)}</span>{/if}
