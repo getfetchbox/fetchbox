@@ -3910,6 +3910,40 @@
     "title": "EpisodeDetail",
     "type": "object"
    },
+   "EpisodeHitOut": {
+    "properties": {
+     "episode": {
+      "title": "Episode",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "show": {
+      "$ref": "#/components/schemas/TitleSummary",
+      "description": "Its show, as a search result gives it"
+     },
+     "wikidata": {
+      "description": "Where it was found (a Wikidata item)",
+      "title": "Wikidata",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "season",
+     "episode",
+     "show",
+     "wikidata"
+    ],
+    "title": "EpisodeHitOut",
+    "type": "object"
+   },
    "EpisodeOut": {
     "properties": {
      "absolute_number": {
@@ -24582,6 +24616,66 @@
     "summary": "Check Destination",
     "tags": [
      "storage"
+    ]
+   }
+  },
+  "/api/v1/discovery/episodes": {
+   "get": {
+    "description": "TV episodes by their name, for Add's search of shows (\"Ozymandias\": Breaking Bad's\nS5 E14), each with its show to add for just that episode; up to 5, an exact name first.\nFrom Wikidata (the episodes it has: most of the well-known shows'); none when it can't\nbe reached.",
+    "operationId": "episodes_api_v1_discovery_episodes_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "minLength": 1,
+       "title": "Q",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/EpisodeHitOut"
+         },
+         "title": "Response Episodes Api V1 Discovery Episodes Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Episodes",
+    "tags": [
+     "discovery"
     ]
    }
   },

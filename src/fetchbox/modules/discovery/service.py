@@ -26,7 +26,9 @@ from fetchbox.providers.metadata import (
     SeriesDetail,
     TitleSummary,
     episode_name,
+    summary_of,
 )
+from fetchbox.providers.metadata.episodes import EpisodeHit, EpisodeSearch
 from fetchbox.providers.metadata.open import OpenProvider
 from fetchbox.providers.metadata.tmdb import TmdbProvider, TmdbSettings
 from fetchbox.providers.metadata.tvdb import TvdbClient, TvdbError
@@ -203,6 +205,31 @@ class DiscoveryService:
             out = await self.provider().search(q, kind, year)
         except MetadataError as exc:
             raise problem(exc) from None
+        self._cache.put(key, out, SEARCH_TTL)
+        return out
+
+    async def episodes(self, q: str) -> list[tuple[EpisodeHit, TitleSummary]]:
+        """TV episodes by name (Wikidata's: "Ozymandias", Breaking Bad's S5 E14), each with
+        its show as a search result would give it (to add it for just that episode); up to
+        5. None when Wikidata fails (the shows' search is the one that matters), and a show
+        that can't be read is left out."""
+        key = ("episodes", q.strip().lower())
+        if (hit := self._cache.get(key)) is not None:
+            return list(hit)
+        finder = EpisodeSearch(transport=self.transport)
+        try:
+            found = await finder.search(q)
+        except MetadataError:
+            return []
+        finally:
+            await finder.aclose()
+        shows = await asyncio.gather(
+            *(self.series_quick(t) for t in dict.fromkeys(h.tmdb_id for h in found)),
+            return_exceptions=True,
+        )
+        # (a show that can't be read: its episodes left out)
+        by_id = {s.tmdb_id: summary_of(s) for s in shows if isinstance(s, SeriesDetail)}
+        out = [(h, by_id[h.tmdb_id]) for h in found if h.tmdb_id in by_id]
         self._cache.put(key, out, SEARCH_TTL)
         return out
 

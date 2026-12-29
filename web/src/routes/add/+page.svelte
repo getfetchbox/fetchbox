@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	// the last search's answer (movies, shows, music), so coming back to Add (Back from a
 	// title's page) shows it again at once, where it was, without asking again
-	type Found = { kind: string; q: string; results: unknown; people: unknown; artists: unknown; songs: unknown; records: unknown; first: unknown; problem: unknown };
+	type Found = { kind: string; q: string; results: unknown; people: unknown; episodes?: unknown; artists: unknown; songs: unknown; records: unknown; first: unknown; problem: unknown };
 	let lastFound: Found | null = null;
 	// the Add dialog on another page (a title's page, its related row): just the dialog
 	export type AddEmbed = {
@@ -63,6 +63,9 @@
 	// people whose name was searched for (actors, directors: a TMDB key's), above the titles;
 	// each opens their page
 	let persons = $state<S['PersonHit'][]>([]);
+	// a show's episodes by their name (Wikidata's: "Ozymandias", Breaking Bad's S5 E14), asked
+	// alongside the shows (never in their way): each adds its show for just that episode
+	let episodes = $state<S['EpisodeHitOut'][]>([]);
 	// movies' digital dates, for their cards (in the background)
 	$effect(() => {
 		const ids = [...(results ?? []), ...((fromIndexers?.items ?? []).map((i) => i.summary).filter((s) => !!s) as S['TitleSummary'][])]
@@ -271,7 +274,7 @@
 		token: number; // which click (a lookup answering late is for an earlier one)
 	};
 	let pending = $state<
-		| { kind: 'movie' | 'series'; r: S['TitleSummary']; episode?: string | null } // (from a card naming one: "S03E10")
+		| { kind: 'movie' | 'series'; r: S['TitleSummary']; episode?: string | null; picked?: boolean } // (from a card naming one: "S03E10"; picked: an episode found by its name)
 		| { kind: 'music'; a: S['ArtistHit']; release?: Release }
 		| null
 	>(null);
@@ -668,6 +671,7 @@
 				if (artists) loadArtistPhotos(st.q, artists.map((a) => a.mbid));
 				songs = f.songs as typeof songs;
 				records = f.records as typeof records;
+				episodes = (f.episodes as typeof episodes) ?? [];
 				musicFirst = f.first as typeof musicFirst;
 				musicProblem = f.problem as typeof musicProblem;
 				searched = st.q;
@@ -700,6 +704,7 @@
 			artists = null;
 			songs = [];
 			records = [];
+			episodes = [];
 			searched = '';
 		}
 		try {
@@ -716,6 +721,14 @@
 			} else {
 				// (people alongside: never in the titles' way, nothing said if they can't be had)
 				const found = get<S['PersonHit'][]>('/discovery/people', { q: query }).catch(() => []);
+				if (k === 'series')
+					void get<S['EpisodeHitOut'][]>('/discovery/episodes', { q: query })
+						.catch(() => [])
+						.then((e) => {
+							if (mine !== seq) return;
+							episodes = e;
+							if (lastFound?.q === query) lastFound = { ...lastFound, episodes: e };
+						});
 				const r = await get<S['TitleSummary'][]>('/discovery/search', { q: query, kind: k });
 				if (mine === seq) results = r;
 				const who = await found;
@@ -724,7 +737,7 @@
 			}
 			if (mine === seq) {
 				searched = query;
-				lastFound = { kind: k, q: query, results, people: persons, artists, songs, records, first: musicFirst, problem: musicProblem };
+				lastFound = { kind: k, q: query, results, people: persons, episodes, artists, songs, records, first: musicFirst, problem: musicProblem };
 				remember();
 			}
 		} catch (err) {
@@ -795,6 +808,7 @@
 		artists = null;
 		songs = [];
 		records = [];
+		episodes = [];
 		searched = '';
 		busy = false;
 		error = null;
@@ -1084,7 +1098,7 @@
 				{[profile, ...versionsPicked.filter((v) => v !== profile)].map(profileName).filter(Boolean).join(' + ')}
 				{#if pending.kind === 'series'}· {monitorMode === 'episode' && pending.episode ? tx.just_episode(pending.episode) : (MODES.find(([v]) => v === monitorMode)?.[1] ?? monitorMode)}{:else if pending.kind !== 'music'}· {AVAIL.find(([v]) => v === availability)?.[1] ?? availability}{/if}
 				{#if pending.kind === 'series' && monitorMode === 'episode'}
-					<span class="muted small">{tx.from_the_card}</span>
+					<span class="muted small">{pending.picked ? tx.from_the_episode : tx.from_the_card}</span>
 				{:else}
 					<!-- (plain words here: a link inside a summary can't be reached by keyboard) -->
 					<span class="muted small">{tx.from_2} {tx.download_rules}{tx.change_for_this_title}</span>
@@ -1331,6 +1345,31 @@
 		</div>
 	{/if}
 
+	{#snippet episodeRow()}
+		{#if kind === 'series' && episodes.length}
+			<!-- episodes by their name: each adds its show for just it (its page, when it's here) -->
+			<h2 class="group">{tx.episodes_found}</h2>
+			<div class="results episodes">
+				{#each episodes as e (e.wikidata)}
+					{@const show = local(e.show)?.name || e.show.name}
+					{@const mine = owned.get(`series:${e.show.tmdb_id}`)}
+					{@const code = `S${String(e.season).padStart(2, '0')}E${String(e.episode).padStart(2, '0')}`}
+					<ResultCard
+						poster={local(e.show)?.poster_url || e.show.poster_url}
+						compact
+						name={e.name}
+						detail={`${show} · ${tx.episode_code(e.season, e.episode)}`}
+						status={mine ? status(mine) : inServer('series', e.show.tmdb_id) ? { label: tx.in_app(server.app), tone: 'inplex' } : null}
+						href={mine ? `/title/${mine}` : null}
+						onopen={() => pickIf(adding === null && !!profile, () => ask({ kind: 'series', r: e.show, episode: code, picked: true }))}
+						busy={!mine && (adding !== null || !profile)}
+						chosen={pending !== null && pending.kind === 'series' && pending.r.tmdb_id === e.show.tmdb_id && pending.episode === code}
+						label={mine ? tx.card_open_title(show, status(mine).label.replace('✓ ', '')) : tx.add_episode_of(e.name, show)}
+					/>
+				{/each}
+			</div>
+		{/if}
+	{/snippet}
 	{#snippet songGroup()}
 		{#if songs.length}
 			<h2 class="group">{tx.songs}</h2>
@@ -1471,7 +1510,9 @@
 	{/if}
 	{#if results !== null}
 		{#if results.length === 0}
-			<p class="empty">{tx.no_found_for(info.plural, searched)}</p>
+			<!-- (an episode by that name found: that's the answer, not "no shows") -->
+			{#if !(kind === 'series' && episodes.length)}<p class="empty">{tx.no_found_for(info.plural, searched)}</p>{/if}
+			{@render episodeRow()}
 			{#if !fromIndexers && !finding}
 				<p class="find"><button type="button" onclick={() => findIndexers(searched)}>{tx.search_the_indexers_for(searched)}</button></p>
 			{/if}
@@ -1501,6 +1542,7 @@
 					/>
 				{/each}
 			</div>
+			{@render episodeRow()}
 			{#if !fromIndexers && !finding}
 				<p class="find small muted">{tx.not_what_youre_looking_for} <button type="button" class="link small" onclick={() => findIndexers(searched)}>{tx.search_the_indexers}</button></p>
 			{/if}

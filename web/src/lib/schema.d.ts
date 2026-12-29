@@ -657,6 +657,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/discovery/episodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Episodes
+         * @description TV episodes by their name, for Add's search of shows ("Ozymandias": Breaking Bad's
+         *     S5 E14), each with its show to add for just that episode; up to 5, an exact name first.
+         *     From Wikidata (the episodes it has: most of the well-known shows'); none when it can't
+         *     be reached.
+         */
+        get: operations["episodes_api_v1_discovery_episodes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/discovery/local": {
         parameters: {
             query?: never;
@@ -7652,6 +7675,22 @@ export interface components {
             season: number;
             /** Still Url */
             still_url?: string | null;
+        };
+        /** EpisodeHitOut */
+        EpisodeHitOut: {
+            /** Episode */
+            episode: number;
+            /** Name */
+            name: string;
+            /** Season */
+            season: number;
+            /** @description Its show, as a search result gives it */
+            show: components["schemas"]["TitleSummary"];
+            /**
+             * Wikidata
+             * @description Where it was found (a Wikidata item)
+             */
+            wikidata: string;
         };
         /** EpisodeOut */
         EpisodeOut: {
@@ -16968,6 +17007,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    episodes_api_v1_discovery_episodes_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeHitOut"][];
                 };
             };
             /** @description Validation Error */

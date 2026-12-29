@@ -42,6 +42,30 @@ async def search(
     return await _svc(request).search(q, kind, year)
 
 
+class EpisodeHitOut(BaseModel):
+    name: str
+    season: int
+    episode: int
+    show: TitleSummary = Field(description="Its show, as a search result gives it")
+    wikidata: str = Field(description="Where it was found (a Wikidata item)")
+
+
+@router.get("/episodes", response_model=list[EpisodeHitOut], dependencies=_read)
+async def episodes(
+    request: Request, q: str = Query(min_length=1, max_length=200)
+) -> list[EpisodeHitOut]:
+    """TV episodes by their name, for Add's search of shows ("Ozymandias": Breaking Bad's
+    S5 E14), each with its show to add for just that episode; up to 5, an exact name first.
+    From Wikidata (the episodes it has: most of the well-known shows'); none when it can't
+    be reached."""
+    return [
+        EpisodeHitOut(
+            name=h.name, season=h.season, episode=h.episode, show=show, wikidata=h.wikidata
+        )
+        for h, show in await _svc(request).episodes(q)
+    ]
+
+
 @router.get("/people", response_model=list[PersonHit], dependencies=_read)
 async def people(request: Request, q: str = Query(min_length=1, max_length=200)) -> list[PersonHit]:
     """People by name, for Add's search of movies and shows: actors, directors, writers
