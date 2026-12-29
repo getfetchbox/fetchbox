@@ -777,6 +777,36 @@ async def want_music(
     return await _one(request.app.state.media, t, response)
 
 
+@router.delete(
+    "/titles/{title_id}/albums/{album_id}", status_code=204, dependencies=_write,
+    responses=pr(404, 409),
+)  # fmt: skip
+async def remove_album(
+    title_id: str,
+    album_id: str,
+    request: Request,
+    p: CurrentPrincipal,
+    delete_files: bool = Query(
+        False,
+        description="Its files too: each to its library folder's recycle folder (deleted for "
+        "good after the days set there; at once where it has none), media servers told. "
+        "Not given: files on disk are kept, only no longer counted",
+    ),
+) -> Response:
+    """Take an album (or the songs of it wanted) off, as removing a title does for one: its
+    downloads under way stopped, its files forgotten (or deleted), no longer wanted. The
+    album stays in the artist's list, to want again. A file that can't be deleted: 409."""
+    music = _music(request)
+    item = await music.album_item(title_id, album_id)
+    await request.app.state.downloads.stop_for_items([item], actor=p.actor())
+    library = request.app.state.library
+    for f, items in await library.files(title_id):
+        if set(items) == {item}:  # (a file shared with another album: stays)
+            await library.delete_file(f.id, delete_from_disk=delete_files, actor=p.actor())
+    await music.unwant_album(title_id, album_id, actor=p.actor())
+    return Response(status_code=204)
+
+
 @router.post(
     "/music/want-later", status_code=202, response_model=WantLaterOut, dependencies=_write,
     responses=pr(422),

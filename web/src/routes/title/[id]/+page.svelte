@@ -1243,6 +1243,34 @@
 	// out of Fetchbox, asked first: with files, whether they stay (the first choice: the safe
 	// one) or are deleted too (each to its library folder's recycle folder, at once where that
 	// has none; saying how many, how big)
+	// An album (or the songs of it wanted) taken off, asked as removing the title is: its
+	// files kept (only forgotten) or deleted too; it stays in the list, to get again
+	const removeAlbum = async (a: S['AlbumOut']) => {
+		const going = comingFor([a.wanted]).length;
+		const stops = going ? `\n\n${tx.remove_title_stops_downloads(going)}` : '';
+		const its = files.filter((f) => f.wanted_item_ids.length > 0 && f.wanted_item_ids.every((w) => w === a.wanted.id));
+		let deleteFiles = false;
+		if (!its.length) {
+			if (!(await ask(tx.remove_album_question(a.name) + stops, tx.remove, true))) return;
+		} else {
+			const n = its.length;
+			const size = bytes(its.reduce((sum, f) => sum + (f.size ?? 0), 0));
+			const recycled = its.every((f) => destinations.find((d) => d.id === f.destination_id)?.recycle ?? true);
+			const got = await askChoice(tx.remove_album_question(a.name) + stops, [
+				{ value: 'keep', label: tx.keep_its_files, detail: tx.keep_its_files_detail(n), ok: tx.remove },
+				{
+					value: 'delete',
+					label: tx.delete_its_files_too,
+					detail: recycled ? tx.delete_its_files_detail(n, size) : tx.delete_its_files_detail_for_good(n, size),
+					ok: tx.delete_with_files_ok,
+					danger: true
+				}
+			]);
+			if (got === null) return;
+			deleteFiles = got === 'delete';
+		}
+		act('remove', () => del(`/titles/${id}/albums/${a.id}`, deleteFiles ? { delete_files: true } : undefined), tx.album_removed(a.name));
+	};
 	const remove = async () => {
 		const t = title!;
 		const all = [...(t.wanted ?? []), ...seasons.flatMap((x) => x.episodes.map((e) => e.wanted)), ...versionItems];
@@ -1965,7 +1993,8 @@
 											items={[
 												(a.wanted.state === 'acquired' || busyItem(a.wanted.state)) && { label: tx.file_info, run: () => infoAlbum(a) },
 												{ label: tx.choose_a_release, run: () => chooseAlbum(a), disabled: !released(a) },
-												a.wanted.state === 'acquired' && { label: tx.download_a_different_release, run: () => differentRelease(a.name, `/wanted/${a.wanted.id}/redownload`) }
+												a.wanted.state === 'acquired' && { label: tx.download_a_different_release, run: () => differentRelease(a.name, `/wanted/${a.wanted.id}/redownload`) },
+												mine(a) && { label: tx.remove_from_fetchbox, run: () => removeAlbum(a), danger: true }
 											]}
 										/>
 									</span>

@@ -614,6 +614,36 @@ class MusicService:
                                songs=[x["title"] for x in songs or []])  # fmt: skip
         return title, await self._album(album.id)
 
+    async def album_item(self, title_id: str, album_id: str) -> str:
+        """The album's wanted item (the album is this artist's: else not found)."""
+        async with self.db.sessionmaker() as s:
+            album = await s.get(Album, album_id)
+            if album is None or album.title_id != title_id:
+                raise NotFoundError("album", album_id)
+            w = (
+                await s.execute(select(WantedItem.id).where(WantedItem.album_id == album_id))
+            ).scalar_one()
+        return str(w)
+
+    async def unwant_album(self, title_id: str, album_id: str, *, actor: Actor) -> None:
+        """An album (or the songs of it wanted) taken off: no longer wanted or looked for,
+        and not counted as here (its files are gone or forgotten by then). It stays in the
+        artist's list, to want again."""
+        async with self.db.sessionmaker() as s:
+            album = await s.get(Album, album_id)
+            title = await s.get(Title, title_id)
+            if album is None or title is None or album.title_id != title_id:
+                raise NotFoundError("album", album_id)
+            w = (
+                await s.execute(select(WantedItem).where(WantedItem.album_id == album_id))
+            ).scalar_one()
+            album.songs = None
+            w.monitored = False
+            w.state, w.lock, w.next_search_at = "missing", None, None
+            await s.commit()
+            name = album.name
+        await self.media._emit("album.removed", title, actor, album=name, album_id=album_id)
+
     async def skip_for(self, grab_id: str, paths: list[str]) -> list[str] | str:
         """A torrent's files to skip, for songs wanted from an album (else none)."""
         from fetchbox.modules.library import music_files as mfiles

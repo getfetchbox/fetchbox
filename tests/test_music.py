@@ -572,3 +572,61 @@ async def test_a_better_format_upgrades_the_album(
     assert up["data"]["quality"] == "FLAC" and len(up["data"]["replaced"]) == 11
     files = (await c.get(f"/titles/{artist['id']}/files")).json()
     assert len(files) == 11 and {f["quality"]["name"] for f in files} == {"FLAC"}
+
+
+async def test_remove_an_album_keeping_or_deleting_its_files(
+    c: httpx.AsyncClient, server: Running, fakes: Fakes
+) -> None:
+    """An album taken off the artist's page, as a title is: no longer wanted or counted as
+    here, its files kept on disk (only forgotten) or deleted (to the recycle folder); the
+    album stays in the list, to want again."""
+    from sqlalchemy import select
+
+    from fetchbox.modules.library.models import MediaFile, MediaFileItem
+    from fetchbox.modules.media.models import WantedItem
+
+    music = server.app.state.music
+    music.transport, music.interval = fake_mb(), 0
+    artist = (await c.post("/music/artists", json={"mbid": ARTIST})).json()
+    albums = (await c.get(f"/titles/{artist['id']}/albums")).json()
+    st = server.app.state
+    dest = await st.storage.default_destination("music")
+
+    async def have(album: dict[str, Any], rel: str) -> Path:
+        on_disk = Path(dest.path) / rel
+        on_disk.parent.mkdir(parents=True, exist_ok=True)
+        on_disk.write_bytes(b"flac")
+        async with st.fb.db.sessionmaker() as s:
+            w = await s.get(WantedItem, album["wanted"]["id"])
+            assert w is not None
+            w.state, w.monitored = "acquired", True
+            f = MediaFile(storage_node_id=dest.node_id, destination_id=dest.id,
+                          relative_path=rel, size=4, quality={"name": "FLAC"})  # fmt: skip
+            s.add(f)
+            await s.flush()
+            s.add(MediaFileItem(media_file_id=f.id, wanted_item_id=w.id))
+            await s.commit()
+        return on_disk
+
+    def by_name(name: str) -> dict[str, Any]:
+        return next(a for a in albums if a["name"] == name)
+
+    kept = await have(by_name("Dummy"), "Portishead/Dummy (1994)/01 - Mysterons.flac")
+    gone = await have(by_name("Third"), "Portishead/Third (2008)/01 - Silence.flac")
+    base = f"/titles/{artist['id']}/albums"
+    r = await c.delete(f"{base}/{by_name('Dummy')['id']}")
+    assert r.status_code == 204, r.text
+    r = await c.delete(f"{base}/{by_name('Third')['id']}", params={"delete_files": True})
+    assert r.status_code == 204, r.text
+    assert kept.exists() and not gone.exists()
+    assert (Path(dest.path) / ".fetchbox-recycle").exists()
+    now = {a["name"]: a for a in (await c.get(base)).json()}
+    for name in ("Dummy", "Third"):  # (still listed: to want again)
+        w = now[name]["wanted"]
+        assert (w["state"], w["monitored"]) == ("missing", False), (name, w)
+    async with st.fb.db.sessionmaker() as s:
+        assert list((await s.execute(select(MediaFile))).scalars()) == []
+    acts = str((await c.get("/activity")).json())
+    assert "Removed Dummy by Portishead" in acts and "Removed Third by Portishead" in acts
+    # another artist's album, or none: not found
+    assert (await c.delete(f"{base}/nope")).status_code == 404

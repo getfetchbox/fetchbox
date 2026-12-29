@@ -4630,6 +4630,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/titles/{title_id}/albums/{album_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Album
+         * @description Take an album (or the songs of it wanted) off, as removing a title does for one: its
+         *     downloads under way stopped, its files forgotten (or deleted), no longer wanted. The
+         *     album stays in the artist's list, to want again. A file that can't be deleted: 409.
+         */
+        delete: operations["remove_album_api_v1_titles__title_id__albums__album_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titles/{title_id}/episodes": {
         parameters: {
             query?: never;
@@ -26174,6 +26196,59 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_album_api_v1_titles__title_id__albums__album_id__delete: {
+        parameters: {
+            query?: {
+                /** @description Its files too: each to its library folder's recycle folder (deleted for good after the days set there; at once where it has none), media servers told. Not given: files on disk are kept, only no longer counted */
+                delete_files?: boolean;
+            };
+            header?: never;
+            path: {
+                title_id: string;
+                album_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

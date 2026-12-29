@@ -2066,6 +2066,8 @@ export const en = {
 	change_poster: 'Change poster',
 	remove_from_fetchbox: 'Remove…',
 	remove_title_question: (name: unknown) => `Remove ${sv(name)} from Fetchbox?`,
+	remove_album_question: (name: unknown) => `Remove ${sv(name)}? It's no longer wanted, and stays listed here to get again.`,
+	album_removed: (name: unknown) => `Removed ${sv(name)}.`,
 	keep_its_files: 'Keep its files',
 	keep_its_files_detail: (n: number) => (n === 1 ? 'The file stays where it is; only Fetchbox forgets it.' : `Its ${n} files stay where they are; only Fetchbox forgets them.`),
 	delete_its_files_too: 'Delete its files too',
