@@ -2143,6 +2143,7 @@ export const messages: Messages = {
 	saved_when: (when: unknown) => `сохранено ${sv(when)}`,
 	subtitles_word: 'Субтитры',
 	save_word: 'Сохранить',
+	save_a_copy: 'Сохранить копию',
 	saving_word: 'Сохраняется…',
 	ready_to_save: 'Можно сохранить',
 	saved_on: (when: unknown) => `Сохранено ${sv(when)}`,

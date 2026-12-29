@@ -598,8 +598,8 @@ async def find_song(
     mb: MusicBrainzClient, title: str, artist: str, isrc: str | None = None
 ) -> SongPick | None:
     """The song ``title`` by ``artist`` (its ISRC, when known, says which recording), and
-    the release to download it from: its single (not a remix's), else the earliest studio
-    album it's on, else an EP, else whatever release has it."""
+    the release to download it from: its single (one the song itself is on, not a remix's),
+    else the earliest studio album it's on, else an EP, else whatever release has it."""
     rec: dict[str, Any] | None = None
     if isrc:
         try:
@@ -623,19 +623,20 @@ async def find_song(
                        type=a.get("type"), country=a.get("country"),
                        disambiguation=a.get("disambiguation") or "", begin_year=None)  # fmt: skip
     name = rec.get("title") or title
-    # its single: a release group of the artist's, called the song, a single, nothing else
-    d = await mb._get("/release-group",
-                      query=f"releasegroup:{_q(name)} AND arid:{who.id} AND primarytype:single",
-                      limit=10)  # fmt: skip
-    for g in d.get("release-groups") or []:
-        if _same(g.get("title") or "", name) and not g.get("secondary-types"):
-            return SongPick(rec["id"], name, who, _group(g))
-    # else what it came out on (its releases, each with its release group)
+    # what it came out on (its releases, each with its release group): its single only when
+    # the song is on it. A single called the song can carry only remixes of it (U2's
+    # Elevation: the Tomb Raider mix and others, never the album's take), and a download
+    # of that one has no file of the song wanted.
     d = await mb._get(f"/recording/{rec['id']}", inc="releases release-groups")
     groups: dict[str, tuple[AlbumResult, bool]] = {}
     for r in d.get("releases") or []:
         g = r.get("release-group") or {}
-        if g.get("id") and (g["id"] not in groups or r.get("status") == "Official"):
+        if not g.get("id"):
+            continue
+        single = (g.get("primary-type") or "").lower() == "single"
+        if single and not g.get("secondary-types") and _same(g.get("title") or "", name):
+            return SongPick(rec["id"], name, who, _group(g))
+        if g["id"] not in groups or r.get("status") == "Official":
             groups[g["id"]] = (_group(g), r.get("status") == "Official")
     order = {"album": 0, "ep": 1, "single": 2}
 

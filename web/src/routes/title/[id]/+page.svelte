@@ -38,6 +38,7 @@
 	import { loads } from '#lib/loads.ts';
 	import Section from '#lib/Section.svelte';
 	import PluginBits, { pluginActions, runAction, type Act } from '#lib/PluginBits.svelte';
+	import SaveFiles from '#lib/SaveFiles.svelte';
 	import { ago, ApiError, bytes, del, duration, get, patch, post, postForm, put, type S, type Title } from '#lib/api.ts';
 
 	const id = $derived(page.params.id ?? '');
@@ -349,6 +350,7 @@
 		return () => clearTimeout(t);
 	});
 	let busy = $state('');
+	let saving = $state(false); // (Save a copy's dialog open)
 	// Plugins' actions for one episode (none when no plugin offers any)
 	let itemActions = $state<Act[]>([]);
 	$effect(() => {
@@ -1459,6 +1461,12 @@
 	{/if}
 {/snippet}
 
+{#snippet saveCopy()}
+	<!-- a copy of its files to this device (away from home, say): what friends with Can save
+	     files get on Requests, every title here -->
+	{#if files.length}<button type="button" onclick={() => (saving = true)} title={tx.save_to_device_hint}>{tx.save_a_copy}</button>{/if}
+{/snippet}
+
 {#snippet plex()}
 	<a class="button primary" href={watchAt?.url} target="_blank" rel="noreferrer" title={tx.open_it_in(watchAt?.server)}>{tx.open_in(watchAt?.app || 'Plex')}</a>
 {/snippet}
@@ -1607,6 +1615,7 @@
 					{@const watching = wanted.state === 'acquired' && !!watchAt}
 					<div class="row actions">
 						{#if watching}{@render plex()}{/if}
+						{@render saveCopy()}
 						{@render trailer()}
 						<!-- searching: a button of its own, in front of the menu (every title page) -->
 						<span class="search-and-menu"><button type="button" class="search-btn" onclick={searchNow} disabled={!!busy || wanted.state === 'acquired'} title={wanted.state === 'acquired' ? tx.nothing_missing : undefined}>{tx.search_missing}</button>
@@ -1670,6 +1679,7 @@
 					{@const watching = !!watchAt && !!title.albums && title.albums.acquired > 0 && !title.albums.missing}
 					<div class="row actions">
 						{#if watching}{@render plex()}{/if}
+						{@render saveCopy()}
 						{#if youtube?.id === title.id}<a class="button" href={localUrl(youtube.url)} target="_blank" rel="noreferrer">YouTube ↗</a>{/if}
 						{#if filmPerson?.id === title.id}<a class="button" href="/add?person={filmPerson.tmdb}" title={tx.artist_movies_shows_hint}>{tx.artist_movies_shows}</a>{/if}
 						<!-- searching: a button of its own, in front of the menu (every title page) -->
@@ -1721,6 +1731,7 @@
 					{@const watching = !!watchAt && !!title.episodes && title.episodes.acquired > 0 && !title.episodes.missing}
 					<div class="row actions">
 						{#if watching}{@render plex()}{/if}
+						{@render saveCopy()}
 						{@render trailer()}
 						<!-- searching: a button of its own, in front of the menu (every title page) -->
 						<span class="search-and-menu"><button type="button" class="search-btn" onclick={searchNow} disabled={!!busy || !title.episodes?.missing} title={title.episodes?.missing ? tx.every_season_with_aired_episodes_still : tx.nothing_missing}>{tx.search_missing}</button>
@@ -2298,6 +2309,8 @@
 		}}
 	/>
 </main>
+
+{#if saving && title}<SaveFiles titleId={title.id} name={title.name} onclose={() => (saving = false)} />{/if}
 
 <!-- Notices float at the bottom, over the page, without moving it: what an action did
      (gone after a few seconds), an error (until closed), a plugin's answer -->

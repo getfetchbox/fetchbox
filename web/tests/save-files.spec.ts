@@ -92,3 +92,48 @@ test("Discover: what's here is Ready to save for them, and opens Save", async ({
 	await card.click();
 	await expect(page.getByRole('dialog', { name: 'Save Dune' })).toBeVisible();
 });
+
+// The admin, away from home: any title with files has Save a copy, the same dialog
+const FILM = {
+	id: 't1', kind: 'movie', tmdb_id: 438631, imdb_id: null, tvdb_id: null, name: 'Dune', sort_name: 'dune', year: 2021, status: 'Released',
+	profile_id: 'p1', destination_id: null, monitor_mode: 'all', alt_titles: [], added_at: '2026-12-20T00:00:00Z', refreshed_at: null,
+	wanted: [{ id: 'w1', title_id: 't1', state: 'acquired', monitored: true, next_search_at: null, last_search_at: null, etag: '"1"' }],
+	about: {}, any_size: false, byline: '', facts: [], genres: [], overview: '', minimum_availability: 'released', available_from: '2021-10-22', theatrical_date: null, physical_date: null,
+	digital_date: null, episodes: null, albums: null, items: null, meta: {}, etag: '"1"'
+};
+const FILE = { id: 'mf1', relative_path: 'Dune (2021)/Dune (2021) 2160p.mkv', size: 40_000_000_000, quality: { name: 'WEBDL-2160p', resolution: 2160 }, items: ['w1'] };
+const titlePage = (files: unknown[]) => ({
+	'titles/t1': FILM,
+	'titles/t1/files': files,
+	'titles/t1/history': { items: [], next_cursor: null },
+	'titles/t1/versions': { items: [], versions: [] },
+	'titles/t1/pictures': { automatic: null, chosen: false, current: null, options: [] },
+	'titles/t1/folder': { library_folder_id: 'd1', library_folder_name: 'Movies', library_folder_path: '/m', own: false, path: '/m/Dune (2021)', remembered: false },
+	'requests/files': FILES,
+	calendar: [],
+	'plugins/panels': [],
+	'plugins/actions': [],
+	'discovery/related': { name: '', items: [] },
+	'quality-profiles': [{ id: 'p1', name: '2160p', kind: 'movie', media: 'video', ladder: [{ name: 'WEB 2160p', qualities: ['WEBDL-2160p'] }], cutoff: 'WEB 2160p' }]
+});
+
+test("the admin's title page: Save a copy lists its files and downloads the one picked", async ({ page }) => {
+	await serve(page, titlePage([FILE]));
+	const asked = await saving(page);
+	await page.goto('/title/t1');
+	await page.getByRole('button', { name: 'Save a copy' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Save Dune' });
+	await expect(dialog).toContainText('2160p');
+	const download = page.waitForEvent('download');
+	await dialog.getByRole('button', { name: 'Save' }).first().click();
+	expect((await download).suggestedFilename()).toBe('Dune (2021) 2160p.mkv');
+	expect(asked).toEqual([{ title_id: 't1', target: 'file', id: 'f1', part: null }]);
+});
+
+test('nothing downloaded yet: no Save a copy', async ({ page }) => {
+	await serve(page, titlePage([]));
+	await page.goto('/title/t1');
+	await expect(page.getByRole('heading', { name: /Dune/ })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Search missing' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Save a copy' })).toHaveCount(0);
+});

@@ -2145,6 +2145,7 @@ export const messages: Messages = {
 	saved_when: (when: unknown) => `${sv(when)}に保存`,
 	subtitles_word: '字幕',
 	save_word: '保存',
+	save_a_copy: 'コピーを保存',
 	saving_word: '保存中…',
 	ready_to_save: '保存できます',
 	saved_on: (when: unknown) => `${sv(when)}に保存しました`,

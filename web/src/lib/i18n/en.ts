@@ -2135,6 +2135,7 @@ export const en = {
 	saved_when: (when: unknown) => `saved ${sv(when)}`,
 	subtitles_word: 'Subtitles',
 	save_word: 'Save',
+	save_a_copy: 'Save a copy',
 	saving_word: 'Saving…',
 	ready_to_save: 'Ready to save',
 	saved_on: (when: unknown) => `Saved ${sv(when)}`,

@@ -360,3 +360,27 @@ async def test_never_in_plex_for_someone_not_on_it(
     assert r.status_code == 201, r.text  # (not "already in Plex": it isn't, for them)
     got = (await c.get("/requests/have", params={"kind": "movie"})).json()
     assert got["tmdb_ids"] == [DUNE]  # (the admin: it is)
+
+
+async def test_the_admin_saves_a_copy_from_a_title_page(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    """Signed in from a browser (away from home, say), the admin saves any title's files
+    the same way: no request needed, a link that's only theirs, resumable."""
+    from tests.test_auth import ui_session
+
+    await standard_hd(c)
+    r = await c.post("/titles", json={"kind": "movie", "tmdb_id": DUNE, "search": False})
+    assert r.status_code in (200, 201), r.text
+    title_id = r.json()["id"]
+    data = b"dune" * 1000
+    await _file(server, title_id, data, "Dune (2021)/Dune (2021) 1080p.mkv")
+    async with ui_session(server) as ui:
+        files = (await ui.get("/requests/files", params={"title_id": title_id})).json()
+        assert [(f["label"], f["size"]) for f in files] == [("1080p", len(data))], files
+        r = await ui.post("/requests/files/link", json={
+            "title_id": title_id, "target": "file", "id": files[0]["id"]})  # fmt: skip
+        assert r.status_code == 200, r.text
+        async with server.client("") as anyone:
+            got = await anyone.get(HOST + r.json()["url"])
+            assert got.status_code == 200 and got.content == data
