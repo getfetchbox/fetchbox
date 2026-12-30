@@ -163,3 +163,18 @@ test('nothing focused, the mouse resting on a poster: an arrow key starts from t
 	await page.keyboard.press('ArrowRight');
 	expect(await href()).toBe('BODY');
 });
+
+test('started from the poster under the mouse, Enter opens it; Enter on a poster only hovered does nothing', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	const old = TITLES.map((t) => ({ ...t, added_at: '2025-01-01T00:00:00Z' }));
+	await serve(page, { titles: { items: old, next_cursor: null }, requests: [], 'keep/leaving': [], calendar: [] });
+	await page.goto('/');
+	const grid = page.locator('[data-poster-grid]');
+	const order = await grid.evaluate((g) => [...g.querySelectorAll('a.card-poster')].map((a) => a.getAttribute('href')));
+	await grid.locator(`a[href="${order[1]}"]`).hover();
+	await page.keyboard.press('Enter'); // (only hovered: nothing)
+	await expect(page).toHaveURL(/\/$/);
+	await page.keyboard.press('ArrowRight'); // (started: it has the focus)
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(new RegExp(`${order[1]}$`));
+});
