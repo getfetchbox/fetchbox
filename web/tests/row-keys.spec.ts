@@ -70,3 +70,65 @@ test("a title page's More like this: ← → along its posters; its › scrolls 
 	await page.keyboard.press('ArrowRight');
 	await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).toBeGreaterThan(100);
 });
+
+test("the Library's grid: ← → along its line (not round), ↑ ↓ to the line above or below", async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	const old = TITLES.map((t) => ({ ...t, added_at: '2025-01-01T00:00:00Z' })); // (no shelves: just the grid)
+	await serve(page, { titles: { items: old, next_cursor: null }, requests: [], 'keep/leaving': [], calendar: [] });
+	await page.goto('/');
+	const grid = page.locator('[data-poster-grid]');
+	const href = () => page.evaluate(() => document.activeElement?.getAttribute('href'));
+	const cols = await grid.evaluate((g) => {
+		const tops = [...g.children].map((c) => Math.round(c.getBoundingClientRect().top));
+		return tops.filter((t) => t === tops[0]).length;
+	});
+	expect(cols).toBeGreaterThan(2);
+	const sorted = await grid.evaluate((g) => [...g.querySelectorAll('a.card-poster')].map((a) => a.getAttribute('href')));
+	await grid.locator(`a[href="${sorted[0]}"]`).focus();
+	await page.keyboard.press('ArrowRight');
+	expect(await href()).toBe(sorted[1]);
+	await page.keyboard.press('s');
+	expect(await href()).toBe(sorted[1 + cols]);
+	await page.keyboard.press('ArrowUp');
+	expect(await href()).toBe(sorted[1]);
+	await page.keyboard.press('a');
+	await page.keyboard.press('ArrowLeft'); // (the line's start: stays, not round to the line above)
+	expect(await href()).toBe(sorted[0]);
+	// the end of a line: → stays on it
+	await grid.locator(`a[href="${sorted[cols - 1]}"]`).focus();
+	await page.keyboard.press('ArrowRight');
+	expect(await href()).toBe(sorted[cols - 1]);
+});
+
+test("Add's search results: the same, card to card", async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	const hit = (n: number) => ({ kind: 'movie', tmdb_id: 300 + n, name: `Found ${n}`, original_name: null, original_language: null, year: 2026, released: '2026-06-01',
+		overview: '', poster_url: null, rating: null, votes: null, animation: null, backdrop_url: null, genre_ids: [], title_id: null });
+	await serve(page, {
+		'quality-profiles': [{ id: 'p1', name: '1080p', kind: 'movie', media: 'video', ladder: [{ name: 'WEB 1080p', qualities: ['WEBDL-1080p'] }], cutoff: 'WEB 1080p' }],
+		'discovery/search': Array.from({ length: 12 }, (_, n) => hit(n + 1))
+	});
+	await page.goto('/add');
+	await page.getByPlaceholder(/Movie title/).fill('found');
+	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	const grid = page.locator('[data-poster-grid]').first();
+	await expect(grid.locator('.result').first()).toBeVisible();
+	const label = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '');
+	const cols = await grid.evaluate((g) => {
+		const tops = [...g.children].map((c) => Math.round(c.getBoundingClientRect().top));
+		return tops.filter((t) => t === tops[0]).length;
+	});
+	await grid.locator('.result').first().focus();
+	const first = await label();
+	await page.keyboard.press('ArrowRight');
+	if (cols > 1) {
+		expect(await label()).not.toBe(first);
+		await page.keyboard.press('ArrowLeft');
+	}
+	expect(await label()).toBe(first); // (one column: nothing beside it)
+	await page.keyboard.press('ArrowDown');
+	const below = await label();
+	expect(below).not.toBe(first);
+	await page.keyboard.press('w');
+	expect(await label()).toBe(first);
+});

@@ -320,7 +320,7 @@
 	{:else}
 		<!-- the same cards as every kind's: its cover, name and year, who made it and facts,
 		     what it's about -->
-		<div class="results">
+		<div data-poster-grid class="results">
 			{#each hits as h (h.ref)}
 				<ResultCard
 					poster={h.poster_url}
@@ -358,7 +358,7 @@
 			{#if !found.items.length}
 				<p class="empty">{tx.nothing_on_your_indexers_for(searched)}</p>
 			{:else}
-				<div class="results">
+				<div data-poster-grid class="results">
 					{#each found.items as i (i.key)}
 						{@const h = i.hit}
 						{@const mine = i.title_id ?? h?.title_id}

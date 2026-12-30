@@ -36,9 +36,12 @@ const smooth = (): ScrollBehavior => (matchMedia('(prefers-reduced-motion: reduc
 
 export function rowKey(e: KeyboardEvent): void {
 	const d = direction(e);
-	if (d !== 'left' && d !== 'right') return;
+	if (!d) return;
 	const el = e.target as HTMLElement | null;
 	if (!el?.closest || el === document.body) return;
+	const grid = el.closest<HTMLElement>('[data-poster-grid]');
+	if (grid) return gridKey(e, el, grid, d);
+	if (d !== 'left' && d !== 'right') return;
 	const step = d === 'left' ? -1 : 1;
 	let row: HTMLElement | null = el.parentElement;
 	while (row && row !== document.body && !sideways(row)) row = row.parentElement;
@@ -66,4 +69,39 @@ export function rowKey(e: KeyboardEvent): void {
 		e.preventDefault();
 		target.scrollBy({ left: step * target.clientWidth * 0.85, behavior: smooth() });
 	}
+}
+
+// A grid of posters ([data-poster-grid]: the Library's, search results, a genre's page): a
+// poster with the focus moves by where they are on the screen, whatever the column count:
+// ← → along its line (not round to the next), ↑ ↓ to the line above or below, the poster
+// nearest across. At an edge the key does what it always did.
+function gridKey(e: KeyboardEvent, el: HTMLElement, grid: HTMLElement, d: Direction): void {
+	const own = [...grid.children].find((c) => c.contains(el));
+	if (!own) return;
+	const box = own.getBoundingClientRect();
+	const mid = (r: DOMRect) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+	const at = mid(box);
+	let best: { c: Element; score: number } | null = null;
+	for (const c of grid.children) {
+		if (c === own || !(c.matches(FOCUSABLE) || c.querySelector(FOCUSABLE))) continue;
+		const r = c.getBoundingClientRect();
+		if (!r.width) continue;
+		const m = mid(r);
+		const sameLine = Math.abs(m.y - at.y) < box.height / 2;
+		let score: number | null = null;
+		if (d === 'left' && sameLine && m.x < at.x) score = at.x - m.x;
+		else if (d === 'right' && sameLine && m.x > at.x) score = m.x - at.x;
+		else if (d === 'up' && m.y < at.y - box.height / 2) score = (at.y - m.y) * 1000 + Math.abs(m.x - at.x);
+		else if (d === 'down' && m.y > at.y + box.height / 2) score = (m.y - at.y) * 1000 + Math.abs(m.x - at.x);
+		if (score !== null && (!best || score < best.score)) best = { c, score };
+	}
+	if (!best) return;
+	e.preventDefault();
+	const to = (best.c.matches(FOCUSABLE) ? best.c : best.c.querySelector(FOCUSABLE)) as HTMLElement;
+	to.focus({ preventScroll: true });
+	if (grid.closest('dialog')) return best.c.scrollIntoView({ block: 'nearest', behavior: smooth() }); // (its own scroll)
+	const r = best.c.getBoundingClientRect();
+	const top = (document.querySelector('header')?.getBoundingClientRect().bottom ?? 0) + 16;
+	const dy = r.top < top ? r.top - top : r.bottom > window.innerHeight - 16 ? r.bottom - window.innerHeight + 16 : 0;
+	if (dy) window.scrollBy({ top: dy, behavior: smooth() });
 }

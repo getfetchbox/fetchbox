@@ -442,7 +442,7 @@
 	{#if error}<p class="notice error">{error}</p>{/if}
 
 	{#if results && kind !== 'music'}
-		<div class="results">
+		<div data-poster-grid class="results">
 			{#if results.length === 0}<p class="muted">{tx.nothing_found_for(q)}</p>{/if}
 			{#each results as r (r.tmdb_id)}
 				{@const st = cardState(kind, r.tmdb_id)}
@@ -462,7 +462,7 @@
 			{/each}
 		</div>
 	{:else if hits && isPlugin(kind)}
-		<div class="results">
+		<div data-poster-grid class="results">
 			{#if hits.length === 0}<p class="muted">{tx.nothing_found_for(q)}</p>{/if}
 			{#each hits as h (h.ref)}
 				{@const st = cardState(kind, h.ref)}
@@ -482,7 +482,7 @@
 		{#snippet songGroup()}
 			{#if songs.length}
 				<h2 class="group">{tx.songs}</h2>
-				<div class="results">
+				<div data-poster-grid class="results">
 					{#each songs as sg, i (`${sg.artist}|${sg.title}|${i}`)}
 						<ResultCard
 							poster={sg.cover}
@@ -500,7 +500,7 @@
 		{#snippet albumGroup()}
 			{#if records.length}
 				<h2 class="group">{tx.albums}</h2>
-				<div class="results">
+				<div data-poster-grid class="results">
 					{#each records as rc, i (`${rc.artist}|${rc.title}|${i}`)}
 						<ResultCard
 							poster={rc.cover}
@@ -518,7 +518,7 @@
 		{#snippet artistGroup()}
 			{#if artists?.length}
 				<h2 class="group">{tx.artists}</h2>
-				<div class="results">
+				<div data-poster-grid class="results">
 					{#each artists as a (a.mbid)}
 						{@const st = cardState('music', a.mbid)}
 						<ResultCard

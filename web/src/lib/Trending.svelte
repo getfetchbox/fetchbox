@@ -406,7 +406,7 @@
 
 {#snippet results(list: Card[])}
 		<!-- as Add's search results (the same card), with Trending's rank and figures -->
-		<ol class="results">
+		<ol data-poster-grid class="results">
 			{#each list as c, n (c.key)}
 				<li>
 					<ResultCard

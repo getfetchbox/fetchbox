@@ -1495,7 +1495,7 @@
 		{#if kind === 'series' && episodes.length}
 			<!-- episodes by their name: each adds its show for just it (its page, when it's here) -->
 			<h2 class="group">{tx.episodes_found}</h2>
-			<div class="results episodes">
+			<div data-poster-grid class="results episodes">
 				{#each episodes as e (e.wikidata)}
 					{@const show = local(e.show)?.name || e.show.name}
 					{@const mine = owned.get(`series:${e.show.tmdb_id}`)}
@@ -1519,7 +1519,7 @@
 	{#snippet songGroup()}
 		{#if songs.length}
 			<h2 class="group">{tx.songs}</h2>
-			<div class="results">
+			<div data-poster-grid class="results">
 				{#each songs as sg, i (`${sg.artist}|${sg.title}|${i}`)}
 					{@const open = () =>
 						askRelease({ what: 'song', name: sg.title, artist: sg.artist, cover: sg.cover, find: { title: sg.title, artist: sg.artist, ...(sg.isrc ? { isrc: sg.isrc } : {}) } })}
@@ -1542,7 +1542,7 @@
 	{#snippet albumGroup()}
 		{#if records.length}
 			<h2 class="group">{tx.albums}</h2>
-			<div class="results">
+			<div data-poster-grid class="results">
 				{#each records as rc, i (`${rc.artist}|${rc.title}|${i}`)}
 					{@const open = () =>
 						askRelease({ what: 'album', name: rc.title, artist: rc.artist, cover: rc.cover, find: { title: rc.title, artist: rc.artist } })}
@@ -1567,7 +1567,7 @@
 	{#snippet artistGroup()}
 		{#if artists?.length}
 			<h2 class="group">{tx.artists}</h2>
-			<div class="results">
+			<div data-poster-grid class="results">
 				{#each artists as a (a.mbid)}
 					{@const open = () => (a.in_library ? goto(`/title/${a.in_library}`) : ask({ kind: 'music', a }))}
 					{@const ready = !!a.in_library || (addingArtist === null && !!profile)}
@@ -1663,7 +1663,7 @@
 				<p class="find"><button type="button" onclick={() => findIndexers(searched)}>{tx.search_the_indexers_for(searched)}</button></p>
 			{/if}
 		{:else}
-			<div class="results">
+			<div data-poster-grid class="results">
 				{#each results as r (r.tmdb_id)}
 					{@const mine = owned.get(`${r.kind}:${r.tmdb_id}`)}
 					{@const open = () => ask({ kind: kind as 'movie' | 'series', r })}
@@ -1711,7 +1711,7 @@
 				{#if !fromIndexers.items.length}
 					<p class="empty">{tx.nothing_on_your_indexers_for(searched)}</p>
 				{:else}
-					<div class="results">
+					<div data-poster-grid class="results">
 						{#each fromIndexers.items as i (i.key)}
 							{@const titled = !!(i.summary || i.artist)}
 							{@const mine = i.title_id}

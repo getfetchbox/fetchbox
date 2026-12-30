@@ -1306,7 +1306,7 @@
 		{:else if !genreItems.length}
 			<p class="muted small">{tx.nothing_to_show_now}</p>
 		{:else}
-			<div class="grid">{#each genreItems as i (i.key)}{@render card(i)}{/each}</div>
+			<div data-poster-grid class="grid">{#each genreItems as i (i.key)}{@render card(i)}{/each}</div>
 			{#if !tileEnd}
 				<div class="ghost-row more" aria-hidden="true" use:sentinel>{#each Array(7) as _, n (n)}<span></span>{/each}</div>
 			{/if}
