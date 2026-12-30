@@ -225,3 +225,17 @@ test('a poster opened with a click: no highlight left once the dialog closes', a
 	await expect(page.getByRole('dialog')).toBeHidden();
 	expect(await page.evaluate(() => document.activeElement?.matches('.card:focus-visible') ?? false)).toBe(false);
 });
+
+test("the mouse resting on a poster's card (its trailer): an arrow key starts from that poster", async ({ page }) => {
+	await page.goto('/add');
+	await page.locator('.track .card[aria-label="Alpha 2"] .pic').hover();
+	const card = page.locator('.preview');
+	await expect(card).toBeVisible();
+	const box = (await card.boundingBox())!;
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+	await page.keyboard.press('ArrowRight');
+	await expect.poll(() => focusedName(page)).toBe('Alpha 2');
+	await page.keyboard.press('ArrowRight');
+	expect(await focusedName(page)).toBe('Alpha 3');
+	await expect(banner(page)).toHaveText('Banner One'); // (the banner didn't turn)
+});

@@ -41,7 +41,10 @@ function sideways(n: Element): boolean {
 const smooth = (): ScrollBehavior => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 
 // Where the mouse rests (a mouse, not a finger): with nothing focused, an arrow key starts
-// from the poster under it, which takes the focus (the next key moves on from there).
+// from the poster under it, which takes the focus (the next key moves on from there); over a
+// poster's own card ([data-poster-overlay], Explore's trailer card), from that poster
+// ([data-preview-anchor]). Over the card's video the page hears no mouse moves (they're
+// the video's), so where it entered the card counts.
 let mouse: { x: number; y: number } | null = null;
 export function trackPointer(e: PointerEvent): void {
 	mouse = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null;
@@ -53,6 +56,15 @@ function startUnderMouse(e: KeyboardEvent): void {
 	if (!mouse || !direction(e)) return;
 	const under = document.elementFromPoint(mouse.x, mouse.y);
 	if (!under || under.closest('dialog')) return;
+	// a poster's own card over it (Explore's trailer card): the poster it's for
+	const over = under.closest('[data-poster-overlay]') ? document.querySelector('[data-preview-anchor]') : null;
+	if (over) {
+		const to = reachable(over);
+		if (!to) return;
+		e.preventDefault();
+		to.focus({ preventScroll: true });
+		return;
+	}
 	let item: Element | null = null;
 	for (let n: Element | null = under; n && n !== document.body; n = n.parentElement) {
 		const box = n.parentElement;

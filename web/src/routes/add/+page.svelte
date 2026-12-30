@@ -632,6 +632,8 @@
 	function ask(p: NonNullable<typeof pending>) {
 		const was = document.activeElement;
 		if (!pending) opener = was instanceof HTMLElement && was !== document.body ? { el: was, keys: was.matches(':focus-visible') } : null;
+		// (a click's: let go now, so closing hands the focus back to nothing, not to it)
+		if (opener && !opener.keys) opener.el.blur();
 		error = null;
 		// each time: the Download rules' defaults for its type, unless you change them here
 		const r = rules?.[p.kind];
