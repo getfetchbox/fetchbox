@@ -1,0 +1,943 @@
+"""Fetchbox for AI assistants: an MCP server over Fetchbox's HTTP API.
+
+An assistant (Claude Desktop, an editor, any MCP client) starts it, and its tools call the
+Fetchbox at ``FETCHBOX_URL`` with the API key ``FETCHBOX_API_KEY``. The key's scopes are
+all it may do: a read-only key can look but never add. Or, for a friend or family member,
+it signs in as them (``FETCHBOX_USERNAME``, ``FETCHBOX_PASSWORD``): what their account
+allows, browsing and their own requests. Nothing removes or deletes.
+
+    FETCHBOX_URL=http://192.168.1.10:8787 FETCHBOX_API_KEY=fb_... fetchbox-mcp
+    fetchbox-mcp --http --port 8790     # Streamable HTTP at http://127.0.0.1:8790/mcp
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import logging
+import os
+import sys
+from importlib.metadata import PackageNotFoundError, version
+from typing import Annotated, Any, Literal
+
+import httpx
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
+from pydantic import Field
+
+try:
+    VERSION = version("fetchbox-mcp")
+except PackageNotFoundError:  # (run from the source tree)
+    VERSION = "0"
+
+KEYS = "Settings > Apps > API keys"
+INSTRUCTIONS = """\
+Fetchbox is the user's self-hosted media manager: it finds, downloads and files movies,
+TV shows and music into their library (watched in Plex, Jellyfin or Emby).
+
+- To add something: `search` first, then add what it found with `add_movie_or_show`
+  (its tmdb_id), `add_artist` (its mbid) or `add_album_or_song` (title and artist).
+  Say which one you picked when there's more than one match.
+- "Do I have X?": `library` with a name. Then `title` for one title's details, including
+  why a search found releases but took none ("found but not taken").
+- "What's popular / most downloaded this week?": `trending`. "Something cozy", "a good
+  horror film", "chill music": `browse` by mood or genre.
+- "What should I watch?": `recommend` (trending, popular on streaming services, more like
+  what they watched lately), or `recommend` with a title for more like it.
+- Someone who can only request (signed in as themselves): `request` asks for a title
+  (found with `search`), `my_requests` shows theirs.
+- `downloads` is the queue, `calendar` what's coming out, `activity` what happened,
+  `requests` what friends and family asked for, `fetchbox_status` its version and problems.
+- Qualities (1080p, 2160p) are quality profiles: `quality_profiles` lists them.
+- Nothing here removes titles or deletes files: that's done in Fetchbox itself.
+- If a tool says the API key isn't allowed something, tell the user which permission it
+  needs; don't retry.
+"""
+
+
+class Fetchbox:
+    """Fetchbox's API, with the key; failures come back as words for the assistant."""
+
+    def __init__(
+        self,
+        url: str,
+        key: str | None = None,
+        *,
+        username: str | None = None,
+        password: str | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ):
+        self.url = url.rstrip("/")
+        self.login = (username, password) if username and password else None
+        headers = {"User-Agent": f"fetchbox-mcp/{VERSION}"}
+        if key:
+            headers["X-Api-Key"] = key
+        self.http = httpx.AsyncClient(
+            base_url=f"{self.url}/api/v1",
+            headers=headers,
+            timeout=httpx.Timeout(60.0, connect=10.0),
+            transport=transport,
+        )
+        self.signed_in = False
+
+    async def _sign_in(self) -> None:
+        assert self.login
+        name, password = self.login
+        r = await self._send(
+            "POST", "/auth/login", None, {"username": name, "password": password, "remember": True}
+        )
+        if r.status_code >= 400:
+            raise ToolError(
+                f"Couldn't sign in to Fetchbox as {name!r}: {problem(r, signing_in=True)}"
+            )
+        self.signed_in = True
+
+    async def _send(self, method: str, path: str, params: Any, body: Any) -> httpx.Response:
+        headers = {}
+        csrf = self.http.cookies.get("fb_csrf")
+        if csrf and method not in ("GET", "HEAD"):
+            headers["X-CSRF-Token"] = csrf  # (signed in: what changes something echoes it)
+        try:
+            return await self.http.request(method, path, params=params, json=body, headers=headers)
+        except httpx.HTTPError as e:
+            raise ToolError(f"Couldn't reach Fetchbox at {self.url} ({e}). Is it running?") from e
+
+    async def call(self, method: str, path: str, *, params: Any = None, body: Any = None) -> Any:
+        if self.login and not self.signed_in:
+            await self._sign_in()
+        r = await self._send(method, path, params, body)
+        if r.status_code == 401 and self.login:  # (signed out meanwhile: once more, signed in)
+            await self._sign_in()
+            r = await self._send(method, path, params, body)
+        if r.status_code >= 400:
+            raise ToolError(problem(r, person=bool(self.login)))
+        if r.status_code == 204 or not r.content:
+            return None
+        return r.json()
+
+    async def get(self, path: str, **params: Any) -> Any:
+        return await self.call(
+            "GET", path, params={k: v for k, v in params.items() if v is not None}
+        )
+
+    async def post(self, path: str, body: Any = None, **params: Any) -> Any:
+        q = {k: v for k, v in params.items() if v is not None}
+        return await self.call("POST", path, params=q or None, body=body)
+
+
+def problem(r: httpx.Response, *, person: bool = False, signing_in: bool = False) -> str:
+    try:
+        p = r.json()
+        detail = str(p.get("detail") or p.get("title") or "")
+    except ValueError:
+        detail = r.text[:300]
+    if signing_in:
+        return detail or f"Fetchbox answered {r.status_code}"
+    if r.status_code == 401:
+        return f"Fetchbox didn't accept the API key (FETCHBOX_API_KEY). Make one in {KEYS}."
+    if r.status_code == 403 and person:
+        return f"This account isn't allowed to do that ({detail}): it can browse and request."
+    if r.status_code == 403:
+        return (
+            f"This API key isn't allowed to do that ({detail}). It's chosen per key in "
+            f"Fetchbox, {KEYS}."
+        )
+    if r.status_code == 404:
+        return detail or f"Not found: {r.request.url.path}"
+    return detail or f"Fetchbox answered {r.status_code}"
+
+
+def clean(d: dict[str, Any]) -> dict[str, Any]:
+    """Without the empty fields (shorter for the assistant to read)."""
+    return {k: v for k, v in d.items() if v not in (None, "", [], {})}
+
+
+def have_words(t: dict[str, Any]) -> str | None:
+    """A title's status in Fetchbox's own words."""
+    kind = t.get("kind")
+    if kind == "movie":
+        w = (t.get("wanted") or [None])[0]
+        if not w:
+            return None
+        if w.get("state") == "acquired":
+            return "Have it"
+        return "Looking for it" if w.get("monitored") else "Not monitored"
+    stats = t.get("episodes") if kind == "series" else t.get("albums")
+    if stats:
+        unit = "episodes" if kind == "series" else "albums"
+        total = stats.get(unit, 0)
+        return (
+            f"{stats.get('acquired', 0)} of {total} {unit} here, {stats.get('missing', 0)} missing"
+        )
+    return None
+
+
+def title_line(t: dict[str, Any]) -> dict[str, Any]:
+    return clean(
+        {
+            "id": t.get("id"),
+            "kind": t.get("kind"),
+            "name": t.get("name"),
+            "year": t.get("year"),
+            "status": have_words(t),
+        }
+    )
+
+
+def named(x: Any) -> Any:
+    """A music field's name: an album, artist or song comes as an object."""
+    if isinstance(x, dict):
+        return x.get("name") or x.get("title") or None
+    return x or None
+
+
+def size_words(n: int | None) -> str | None:
+    if not n:
+        return None
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if n < 1024 or unit == "TB":
+            return f"{n:.0f} {unit}" if unit in ("B", "KB") else f"{n:.1f} {unit}"
+        n /= 1024  # type: ignore[assignment]
+    return None
+
+
+READ = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
+WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
+Kind = Literal["movie", "series", "music"]
+
+
+def build(fb: Fetchbox) -> MCPServer:
+    mcp = MCPServer(name="Fetchbox", version=VERSION, instructions=INSTRUCTIONS)
+
+    async def library_index(kind: str) -> dict[Any, str]:
+        """The library's titles of a kind: TMDB id (movies, shows) or MusicBrainz id -> id."""
+        out: dict[Any, str] = {}
+        cursor = None
+        for _ in range(40):
+            try:
+                page = await fb.get(
+                    "/titles", **{"filter[kind]": kind, "limit": 500, "cursor": cursor}
+                )
+            except ToolError:
+                return out  # (may not read the library: a requester; results unmarked)
+            for t in page["items"]:
+                ext = t.get("mbid") if kind == "music" else t.get("tmdb_id")
+                if ext is not None:
+                    out[ext] = t["id"]
+            cursor = page.get("next_cursor")
+            if not cursor:
+                break
+        return out
+
+    # ---- looking ----------------------------------------------------------------------
+
+    @mcp.tool(annotations=READ)
+    async def fetchbox_status() -> dict[str, Any]:
+        """Fetchbox's version, how long it's been running, and anything that needs
+        attention (its health checks that aren't fine)."""
+        status = await fb.get("/system/status")
+        health = await fb.get("/system/health")
+        problems = [
+            clean({"check": c["name"], "status": c["status"], "message": c["message"]})
+            for c in health.get("checks", [])
+            if c.get("status") != "ok"
+        ]
+        return clean(
+            {
+                "version": status.get("version"),
+                "running_for_hours": round(status.get("uptime_seconds", 0) / 3600, 1),
+                "health": health.get("status"),
+                "problems": problems,
+            }
+        )
+
+    @mcp.tool(annotations=READ)
+    async def search(
+        query: Annotated[
+            str, Field(description="A name: a movie, a show, an artist, an album or a song")
+        ],
+        kind: Annotated[
+            Literal["any", "movie", "series", "music"],
+            Field(description="What to look for; any: movies, shows and music"),
+        ] = "any",
+        year: Annotated[
+            int | None, Field(description="A movie's or show's year, to narrow it")
+        ] = None,
+    ) -> dict[str, Any]:
+        """Find movies, shows and music to add (or to check). Each result says whether it's
+        in the library already (its library id) and has the id to add it with."""
+        out: dict[str, Any] = {}
+        for k in ("movie", "series"):
+            if kind not in ("any", k):
+                continue
+            hits = await fb.get("/discovery/search", q=query, kind=k, year=year)
+            mine = await library_index(k) if hits else {}
+            out["movies" if k == "movie" else "shows"] = [
+                clean(
+                    {
+                        "tmdb_id": h.get("tmdb_id"),
+                        "name": h.get("name"),
+                        "year": h.get("year"),
+                        "overview": (h.get("overview") or "")[:240],
+                        "in_library": mine.get(h.get("tmdb_id")),
+                    }
+                )
+                for h in hits[:10]
+            ]
+        if kind in ("any", "music"):
+            found = await fb.get("/music/find", q=query)
+            out["artists"] = [
+                clean(
+                    {
+                        "mbid": a.get("mbid"),
+                        "name": a.get("name"),
+                        "about": a.get("disambiguation"),
+                        "country": a.get("country"),
+                        "in_library": a.get("in_library"),
+                    }
+                )
+                for a in found.get("artists", [])[:8]
+            ]
+            out["albums"] = [
+                clean({"title": a.get("title"), "artist": a.get("artist"), "type": a.get("kind")})
+                for a in found.get("albums", [])[:8]
+            ]
+            out["songs"] = [
+                clean({"title": s.get("title"), "artist": s.get("artist"), "album": s.get("album")})
+                for s in found.get("songs", [])[:8]
+            ]
+            if found.get("problem"):
+                out["note"] = found["problem"]
+        return clean(out) or {"found": "nothing"}
+
+    @mcp.tool(annotations=READ)
+    async def library(
+        name: Annotated[str | None, Field(description="Part of a title's name; empty: all")] = None,
+        kind: Annotated[Kind | None, Field(description="Only movies, shows or music")] = None,
+        limit: Annotated[int, Field(ge=1, le=200)] = 25,
+    ) -> dict[str, Any]:
+        """What's in the library: titles (movies, shows, artists) with what of each is here.
+        Newest added first."""
+        words = (name or "").casefold().split()
+        found: list[dict[str, Any]] = []
+        cursor = None
+        for _ in range(40):
+            page = await fb.get(
+                "/titles",
+                **{"filter[kind]": kind, "limit": 500, "cursor": cursor, "sort": "-added_at"},
+            )
+            for t in page["items"]:
+                names = " ".join(
+                    str(x)
+                    for x in (t.get("name"), t.get("original_name"), *(t.get("alt_titles") or []))
+                ).casefold()
+                if all(w in names for w in words):
+                    found.append(title_line(t))
+            cursor = page.get("next_cursor")
+            if not cursor or len(found) >= limit:
+                break
+        return {"titles": found[:limit], "more": len(found) > limit or bool(cursor)}
+
+    @mcp.tool(annotations=READ)
+    async def title(
+        title_id: Annotated[str, Field(description="Its library id (from `library` or `search`)")],
+    ) -> dict[str, Any]:
+        """One title in the library: what it is, what of it is here, its quality profile,
+        and, when a search found releases but took none, why ("found but not taken")."""
+        t = await fb.get(f"/titles/{title_id}")
+        return clean(
+            {
+                **title_line(t),
+                "overview": t.get("overview"),
+                "genres": t.get("genres"),
+                "facts": t.get("facts"),
+                "monitoring": t.get("monitor_mode"),
+                "quality_profile_id": t.get("profile_id"),
+                "episodes": t.get("episodes"),
+                "albums": t.get("albums"),
+                "in_cinemas": t.get("theatrical_date"),
+                "digital": t.get("digital_date"),
+                "disc": t.get("physical_date"),
+                "found_but_not_taken": t.get("refused"),
+                "added": t.get("added_at"),
+            }
+        )
+
+    @mcp.tool(annotations=READ)
+    async def downloads(
+        include_finished: Annotated[
+            bool, Field(description="Also recent finished and failed ones")
+        ] = False,
+    ) -> dict[str, Any]:
+        """The download queue: what's downloading, waiting or paused, how far along, how fast."""
+        states = ["queued", "downloading", "paused"] + (
+            ["completed", "failed"] if include_finished else []
+        )
+        items = await fb.get("/downloads", status=states)
+        out = []
+        for d in items[:50]:
+            live = d.get("live") or {}
+            out.append(
+                clean(
+                    {
+                        "id": d.get("id"),
+                        "name": d.get("name"),
+                        "status": d.get("status"),
+                        "progress": f"{round((d.get('progress') or 0) * 100)}%",
+                        "size": size_words(d.get("size")),
+                        "speed": f"{size_words(live['download_rate'])}/s"
+                        if live.get("download_rate")
+                        else None,
+                        "minutes_left": round(live["eta_seconds"] / 60)
+                        if live.get("eta_seconds")
+                        else None,
+                        "waiting": d.get("waiting"),
+                        "error": d.get("error"),
+                        "title_id": d.get("title_id"),
+                    }
+                )
+            )
+        return {"downloads": out} if out else {"downloads": "none"}
+
+    @mcp.tool(annotations=READ)
+    async def calendar(
+        days: Annotated[int, Field(ge=1, le=90, description="How many days ahead")] = 7,
+        start: Annotated[
+            str | None, Field(description="First day, YYYY-MM-DD; today if empty")
+        ] = None,
+    ) -> dict[str, Any]:
+        """What's coming out: episodes, movies (in cinemas, digital, disc) and albums of what's
+        in the library."""
+        first = dt.date.fromisoformat(start) if start else dt.date.today()
+        last = first + dt.timedelta(days=days - 1)
+        items = await fb.get("/calendar", start=first.isoformat(), end=last.isoformat())
+        return {
+            "from": first.isoformat(),
+            "to": last.isoformat(),
+            "coming": [
+                clean(
+                    {
+                        "date": e.get("date"),
+                        "name": e.get("name"),
+                        "season": e.get("season"),
+                        "episode": e.get("episode"),
+                        "episode_name": e.get("episode_name"),
+                        "album": e.get("album"),
+                        "release": e.get("release"),
+                        "state": e.get("state"),
+                        "title_id": e.get("title_id"),
+                    }
+                )
+                for e in items[:200]
+            ],
+        }
+
+    @mcp.tool(annotations=READ)
+    async def activity(limit: Annotated[int, Field(ge=1, le=100)] = 20) -> dict[str, Any]:
+        """What Fetchbox did lately, newest first: grabbed, downloaded, imported, failed, added."""
+        page = await fb.get("/activity", limit=limit)
+        return {
+            "activity": [
+                clean(
+                    {
+                        "when": a.get("created_at"),
+                        "what": a.get("message"),
+                        "outcome": a.get("outcome"),
+                        "by": a.get("actor"),
+                    }
+                )
+                for a in page.get("items", [])
+            ]
+        }
+
+    @mcp.tool(annotations=READ)
+    async def requests(
+        state: Annotated[
+            Literal["pending", "approved", "declined", "done", "all"],
+            Field(description="pending: waiting for an answer"),
+        ] = "pending",
+    ) -> dict[str, Any]:
+        """What friends and family asked for, and whose request it is."""
+        items = await fb.get("/requests", state=None if state == "all" else [state])
+        return {
+            "requests": [
+                clean(
+                    {
+                        "id": r.get("id"),
+                        "who": r.get("user"),
+                        "kind": r.get("kind"),
+                        "name": r.get("name"),
+                        "year": r.get("year"),
+                        "state": r.get("state"),
+                        "note": r.get("note"),
+                        "asked": r.get("created_at"),
+                    }
+                )
+                for r in items[:100]
+            ]
+        }
+
+    @mcp.tool(annotations=READ)
+    async def quality_profiles(
+        kind: Annotated[Kind | None, Field(description="Only a type's profiles")] = None,
+    ) -> dict[str, Any]:
+        """The quality profiles (e.g. 1080p, 2160p) titles can be added with: each one's id,
+        name and type."""
+        items = await fb.get("/quality-profiles", kind=kind)
+        return {
+            "profiles": [
+                clean(
+                    {
+                        "id": p.get("id"),
+                        "name": p.get("name"),
+                        "kind": p.get("kind"),
+                        "up_to": p.get("cutoff"),
+                    }
+                )
+                for p in items
+            ]
+        }
+
+    @mcp.tool(annotations=READ)
+    async def recommend(
+        kind: Annotated[Kind, Field(description="Movies, shows or music")] = "movie",
+        like_title_id: Annotated[
+            str | None,
+            Field(description="A movie's or show's library id: more like it, and its series"),
+        ] = None,
+        like_tmdb_id: Annotated[
+            int | None, Field(description="Or its tmdb_id, from `search`")
+        ] = None,
+    ) -> dict[str, Any]:
+        """What to watch or listen to next. With a title: its series (the films before and
+        after) and more like it. Without: Fetchbox's Explore rows, i.e. trending, more like
+        what was watched lately, popular on each streaming service, in cinemas, coming soon,
+        top rated (music: the most-listened albums this week). Each says if it's in the
+        library already."""
+        if like_title_id or like_tmdb_id:
+            tmdb_id, k = like_tmdb_id, kind
+            if like_title_id:
+                t = await fb.get(f"/titles/{like_title_id}")
+                tmdb_id, k = t.get("tmdb_id"), t.get("kind")
+            if k not in ("movie", "series") or not tmdb_id:
+                raise ToolError("More like a title works for movies and shows")
+            rel = await fb.get("/discovery/related", tmdb_id=tmdb_id, kind=k)
+            items = [i for i in rel.get("items", []) if not i.get("this")]
+
+            def pick(i: dict[str, Any]) -> dict[str, Any]:
+                return clean(
+                    {
+                        "tmdb_id": i.get("tmdb_id"),
+                        "kind": i.get("kind"),
+                        "name": i.get("name"),
+                        "year": i.get("year"),
+                        "rating": i.get("rating"),
+                        "overview": (i.get("overview") or "")[:200],
+                        "in_library": i.get("title_id"),
+                    }
+                )
+
+            return clean(
+                {
+                    "series": rel.get("name"),
+                    "in_its_series": [pick(i) for i in items if i.get("series")],
+                    "like_it": [pick(i) for i in items if not i.get("series")][:15],
+                }
+            ) or {"found": "nothing like it"}
+        if kind == "music":
+            pop = await fb.get("/trending/popular", kind="music", window="week")
+            return {
+                "most_listened_this_week": [
+                    clean(
+                        {
+                            "album": named(i.get("album")) or i.get("name"),
+                            "artist": named(i.get("artist")),
+                            "year": i.get("year"),
+                            "in_library": i.get("title_id"),
+                        }
+                    )
+                    for i in pop.get("items", [])[:20]
+                ],
+                "source": pop.get("source"),
+            }
+        ex = await fb.get("/trending/explore", kind=kind)
+        rows = []
+        for row in ex.get("rows", [])[:12]:
+            name = str(row.get("key") or "").replace("_", " ")
+            if row.get("because"):
+                name = (
+                    f"because you {'watched' if row.get('watched') else 'added'} {row['because']}"
+                )
+            elif row.get("service"):
+                name = f"popular on {row['service']}"
+            rows.append(
+                {
+                    "row": name,
+                    "titles": [
+                        clean(
+                            {
+                                "tmdb_id": i.get("tmdb_id"),
+                                "name": i.get("name"),
+                                "year": i.get("year"),
+                                "rating": i.get("rating"),
+                                "in_library": i.get("title_id"),
+                            }
+                        )
+                        for i in row.get("items", [])[:8]
+                    ],
+                }
+            )
+        return {"rows": rows} if rows else {"rows": "nothing to browse (no source answered)"}
+
+    @mcp.tool(annotations=READ)
+    async def trending(
+        kind: Annotated[Kind, Field(description="Movies, shows or music")] = "movie",
+        list: Annotated[
+            Literal["popular", "most_downloaded"],
+            Field(
+                description="popular: what the world is watching or listening to (TMDB or "
+                "Trakt; music: ListenBrainz); most_downloaded: the busiest releases on the "
+                "user's own indexers"
+            ),
+        ] = "popular",
+        window: Annotated[
+            Literal["day", "week"], Field(description="Today, or this week")
+        ] = "week",
+        anime: Annotated[
+            Literal["include", "only", "exclude"],
+            Field(description="Shows: anime too, only, or none"),
+        ] = "include",
+    ) -> dict[str, Any]:
+        """What's big right now: popular (most watched, most listened) or most downloaded
+        on the user's indexers, today or this week. Each says if it's in the library."""
+        a = None if anime == "include" or kind != "series" else anime
+        if list == "popular":
+            pop = await fb.get("/trending/popular", kind=kind, window=window, anime=a)
+            items = [
+                clean(
+                    {
+                        "name": i.get("name"),
+                        "year": i.get("year"),
+                        "tmdb_id": (i.get("summary") or {}).get("tmdb_id"),
+                        "album": named(i.get("album")),
+                        "artist": named(i.get("artist")),
+                        "how_popular": i.get("stat"),
+                        "in_library": i.get("title_id"),
+                    }
+                )
+                for i in pop.get("items", [])[:25]
+            ]
+            return clean({"popular": items, "source": pop.get("source"), "note": pop.get("note")})
+        top = await fb.get("/trending", kind=kind, window=window, anime=a, limit=25)
+        items = [
+            clean(
+                {
+                    "name": i.get("name"),
+                    "year": i.get("year"),
+                    "tmdb_id": (i.get("summary") or {}).get("tmdb_id"),
+                    "artist": named(i.get("artist")),
+                    "busiest": i.get("detail") or None,
+                    "downloading": i.get("downloading"),
+                    "sharing": i.get("sharing"),
+                    "qualities": i.get("qualities"),
+                    "in_library": i.get("title_id"),
+                }
+            )
+            for i in top.get("items", [])
+        ]
+        return clean(
+            {
+                "most_downloaded": items or "none yet",
+                "still_reading_the_indexers": top.get("reading") or None,
+                "as_of": top.get("updated_at"),
+            }
+        )
+
+    @mcp.tool(annotations=READ)
+    async def browse(
+        kind: Annotated[Kind, Field(description="Movies, shows or music")] = "movie",
+        mood: Annotated[
+            str | None,
+            Field(
+                description="A mood: cozy, funny, romantic, thrilling, spooky, mind_bending, "
+                "epic, true_stories; music also chill, party, feel_good, heavy, focus, ..."
+            ),
+        ] = None,
+        genre: Annotated[
+            str | None, Field(description="A genre's name: comedy, horror, jazz, ...")
+        ] = None,
+        page: Annotated[int, Field(ge=1, le=20, description="More of the same")] = 1,
+    ) -> dict[str, Any]:
+        """Movies, shows or music by mood or genre, most popular first. With neither, the
+        moods and genres there are to choose from. Each says if it's in the library."""
+        if kind == "music":
+            shelves = await fb.get("/trending/shelves", kind="music")
+            tiles = [*shelves.get("moods", []), *shelves.get("genres", [])]
+        else:
+            ex = await fb.get("/trending/explore", kind=kind)
+            tiles = [*ex.get("moods", []), *ex.get("genres", [])]
+
+        def label(t: dict[str, Any]) -> str:
+            return str(t.get("mood") or t.get("name") or "")
+
+        if not mood and not genre:
+            return {
+                "moods": [t["mood"] for t in tiles if t.get("mood")],
+                "genres": [t["name"] for t in tiles if not t.get("mood") and t.get("name")],
+            }
+        want = (mood or genre or "").casefold().replace(" ", "_").replace("-", "_")
+        tile = next(
+            (t for t in tiles if label(t).casefold().replace(" ", "_").replace("-", "_") == want),
+            None,
+        )
+        if kind != "music" and mood and tile is None:
+            tile = {"mood": mood}  # (asked for by name: Fetchbox knows its moods)
+        if tile is None:
+            choices = ", ".join(label(t) for t in tiles if label(t))
+            raise ToolError(f"No {mood or genre!r} here. To choose from: {choices or 'none'}")
+        if kind == "music":
+            items = await fb.get("/trending/shelves/tile", ref=tile["ref"], kind="music", page=page)
+            out = [
+                clean({"album": named(i.get("album")) or i.get("name"),
+                       "song": named(i.get("song")),
+                       "artist": named(i.get("artist")) or i.get("byline"), "year": i.get("year"),
+                       "in_library": i.get("title_id")})
+                for i in items
+            ]  # fmt: skip
+        else:
+            q = {"mood": tile["mood"]} if tile.get("mood") else {"genre": tile.get("id")}
+            items = await fb.get("/trending/explore/genre", kind=kind, page=page, **q)
+            out = [
+                clean({"tmdb_id": i.get("tmdb_id"), "name": i.get("name"), "year": i.get("year"),
+                       "rating": i.get("rating"), "overview": (i.get("overview") or "")[:160],
+                       "in_library": i.get("title_id")})
+                for i in items[:25]
+            ]  # fmt: skip
+        return {"browsing": label(tile), "page": page, "titles": out or "none"}
+
+    @mcp.tool(annotations=READ)
+    async def my_requests() -> dict[str, Any]:
+        """The requests of whoever is signed in: what they asked for and how each is going."""
+        items = await fb.get("/requests/mine")
+        return {
+            "requests": [
+                clean(
+                    {
+                        "id": r.get("id"),
+                        "name": r.get("name"),
+                        "kind": r.get("kind"),
+                        "year": r.get("year"),
+                        "state": r.get("state"),
+                        "ready": r.get("available_at"),
+                        "reason": r.get("reason"),
+                    }
+                )
+                for r in items[:100]
+            ]
+        }
+
+    # ---- doing ------------------------------------------------------------------------
+
+    @mcp.tool(annotations=WRITE)
+    async def request(
+        kind: Annotated[Kind, Field(description="movie, series or music (an artist)")],
+        name: Annotated[str, Field(description="Its name, as `search` gave it")],
+        tmdb_id: Annotated[int | None, Field(description="A movie or show: its tmdb_id")] = None,
+        mbid: Annotated[str | None, Field(description="An artist: their mbid")] = None,
+        year: Annotated[int | None, Field(description="Its year")] = None,
+        note: Annotated[str | None, Field(description="A note for whoever approves it")] = None,
+    ) -> dict[str, Any]:
+        """Ask for a movie, show or artist (for someone signed in who requests rather than
+        adds): it's added once approved, or at once if their requests needn't be."""
+        if (kind == "music" and not mbid) or (kind != "music" and not tmdb_id):
+            raise ToolError(
+                "A movie or show needs its tmdb_id, an artist their mbid (from `search`)"
+            )
+        body = clean({"kind": kind, "name": name, "tmdb_id": tmdb_id, "mbid": mbid,
+                      "year": year, "note": note})  # fmt: skip
+        r = await fb.post("/requests", body)
+        return {
+            "requested": clean({"id": r.get("id"), "name": r.get("name"), "state": r.get("state")})
+        }
+
+    @mcp.tool(annotations=WRITE)
+    async def add_movie_or_show(
+        kind: Annotated[Literal["movie", "series"], Field(description="movie or series (a show)")],
+        tmdb_id: Annotated[int, Field(description="Its tmdb_id, from `search`")],
+        quality_profile_id: Annotated[
+            str | None, Field(description="From `quality_profiles`; empty: the default")
+        ] = None,
+        search_now: Annotated[bool, Field(description="Look for it straight away")] = True,
+        episodes: Annotated[
+            Literal["all", "future", "missing", "first_season", "latest_season", "none"] | None,
+            Field(description="A show: which episodes to get; empty: the default"),
+        ] = None,
+    ) -> dict[str, Any]:
+        """Add a movie or a show to the library: Fetchbox searches for it, downloads it and
+        files it."""
+        body = clean(
+            {
+                "kind": kind,
+                "tmdb_id": tmdb_id,
+                "profile_id": quality_profile_id,
+                "search": search_now,
+                "monitor_mode": episodes if kind == "series" else None,
+            }
+        )
+        t = await fb.post("/titles", body)
+        return {"added": title_line(t)}
+
+    @mcp.tool(annotations=WRITE)
+    async def add_artist(
+        mbid: Annotated[str, Field(description="The artist's mbid, from `search`")],
+        albums: Annotated[
+            Literal["all", "future", "latest", "none"],
+            Field(description="all; future: from now on; latest: the newest and future ones; none"),
+        ] = "all",
+        quality_profile_id: Annotated[
+            str | None, Field(description="From `quality_profiles`")
+        ] = None,
+        search_now: Annotated[bool, Field(description="Look for the albums straight away")] = True,
+    ) -> dict[str, Any]:
+        """Add an artist, with which of their albums to get."""
+        body = clean(
+            {
+                "mbid": mbid,
+                "monitor_mode": albums,
+                "profile_id": quality_profile_id,
+                "search": search_now,
+            }
+        )
+        t = await fb.post("/music/artists", body)
+        return {"added": title_line(t)}
+
+    @mcp.tool(annotations=WRITE)
+    async def add_album_or_song(
+        what: Annotated[Literal["album", "song"], Field(description="An album, or one song")],
+        title: Annotated[str, Field(description="The album's or song's name")],
+        artist: Annotated[str, Field(description="Whose it is")],
+        quality_profile_id: Annotated[
+            str | None, Field(description="From `quality_profiles`")
+        ] = None,
+        search_now: Annotated[bool, Field(description="Look for it straight away")] = True,
+    ) -> dict[str, Any]:
+        """Add one album, or one song (from its single, else the album it first came out on,
+        with only that song's file downloaded)."""
+        pick = await fb.get(
+            "/music/song" if what == "song" else "/music/album", title=title, artist=artist
+        )
+        if pick.get("have") in ("album", "song"):
+            return {
+                "already_here": clean({"album": pick.get("album"), "artist": pick.get("artist")})
+            }
+        body = clean(
+            {
+                "artist_mbid": pick["artist_mbid"],
+                "album_mbid": pick["album_mbid"],
+                "song": {"recording": pick["recording"], "title": pick.get("title") or title}
+                if what == "song" and pick.get("recording")
+                else None,
+                "profile_id": quality_profile_id,
+                "search": search_now,
+            }
+        )
+        t = await fb.post("/music/want", body)
+        return {
+            "added": clean(
+                {
+                    **title_line(t),
+                    "album": pick.get("album"),
+                    "song": pick.get("title") if what == "song" else None,
+                    "year": pick.get("year"),
+                }
+            )
+        }
+
+    @mcp.tool(annotations=WRITE)
+    async def search_for_title(
+        title_id: Annotated[str, Field(description="Its library id")],
+    ) -> dict[str, Any]:
+        """Search the indexers for what a title is still missing, now."""
+        job = await fb.post(f"/titles/{title_id}/search")
+        return {"searching": True, "job": (job or {}).get("id")}
+
+    @mcp.tool(annotations=WRITE)
+    async def pause_download(
+        download_id: Annotated[str, Field(description="From `downloads`")],
+    ) -> dict[str, Any]:
+        """Pause a download."""
+        d = await fb.post(f"/downloads/{download_id}/pause")
+        return {"paused": clean({"name": (d or {}).get("name"), "status": (d or {}).get("status")})}
+
+    @mcp.tool(annotations=WRITE)
+    async def resume_download(
+        download_id: Annotated[str, Field(description="From `downloads`")],
+    ) -> dict[str, Any]:
+        """Resume a paused download."""
+        d = await fb.post(f"/downloads/{download_id}/resume")
+        return {
+            "resumed": clean({"name": (d or {}).get("name"), "status": (d or {}).get("status")})
+        }
+
+    @mcp.tool(annotations=WRITE)
+    async def approve_request(
+        request_id: Annotated[str, Field(description="From `requests`")],
+    ) -> dict[str, Any]:
+        """Approve a friend's or family member's request: it's added and downloaded."""
+        r = await fb.post(f"/requests/{request_id}/approve", {})
+        return {
+            "approved": clean(
+                {"name": r.get("name"), "who": r.get("user"), "state": r.get("state")}
+            )
+        }
+
+    @mcp.tool(annotations=WRITE)
+    async def decline_request(
+        request_id: Annotated[str, Field(description="From `requests`")],
+        reason: Annotated[str | None, Field(description="Told to them; optional")] = None,
+    ) -> dict[str, Any]:
+        """Decline a request, optionally saying why."""
+        r = await fb.post(f"/requests/{request_id}/decline", clean({"reason": reason}))
+        return {
+            "declined": clean(
+                {"name": r.get("name"), "who": r.get("user"), "state": r.get("state")}
+            )
+        }
+
+    return mcp
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(
+        prog="fetchbox-mcp",
+        description="Fetchbox for AI assistants (MCP). Needs FETCHBOX_URL and FETCHBOX_API_KEY.",
+    )
+    ap.add_argument("--url", default=os.environ.get("FETCHBOX_URL", "http://127.0.0.1:8787"),
+                    help="Fetchbox's address (FETCHBOX_URL)")  # fmt: skip
+    ap.add_argument("--http", action="store_true",
+                    help="serve Streamable HTTP instead of stdio (at /mcp)")  # fmt: skip
+    ap.add_argument("--host", default="127.0.0.1", help="with --http: the address to listen on")
+    ap.add_argument("--port", type=int, default=8790, help="with --http: the port (8790)")
+    ap.add_argument("--version", action="version", version=f"fetchbox-mcp {VERSION}")
+    args = ap.parse_args(argv)
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # (not a line per request)
+    key = os.environ.get("FETCHBOX_API_KEY", "").strip()
+    user = os.environ.get("FETCHBOX_USERNAME", "").strip()
+    password = os.environ.get("FETCHBOX_PASSWORD", "")
+    if not key and not (user and password):
+        sys.exit(
+            f"fetchbox-mcp: set FETCHBOX_API_KEY to an API key from Fetchbox ({KEYS}), "
+            "or FETCHBOX_USERNAME and FETCHBOX_PASSWORD to sign in as a person"
+        )
+    server = build(
+        Fetchbox(args.url, key or None, username=user or None, password=password or None)
+    )
+    if args.http:
+        server.run("streamable-http", host=args.host, port=args.port)
+    else:
+        server.run()
+
+
+if __name__ == "__main__":
+    main()

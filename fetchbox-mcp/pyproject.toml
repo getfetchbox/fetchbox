@@ -1,0 +1,25 @@
+# fetchbox-mcp: Fetchbox for AI assistants (Model Context Protocol). A program of its own
+# that an assistant starts, talking to a Fetchbox over its HTTP API with an API key: what
+# the key's scopes allow is all it can do. Not installed with Fetchbox.
+[project]
+name = "fetchbox-mcp"
+version = "0.1.0"
+description = "Fetchbox for AI assistants: an MCP server over Fetchbox's API"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = ["mcp>=2.4,<3", "httpx>=0.27"]
+
+[project.scripts]
+fetchbox-mcp = "fetchbox_mcp.server:main"
+
+[project.urls]
+Homepage = "https://github.com/getfetchbox/fetchbox"
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fetchbox_mcp"]

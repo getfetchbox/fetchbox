@@ -1,6 +1,6 @@
 [project]
 name = "fetchbox"
-version = "0.21.100"
+version = "0.21.101"
 description = "Self-hosted media manager for movies and TV with a built-in torrent engine"
 readme = "README.md"
 license = "MIT"
@@ -67,13 +67,16 @@ dev = [
     # race on a slow CI machine doesn't stop a release
     "pytest-xdist>=3.6",
     "pytest-rerunfailures>=14",
+    # Fetchbox for AI assistants (fetchbox-mcp/): its tests run against a real Fetchbox
+    "fetchbox-mcp",
 ]
 
 [tool.uv.workspace]
-members = ["plugin-api"]
+members = ["plugin-api", "fetchbox-mcp"]
 
 [tool.uv.sources]
 fetchbox-plugin-api = { workspace = true }
+fetchbox-mcp = { workspace = true }
 
 [build-system]
 requires = ["hatchling>=1.25"]
@@ -103,12 +106,12 @@ filterwarnings = [
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["src", "plugin-api/src", "tests"]
+src = ["src", "plugin-api/src", "fetchbox-mcp/src", "tests"]
 extend-exclude = ["*.md"]
 
 [tool.ruff.lint.isort]
 # the same import order everywhere (CI installs the plugin API as a package)
-known-first-party = ["fetchbox", "fetchbox_plugin", "tests"]
+known-first-party = ["fetchbox", "fetchbox_plugin", "fetchbox_mcp", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "ASYNC", "RUF"]
@@ -123,8 +126,8 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "ASYNC", "RUF"]
 
 [tool.mypy]
 python_version = "3.12"
-packages = ["fetchbox", "fetchbox_plugin"]
-mypy_path = "src:plugin-api/src"
+packages = ["fetchbox", "fetchbox_plugin", "fetchbox_mcp"]
+mypy_path = "src:plugin-api/src:fetchbox-mcp/src"
 warn_unused_ignores = true
 plugins = ["pydantic.mypy"]
 
@@ -134,6 +137,10 @@ strict = true
 
 [[tool.mypy.overrides]]
 module = "fetchbox_plugin.*"  # what plugin authors type-check against
+strict = true
+
+[[tool.mypy.overrides]]
+module = "fetchbox_mcp.*"  # fetchbox-mcp/: a program of its own
 strict = true
 
 [[tool.mypy.overrides]]

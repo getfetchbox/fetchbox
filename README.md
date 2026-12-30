@@ -123,6 +123,11 @@ What it does:
   your computer, telling of new versions to start with. Settings → System shows what it
   runs on (the OS and its version, the processor, memory, how Fetchbox was installed), and
   the diagnostics you copy for a bug report carry the same.
+- **In your AI assistant:** ask Claude (or any assistant that supports MCP) "something
+  cozy to watch?", "what's most downloaded this week?", "get Arrival in 2160p" or "why
+  didn't it download?". It answers from your Fetchbox, adds and requests with an API key
+  that decides what it may do, and never removes anything. See
+  [docs/mcp.md](docs/mcp.md).
 - **Plugins** add subtitles, comics, or a kind of media or service of your own; see
   [Plugins](#plugins).
 

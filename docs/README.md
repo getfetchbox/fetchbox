@@ -19,6 +19,8 @@ These pages go further.
   Assistant and other tools made for Sonarr and Radarr.
 - [Building apps for Fetchbox](api.md): its API, API keys, the endpoints to start with,
   and web pages on other websites.
+- [Fetchbox in your AI assistant](mcp.md): ask Claude or another assistant about your
+  library, for suggestions by mood or genre, and to add or request titles (MCP).
 
 ## Plugins
 
