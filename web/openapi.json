@@ -13085,6 +13085,48 @@
     "title": "ReadyOut",
     "type": "object"
    },
+   "RecentlyWatchedOut": {
+    "properties": {
+     "imdb_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Imdb Id"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "tmdb_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tmdb Id"
+     },
+     "when": {
+      "description": "Last watched (a show: its latest episode)",
+      "format": "date-time",
+      "title": "When",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "when"
+    ],
+    "title": "RecentlyWatchedOut",
+    "type": "object"
+   },
    "RecordHit": {
     "properties": {
      "artist": {
@@ -21439,6 +21481,37 @@
     "title": "WantedRow",
     "type": "object"
    },
+   "WatchedOut": {
+    "properties": {
+     "episodes": {
+      "additionalProperties": {
+       "format": "date-time",
+       "type": "string"
+      },
+      "description": "A show's episodes watched: \"season:episode\" -> when",
+      "title": "Episodes",
+      "type": "object"
+     },
+     "watched_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "When anyone last watched it on a media server; null: never, or none can say",
+      "title": "Watched At"
+     }
+    },
+    "required": [
+     "watched_at"
+    ],
+    "title": "WatchedOut",
+    "type": "object"
+   },
    "WatchingOut": {
     "properties": {
      "app": {
@@ -21823,7 +21896,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.21.101"
+  "version": "0.21.102"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -31317,6 +31390,212 @@
      }
     ],
     "summary": "Media Link",
+    "tags": [
+     "integrations"
+    ]
+   }
+  },
+  "/api/v1/media-servers/recently-watched": {
+   "get": {
+    "description": "Movies or shows watched lately on the media servers, by anyone, the latest first.",
+    "operationId": "recently_watched_api_v1_media_servers_recently_watched_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "default": "movie",
+       "enum": [
+        "movie",
+        "series"
+       ],
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 20,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/RecentlyWatchedOut"
+         },
+         "title": "Response Recently Watched Api V1 Media Servers Recently Watched Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Recently Watched",
+    "tags": [
+     "integrations"
+    ]
+   }
+  },
+  "/api/v1/media-servers/watched": {
+   "get": {
+    "description": "Whether a movie or show was watched on the media servers (Plex, Jellyfin, Emby), by\nanyone, and when: a show's episodes too. Nothing is changed.",
+    "operationId": "media_watched_api_v1_media_servers_watched_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "enum": [
+        "movie",
+        "series"
+       ],
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "year",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Year"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tmdb_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Tmdb Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "imdb_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Imdb Id"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tvdb_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Tvdb Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WatchedOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Media Watched",
     "tags": [
      "integrations"
     ]

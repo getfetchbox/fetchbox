@@ -8,43 +8,86 @@ Ask your AI assistant about your library and have it get things for you, in plai
   for working?"
 - "What's popular this week?" "What's most downloaded on my indexers today?"
 - "More like Dune." "What's left in the Mission: Impossible films?"
+- "Who's in Arrival, and what's it about?" "What else did Denis Villeneuve direct?"
+- "Which episodes of The Bear am I missing? Just get season 2."
+- "Haven't I seen Heat already?"
 - "What's downloading, and how long until it's done?" "Pause it."
-- "Why didn't Oppenheimer download?"
-- "What's coming out this week?"
+- "Why didn't Oppenheimer download?" "Allow bigger files for it."
+- "Find a smaller copy of Oppenheimer."
+- "What's coming out this week?" "What arrived since Friday?"
+- "Keep Dune for good." "What's leaving soon?"
 - "Any requests waiting? Approve Sam's."
 
-It works with any assistant that supports **MCP** (Model Context Protocol), such as
-Claude Desktop, Claude Code, and editors like VS Code and Cursor.
-The assistant runs a small program, **fetchbox-mcp**, which talks to your Fetchbox with an
-API key. That key decides what the assistant may do, and nothing in it removes titles or
-deletes files: you do that in Fetchbox itself.
+It works with any assistant that supports **MCP** (Model Context Protocol): Claude
+Desktop, Claude Code, editors like VS Code and Cursor, and, with a little more setting up,
+Claude's phone and web apps.
 
-## What you need
+**It isn't a plugin:** there's nothing to install or turn on in Fetchbox (Settings >
+Plugins doesn't list it). It's a small program, **fetchbox-mcp**, that your assistant runs
+next to it, and it talks to Fetchbox the way an app does: with an API key. The key decides
+what the assistant may do, and nothing in fetchbox-mcp removes titles or deletes files:
+you do that in Fetchbox itself.
 
-1. **uv**, which runs fetchbox-mcp without a separate install. Get it from
-   [docs.astral.sh/uv](https://docs.astral.sh/uv/getting-started/installation/): on
-   Windows `winget install astral-sh.uv`, on macOS `brew install uv`, or the one-line
-   installer on that page.
-2. **An API key**: in Fetchbox, **Settings > Apps > API keys**, create one named after the
-   assistant. Choose:
-   - **Full access** to let it add titles, pause downloads and answer requests too.
-   - **Read only** to let it look and suggest, never change anything. (A read-only key
-     can't show Fetchbox's status, Activity or requests: those need full access.)
+## Setup guide
 
-   The key (`fb_…`) is shown once: copy it.
-3. **Fetchbox's address** as the computer running the assistant reaches it, like
-   `http://192.168.1.10:8787`, or `http://127.0.0.1:8787` on the same computer.
+About ten minutes. Steps 1 to 5 are done once; step 6 checks it works.
 
-## Connect it
+### 1. In Fetchbox: what's worth having set up
 
-Each assistant has its own place for MCP servers, but every one needs the same three
-things: the command `uvx`, its arguments, and two settings (`FETCHBOX_URL`,
-`FETCHBOX_API_KEY`).
+Nothing is required: with a fresh Fetchbox the assistant can already search, suggest and
+add. These make more of it work:
 
-### Claude Desktop
+| In Fetchbox | What it adds for the assistant |
+|---|---|
+| **Settings > Posters & info**: a TMDB key | Finding people (`person`: "what else was she in?"), Explore's fuller rows, and the cast's and crew's details |
+| **Settings > Indexers**: Prowlarr or a feed | Choosing a release by hand ("find a smaller copy") and the most-downloaded lists |
+| **Settings > Media servers**: Plex, Jellyfin or Emby | "Haven't I seen this?" and what was watched lately, so suggestions skip what you've seen |
+| **Settings > Users & requests** | Friends and family who request, for their own assistants (see [For friends and family](#for-friends-and-family)) |
+| **Settings > Plugins**: Comics, Books, … | The assistant finds and adds those kinds too |
 
-Settings > Developer > **Edit Config** opens `claude_desktop_config.json`. Add Fetchbox
-under `mcpServers` (keep anything else that's there), save, and restart Claude Desktop:
+### 2. Make an API key
+
+1. In Fetchbox, open **Settings > Apps & API keys**.
+2. Under **API keys**, type a name in the box (it says *What it's for*), like `Claude`.
+3. Choose its access:
+   - **Full access** lets the assistant add titles, get episodes, choose releases, pause
+     downloads and answer requests, besides looking.
+   - **Read only** lets it look and suggest, never change anything. It also can't show
+     Fetchbox's status, Activity, requests, what was watched, releases to choose from or
+     plugins' kinds.
+4. Click **New key**, then **Copy**. The key (`fb_…`) is shown only this once: keep it
+   for step 5, then click **Done**.
+
+The key then shows in the list with when it was last used. **Revoke** beside it takes the
+assistant's access away at any time.
+
+### 3. Install uv
+
+uv downloads and runs fetchbox-mcp for the assistant, so there's nothing else to install
+or update by hand. On the computer where the assistant runs:
+
+- **Windows:** `winget install astral-sh.uv` in a terminal
+- **macOS:** `brew install uv`
+- **Linux, or without those:** the one-line installer at
+  [docs.astral.sh/uv](https://docs.astral.sh/uv/getting-started/installation/)
+
+Then close and reopen the assistant, so it finds `uvx`.
+
+### 4. Note Fetchbox's address
+
+The address that computer opens Fetchbox at: `http://127.0.0.1:8787` when it's the same
+computer, else like `http://192.168.1.10:8787` (the address in your browser's bar when you
+use Fetchbox, without anything after the port).
+
+### 5. Add Fetchbox to your assistant
+
+Every assistant needs the same three things: the command `uvx`, its arguments (the
+fetchbox-mcp address below), and two settings, `FETCHBOX_URL` (step 4) and
+`FETCHBOX_API_KEY` (step 2).
+
+**Claude Desktop:** Settings > Developer > **Edit Config** opens
+`claude_desktop_config.json`. Put Fetchbox under `mcpServers` (keep anything else
+already there), save, and quit and reopen Claude Desktop:
 
 ```json
 {
@@ -53,7 +96,7 @@ under `mcpServers` (keep anything else that's there), save, and restart Claude D
       "command": "uvx",
       "args": [
         "--from",
-        "https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_mcp-0.1.0-py3-none-any.whl",
+        "https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_mcp-0.2.0-py3-none-any.whl",
         "fetchbox-mcp"
       ],
       "env": {
@@ -65,46 +108,49 @@ under `mcpServers` (keep anything else that's there), save, and restart Claude D
 }
 ```
 
-Fetchbox's tools then show among the chat's tools, and Claude asks before it uses one.
-
-If Claude says it can't start the server, it may not find `uvx`: replace `"uvx"` with its
-full path (`where uvx` on Windows, `which uvx` on macOS and Linux).
-
-### Claude Code
+**Claude Code:**
 
 ```sh
 claude mcp add fetchbox \
   -e FETCHBOX_URL=http://192.168.1.10:8787 -e FETCHBOX_API_KEY=fb_… \
-  -- uvx --from https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_mcp-0.1.0-py3-none-any.whl fetchbox-mcp
+  -- uvx --from https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_mcp-0.2.0-py3-none-any.whl fetchbox-mcp
 ```
 
-### Other assistants
-
-Add a **stdio** (local command) MCP server with:
+**Other assistants:** add a **stdio** (local command) MCP server with:
 
 | | |
 |---|---|
 | Command | `uvx` |
-| Arguments | `--from` `https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_mcp-0.1.0-py3-none-any.whl` `fetchbox-mcp` |
+| Arguments | `--from` `https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_mcp-0.2.0-py3-none-any.whl` `fetchbox-mcp` |
 | Environment | `FETCHBOX_URL` = Fetchbox's address, `FETCHBOX_API_KEY` = the key |
 
 An assistant that only connects to an address (**Streamable HTTP**) can use one
-fetchbox-mcp left running:
+fetchbox-mcp left running, then `http://127.0.0.1:8790/mcp`:
 
 ```sh
 FETCHBOX_URL=http://192.168.1.10:8787 FETCHBOX_API_KEY=fb_… \
-  uvx --from https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_mcp-0.1.0-py3-none-any.whl \
+  uvx --from https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_mcp-0.2.0-py3-none-any.whl \
   fetchbox-mcp --http --port 8790
 ```
 
-Then add `http://127.0.0.1:8790/mcp`. It listens on this computer only. `--host 0.0.0.0`
-opens it to your network, and anyone who can reach it can then use Fetchbox through it
-with your key, so open it only on a network you trust.
+It listens on that computer only. `--host 0.0.0.0` opens it to your network, and anyone
+who can reach it can then use Fetchbox through it with your key: only on a network you
+trust.
+
+### 6. Check it works
+
+Ask the assistant: **"Which version of Fetchbox am I running?"** (with a Read only key:
+**"What's in my library?"**). The first time, it asks to use Fetchbox's tool: allow it.
+It answers from your Fetchbox, and in **Settings > Apps & API keys** the key now says
+*Used just now*.
+
+If it doesn't, see [When something's wrong](#when-somethings-wrong).
 
 ## For friends and family
 
 Someone who requests rather than adds (see [Requests](requests.md)) can connect their own
-assistant as themselves. Instead of an API key, use their Fetchbox username and password:
+assistant as themselves: steps 3 to 6, but with their Fetchbox username and password in
+place of an API key (no key to make):
 
 ```json
 "env": {
@@ -115,8 +161,55 @@ assistant as themselves. Instead of an API key, use their Fetchbox username and 
 ```
 
 They get what their account allows, the same as in their browser: searching, suggestions
-(trending, by mood or genre, more like a title), asking for titles ("Can I get Dune?"),
-and how their requests are going. They can't see your library or add anything directly.
+(trending, by mood or genre, more like a title), what's in a movie or show, asking for
+titles ("Can I get Dune?"), and how their requests are going. They can't see your library
+or add anything directly.
+
+## On your phone
+
+Claude's phone and web apps can't start a program on your computer: they connect to an
+MCP server at an internet address, and each person signs in there. fetchbox-mcp can be
+that server.
+
+1. **An always-on computer** with uv (the one running Fetchbox is fine).
+2. **An HTTPS address for it**, through the reverse proxy you may already use for
+   Fetchbox (Caddy, nginx, Nginx Proxy Manager, Cloudflare Tunnel): a name of its own,
+   like `https://mcp.example.com`, sent on to `http://127.0.0.1:8790`. With Caddy that's:
+
+   ```
+   mcp.example.com {
+       reverse_proxy 127.0.0.1:8790
+   }
+   ```
+
+3. **Start fetchbox-mcp with that address**, and keep it running like Fetchbox (at
+   start-up: a systemd service, a scheduled task, or your NAS's own way):
+
+   ```sh
+   FETCHBOX_URL=http://127.0.0.1:8787 \
+     uvx --from https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_mcp-0.2.0-py3-none-any.whl \
+     fetchbox-mcp --public-url https://mcp.example.com --port 8790
+   ```
+
+   No API key: each person signs in as themselves.
+4. **Add it to Claude:** on claude.ai, Settings > Connectors > **Add custom connector**,
+   with the address `https://mcp.example.com/mcp`.
+5. **Sign in:** Claude opens a **Sign in to Fetchbox** page; sign in with your Fetchbox
+   username and password. The connector then works in Claude's phone app too.
+
+Good to know:
+
+- Each person gets what their account allows: you, everything an admin can; a friend or
+  family member who connects the same address, browsing, suggestions and their own
+  requests.
+- fetchbox-mcp keeps each sign-in's Fetchbox session (never the password) in
+  `~/.fetchbox-mcp/state.json` (`--state` to put it elsewhere), readable only by you, so a
+  restart doesn't sign anyone out. A sign-in lasts while it's used (60 days unused, then
+  sign in again).
+- Signing someone out of Fetchbox (a password change, say) ends their assistant's access
+  too: Claude asks them to connect again.
+- It only accepts `https://` addresses, so the password on the sign-in page never crosses
+  the internet unencrypted.
 
 ## What it can do
 
@@ -131,6 +224,11 @@ and how their requests are going. They can't see your library or add anything di
 | `downloads` | The queue: progress, speed, time left, and why something waits | Read |
 | `calendar` | What's coming out in the days ahead | Read |
 | `quality_profiles` | The qualities to add with (1080p, 2160p, …) | Read |
+| `details` | Everything about any movie or show: the full description, tagline, cast and who they play, director and writers, runtime, rating, seasons, dates, trailer | Read |
+| `person` | Someone's biography and work (acted in, directed, wrote, created), what of it you have first. Needs Fetchbox's TMDB key | Read |
+| `episodes` | A show's seasons and episodes: here, being looked for, not out yet, or not wanted | Read |
+| `whats_new` | What arrived, was upgraded or failed lately, and your unread notifications | Read |
+| `leaving_soon` | What's on its way to being deleted (kept until watched, or for some days), and when | Read |
 | `fetchbox_status` | Version and anything that needs attention | Full |
 | `activity` | What happened lately | Full |
 | `requests` | Requests from friends and family | Full |
@@ -138,23 +236,45 @@ and how their requests are going. They can't see your library or add anything di
 | `search_for_title` | Search again for what a title is missing | Full |
 | `pause_download`, `resume_download` | Pause or resume a download | Full |
 | `approve_request`, `decline_request` | Answer a request, with a reason if you like | Full |
+| `get_season`, `get_episode` | Get a season or one episode, or stop looking for it (`add_movie_or_show` can add just one season) | Full |
+| `allow_bigger_files` | Let a title take bigger files (just big enough for what was found, any size, or back to the usual): the fix for "found but not taken" | Full |
+| `set_quality`, `add_version` | Change a title's quality, or keep a second copy in another (a 2160p beside the 1080p) | Full |
+| `keep_forever` | Keep a title for good, so it stops leaving. Setting one to leave is done in Fetchbox | Full |
+| `find_releases`, `grab_release` | Search the indexers now and list what's there (quality, size, seeders, and why Fetchbox would turn one down), then download the one you choose | Full |
+| `other_kinds`, `search_other`, `add_other` | Plugins' kinds: comics, books and others | Full |
+| `watched`, `recently_watched` | Whether something was watched on your media server, and what was watched lately (by anyone there), so suggestions skip what you've seen | Full |
 | `request`, `my_requests` | Ask for a title, and see your requests (someone signed in) | Requester |
 
 Everything it does shows in Fetchbox's **Activity**, under the key's name (or the person's).
+
+## When something's wrong
+
+- **The assistant doesn't list Fetchbox's tools:** quit and reopen it after editing its
+  settings. Check the settings file is valid JSON (a missing comma stops it all). If it
+  says it can't start the server, it may not find `uvx`: put `uvx`'s full path in its place
+  (`where uvx` on Windows, `which uvx` on macOS and Linux).
+- **"Couldn't reach Fetchbox":** open `FETCHBOX_URL` in a browser on the same computer.
+  Fetchbox on another computer must allow it: Fetchbox's desktop app has *Allow access
+  from other devices* in its menu.
+- **"Didn't accept the API key":** it was revoked or mistyped: make a new one (step 2).
+- **"This API key isn't allowed to do that":** it's a Read only key: make one with Full
+  access for that.
+- **"Couldn't sign in to Fetchbox":** (friends and family) the username or password is
+  wrong: the same ones as for Fetchbox's page.
+- **Finding people says it needs a TMDB key:** add one in Settings > Posters & info.
 
 ## Good to know
 
 - **Your words stay with your assistant.** fetchbox-mcp talks only to your Fetchbox. What
   you type, and what Fetchbox answers, goes to the assistant's own service the way
   anything you write in it does.
-- **Taking access back:** delete the key in Settings > Apps > API keys, and the assistant
-  can't reach Fetchbox any more.
-- **Updating:** the address above is Fetchbox's latest release. uv keeps the copy it
-  fetched first; to get a newer one, add `"--refresh",` before `"--from"` in the arguments,
-  restart the assistant once, then take it out again.
+- **Taking access back:** **Revoke** the key in Settings > Apps & API keys, and the
+  assistant can't reach Fetchbox any more.
+- **Updating:** the address above is Fetchbox's latest release, and its file name carries
+  fetchbox-mcp's own version (`0.2.0`): when a release brings a new one, this page shows
+  the new address, and the old one stops working, so copy the new one into your
+  assistant's settings. uv keeps the copy it fetched first; `"--refresh",` before
+  `"--from"` (once, then taken out again) fetches it anew.
 - **Away from home:** the assistant must be able to reach Fetchbox's address. Outside your
   network that means the same as for the web page: a VPN to home, or Fetchbox behind a
   reverse proxy with HTTPS (see the main README).
-- **It says it can't reach Fetchbox:** check the address in a browser on the same
-  computer. **It says the key isn't accepted:** the key was deleted or mistyped; make a
-  new one.

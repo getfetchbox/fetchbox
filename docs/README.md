@@ -20,7 +20,8 @@ These pages go further.
 - [Building apps for Fetchbox](api.md): its API, API keys, the endpoints to start with,
   and web pages on other websites.
 - [Fetchbox in your AI assistant](mcp.md): ask Claude or another assistant about your
-  library, for suggestions by mood or genre, and to add or request titles (MCP).
+  library, for suggestions by mood or genre, and to add or request titles (MCP), on
+  your computer or your phone.
 
 ## Plugins
 

@@ -15,7 +15,7 @@ its options and exact responses, is in each Fetchbox's own interactive docs.
 
 ## An API key
 
-There's no shared key: each Fetchbox makes its own. In **Settings > Apps > API keys**,
+There's no shared key: each Fetchbox makes its own. In **Settings > Apps & API keys**,
 create a key for your app and choose what it may do (everything, or only some areas,
 read-only or not). It looks like `fb_…` and is shown once.
 
@@ -79,7 +79,7 @@ shows. Left out, Fetchbox uses the defaults from *Quality & rules*.
 
 A web page on another website (your own app at `http://example.com:5874`, say) calling
 Fetchbox from a browser is blocked by the browser unless Fetchbox allows it. In
-**Settings > Apps > Websites that may use the API**, choose **Any website** or list
+**Settings > Apps & API keys > Websites that may use the API**, choose **Any website** or list
 yours under **Only these websites**. An API key is still needed either way; the
 browser's sign-in to Fetchbox is never shared with other websites. Apps, scripts and
 phone apps don't need this: it's only for browsers.

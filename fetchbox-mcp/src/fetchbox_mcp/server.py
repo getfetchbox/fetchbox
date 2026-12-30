@@ -18,7 +18,8 @@ import logging
 import os
 import sys
 from importlib.metadata import PackageNotFoundError, version
-from typing import Annotated, Any, Literal
+from pathlib import Path
+from typing import Annotated, Any, Literal, Protocol
 
 import httpx
 from mcp.server.mcpserver import MCPServer
@@ -26,12 +27,14 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
+from fetchbox_mcp import more
+
 try:
     VERSION = version("fetchbox-mcp")
 except PackageNotFoundError:  # (run from the source tree)
     VERSION = "0"
 
-KEYS = "Settings > Apps > API keys"
+KEYS = "Settings > Apps & API keys"
 INSTRUCTIONS = """\
 Fetchbox is the user's self-hosted media manager: it finds, downloads and files movies,
 TV shows and music into their library (watched in Plex, Jellyfin or Emby).
@@ -50,10 +53,34 @@ TV shows and music into their library (watched in Plex, Jellyfin or Emby).
 - `downloads` is the queue, `calendar` what's coming out, `activity` what happened,
   `requests` what friends and family asked for, `fetchbox_status` its version and problems.
 - Qualities (1080p, 2160p) are quality profiles: `quality_profiles` lists them.
+- "What's it about? Who's in it?": `details` (any movie or show), `person` for someone's
+  work. A show's seasons and episodes: `episodes`; `get_season` / `get_episode` to get or
+  stop getting them (`add_movie_or_show` with `only_season` adds just one season).
+- "What's new?": `whats_new`. "Haven't I seen this?": `watched`; before suggesting, a look
+  at `recently_watched` keeps you from offering what was just seen.
+- "Found but not taken" because the files were too big: `allow_bigger_files`. Another
+  quality: `set_quality`, or `add_version` for a second copy. `leaving_soon` lists what's
+  about to be deleted; `keep_forever` stops one from leaving.
+- "Find a smaller copy / one with more seeders": `find_releases`, then `grab_release`
+  (ask first before one Fetchbox turned down).
+- Comics, books and other plugin kinds: `other_kinds`, `search_other`, `add_other`.
 - Nothing here removes titles or deletes files: that's done in Fetchbox itself.
 - If a tool says the API key isn't allowed something, tell the user which permission it
   needs; don't retry.
 """
+
+
+class Api(Protocol):
+    """What the tools call: Fetchbox's API (with a key, a person's sign-in, or, serving
+    many people over HTTP, the person whose request it is)."""
+
+    async def call(
+        self, method: str, path: str, *, params: Any = None, body: Any = None
+    ) -> Any: ...
+
+    async def get(self, path: str, **params: Any) -> Any: ...
+
+    async def post(self, path: str, body: Any = None, **params: Any) -> Any: ...
 
 
 class Fetchbox:
@@ -67,9 +94,12 @@ class Fetchbox:
         username: str | None = None,
         password: str | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
+        session: bool = False,
     ):
         self.url = url.rstrip("/")
         self.login = (username, password) if username and password else None
+        self.session = session  # (a sign-in's session it was given: over when Fetchbox says)
+        self.signed_out = False
         headers = {"User-Agent": f"fetchbox-mcp/{VERSION}"}
         if key:
             headers["X-Api-Key"] = key
@@ -110,8 +140,13 @@ class Fetchbox:
         if r.status_code == 401 and self.login:  # (signed out meanwhile: once more, signed in)
             await self._sign_in()
             r = await self._send(method, path, params, body)
+        if r.status_code == 401 and self.session:
+            self.signed_out = True
+            raise ToolError(
+                "Your Fetchbox sign-in has ended: connect Fetchbox again in your assistant"
+            )
         if r.status_code >= 400:
-            raise ToolError(problem(r, person=bool(self.login)))
+            raise ToolError(problem(r, person=bool(self.login or self.session)))
         if r.status_code == 204 or not r.content:
             return None
         return r.json()
@@ -207,8 +242,8 @@ WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint
 Kind = Literal["movie", "series", "music"]
 
 
-def build(fb: Fetchbox) -> MCPServer:
-    mcp = MCPServer(name="Fetchbox", version=VERSION, instructions=INSTRUCTIONS)
+def build(fb: Api, **server: Any) -> MCPServer:
+    mcp = MCPServer(name="Fetchbox", version=VERSION, instructions=INSTRUCTIONS, **server)
 
     async def library_index(kind: str) -> dict[Any, str]:
         """The library's titles of a kind: TMDB id (movies, shows) or MusicBrainz id -> id."""
@@ -581,6 +616,7 @@ def build(fb: Fetchbox) -> MCPServer:
                                 "name": i.get("name"),
                                 "year": i.get("year"),
                                 "rating": i.get("rating"),
+                                "about": (i.get("overview") or "")[:140],
                                 "in_library": i.get("title_id"),
                             }
                         )
@@ -623,6 +659,7 @@ def build(fb: Fetchbox) -> MCPServer:
                         "album": named(i.get("album")),
                         "artist": named(i.get("artist")),
                         "how_popular": i.get("stat"),
+                        "about": ((i.get("summary") or {}).get("overview") or "")[:140],
                         "in_library": i.get("title_id"),
                     }
                 )
@@ -773,19 +810,30 @@ def build(fb: Fetchbox) -> MCPServer:
             Literal["all", "future", "missing", "first_season", "latest_season", "none"] | None,
             Field(description="A show: which episodes to get; empty: the default"),
         ] = None,
+        only_season: Annotated[
+            int | None, Field(description="A show: get just this season")
+        ] = None,
     ) -> dict[str, Any]:
         """Add a movie or a show to the library: Fetchbox searches for it, downloads it and
         files it."""
+        one = only_season is not None and kind == "series"
         body = clean(
             {
                 "kind": kind,
                 "tmdb_id": tmdb_id,
                 "profile_id": quality_profile_id,
-                "search": search_now,
-                "monitor_mode": episodes if kind == "series" else None,
+                "search": False if one else search_now,
+                "monitor_mode": "none" if one else episodes if kind == "series" else None,
             }
         )
         t = await fb.post("/titles", body)
+        if one:
+            t = await fb.call(
+                "PATCH", f"/titles/{t['id']}/seasons/{only_season}", body={"monitored": True}
+            )
+            if search_now:
+                await fb.post(f"/titles/{t['id']}/seasons/{only_season}/search")
+            return {"added": title_line(t), "season": only_season}
         return {"added": title_line(t)}
 
     @mcp.tool(annotations=WRITE)
@@ -905,6 +953,7 @@ def build(fb: Fetchbox) -> MCPServer:
             )
         }
 
+    more.register(mcp, fb)
     return mcp
 
 
@@ -919,9 +968,23 @@ def main(argv: list[str] | None = None) -> None:
                     help="serve Streamable HTTP instead of stdio (at /mcp)")  # fmt: skip
     ap.add_argument("--host", default="127.0.0.1", help="with --http: the address to listen on")
     ap.add_argument("--port", type=int, default=8790, help="with --http: the port (8790)")
+    ap.add_argument("--public-url",
+                    help="serve people over the internet at this HTTPS address (behind a reverse "
+                    "proxy): each signs in with their Fetchbox account; no API key")  # fmt: skip
+    ap.add_argument("--state", default=str(Path.home() / ".fetchbox-mcp" / "state.json"),
+                    help="with --public-url: where sign-ins are kept")  # fmt: skip
     ap.add_argument("--version", action="version", version=f"fetchbox-mcp {VERSION}")
     args = ap.parse_args(argv)
     logging.getLogger("httpx").setLevel(logging.WARNING)  # (not a line per request)
+    if args.public_url:
+        from fetchbox_mcp.remote import build_remote, security
+
+        if not args.public_url.startswith("https://") and "127.0.0.1" not in args.public_url:
+            sys.exit("fetchbox-mcp: --public-url must be an https:// address")
+        remote, _ = build_remote(args.url, args.public_url, state=Path(args.state))
+        remote.run("streamable-http", host=args.host, port=args.port,
+                   transport_security=security(args.public_url, args.port))  # fmt: skip
+        return
     key = os.environ.get("FETCHBOX_API_KEY", "").strip()
     user = os.environ.get("FETCHBOX_USERNAME", "").strip()
     password = os.environ.get("FETCHBOX_PASSWORD", "")
