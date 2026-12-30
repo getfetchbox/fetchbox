@@ -10,7 +10,7 @@ const rec = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0'
 const TRACKS = ['Beautiful Day', 'Stuck in a Moment', 'Elevation', 'Walk On', 'Kite'].map((title, i) => ({ disc: 1, number: i + 1, title, length_ms: 240_000, recording: rec(i + 1) }));
 const PICK = { artist_mbid: U2, artist: 'U2', album_mbid: ATYCLB, album: "All That You Can't Leave Behind", album_kind: 'album', year: 2000, cover: '' };
 
-async function open(page: Page, what: 'song' | 'album', mine: unknown = null): Promise<unknown[]> {
+async function open(page: Page, what: 'song' | 'album', mine: unknown = null, slowFolders = 0): Promise<unknown[]> {
 	const sent: unknown[] = [];
 	await serve(page, {
 		'music/find': {
@@ -27,6 +27,11 @@ async function open(page: Page, what: 'song' | 'album', mine: unknown = null): P
 		'quality-profiles': [{ id: 'p1', name: 'Lossless', kind: 'music', media: 'music', ladder: [{ name: 'FLAC', qualities: ['FLAC'] }], cutoff: 'FLAC' }],
 		destinations: [{ id: 'd1', name: 'Music', path: '/m', kind: 'music', recycle: true }]
 	});
+	if (slowFolders)
+		await page.route('**/api/v1/destinations', async (r) => {
+			await new Promise((done) => setTimeout(done, slowFolders));
+			await r.fulfill({ json: [{ id: 'd1', name: 'Music', path: '/data/Music', media_kind: 'music', is_default: true, recycle: true }] });
+		});
 	await page.route('**/api/v1/music/want-later', (r) => (sent.push(r.request().postDataJSON()), r.fulfill({ status: 202, json: { job_id: 'j1' } })));
 	await page.goto('/add');
 	await page.getByRole('tab', { name: 'Music' }).click();
@@ -133,4 +138,9 @@ test('all of it yours: nothing to add, said so', async ({ page }) => {
 	await expect(box(page, 2, 'Stuck in a Moment')).toBeDisabled();
 	await expect(dialog).toContainText('All of it is yours already');
 	await expect(dialog.getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
+});
+
+test("Library folder: the type's folder from Settings, even when the folder list comes after the window opened", async ({ page }) => {
+	await open(page, 'album', null, 1500);
+	await expect(page.getByRole('dialog').getByRole('combobox', { name: 'Library folder' })).toHaveValue('/data/Music');
 });

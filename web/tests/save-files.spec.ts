@@ -121,7 +121,9 @@ test("the admin's title page: Save a copy lists its files and downloads the one 
 	await serve(page, titlePage([FILE]));
 	const asked = await saving(page);
 	await page.goto('/title/t1');
-	await page.getByRole('button', { name: 'Save a copy' }).click();
+	await page.locator('summary[aria-label="More actions"]').first().click();
+	const items = await page.getByRole('menuitem').allTextContents();
+	await page.getByRole('menuitem', { name: 'Save a copy' }).click();
 	const dialog = page.getByRole('dialog', { name: 'Save Dune' });
 	await expect(dialog).toContainText('2160p');
 	const download = page.waitForEvent('download');
@@ -135,5 +137,22 @@ test('nothing downloaded yet: no Save a copy', async ({ page }) => {
 	await page.goto('/title/t1');
 	await expect(page.getByRole('heading', { name: /Dune/ })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Search missing' })).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Save a copy' })).toHaveCount(0);
+	await page.locator('summary[aria-label="More actions"]').first().click();
+	await expect(page.getByRole('menuitem', { name: 'Save a copy' })).toHaveCount(0);
+});
+
+test("a title's ⋯ menu in sections: getting it, files, info and pictures, Remove; no empty section's line", async ({ page }) => {
+	await serve(page, titlePage([FILE]));
+	await page.goto('/title/t1');
+	await page.locator('summary[aria-label="More actions"]').first().click();
+	const menu = page.getByRole('menu');
+	const seq = await menu.evaluate((m) =>
+		[...m.children].filter((e) => getComputedStyle(e).display !== 'none').map((e) => (e.tagName === 'HR' ? '—' : (e.textContent ?? '').trim()))
+	);
+	expect(seq).toEqual([
+		'Choose a release', 'Download a different release', '—',
+		'File info', 'Show file sizes', 'Save a copy', 'Rescan folder', '—',
+		'Refresh info', 'Change poster', 'Change background', '—',
+		'Remove…'
+	]);
 });

@@ -1601,7 +1601,7 @@
 {#snippet saveCopy()}
 	<!-- a copy of its files to this device (away from home, say): what friends with Can save
 	     files get on Requests, every title here -->
-	{#if files.length}<button type="button" onclick={() => (saving = true)} title={tx.save_to_device_hint}>{tx.save_a_copy}</button>{/if}
+	{#if files.length}<button role="menuitem" onclick={pick(() => (saving = true))} title={tx.save_to_device_hint}>{tx.save_a_copy}</button>{/if}
 {/snippet}
 
 {#snippet plex()}
@@ -1752,7 +1752,6 @@
 					{@const watching = wanted.state === 'acquired' && !!watchAt}
 					<div class="row actions">
 						{#if watching}{@render plex()}{/if}
-						{@render saveCopy()}
 						{@render trailer()}
 						<!-- searching: a button of its own, in front of the menu (every title page) -->
 						<span class="search-and-menu"><button type="button" class="search-btn" onclick={searchNow} disabled={!!busy || wanted.state === 'acquired'} title={wanted.state === 'acquired' ? tx.nothing_missing : undefined}>{tx.search_missing}</button>
@@ -1761,15 +1760,17 @@
 							<!-- only while open: a closed one still widens the page in Safari -->
 							{#if menuOpen}
 							<div class="menu" role="menu">
-								{#if files.length || busyItem(wanted.state)}<button role="menuitem" onclick={pick(infoMovie)}>{tx.file_info}</button>{/if}
 								<button role="menuitem" onclick={pick(interactive)} disabled={!!busy}>{tx.choose_a_release}</button>
 								{#if wanted.state === 'acquired'}<button role="menuitem" onclick={pick(redownload)} disabled={!!busy}>{extraVersions.length ? tx.different_release_of(mainRes) : tx.download_a_different_release}</button>{/if}
 								{#each extrasFor(null).filter((w) => w.state === 'acquired') as w (w.id)}<button role="menuitem" onclick={pick(() => differentRelease(`${title!.name} (${resOf(w.version_id)})`, `/wanted/${w.id}/redownload`))} disabled={!!busy}>{tx.different_release_of(resOf(w.version_id))}</button>{/each}
 								{#if wanted.lock === 'manual'}<button role="menuitem" onclick={pick(unlock)} disabled={!!busy}>{tx.unlock}</button>{/if}
 								<hr />
-								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title={tx.count_files_already_in_its_folder}>{tx.rescan_folder}</button>
-								<button role="menuitem" onclick={pick(refreshTitle)} disabled={!!busy} title={tx.read_again_from_tmdb}>{tx.refresh_info}</button>
+								{#if files.length || busyItem(wanted.state)}<button role="menuitem" onclick={pick(infoMovie)}>{tx.file_info}</button>{/if}
 								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.show_file_sizes}</button>{/if}
+								{@render saveCopy()}
+								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title={tx.count_files_already_in_its_folder}>{tx.rescan_folder}</button>
+								<hr />
+								<button role="menuitem" onclick={pick(refreshTitle)} disabled={!!busy} title={tx.read_again_from_tmdb}>{tx.refresh_info}</button>
 								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_poster}</button>
 								<button role="menuitem" onclick={pick(() => (pickingWide = true))}>{tx.change_background}</button>
 								<hr />
@@ -1817,7 +1818,6 @@
 					{@const watching = !!watchAt && !!title.albums && title.albums.acquired > 0 && !title.albums.missing}
 					<div class="row actions">
 						{#if watching}{@render plex()}{/if}
-						{@render saveCopy()}
 						{#if youtube?.id === title.id}<a class="button" href={localUrl(youtube.url)} target="_blank" rel="noreferrer">YouTube ↗</a>{/if}
 						{#if filmPerson?.id === title.id}<a class="button" href="/add?person={filmPerson.tmdb}" title={tx.artist_movies_shows_hint}>{tx.artist_movies_shows}</a>{/if}
 						<!-- searching: a button of its own, in front of the menu (every title page) -->
@@ -1832,6 +1832,8 @@
 								<hr />
 								{#if files.length}<button role="menuitem" onclick={pick(infoTitle)}>{tx.file_info}</button>{/if}
 								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.show_file_sizes}</button>{/if}
+								{@render saveCopy()}
+								<hr />
 								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_picture}</button>
 								<button role="menuitem" onclick={pick(() => (pickingWide = true))}>{tx.change_background}</button>
 								<hr />
@@ -1870,7 +1872,6 @@
 					{@const watching = !!watchAt && !!title.episodes && title.episodes.acquired > 0 && !title.episodes.missing}
 					<div class="row actions">
 						{#if watching}{@render plex()}{/if}
-						{@render saveCopy()}
 						{@render trailer()}
 						<!-- searching: a button of its own, in front of the menu (every title page) -->
 						<span class="search-and-menu"><button type="button" class="search-btn" onclick={searchNow} disabled={!!busy || !title.episodes?.missing} title={title.episodes?.missing ? tx.every_season_with_aired_episodes_still : tx.nothing_missing}>{tx.search_missing}</button>
@@ -1880,12 +1881,15 @@
 							{#if menuOpen}
 							<div class="menu" role="menu">
 								<button role="menuitem" onclick={pick(chooseTitle)} disabled={!!busy}>{tx.choose_a_release}</button>
+								<hr />
 								{#if !watching && watchAt}<a role="menuitem" href={watchAt.url} target="_blank" rel="noreferrer">{tx.open_in_2(watchAt.app || 'Plex')}</a>{/if}
 								<hr />
 								{#if files.length}<button role="menuitem" onclick={pick(infoTitle)}>{tx.file_info}</button>{/if}
-								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title={tx.count_files_already_in_its_folder}>{tx.rescan_folder}</button>
-								<button role="menuitem" onclick={pick(refreshTitle)} disabled={!!busy} title={tx.read_again_from_tmdb}>{tx.refresh_info}</button>
 								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.show_file_sizes}</button>{/if}
+								{@render saveCopy()}
+								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title={tx.count_files_already_in_its_folder}>{tx.rescan_folder}</button>
+								<hr />
+								<button role="menuitem" onclick={pick(refreshTitle)} disabled={!!busy} title={tx.read_again_from_tmdb}>{tx.refresh_info}</button>
 								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_poster}</button>
 								<button role="menuitem" onclick={pick(() => (pickingWide = true))}>{tx.change_background}</button>
 								<hr />
@@ -1929,9 +1933,11 @@
 							{#if menuOpen}
 							<div class="menu" role="menu">
 								{#if files.length}<button role="menuitem" onclick={pick(infoTitle)}>{tx.file_info}</button>{/if}
-								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title={tx.count_files_already_in_its_folder}>{tx.rescan_folder}</button>
-								<button role="menuitem" onclick={pick(refreshPlugin)} disabled={!!busy} title={tx.ask_the_plugin_again_for_its}>{tx.refresh_info}</button>
 								{#if !sizeShown}<button role="menuitem" onclick={pick(() => (showSizes = true))}>{tx.show_file_sizes}</button>{/if}
+								{@render saveCopy()}
+								<button role="menuitem" onclick={pick(rescan)} disabled={!!busy} title={tx.count_files_already_in_its_folder}>{tx.rescan_folder}</button>
+								<hr />
+								<button role="menuitem" onclick={pick(refreshPlugin)} disabled={!!busy} title={tx.ask_the_plugin_again_for_its}>{tx.refresh_info}</button>
 								<button role="menuitem" onclick={pick(() => (picking = true))}>{tx.change_picture}</button>
 								<button role="menuitem" onclick={pick(() => (pickingWide = true))}>{tx.change_background}</button>
 								<hr />
@@ -3388,6 +3394,12 @@
 		border: 0;
 		border-top: 1px solid var(--border);
 		margin: 0.25rem 0.2rem;
+	}
+	/* a section with nothing in it now (no Open in, say): no line for it */
+	.menu hr:first-child,
+	.menu hr:last-child,
+	.menu hr + hr {
+		display: none;
 	}
 	/* a round ▶: the season's trailers */
 	.season-trailer {

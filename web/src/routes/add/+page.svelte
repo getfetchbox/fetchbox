@@ -406,6 +406,16 @@
 	const foldersFor = (k: string) => folders.filter((d) => d.media_kind === k);
 	const defaultFolder = (k: string) => foldersFor(k).find((d) => d.is_default) ?? foldersFor(k)[0];
 	// only sent when changed: left as is, the title follows Settings
+	// the box shows the kind's folder (Settings) until you change it: a folder list arriving
+	// after the window opened (or changed in Settings meanwhile) fills it in too
+	let followed = '';
+	$effect(() => {
+		const d = pending ? (defaultFolder(pending.kind)?.path ?? '') : '';
+		untrack(() => {
+			if (pending && folder === followed) folder = d;
+			followed = d;
+		});
+	});
 	const folderChoice = (k: string) => {
 		const f = folder.trim();
 		return f && f !== defaultFolder(k)?.path ? { folder: f } : {};
@@ -630,7 +640,7 @@
 		if (p.kind !== 'music' && inServer(p.kind, p.r.tmdb_id)) searchNow = false; // in Plex already
 		profile = defaultProfileId(p.kind, profiles, rules);
 		versionsPicked = [];
-		folder = defaultFolder(p.kind)?.path ?? '';
+		folder = followed = defaultFolder(p.kind)?.path ?? '';
 		own = null;
 		ownPick = 'new';
 		ownOther = '';
@@ -639,11 +649,7 @@
 		if (p.kind !== 'music' && !owned.get(`${p.kind}:${p.r.tmdb_id}`)) checkReady(p.kind, { tmdbId: p.r.tmdb_id });
 		else if (p.kind === 'music' && p.release?.what === 'album') checkReady('music', { artist: p.release.artist, album: p.release.name });
 		// fresh, in case Settings changed since the page opened
-		get<S['DestinationOut'][]>('/destinations').then((d) => {
-			const before = defaultFolder(p.kind)?.path ?? '';
-			folders = d;
-			if (pending === p && folder === before) folder = defaultFolder(p.kind)?.path ?? '';
-		});
+		get<S['DestinationOut'][]>('/destinations').then((d) => (folders = d));
 	}
 
 	function close() {
