@@ -203,3 +203,25 @@ test("a row's ‹ › with the focus: ← → scroll its row, the banner stays",
 	await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).toBeLessThan(there);
 	await expect(banner(page)).toHaveText('Banner One');
 });
+
+test('a poster opened with Enter keeps its highlight once Esc closes the dialog; the keys go on from it', async ({ page }) => {
+	await page.goto('/add');
+	await focusPoster(page, 'Alpha 2');
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('dialog')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('dialog')).toBeHidden();
+	await expect.poll(() => focusedName(page)).toBe('Alpha 2');
+	expect(await page.evaluate(() => document.activeElement?.matches(':focus-visible'))).toBe(true);
+	await page.keyboard.press('ArrowRight');
+	expect(await focusedName(page)).toBe('Alpha 3');
+});
+
+test('a poster opened with a click: no highlight left once the dialog closes', async ({ page }) => {
+	await page.goto('/add');
+	await page.locator('.track .card[aria-label="Alpha 2"]').click();
+	await expect(page.getByRole('dialog')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('dialog')).toBeHidden();
+	expect(await page.evaluate(() => document.activeElement?.matches('.card:focus-visible') ?? false)).toBe(false);
+});

@@ -625,7 +625,12 @@
 			.catch(() => {});
 	});
 
+	// what opened the dialog with the keyboard's focus (a poster moved to with the keys): it
+	// has the focus again once the dialog closes, so the keys go on from there
+	let opener: HTMLElement | null = null;
 	function ask(p: NonNullable<typeof pending>) {
+		const was = document.activeElement;
+		if (!pending) opener = was instanceof HTMLElement && was !== document.body && was.matches(':focus-visible') ? was : null;
 		error = null;
 		// each time: the Download rules' defaults for its type, unless you change them here
 		const r = rules?.[p.kind];
@@ -667,8 +672,14 @@
 		pending = null;
 		mh.closed(); // (its Back entry off)
 		embedded?.onclose();
+		const back = opener;
+		opener = null;
 		setTimeout(() => {
 			const el = document.activeElement;
+			if (back?.isConnected && (!el || el === document.body)) {
+				back.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+				return;
+			}
 			if (el instanceof HTMLElement && el.classList.contains('pick')) el.blur();
 		}, 0);
 	}
