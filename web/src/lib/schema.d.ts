@@ -2214,6 +2214,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/media-servers/recently-watched": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recently Watched
+         * @description Movies or shows watched lately on the media servers, by anyone, the latest first.
+         */
+        get: operations["recently_watched_api_v1_media_servers_recently_watched_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media-servers/watched": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Media Watched
+         * @description Whether a movie or show was watched on the media servers (Plex, Jellyfin, Emby), by
+         *     anyone, and when: a show's episodes too. Nothing is changed.
+         */
+        get: operations["media_watched_api_v1_media_servers_watched_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media-servers/{server_id}": {
         parameters: {
             query?: never;
@@ -11766,6 +11807,21 @@ export interface components {
                 [key: string]: components["schemas"]["Mark"];
             };
         };
+        /** RecentlyWatchedOut */
+        RecentlyWatchedOut: {
+            /** Imdb Id */
+            imdb_id?: string | null;
+            /** Name */
+            name: string;
+            /** Tmdb Id */
+            tmdb_id?: number | null;
+            /**
+             * When
+             * Format: date-time
+             * @description Last watched (a show: its latest episode)
+             */
+            when: string;
+        };
         /** RecordHit */
         RecordHit: {
             /** Artist */
@@ -15249,6 +15305,21 @@ export interface components {
              * @description An extra version's item (none: the main version's)
              */
             version_id?: string | null;
+        };
+        /** WatchedOut */
+        WatchedOut: {
+            /**
+             * Episodes
+             * @description A show's episodes watched: "season:episode" -> when
+             */
+            episodes?: {
+                [key: string]: string;
+            };
+            /**
+             * Watched At
+             * @description When anyone last watched it on a media server; null: never, or none can say
+             */
+            watched_at: string | null;
         };
         /** WatchingOut */
         WatchingOut: {
@@ -20989,6 +21060,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MediaLinkOut"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recently_watched_api_v1_media_servers_recently_watched_get: {
+        parameters: {
+            query?: {
+                kind?: "movie" | "series";
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecentlyWatchedOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    media_watched_api_v1_media_servers_watched_get: {
+        parameters: {
+            query: {
+                kind: "movie" | "series";
+                name: string;
+                year?: number | null;
+                tmdb_id?: number | null;
+                imdb_id?: string | null;
+                tvdb_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchedOut"];
                 };
             };
             /** @description Validation Error */

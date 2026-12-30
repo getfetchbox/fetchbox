@@ -50,11 +50,16 @@ async def test_the_tools_and_what_they_say(server: Running, c: httpx.AsyncClient
             "requests", "quality_profiles", "recommend", "trending", "browse", "my_requests",
             "request", "add_movie_or_show", "add_artist", "add_album_or_song", "search_for_title",
             "pause_download", "resume_download", "approve_request", "decline_request",
+            "details", "person", "episodes", "get_season", "get_episode", "whats_new",
+            "allow_bigger_files", "set_quality", "add_version", "keep_forever", "leaving_soon",
+            "find_releases", "grab_release", "other_kinds", "search_other", "add_other",
+            "watched", "recently_watched",
         }  # fmt: skip
         # what only looks says so; nothing removes or deletes
         does = {"add_movie_or_show", "add_artist", "add_album_or_song", "search_for_title",
                 "pause_download", "resume_download", "approve_request", "decline_request",
-                "request"}  # fmt: skip
+                "request", "get_season", "get_episode", "allow_bigger_files", "set_quality",
+                "add_version", "keep_forever", "grab_release", "add_other"}  # fmt: skip
         for name, t in tools.items():
             looks = name not in does
             assert t.annotations is not None and t.annotations.read_only_hint is looks, name
@@ -123,7 +128,7 @@ async def test_a_read_only_key_can_look_but_not_add(
         assert not err and found["movies"]
         err, said = await _call(a, "add_movie_or_show", kind="movie", tmdb_id=DUNE)
         assert err and "isn't allowed" in said and "media:write" in said
-        assert "Settings > Apps > API keys" in said
+        assert "Settings > Apps & API keys" in said
         err, said = await _call(a, "pause_download", download_id="x")
         assert err and "downloads:write" in said
     assert (await c.get("/titles")).json()["items"] == []  # nothing was added

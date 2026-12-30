@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Header, Request, Response
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from pydantic import BaseModel, Field, computed_field
 
 from fetchbox.core.concurrency import etag
@@ -142,6 +142,63 @@ async def media_link(
         seasons={str(n): u for n, u in found.seasons.items()},
         episodes=found.episodes,
     )
+
+
+class WatchedOut(BaseModel):
+    watched_at: datetime | None = Field(
+        description="When anyone last watched it on a media server; null: never, or none can say"
+    )
+    episodes: dict[str, datetime] = Field(
+        default_factory=dict, description='A show\'s episodes watched: "season:episode" -> when'
+    )
+
+
+@router.get("/watched", response_model=WatchedOut, dependencies=_read)
+async def media_watched(
+    request: Request,
+    kind: Literal["movie", "series"],
+    name: str,
+    year: int | None = None,
+    tmdb_id: int | None = None,
+    imdb_id: str | None = None,
+    tvdb_id: int | None = None,
+) -> WatchedOut:
+    """Whether a movie or show was watched on the media servers (Plex, Jellyfin, Emby), by
+    anyone, and when: a show's episodes too. Nothing is changed."""
+    guids = [g for g in (
+        tmdb_id and f"tmdb://{tmdb_id}", imdb_id and f"imdb://{imdb_id}",
+        tvdb_id and f"tvdb://{tvdb_id}") if g]  # fmt: skip
+    svc = _svc(request)
+    when = await svc.last_watched(kind, guids, name, year)
+    eps = await svc.watched_episodes(guids, name, year) if kind == "series" else {}
+    return WatchedOut(watched_at=when, episodes=eps)
+
+
+class RecentlyWatchedOut(BaseModel):
+    name: str
+    tmdb_id: int | None = None
+    imdb_id: str | None = None
+    when: datetime = Field(description="Last watched (a show: its latest episode)")
+
+
+@router.get("/recently-watched", response_model=list[RecentlyWatchedOut], dependencies=_read)
+async def recently_watched(
+    request: Request,
+    kind: Literal["movie", "series"] = "movie",
+    limit: int = Query(20, ge=1, le=100),
+) -> list[RecentlyWatchedOut]:
+    """Movies or shows watched lately on the media servers, by anyone, the latest first."""
+    got = await _svc(request).recently_watched(kind, limit=limit)
+    out: list[RecentlyWatchedOut] = []
+    for w in got:
+        tmdb = next(
+            (int(g[7:]) for g in w.guids if g.startswith("tmdb://") and g[7:].isdigit()), None
+        )
+        imdb = next((g[7:] for g in w.guids if g.startswith("imdb://")), None)
+        if any(o.name == w.name and o.tmdb_id == tmdb for o in out):
+            continue
+        out.append(RecentlyWatchedOut(name=w.name, tmdb_id=tmdb, imdb_id=imdb, when=w.when))
+    return out[:limit]
 
 
 class HaveOut(BaseModel):
