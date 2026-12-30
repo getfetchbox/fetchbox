@@ -141,3 +141,25 @@ test('Space on a poster opens it, as Enter does (not the page scrolling away)', 
 	await page.keyboard.press(' ');
 	await expect(page).toHaveURL(/\/title\/t3$/);
 });
+
+test('nothing focused, the mouse resting on a poster: an arrow key starts from that poster', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	const old = TITLES.map((t) => ({ ...t, added_at: '2025-01-01T00:00:00Z' }));
+	await serve(page, { titles: { items: old, next_cursor: null }, requests: [], 'keep/leaving': [], calendar: [] });
+	await page.goto('/');
+	const grid = page.locator('[data-poster-grid]');
+	const order = await grid.evaluate((g) => [...g.querySelectorAll('a.card-poster')].map((a) => a.getAttribute('href')));
+	const href = () => page.evaluate(() => document.activeElement?.getAttribute('href') ?? document.activeElement?.tagName);
+	expect(await href()).toBe('BODY');
+	await grid.locator(`a[href="${order[2]}"]`).hover();
+	await page.keyboard.press('ArrowRight');
+	expect(await href()).toBe(order[2]); // (it, first)
+	await page.keyboard.press('ArrowRight');
+	expect(await href()).toBe(order[3]); // (then on from there)
+	// the mouse elsewhere (not on a poster): the key does what it always did
+	await page.keyboard.press('Escape');
+	await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+	await page.mouse.move(5, 300);
+	await page.keyboard.press('ArrowRight');
+	expect(await href()).toBe('BODY');
+});

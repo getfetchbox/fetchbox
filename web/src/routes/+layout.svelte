@@ -20,7 +20,7 @@
 	import { loadTitleNames } from '#lib/i18n/titles.svelte.ts';
 	import { bannerText, isStale, watchServer } from '#lib/serverWatch.svelte.ts';
 	import { untrack } from 'svelte';
-	import { rowKey } from '#lib/keys.svelte.ts';
+	import { pointerGone, rowKey, trackPointer } from '#lib/keys.svelte.ts';
 	// signed out (sign-in, an invite): this browser's last language; signed in, the account's
 	i18n.fromBrowser();
 	// text cut short anywhere shows in full on hover
@@ -244,7 +244,8 @@
 </script>
 
 <!-- ← → (A D) along any row that scrolls sideways (keys.svelte.ts) -->
-<svelte:window onkeydown={rowKey} />
+<svelte:window onkeydown={rowKey} onpointermove={trackPointer} onblur={pointerGone} />
+<svelte:document onpointerleave={pointerGone} />
 
 {#if session.me && !open.includes(page.url.pathname)}
 	<header>

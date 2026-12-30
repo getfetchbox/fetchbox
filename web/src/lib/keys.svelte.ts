@@ -40,9 +40,37 @@ function sideways(n: Element): boolean {
 }
 const smooth = (): ScrollBehavior => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 
+// Where the mouse rests (a mouse, not a finger): with nothing focused, an arrow key starts
+// from the poster under it, which takes the focus (the next key moves on from there).
+let mouse: { x: number; y: number } | null = null;
+export function trackPointer(e: PointerEvent): void {
+	mouse = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null;
+}
+export function pointerGone(): void {
+	mouse = null;
+}
+function startUnderMouse(e: KeyboardEvent): void {
+	if (!mouse || !direction(e)) return;
+	const under = document.elementFromPoint(mouse.x, mouse.y);
+	if (!under || under.closest('dialog')) return;
+	let item: Element | null = null;
+	for (let n: Element | null = under; n && n !== document.body; n = n.parentElement) {
+		const box = n.parentElement;
+		if (box && (box.hasAttribute('data-poster-grid') || sideways(box))) {
+			item = n;
+			break;
+		}
+	}
+	const to = item ? reachable(item) : null;
+	if (!to) return;
+	e.preventDefault();
+	to.focus({ preventScroll: true });
+}
+
 export function rowKey(e: KeyboardEvent): void {
 	const el = e.target as HTMLElement | null;
-	if (!el?.closest || el === document.body) return;
+	if (!el || el === document.body || el === document.documentElement) return startUnderMouse(e);
+	if (!el.closest) return;
 	// Space on a poster that's a link (the Library's): opens it, as Enter does (not the page
 	// scrolling away from it). Posters that are buttons already take Space themselves.
 	if (e.key === ' ' && !(e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented) && el.matches('a[href]')) {
