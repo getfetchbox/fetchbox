@@ -673,18 +673,19 @@
 	// shows as highlighted (after a key, the browser shows focus): let it go
 	function closed() {
 		pending = null;
-		mh.closed(); // (its Back entry off)
+		const settled = mh.closed(); // (its Back entry off)
 		embedded?.onclose();
 		const back = opener;
 		opener = null;
-		setTimeout(() => {
+		// (once the history step's done: the router can move the focus while it goes)
+		void settled.then(() => {
 			const el = document.activeElement;
 			if (back?.keys && back.el.isConnected && (!el || el === document.body)) {
 				back.el.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
 				return;
 			}
 			if (el instanceof HTMLElement && (el.classList.contains('pick') || (back && !back.keys && el === back.el))) el.blur();
-		}, 0);
+		});
 	}
 
 	async function confirmAdd(e: SubmitEvent) {
