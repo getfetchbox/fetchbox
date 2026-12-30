@@ -1,7 +1,7 @@
 {
   "name": "fetchbox-web",
   "private": true,
-  "version": "0.21.91",
+  "version": "0.21.92",
   "type": "module",
   "license": "MIT",
   "scripts": {
