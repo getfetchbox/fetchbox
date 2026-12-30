@@ -370,7 +370,7 @@
 		{#if shown.length === 0}
 			<p class="empty">{tx.no_titles_match}</p>
 		{:else}
-			<div class="grid size-{size}">
+			<div data-poster-grid class="grid size-{size}">
 				{#each shown as t (t.id)}
 					{#if selecting}
 						<div class="cell" class:on={picked.has(t.id)}>

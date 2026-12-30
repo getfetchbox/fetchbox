@@ -288,6 +288,7 @@ test('Change background: under Change picture; its wide pictures to choose from,
 	});
 	await page.goto('/title/t-band');
 	await page.locator('summary[aria-label="More actions"]').first().click();
+	await expect(page.getByRole('menuitem').first()).toBeVisible(); // (open before it's read)
 	const items = await page.getByRole('menuitem').allTextContents();
 	expect(items.indexOf('Change background')).toBe(items.indexOf('Change picture') + 1);
 	await page.getByRole('menuitem', { name: 'Change background' }).click();
