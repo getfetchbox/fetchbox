@@ -13791,6 +13791,45 @@
     "title": "ReleaseOut",
     "type": "object"
    },
+   "RemoveIn": {
+    "properties": {
+     "delete_files": {
+      "default": false,
+      "description": "Their files too (each to its library folder's recycle folder); a file another title shares stays",
+      "title": "Delete Files",
+      "type": "boolean"
+     },
+     "ids": {
+      "description": "The titles' ids",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 5000,
+      "minItems": 1,
+      "title": "Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "ids"
+    ],
+    "title": "RemoveIn",
+    "type": "object"
+   },
+   "RemoveQueuedOut": {
+    "properties": {
+     "job_id": {
+      "description": "The job removing them (GET /jobs/{id}: progress, and its result: removed, and those that couldn't be, with why)",
+      "title": "Job Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "job_id"
+    ],
+    "title": "RemoveQueuedOut",
+    "type": "object"
+   },
    "RenameFailureOut": {
     "properties": {
      "current": {
@@ -41022,6 +41061,71 @@
      }
     ],
     "summary": "Titles Local",
+    "tags": [
+     "media"
+    ]
+   }
+  },
+  "/api/v1/titles/remove": {
+   "post": {
+    "description": "Remove several titles at once (the Library's Select), in the background. Every id\nmust be a title (404 otherwise, nothing queued).",
+    "operationId": "remove_titles_api_v1_titles_remove_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RemoveIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RemoveQueuedOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Remove Titles",
     "tags": [
      "media"
     ]

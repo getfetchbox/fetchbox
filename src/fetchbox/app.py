@@ -342,6 +342,11 @@ def create_app(
             )
 
         library.music_naming = music_naming
+        from fetchbox.modules.media.removing import Removes
+
+        removes = Removes(jobs, media, library)  # removing titles (several: a job)
+        removes.register()
+        app.state.removes = removes
         library.subtitles = lambda: config.current.subtitles
         storage.register_jobs(jobs, state.scheduler, lambda: config.current.storage.recycle_days)
         backups_router.register(jobs, state.scheduler, backups)

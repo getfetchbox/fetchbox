@@ -940,16 +940,41 @@ async def delete_title(
 ) -> Response:
     """Remove the title and its wanted items. Files on disk are kept, unless
     ``delete_files``. A file that can't be deleted: 409, and the title stays."""
-    svc = _svc(request)
-    if delete_files:
-        await svc.check_title(title_id, if_match)
-        library = request.app.state.library
-        for f, items in await library.files(title_id):
-            if await svc.only_its_items(title_id, items):
-                await library.delete_file(f.id, delete_from_disk=True, actor=p.actor(),
-                                          named_subtitles=True)  # fmt: skip
-    await svc.delete_title(title_id, if_match=if_match, actor=p.actor())
+    await request.app.state.removes.remove(
+        title_id, delete_files=delete_files, actor=p.actor(), if_match=if_match
+    )
     return Response(status_code=204)
+
+
+class RemoveIn(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=5000, description="The titles' ids")
+    delete_files: bool = Field(
+        False,
+        description="Their files too (each to its library folder's recycle folder); "
+        "a file another title shares stays",
+    )
+
+
+class RemoveQueuedOut(BaseModel):
+    job_id: str = Field(description="The job removing them (GET /jobs/{id}: progress, and "
+                        "its result: removed, and those that couldn't be, with why)")  # fmt: skip
+
+
+@router.post(
+    "/titles/remove", status_code=202, response_model=RemoveQueuedOut, dependencies=_write,
+    responses=pr(404, 422),
+)  # fmt: skip
+async def remove_titles(body: RemoveIn, request: Request, p: CurrentPrincipal) -> RemoveQueuedOut:
+    """Remove several titles at once (the Library's Select), in the background. Every id
+    must be a title (404 otherwise, nothing queued)."""
+    svc = _svc(request)
+    ids = list(dict.fromkeys(body.ids))
+    for title_id in ids:
+        await svc.get_title(title_id)  # (404 now, not halfway)
+    job_id = await request.app.state.removes.queue(
+        ids, delete_files=body.delete_files, actor=p.actor()
+    )
+    return RemoveQueuedOut(job_id=job_id)
 
 
 # ---- wanted -------------------------------------------------------------------------------
