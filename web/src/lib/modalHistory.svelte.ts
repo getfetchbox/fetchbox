@@ -34,11 +34,17 @@ export function modalHistory(key: string) {
 			window.addEventListener('popstate', on);
 			return () => window.removeEventListener('popstate', on);
 		},
-		/** It closed (×, Cancel, Esc, added): its entry off, unless Back already took it. */
-		closed() {
-			if (!inEntry) return;
+		/** It closed (×, Cancel, Esc, added): its entry off, unless Back already took it.
+		 * Resolves once that's done (the router settled: the focus is safe to hand back). */
+		closed(): Promise<void> {
+			if (!inEntry) return Promise.resolve();
 			inEntry = false;
-			history.back();
+			return new Promise<void>((done) => {
+				const settle = () => setTimeout(done, 0);
+				window.addEventListener('popstate', settle, { once: true });
+				setTimeout(done, 500); // (no popstate at all: not waited on forever)
+				history.back();
+			});
 		},
 		/** Somewhere else from it (a title's page): its entry off first, then that page, so
 		 * Back from there comes back here, not to the window. (Not by replacing the entry:

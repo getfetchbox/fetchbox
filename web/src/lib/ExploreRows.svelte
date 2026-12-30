@@ -853,6 +853,9 @@
 			previewing = track;
 			track?.setAttribute('data-previewing', ''); // (its ‹ › stay shown under the card)
 			anchor = el;
+			// (the keys start from this poster while the mouse rests on its card: keys.svelte.ts)
+			document.querySelector('[data-preview-anchor]')?.removeAttribute('data-preview-anchor');
+			el.closest('.card, .tile')?.setAttribute('data-preview-anchor', '');
 			const at = place(el);
 			if (!at) return;
 			const { left, width } = at;
@@ -919,6 +922,7 @@
 		clearTimeout(restTimer);
 		preview = null;
 		anchor = null;
+		document.querySelector('[data-preview-anchor]')?.removeAttribute('data-preview-anchor');
 		previewing?.removeAttribute('data-previewing');
 		previewing = null;
 	}
@@ -1378,7 +1382,7 @@
 {#if preview}
 	{@const i = preview.item}
 	{@const w = wide(i)}
-	<div class="preview" class:square={data?.square} style:left="{preview.left}px" style:top="{preview.top}px" style:width="{preview.width}px" role="dialog" aria-label={name(i)} tabindex="-1" onpointerleave={leave}>
+	<div class="preview" data-poster-overlay class:square={data?.square} style:left="{preview.left}px" style:top="{preview.top}px" style:width="{preview.width}px" role="dialog" aria-label={name(i)} tabindex="-1" onpointerleave={leave}>
 		<div class="screen">
 			{#if w}<img use:loads src={w} alt="" crossorigin={w.startsWith('https://i.ytimg.com/') ? 'anonymous' : undefined} onload={trim} onerror={smaller} />
 			{:else if poster(i)}<img use:loads class="blurred" src={poster(i)} alt="" /><img use:loads class="mini" src={poster(i)} alt="" />{/if}
