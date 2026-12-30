@@ -121,7 +121,10 @@ test("the admin's title page: Save a copy lists its files and downloads the one 
 	await serve(page, titlePage([FILE]));
 	const asked = await saving(page);
 	await page.goto('/title/t1');
-	await page.getByRole('button', { name: 'Save a copy' }).click();
+	await page.locator('summary[aria-label="More actions"]').first().click();
+	const items = await page.getByRole('menuitem').allTextContents();
+	expect(items.indexOf('Save a copy')).toBe(items.indexOf('Change poster') - 1); // (in the menu, above Change poster)
+	await page.getByRole('menuitem', { name: 'Save a copy' }).click();
 	const dialog = page.getByRole('dialog', { name: 'Save Dune' });
 	await expect(dialog).toContainText('2160p');
 	const download = page.waitForEvent('download');
@@ -135,5 +138,6 @@ test('nothing downloaded yet: no Save a copy', async ({ page }) => {
 	await page.goto('/title/t1');
 	await expect(page.getByRole('heading', { name: /Dune/ })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Search missing' })).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Save a copy' })).toHaveCount(0);
+	await page.locator('summary[aria-label="More actions"]').first().click();
+	await expect(page.getByRole('menuitem', { name: 'Save a copy' })).toHaveCount(0);
 });
