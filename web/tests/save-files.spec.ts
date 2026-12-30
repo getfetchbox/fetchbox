@@ -122,7 +122,6 @@ test("the admin's title page: Save a copy lists its files and downloads the one 
 	const asked = await saving(page);
 	await page.goto('/title/t1');
 	await page.locator('summary[aria-label="More actions"]').first().click();
-	const items = await page.getByRole('menuitem').allTextContents();
 	await page.getByRole('menuitem', { name: 'Save a copy' }).click();
 	const dialog = page.getByRole('dialog', { name: 'Save Dune' });
 	await expect(dialog).toContainText('2160p');
