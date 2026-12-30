@@ -450,6 +450,7 @@ async def diagnostics(request: Request, state: State) -> Response:
 
     import fetchbox
     from fetchbox import migrations
+    from fetchbox.modules.system import osinfo
 
     app = request.app
     report = await service.health_report(state)
@@ -463,6 +464,12 @@ async def diagnostics(request: Request, state: State) -> Response:
         "fetchbox": fetchbox.__version__,
         "python": sys.version.split()[0],
         "platform": platform.platform(),
+        "os": (o := osinfo.os_info()).label,
+        "arch": o.arch,
+        "kernel": o.kernel,
+        "install": o.install,
+        "cpus": osinfo.cpus(),
+        "memory_total": osinfo.memory()[0],
         "frozen": bool(getattr(sys, "frozen", False)),
         "libtorrent": lt_version,
         "sqlite": sqlite3.sqlite_version,

@@ -22,6 +22,14 @@ class HostInfo(BaseModel):
     )
     data_dir: str
     downloads_root: str
+    os_label: str = Field("", description='The system in words: "Ubuntu 24.04.1 LTS", "macOS '
+                          '15.2", "Windows 11 24H2" (in Docker: the image\'s)')  # fmt: skip
+    arch: str = Field("", description='"x86-64", "ARM64", "Apple silicon"')
+    kernel: str | None = Field(None, description="Linux's (in Docker the host's) or macOS's")
+    install: str = Field("", description="desktop, docker, package or source")
+    cpus: int | None = None
+    memory_total: int | None = Field(None, description="Bytes")
+    memory_available: int | None = Field(None, description="Bytes")
 
 
 class StatusInfo(BaseModel):

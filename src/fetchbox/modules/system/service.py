@@ -41,12 +41,23 @@ def host_info(data_dir: Path, downloads_root: Path) -> HostInfo:
     distro = os.environ.get("WSL_DISTRO_NAME") if system == "Linux" else None
     if system == "Linux" and distro is None and "microsoft" in platform.release().lower():
         distro = "WSL"
+    from fetchbox.modules.system.osinfo import cpus, memory, os_info
+
+    info = os_info()
+    total, available = memory()
     return HostInfo(
         name=socket.gethostname(),
         os={"Darwin": "macOS"}.get(system, system),
         wsl_distro=distro,
         data_dir=str(data_dir.resolve()),
         downloads_root=str(downloads_root.expanduser().resolve()),
+        os_label=info.label,
+        arch=info.arch,
+        kernel=info.kernel,
+        install=info.install,
+        cpus=cpus(),
+        memory_total=total,
+        memory_available=available,
     )
 
 

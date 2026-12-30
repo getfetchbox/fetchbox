@@ -8752,10 +8752,39 @@ export interface components {
          * @description Where Fetchbox runs: every path it shows is on this machine.
          */
         HostInfo: {
+            /**
+             * Arch
+             * @description "x86-64", "ARM64", "Apple silicon"
+             * @default
+             */
+            arch: string;
+            /** Cpus */
+            cpus?: number | null;
             /** Data Dir */
             data_dir: string;
             /** Downloads Root */
             downloads_root: string;
+            /**
+             * Install
+             * @description desktop, docker, package or source
+             * @default
+             */
+            install: string;
+            /**
+             * Kernel
+             * @description Linux's (in Docker the host's) or macOS's
+             */
+            kernel?: string | null;
+            /**
+             * Memory Available
+             * @description Bytes
+             */
+            memory_available?: number | null;
+            /**
+             * Memory Total
+             * @description Bytes
+             */
+            memory_total?: number | null;
             /**
              * Name
              * @description Host name
@@ -8766,6 +8795,12 @@ export interface components {
              * @description e.g. Linux, Windows, macOS
              */
             os: string;
+            /**
+             * Os Label
+             * @description The system in words: "Ubuntu 24.04.1 LTS", "macOS 15.2", "Windows 11 24H2" (in Docker: the image's)
+             * @default
+             */
+            os_label: string;
             /**
              * Wsl Distro
              * @description Set when running in WSL: paths are inside that distro
