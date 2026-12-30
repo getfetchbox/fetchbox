@@ -66,9 +66,19 @@ What it does:
   week, with anime as its own list for TV. A tap opens the usual Add dialog (an episode's
   card can add just that episode); anything you have already says so, and *Not this?*
   sets a card to the right title.
-- **Browse with the keyboard:** on the Add page, ← → (or A D) turn the banner. Tab into
-  the rows, then the arrows (or W A S D) move between posters and rows, each poster's preview
-  opening after a moment; Enter opens it, Esc leaves.
+- **Browse with the keyboard:** the arrows (or W A S D) move from poster to poster
+  everywhere: along any row that scrolls sideways, across the Library's and other poster
+  grids, and between Explore's rows (each poster's preview opening after a moment). With
+  nothing picked yet, the first key starts from the poster under the mouse. Enter or Space
+  opens a poster, Esc closes it again and leaves you on the same poster. On the Add page,
+  ← → (or A D) also turn the banner.
+- **Tidy the library in one go:** **Select** on the Library page ticks titles (click,
+  or Space and Enter), and **Remove** takes them all out at once, their files too if you
+  say so; Esc or **Cancel** leaves without changing anything.
+- **Each title's page, your way:** its **⋯** menu has what fits it, in groups: open it in
+  Plex (or Jellyfin, Emby); file info, file sizes and **Save a copy** of its files; refresh
+  its info, **Change poster** and **Change background** (any of the title's wide pictures,
+  shown dimmed behind its page); and Remove.
 - **Search the indexers by any text:** when Add finds nothing, search your indexers
   instead. A release Fetchbox can't tie to a title can still be downloaded as it is, to an
   Other folder, outside your library.
@@ -110,7 +120,9 @@ What it does:
 - **Around it:** the Queue and Activity show what's happening (Activity leaves out
   Fetchbox's own housekeeping, such as starting up and health changes, unless you ask for
   it), and notifications go to email, Discord, a webhook, or (the desktop app) pop up on
-  your computer, telling of new versions to start with.
+  your computer, telling of new versions to start with. Settings → System shows what it
+  runs on (the OS and its version, the processor, memory, how Fetchbox was installed), and
+  the diagnostics you copy for a bug report carry the same.
 - **Plugins** add subtitles, comics, or a kind of media or service of your own; see
   [Plugins](#plugins).
 

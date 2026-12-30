@@ -677,11 +677,21 @@
 		embedded?.onclose();
 		const back = opener;
 		opener = null;
+		// (a key pressed meanwhile moves on from the poster: that's where the focus goes back to)
+		let last = back?.el ?? null;
+		const seen = (e: FocusEvent) => {
+			if (e.target instanceof HTMLElement && e.target !== document.body) last = e.target;
+		};
+		document.addEventListener('focusin', seen);
 		// (once the history step's done: the router can move the focus while it goes)
 		void settled.then(() => {
+			document.removeEventListener('focusin', seen);
 			const el = document.activeElement;
-			if (back?.keys && back.el.isConnected && (!el || el === document.body)) {
-				back.el.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+			// (handed back by the browser without the keyboard's mark: given again, with it)
+			const lost = !el || el === document.body || (el === last && !el.matches(':focus-visible'));
+			if (back?.keys && last?.isConnected && lost) {
+				if (el === last) last.blur();
+				last.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
 				return;
 			}
 			if (el instanceof HTMLElement && (el.classList.contains('pick') || (back && !back.keys && el === back.el))) el.blur();

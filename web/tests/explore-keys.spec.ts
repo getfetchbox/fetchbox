@@ -215,6 +215,10 @@ test('a poster opened with Enter keeps its highlight once Esc closes the dialog;
 	expect(await page.evaluate(() => document.activeElement?.matches(':focus-visible'))).toBe(true);
 	await page.keyboard.press('ArrowRight');
 	expect(await focusedName(page)).toBe('Alpha 3');
+	// and stays there once the dialog's history step is done (never handed back to Alpha 2)
+	await page.waitForTimeout(700);
+	expect(await focusedName(page)).toBe('Alpha 3');
+	expect(await page.evaluate(() => document.activeElement?.matches(':focus-visible'))).toBe(true);
 });
 
 test('a poster opened with a click: no highlight left once the dialog closes', async ({ page }) => {
