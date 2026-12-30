@@ -132,3 +132,49 @@ test("Add's search results: the same, card to card", async ({ page }) => {
 	await page.keyboard.press('w');
 	expect(await label()).toBe(first);
 });
+
+test('Space on a poster opens it, as Enter does (not the page scrolling away)', async ({ page }) => {
+	const old = TITLES.map((t) => ({ ...t, added_at: '2025-01-01T00:00:00Z' }));
+	await serve(page, { titles: { items: old, next_cursor: null }, requests: [], 'keep/leaving': [], calendar: [] });
+	await page.goto('/');
+	await page.locator('[data-poster-grid] a[href="/title/t3"]').focus();
+	await page.keyboard.press(' ');
+	await expect(page).toHaveURL(/\/title\/t3$/);
+});
+
+test('nothing focused, the mouse resting on a poster: an arrow key starts from that poster', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	const old = TITLES.map((t) => ({ ...t, added_at: '2025-01-01T00:00:00Z' }));
+	await serve(page, { titles: { items: old, next_cursor: null }, requests: [], 'keep/leaving': [], calendar: [] });
+	await page.goto('/');
+	const grid = page.locator('[data-poster-grid]');
+	const order = await grid.evaluate((g) => [...g.querySelectorAll('a.card-poster')].map((a) => a.getAttribute('href')));
+	const href = () => page.evaluate(() => document.activeElement?.getAttribute('href') ?? document.activeElement?.tagName);
+	expect(await href()).toBe('BODY');
+	await grid.locator(`a[href="${order[2]}"]`).hover();
+	await page.keyboard.press('ArrowRight');
+	expect(await href()).toBe(order[2]); // (it, first)
+	await page.keyboard.press('ArrowRight');
+	expect(await href()).toBe(order[3]); // (then on from there)
+	// the mouse elsewhere (not on a poster): the key does what it always did
+	await page.keyboard.press('Escape');
+	await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+	await page.mouse.move(5, 300);
+	await page.keyboard.press('ArrowRight');
+	expect(await href()).toBe('BODY');
+});
+
+test('started from the poster under the mouse, Enter opens it; Enter on a poster only hovered does nothing', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	const old = TITLES.map((t) => ({ ...t, added_at: '2025-01-01T00:00:00Z' }));
+	await serve(page, { titles: { items: old, next_cursor: null }, requests: [], 'keep/leaving': [], calendar: [] });
+	await page.goto('/');
+	const grid = page.locator('[data-poster-grid]');
+	const order = await grid.evaluate((g) => [...g.querySelectorAll('a.card-poster')].map((a) => a.getAttribute('href')));
+	await grid.locator(`a[href="${order[1]}"]`).hover();
+	await page.keyboard.press('Enter'); // (only hovered: nothing)
+	await expect(page).toHaveURL(/\/$/);
+	await page.keyboard.press('ArrowRight'); // (started: it has the focus)
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(new RegExp(`${order[1]}$`));
+});

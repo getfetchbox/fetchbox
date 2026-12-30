@@ -216,6 +216,13 @@
 		else next.add(id);
 		picked = next;
 	}
+	// Esc while selecting: Cancel (not while a dialog's open, nor typing)
+	function selectKey(e: KeyboardEvent) {
+		if (!selecting || e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return;
+		if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select')) return;
+		e.preventDefault();
+		stopSelecting();
+	}
 	function stopSelecting() {
 		selecting = false;
 		picked = new Set();
@@ -269,6 +276,8 @@
 	const KIND: Record<string, string> = $derived({ movie: tx.kind_label_movie, series: tx.tab_tv, music: tx.tab_music, ...Object.fromEntries(pluginKinds.map((k) => [k.id, k.name])) });
 	const sub = (t: Title) => [KIND[t.kind] ?? t.kind, t.year].filter(Boolean).join(' · ');
 </script>
+
+<svelte:window onkeydown={selectKey} />
 
 <main>
 	<div class="spread">
@@ -374,7 +383,8 @@
 				{#each shown as t (t.id)}
 					{#if selecting}
 						<div class="cell" class:on={picked.has(t.id)}>
-							<PosterCard title={t} note={goneNote(t)} progress={progress.get(t.id) ?? null} caption={progress.has(t.id) ? '' : askedLine(t)} subtitle={sub(t)} />
+							<!-- (its link out of reach while selecting: keys and clicks land on the tick) -->
+							<div class="under" inert><PosterCard title={t} note={goneNote(t)} progress={progress.get(t.id) ?? null} caption={progress.has(t.id) ? '' : askedLine(t)} subtitle={sub(t)} /></div>
 							<button type="button" class="pick" aria-pressed={picked.has(t.id)} aria-label={tx.select(t.name)} onclick={() => toggle(t.id)}><span class="tick" aria-hidden="true"></span></button>
 						</div>
 					{:else}<PosterCard title={t} note={goneNote(t)} progress={progress.get(t.id) ?? null} caption={progress.has(t.id) ? '' : askedLine(t)} subtitle={sub(t)} />{/if}
@@ -400,6 +410,9 @@
 	.cell {
 		position: relative;
 		min-width: 0;
+	}
+	.cell .under {
+		display: contents;
 	}
 	.pick {
 		position: absolute;

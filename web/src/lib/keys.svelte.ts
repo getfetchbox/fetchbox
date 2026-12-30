@@ -27,6 +27,12 @@ export function direction(e: KeyboardEvent): Direction | null {
 // Rows inside [data-own-keys] (Explore's: its card follows, ↑ ↓ too) move by their own.
 const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const CLEAR = 56; // px kept free at a row's ends
+// the first thing in `c` that can take the focus (not inside something inert: a poster's
+// link while the Library's Select ticks it)
+function reachable(c: Element): HTMLElement | null {
+	if (c.matches(FOCUSABLE) && !c.closest('[inert]')) return c as HTMLElement;
+	return [...c.querySelectorAll<HTMLElement>(FOCUSABLE)].find((x) => !x.closest('[inert]')) ?? null;
+}
 
 function sideways(n: Element): boolean {
 	const x = getComputedStyle(n).overflowX;
@@ -34,11 +40,50 @@ function sideways(n: Element): boolean {
 }
 const smooth = (): ScrollBehavior => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 
+// Where the mouse rests (a mouse, not a finger): with nothing focused, an arrow key starts
+// from the poster under it, which takes the focus (the next key moves on from there).
+let mouse: { x: number; y: number } | null = null;
+export function trackPointer(e: PointerEvent): void {
+	mouse = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null;
+}
+export function pointerGone(): void {
+	mouse = null;
+}
+function startUnderMouse(e: KeyboardEvent): void {
+	if (!mouse || !direction(e)) return;
+	const under = document.elementFromPoint(mouse.x, mouse.y);
+	if (!under || under.closest('dialog')) return;
+	let item: Element | null = null;
+	for (let n: Element | null = under; n && n !== document.body; n = n.parentElement) {
+		const box = n.parentElement;
+		if (box && (box.hasAttribute('data-poster-grid') || sideways(box))) {
+			item = n;
+			break;
+		}
+	}
+	const to = item ? reachable(item) : null;
+	if (!to) return;
+	e.preventDefault();
+	to.focus({ preventScroll: true });
+}
+
 export function rowKey(e: KeyboardEvent): void {
+	const el = e.target as HTMLElement | null;
+	if (!el || el === document.body || el === document.documentElement) return startUnderMouse(e);
+	if (!el.closest) return;
+	// Space on a poster that's a link (the Library's): opens it, as Enter does (not the page
+	// scrolling away from it). Posters that are buttons already take Space themselves.
+	if (e.key === ' ' && !(e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented) && el.matches('a[href]')) {
+		let n: HTMLElement | null = el.parentElement;
+		while (n && n !== document.body && !n.hasAttribute('data-poster-grid') && !sideways(n)) n = n.parentElement;
+		if (n && n !== document.body) {
+			e.preventDefault();
+			el.click();
+		}
+		return;
+	}
 	const d = direction(e);
 	if (!d) return;
-	const el = e.target as HTMLElement | null;
-	if (!el?.closest || el === document.body) return;
 	const grid = el.closest<HTMLElement>('[data-poster-grid]');
 	if (grid) return gridKey(e, el, grid, d);
 	if (d !== 'left' && d !== 'right') return;
@@ -50,7 +95,7 @@ export function rowKey(e: KeyboardEvent): void {
 		const own = [...row.children].find((c) => c.contains(el));
 		if (!own) return;
 		for (let c = step < 0 ? own.previousElementSibling : own.nextElementSibling; c; c = step < 0 ? c.previousElementSibling : c.nextElementSibling) {
-			const to = (c.matches(FOCUSABLE) ? c : c.querySelector(FOCUSABLE)) as HTMLElement | null;
+			const to = reachable(c);
 			if (!to) continue;
 			e.preventDefault(); // (only when it moves: at a row's end the key does what it always did)
 			to.focus({ preventScroll: true });
@@ -83,7 +128,7 @@ function gridKey(e: KeyboardEvent, el: HTMLElement, grid: HTMLElement, d: Direct
 	const at = mid(box);
 	let best: { c: Element; score: number } | null = null;
 	for (const c of grid.children) {
-		if (c === own || !(c.matches(FOCUSABLE) || c.querySelector(FOCUSABLE))) continue;
+		if (c === own || !reachable(c)) continue;
 		const r = c.getBoundingClientRect();
 		if (!r.width) continue;
 		const m = mid(r);
@@ -97,7 +142,7 @@ function gridKey(e: KeyboardEvent, el: HTMLElement, grid: HTMLElement, d: Direct
 	}
 	if (!best) return;
 	e.preventDefault();
-	const to = (best.c.matches(FOCUSABLE) ? best.c : best.c.querySelector(FOCUSABLE)) as HTMLElement;
+	const to = reachable(best.c) as HTMLElement;
 	to.focus({ preventScroll: true });
 	if (grid.closest('dialog')) return best.c.scrollIntoView({ block: 'nearest', behavior: smooth() }); // (its own scroll)
 	const r = best.c.getBoundingClientRect();

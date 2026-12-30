@@ -55,3 +55,21 @@ test('Select all, then Cancel: nothing removed, the Library as it was', async ({
 	await expect(page.locator('a.card-poster')).toHaveCount(3);
 	expect(sent).toEqual([]);
 });
+
+test('selecting with the keys: the arrows go tick to tick, Space and Enter tick, Esc is Cancel', async ({ page }) => {
+	await library(page);
+	await page.getByRole('button', { name: 'Select', exact: true }).click();
+	const tick = (name: string) => page.getByRole('button', { name: `Select ${name}`, exact: true });
+	await tick('Dune').focus();
+	await page.keyboard.press(' ');
+	await expect(tick('Dune')).toHaveAttribute('aria-pressed', 'true');
+	await page.keyboard.press('ArrowLeft'); // (newest first: Severance, Arrival, Dune)
+	await expect(tick('Arrival')).toBeFocused(); // (the tick, not the poster's link)
+	await page.keyboard.press('Enter');
+	await expect(tick('Arrival')).toHaveAttribute('aria-pressed', 'true');
+	await expect(page).toHaveURL(/\/$/); // (nothing opened)
+	await expect(bar(page)).toContainText('2 selected');
+	await page.keyboard.press('Escape');
+	await expect(bar(page)).toHaveCount(0);
+	await expect(page.locator('a.card-poster')).toHaveCount(3);
+});
