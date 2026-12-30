@@ -6,7 +6,8 @@
 	import RowMenu from '#lib/RowMenu.svelte';
 	const CLIENT_KINDS: Record<string, string> = $derived({ builtin: tx.ck_builtin, direct: tx.ck_direct, qbittorrent: 'qBittorrent', transmission: 'Transmission', deluge: 'Deluge', sabnzbd: 'SABnzbd', nzbget: 'NZBGet' });
 	const CHECKS: Record<string, string> = $derived({ database: tx.chk_database, indexers: tx.chk_indexers, library_files: tx.chk_library_files, metadata: tx.chk_metadata, plugins: tx.chk_plugins, secrets_key: tx.chk_secrets_key, storage: tx.chk_storage, torrent_engine: tx.chk_torrent_engine, download_clients: tx.chk_download_clients, media_servers: tx.chk_media_servers, disk_space: tx.chk_disk_space, download_folder: tx.chk_download_folder });
-	import { ApiError, del, get, patch, post, type S } from '#lib/api.ts';
+	import { ApiError, bytes, del, get, patch, post, type S } from '#lib/api.ts';
+	import { installWords, systemWords } from '#lib/hostWords.ts';
 	import BackupsCard from '#lib/BackupsCard.svelte';
 	import ConfigTransferCard from '#lib/ConfigTransferCard.svelte';
 	import ResetDataCard from '#lib/ResetDataCard.svelte';
@@ -1309,14 +1310,20 @@
 							<td class="w muted">{tx.running_on}</td>
 							<td>
 								<strong>{session.host.name}</strong>
-								{session.host.wsl_distro
-									? tx.linux_wsl_windows(session.host.wsl_distro)
-									: tx.dot_os(session.host.os)}
+								{tx.dot_os(systemWords(session.host))}{#if session.host.wsl_distro}{tx.on_windows}{/if}
 								<div class="muted small">
 									{tx.every_folder_in_these_settings_is}
 								</div>
 							</td>
 						</tr>
+						{#if session.host.install}<tr><td class="w muted">{tx.installed_as}</td><td>{installWords(session.host.install)}{#if session.host.install === 'docker' && session.host.os_label}{' '}<span class="muted small">· {tx.docker_image(session.host.os_label)}</span>{/if}</td></tr>{/if}
+						{#if session.host.kernel}<tr><td class="w muted">{tx.kernel}</td><td>{session.host.kernel}</td></tr>{/if}
+						{#if session.host.cpus || session.host.memory_total}
+							<tr>
+								<td class="w muted">{tx.processors_and_memory}</td>
+								<td>{[session.host.cpus ? tx.n_processors(session.host.cpus) : '', session.host.memory_total ? tx.memory_free(bytes(session.host.memory_total), bytes(session.host.memory_available ?? 0)) : ''].filter(Boolean).join(' · ')}</td>
+							</tr>
+						{/if}
 						<tr><td class="w muted">{tx.fetchbox_data}</td><td><Path path={session.host.data_dir} /></td></tr>
 						<tr>
 							<td class="w muted">{tx.version}</td>

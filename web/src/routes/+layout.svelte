@@ -20,6 +20,7 @@
 	import { loadTitleNames } from '#lib/i18n/titles.svelte.ts';
 	import { bannerText, isStale, watchServer } from '#lib/serverWatch.svelte.ts';
 	import { untrack } from 'svelte';
+	import { systemWords } from '#lib/hostWords.ts';
 	import { pointerGone, rowKey, trackPointer } from '#lib/keys.svelte.ts';
 	// signed out (sign-in, an invite): this browser's last language; signed in, the account's
 	i18n.fromBrowser();
@@ -312,7 +313,7 @@
 		<footer>
 			<!-- "Fetchbox": its home on GitHub -->
 			<a href="https://github.com/getfetchbox/fetchbox" target="_blank" rel="noopener noreferrer">Fetchbox</a>{tx.is_running_on(session.version ? ` ${session.version}` : '')} <strong>{session.host.name}</strong>
-			({session.host.wsl_distro ? tx.linux_in_wsl(session.host.wsl_distro) : session.host.os}).
+			({systemWords(session.host)}).
 			<a href="/settings/system#computer">{tx.details}</a>
 		</footer>
 	{/if}
