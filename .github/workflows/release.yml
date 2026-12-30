@@ -6,7 +6,7 @@ name: Release
 # pyproject.toml (and web/package.json); the tag must match it.
 #
 # Published here (public): the wheels (Fetchbox and the plugin API it needs: pip install
-# both, then `fetchbox serve`) and the sdists
+# both, then `fetchbox serve`; and fetchbox-mcp, for AI assistants: docs/mcp.md) and the sdists
 # and a source zip, all with the web interface already built; and the Docker image
 # ghcr.io/getfetchbox/fetchbox (linux/amd64 + arm64; tags X.Y.Z, X.Y, latest). The desktop apps are
 # built in the fetchbox-artifacts repo and added to this release (see notify-desktop.yml).
@@ -83,6 +83,7 @@ jobs:
         run: |
           uv build --python 3.12 --out-dir release
           uv build --python 3.12 --package fetchbox-plugin-api --out-dir release  # Fetchbox needs it
+          uv build --python 3.12 --wheel --package fetchbox-mcp --out-dir release  # docs/mcp.md
           rm -f release/.gitignore   # uv writes one; it isn't a release file
       - name: Both packages contain the web interface
         run: |

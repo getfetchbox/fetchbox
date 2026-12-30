@@ -37,6 +37,9 @@ instead (`POST /auth/login` with `username` and `password`), so they get only wh
 their account allows: browsing and their own requests. Signed-in requests that change
 something also send the `fb_csrf` cookie's value as an `X-CSRF-Token` header.
 
+**AI assistants:** for Claude and other assistants that support MCP, Fetchbox has a
+ready-made server over this API: [Fetchbox in your AI assistant](mcp.md).
+
 ## Endpoints to start with
 
 | What | Endpoint |

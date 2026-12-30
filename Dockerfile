@@ -19,6 +19,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src/ src/
 COPY plugin-api/ plugin-api/
+COPY fetchbox-mcp/ fetchbox-mcp/
 COPY --from=web /src/src/fetchbox/static src/fetchbox/static
 RUN uv sync --frozen --no-dev --no-editable && rm -rf /root/.cache
 
