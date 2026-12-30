@@ -132,3 +132,12 @@ test("Add's search results: the same, card to card", async ({ page }) => {
 	await page.keyboard.press('w');
 	expect(await label()).toBe(first);
 });
+
+test('Space on a poster opens it, as Enter does (not the page scrolling away)', async ({ page }) => {
+	const old = TITLES.map((t) => ({ ...t, added_at: '2025-01-01T00:00:00Z' }));
+	await serve(page, { titles: { items: old, next_cursor: null }, requests: [], 'keep/leaving': [], calendar: [] });
+	await page.goto('/');
+	await page.locator('[data-poster-grid] a[href="/title/t3"]').focus();
+	await page.keyboard.press(' ');
+	await expect(page).toHaveURL(/\/title\/t3$/);
+});
