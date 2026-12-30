@@ -4677,6 +4677,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/titles/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove Titles
+         * @description Remove several titles at once (the Library's Select), in the background. Every id
+         *     must be a title (404 otherwise, nothing queued).
+         */
+        post: operations["remove_titles_api_v1_titles_remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titles/{title_id}": {
         parameters: {
             query?: never;
@@ -12001,6 +12022,28 @@ export interface components {
             season_pack: boolean;
             /** Tier */
             tier: string | null;
+        };
+        /** RemoveIn */
+        RemoveIn: {
+            /**
+             * Delete Files
+             * @description Their files too (each to its library folder's recycle folder); a file another title shares stays
+             * @default false
+             */
+            delete_files: boolean;
+            /**
+             * Ids
+             * @description The titles' ids
+             */
+            ids: string[];
+        };
+        /** RemoveQueuedOut */
+        RemoveQueuedOut: {
+            /**
+             * Job Id
+             * @description The job removing them (GET /jobs/{id}: progress, and its result: removed, and those that couldn't be, with why)
+             */
+            job_id: string;
         };
         /** RenameFailureOut */
         RenameFailureOut: {
@@ -26591,6 +26634,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_titles_api_v1_titles_remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoveQueuedOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
                 };
             };
         };

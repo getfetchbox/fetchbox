@@ -98,3 +98,39 @@ async def test_a_show_with_its_episodes_files(c: httpx.AsyncClient, fakes: Fakes
     assert not (root / show / "Season 01").exists() and not (root / show / "Season 02").exists()
     assert (root / show / "notes.txt").is_file()
     assert (await c.get(f"/titles/{tid}")).status_code == 404
+
+
+async def test_several_titles_removed_at_once_in_the_background(
+    c: httpx.AsyncClient, fakes: Fakes
+) -> None:
+    """The Library's Select: several titles removed by one job (its progress, and what it
+    removed); files kept unless asked, then recycled; an id that isn't a title: 404, and
+    nothing queued."""
+    root, ids = await _two(c)
+    assert (await c.post("/titles/remove", json={"ids": [ids["Dune"], "nope"]})).status_code == 404
+    assert (await c.get(f"/titles/{ids['Dune']}")).status_code == 200
+    assert (await c.post("/titles/remove", json={"ids": []})).status_code == 422
+
+    r = await c.post("/titles/remove", json={"ids": [ids["Dune"], ids["Amélie"], ids["Dune"]],
+                                             "delete_files": True})  # fmt: skip
+    assert r.status_code == 202, r.text
+    job = await _job(c, r.json()["job_id"])
+    assert job["status"] == "succeeded"
+    assert job["result"] == {"removed": 2, "failed": []}
+    assert job["progress"] == 1
+    for name in ("Dune", "Amélie"):
+        assert (await c.get(f"/titles/{ids[name]}")).status_code == 404
+    assert not (root / RELS[0]).exists() and not (root / RELS[1]).exists()
+    recycled = sorted(p.name for p in (root / ".fetchbox-recycle").rglob("*.mkv"))
+    assert recycled == sorted(Path(rel).name for rel in RELS)
+
+
+async def test_several_titles_removed_keeping_their_files(
+    c: httpx.AsyncClient, fakes: Fakes
+) -> None:
+    root, ids = await _two(c)
+    r = await c.post("/titles/remove", json={"ids": list(ids.values())})
+    job = await _job(c, r.json()["job_id"])
+    assert job["result"]["removed"] == 2
+    assert (root / RELS[0]).is_file() and (root / RELS[1]).is_file()
+    assert not (root / ".fetchbox-recycle").exists()

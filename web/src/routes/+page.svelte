@@ -8,7 +8,8 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import PosterCard, { stageOf } from '#lib/PosterCard.svelte';
-	import { ApiError, get, type Download, type S, type Title } from '#lib/api.ts';
+	import { ApiError, bytes, get, post, type Download, type S, type Title } from '#lib/api.ts';
+	import { ask, askChoice } from '#lib/dialogs.svelte.ts';
 	import { libraryKept } from '#lib/libraryKept.ts';
 	import { loadTitles } from '#lib/libraryIndex.ts';
 	import { loadAsked as askedNow, loadLeaving, sortTitles, storeSort, storedSort, timeLeftOf, type Asked, type LibrarySort } from '#lib/librarySort.ts';
@@ -204,6 +205,67 @@
 		}
 		return out;
 	});
+	// Select: several titles at once, removed together (keep their files, or delete them too)
+	let selecting = $state(false);
+	let picked = $state(new Set<string>());
+	let removing = $state<number | null>(null); // (its job's progress, 0..1)
+	let removeError = $state('');
+	function toggle(id: string) {
+		const next = new Set(picked);
+		if (next.has(id)) next.delete(id);
+		else next.add(id);
+		picked = next;
+	}
+	function stopSelecting() {
+		selecting = false;
+		picked = new Set();
+		removeError = '';
+	}
+	const allPicked = $derived(shown.length > 0 && shown.every((t) => picked.has(t.id)));
+	async function removePicked() {
+		const ids = [...picked];
+		if (!ids.length) return;
+		const files = (await Promise.all(ids.map((id) => get<S['FileOut'][]>(`/titles/${id}/files`).catch(() => [])))).flat();
+		let deleteFiles = false;
+		if (!files.length) {
+			if (!(await ask(tx.remove_titles_confirm_no_files(ids.length), tx.remove, true))) return;
+		} else {
+			const size = bytes(files.reduce((sum, f) => sum + (f.size ?? 0), 0));
+			const got = await askChoice(tx.remove_titles_question(ids.length), [
+				{ value: 'keep', label: tx.keep_their_files, detail: tx.keep_their_files_detail(files.length), ok: tx.remove },
+				{ value: 'delete', label: tx.delete_their_files_too, detail: tx.delete_their_files_detail(files.length, size), ok: tx.delete_with_files_ok, danger: true }
+			]);
+			if (got === null) return;
+			deleteFiles = got === 'delete';
+		}
+		// one job removes them all (files recycled, media servers told): followed here
+		removing = 0;
+		removeError = '';
+		try {
+			const { job_id } = await post<S['RemoveQueuedOut']>('/titles/remove', { ids, delete_files: deleteFiles });
+			let job: S['JobOut'];
+			for (;;) {
+				job = await get<S['JobOut']>(`/jobs/${job_id}`);
+				removing = job.progress ?? 0;
+				if (['succeeded', 'failed', 'cancelled'].includes(job.status)) break;
+				await new Promise((done) => setTimeout(done, 700));
+			}
+			const failed = ((job.result?.failed ?? []) as { id: string; name: string; error: string }[]);
+			const stayed = new Set(failed.map((f) => f.id));
+			const gone = new Set(ids.filter((id) => !stayed.has(id)));
+			if (job.status !== 'succeeded') removeError = job.error ?? '';
+			else {
+				titles = (titles ?? []).filter((t) => !gone.has(t.id));
+				if (failed.length) removeError = tx.not_removed(failed.map((f) => `${f.name}: ${f.error}`).join(' · '));
+				picked = stayed;
+				if (!stayed.size) stopSelecting();
+			}
+		} catch (e) {
+			removeError = e instanceof ApiError ? e.message : String(e);
+		} finally {
+			removing = null;
+		}
+	}
 	const KIND: Record<string, string> = $derived({ movie: tx.kind_label_movie, series: tx.tab_tv, music: tx.tab_music, ...Object.fromEntries(pluginKinds.map((k) => [k.id, k.name])) });
 	const sub = (t: Title) => [KIND[t.kind] ?? t.kind, t.year].filter(Boolean).join(' · ');
 </script>
@@ -250,7 +312,7 @@
 			</p>
 		</div>
 	{:else}
-		{#if shelves}
+		{#if shelves && !selecting}
 			{#if leavingSoon.length}
 				<!-- what friends and family asked for, or you keep only for a while, about to be
 				     deleted (Keep it on its page) -->
@@ -291,6 +353,7 @@
 		<div class="spread grid-head">
 			<h2>{tab ? (tabs.find(([k]) => k === tab)?.[1] ?? tx.all) : tx.all_titles} <span class="muted small">{shown.length}</span></h2>
 			<div class="row">
+				<button type="button" aria-pressed={selecting} onclick={() => (selecting ? stopSelecting() : (selecting = true))}>{selecting ? tx.cancel : tx.select_titles}</button>
 				<select bind:value={sort} aria-label={tx.sort}>
 					<option value="added">{tx.recently_added}</option>
 					<option value="name">{tx.name}</option>
@@ -308,13 +371,114 @@
 			<p class="empty">{tx.no_titles_match}</p>
 		{:else}
 			<div class="grid size-{size}">
-				{#each shown as t (t.id)}<PosterCard title={t} note={goneNote(t)} progress={progress.get(t.id) ?? null} caption={progress.has(t.id) ? '' : askedLine(t)} subtitle={sub(t)} />{/each}
+				{#each shown as t (t.id)}
+					{#if selecting}
+						<div class="cell" class:on={picked.has(t.id)}>
+							<PosterCard title={t} note={goneNote(t)} progress={progress.get(t.id) ?? null} caption={progress.has(t.id) ? '' : askedLine(t)} subtitle={sub(t)} />
+							<button type="button" class="pick" aria-pressed={picked.has(t.id)} aria-label={tx.select(t.name)} onclick={() => toggle(t.id)}><span class="tick" aria-hidden="true"></span></button>
+						</div>
+					{:else}<PosterCard title={t} note={goneNote(t)} progress={progress.get(t.id) ?? null} caption={progress.has(t.id) ? '' : askedLine(t)} subtitle={sub(t)} />{/if}
+				{/each}
 			</div>
 		{/if}
+	{/if}
+	{#if selecting}
+		<!-- what's ticked, and what to do with it: on the screen's bottom edge while selecting -->
+		{#if removeError}<p class="notice error">{removeError}</p>{/if}
+		<div class="select-bar" role="toolbar" aria-label={tx.selected_titles}>
+			<span class="count">{tx.n_selected(picked.size)}</span>
+			<button type="button" class="link" onclick={() => (picked = allPicked ? new Set() : new Set(shown.map((t) => t.id)))}>{allPicked ? tx.select_none : tx.select_all_n(shown.length)}</button>
+			<span class="grow"></span>
+			{#if removing !== null}<span class="muted small">{tx.removing_pct(Math.round(removing * 100))}</span>
+			{:else if picked.size}<button type="button" class="danger" onclick={removePicked}>{tx.remove_from_fetchbox}</button>{/if}
+		</div>
 	{/if}
 </main>
 
 <style>
+	/* Select: a tick over each poster, the whole poster its button */
+	.cell {
+		position: relative;
+		min-width: 0;
+	}
+	.pick {
+		position: absolute;
+		inset: 0;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		border-radius: 8px;
+		cursor: pointer;
+	}
+	.pick:hover:not(:disabled) {
+		background: color-mix(in srgb, var(--text) 6%, transparent);
+	}
+	.cell.on .pick {
+		outline: 3px solid var(--accent);
+		outline-offset: 2px;
+	}
+	.tick {
+		position: absolute;
+		top: 0.5rem;
+		left: 0.5rem;
+		width: 1.5rem;
+		height: 1.5rem;
+		border-radius: 50%;
+		border: 2px solid #fff;
+		background: color-mix(in srgb, #000 35%, transparent);
+		box-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
+	}
+	.cell.on .tick {
+		background: var(--accent);
+		border-color: var(--accent);
+	}
+	.cell.on .tick::after {
+		content: '';
+		position: absolute;
+		left: 0.42rem;
+		top: 0.18rem;
+		width: 0.35rem;
+		height: 0.7rem;
+		border: solid var(--accent-text);
+		border-width: 0 2px 2px 0;
+		transform: rotate(45deg);
+	}
+	.select-bar {
+		position: sticky;
+		bottom: 0;
+		z-index: 5;
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		margin-top: 1rem;
+		padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: 10px 10px 0 0;
+		box-shadow: 0 -4px 16px rgb(0 0 0 / 0.25);
+	}
+	.select-bar .count {
+		font-weight: 600;
+		white-space: nowrap;
+	}
+	.select-bar button {
+		white-space: nowrap;
+	}
+	.select-bar .grow {
+		flex: 1;
+	}
+	@media (max-width: 420px) {
+		.select-bar {
+			gap: 0.5rem;
+			padding-inline: 0.75rem;
+		}
+	}
+	.select-bar .link {
+		background: none;
+		border: 0;
+		padding: 0;
+		color: var(--accent);
+	}
 	.sizes button.active {
 		background: var(--accent);
 		color: var(--accent-text);

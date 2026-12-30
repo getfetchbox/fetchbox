@@ -1,7 +1,7 @@
 {
   "name": "fetchbox-web",
   "private": true,
-  "version": "0.21.92",
+  "version": "0.21.93",
   "type": "module",
   "license": "MIT",
   "scripts": {
@@ -31,6 +31,6 @@
     "#lib/*": "./src/lib/*"
   },
   "dependencies": {
-    "@michaelyagi/shoji": "0.1.0-beta.22"
+    "@michaelyagi/shoji": "0.1.0-beta.23"
   }
 }
