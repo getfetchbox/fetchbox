@@ -180,3 +180,26 @@ test('skimming a row with a key held opens no card on the way, only where it sto
 	expect(await page.locator('.preview').count()).toBe(0);
 	await expect(page.locator('.preview strong')).toHaveText('Alpha 6');
 });
+
+test('a poster focused by a click (not Tab) moves along its row too, not the banner', async ({ page }) => {
+	await page.goto('/add');
+	await page.locator('.track .card[aria-label="Alpha 1"]').focus(); // (no key first: as a click leaves it)
+	await page.keyboard.press('ArrowRight');
+	expect(await focusedName(page)).toBe('Alpha 2');
+	await page.keyboard.press('d');
+	expect(await focusedName(page)).toBe('Alpha 3');
+	await expect(banner(page)).toHaveText('Banner One');
+});
+
+test("a row's ‹ › with the focus: ← → scroll its row, the banner stays", async ({ page }) => {
+	await page.goto('/add');
+	const row = page.locator('.track').first();
+	const scroller = row.locator('.scroller');
+	await row.locator('button.nav.next').focus();
+	await page.keyboard.press('ArrowRight');
+	await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).toBeGreaterThan(100);
+	const there = await scroller.evaluate((el) => el.scrollLeft);
+	await page.keyboard.press('a');
+	await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).toBeLessThan(there);
+	await expect(banner(page)).toHaveText('Banner One');
+});

@@ -1119,8 +1119,8 @@
 	}
 
 	// ---- the keyboard (keys.svelte.ts: the arrow keys, W A S D as well): ← → (A D) turn the
-	// banner while it's on the screen; a poster or tile with the keyboard's focus (Tab) moves
-	// along its row with ← →, to the row above or below with ↑ ↓ (from the first row up: the
+	// banner while it's on the screen; a poster or tile with the focus (Tab, or clicked) moves
+	// along its row with ← → (every sideways row's, keys.svelte.ts's rowKey), to the row above or below with ↑ ↓ (from the first row up: the
 	// banner, and down from it again), Enter opens it; Esc closes its card, then leaves the
 	// rows. Not on a genre's or mood's page (a grid: Tab), nor under a dialog
 	let heroEl = $state<HTMLElement | null>(null);
@@ -1133,7 +1133,7 @@
 		if (!data || genre || !root || document.querySelector('dialog:modal')) return;
 		const el = document.activeElement as HTMLElement | null;
 		const item = el?.closest?.('.scroller > .card, .scroller > .tile') as HTMLElement | null;
-		const ours = item && root.contains(item) && item.matches(':focus-visible') ? item : null;
+		const ours = item && root.contains(item) ? item : null;
 		if (e.key === 'Escape' && !e.defaultPrevented) {
 			if (preview || byKeys) {
 				clearTimeout(restTimer);
@@ -1295,7 +1295,7 @@
 	<div class="hero ghost" aria-hidden="true"></div>
 	<div class="ghost-row" aria-hidden="true">{#each Array(7) as _, n (n)}<span></span>{/each}</div>
 {:else}
-	<div class="explore" class:square={data.square} bind:this={root}>
+	<div class="explore" class:square={data.square} bind:this={root} data-own-keys>
 	{#if genre}
 		<div class="genre-head">
 			<button type="button" class="link" onclick={closeTile}>‹ {tx.explore_back}</button>
