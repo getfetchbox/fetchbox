@@ -92,6 +92,16 @@
 			.catch(() => {});
 	});
 	const kindFolder = $derived(folders.find((d) => d.is_default) ?? folders[0]);
+	// the box shows the kind's folder (Settings) until you change it: one arriving after the
+	// window opened fills it in too
+	let followed = '';
+	$effect(() => {
+		const d = kindFolder?.path ?? '';
+		untrack(() => {
+			if (folder === followed) folder = d;
+			followed = d;
+		});
+	});
 	const folderChoice = () => {
 		const f = folder.trim();
 		return f && f !== kindFolder?.path ? { folder: f } : {};
@@ -245,7 +255,7 @@
 			more = [];
 			viewing = null;
 			keepFor = 'forever';
-			folder = kindFolder?.path ?? '';
+			folder = followed = kindFolder?.path ?? '';
 			if (!p) return;
 			get<S['SlideOut'][]>(`/plugins/kinds/${kind.id}/pictures`, { ref: p.ref })
 				.then((got) => pending === p && (more = got))
