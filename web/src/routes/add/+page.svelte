@@ -680,7 +680,10 @@
 		// (once the history step's done: the router can move the focus while it goes)
 		void settled.then(() => {
 			const el = document.activeElement;
-			if (back?.keys && back.el.isConnected && (!el || el === document.body)) {
+			// (handed back to it by the browser without the keyboard's mark: given again, with it)
+			const lost = !el || el === document.body || (el === back?.el && !el.matches(':focus-visible'));
+			if (back?.keys && back.el.isConnected && lost) {
+				if (el === back.el) back.el.blur();
 				back.el.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
 				return;
 			}
