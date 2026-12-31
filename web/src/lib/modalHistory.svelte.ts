@@ -42,7 +42,7 @@ export function modalHistory(key: string) {
 			return new Promise<void>((done) => {
 				const settle = () => setTimeout(done, 0);
 				window.addEventListener('popstate', settle, { once: true });
-				setTimeout(done, 500); // (no popstate at all: not waited on forever)
+				setTimeout(done, 3000); // (no popstate at all: not waited on forever; a slow one is)
 				history.back();
 			});
 		},
