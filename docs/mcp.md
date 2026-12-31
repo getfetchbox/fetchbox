@@ -33,8 +33,8 @@ Claude's phone and web apps.
 **It isn't a plugin:** there's nothing to install or turn on in Fetchbox (Settings >
 Plugins doesn't list it). It's a small program, **fetchbox-mcp**, that your assistant runs
 next to it, and it talks to Fetchbox the way an app does: with an API key. The key decides
-what the assistant may do, and nothing in fetchbox-mcp removes titles or deletes files:
-you do that in Fetchbox itself.
+what the assistant may do. It reaches all of Fetchbox's API, and **asks you before
+anything that deletes or changes settings** (see [What it asks first](#what-it-asks-first)).
 
 ## Setup guide
 
@@ -252,7 +252,7 @@ Good to know:
 | `get_season`, `get_episode`, `get_album` | Get a season, an episode or an artist's album, or stop looking for it (`add_movie_or_show` can add just one season) | Full |
 | `allow_bigger_files` | Let a title take bigger files (just big enough for what was found, any size, or back to the usual): the fix for "found but not taken" | Full |
 | `set_quality`, `add_version` | Change a title's quality, or keep a second copy in another (a 2160p beside the 1080p) | Full |
-| `keep_forever` | Keep a title for good, so it stops leaving. Setting one to leave is done in Fetchbox | Full |
+| `keep_forever` | Keep a title for good, so it stops leaving | Full |
 | `find_releases`, `grab_release` | Search the indexers now and list what's there (quality, size, seeders, and why Fetchbox would turn one down), then download the one you choose | Full |
 | `other_kinds`, `search_other`, `add_other` | Plugins' kinds: comics, books and others | Full |
 | `watched`, `recently_watched` | Whether something was watched on your media server, and what was watched lately (by anyone there), so suggestions skip what you've seen. `watched` can ask about just you, when you're signed in as yourself with your media server account linked | Full |
@@ -276,6 +276,42 @@ Everything it does shows in Fetchbox's **Activity**, under the key's name (or th
 Fetchbox: *Weekly roundup* (what arrived, failed and is
 coming, and what's waiting), *What to watch tonight* (three picks you haven't seen, in a
 mood if you like) and *Tidy-up check* (problems, stuck downloads, gaps, space).
+
+### Everything else in the API
+
+For anything the tools above don't cover (settings, logs, health, history, users,
+indexers, download clients, naming, backups, and the rest of Fetchbox's API) the assistant
+has three general tools:
+
+| Tool | What it does | Key |
+|---|---|---|
+| `api_endpoints` | Finds the endpoints for what you ask, with what each takes and answers | Read |
+| `api_call` | Calls one that reads, or changes something harmlessly (adds, searches, pauses, answers, tests, previews) | Read or Full |
+| `api_call_destructive` | Calls one that deletes something or changes settings, users, keys, backups or files: only once you've said yes | Full |
+
+## What it asks first
+
+Anything that deletes (titles, files, versions, backups, downloads, requests), changes a
+setting (indexers, download clients, quality and naming rules, notifications, the
+library's folders), changes users or API keys, renames or moves files, restores a backup,
+or resets Fetchbox goes through `api_call_destructive`, and three things guard it:
+
+1. **What's harmless is a list, not a guess.** `api_call` takes reads and a reviewed list
+   of harmless changes, nothing else; anything not on it (a new endpoint in a later
+   Fetchbox too) is refused there. What's sent is looked at as well: a "delete files"
+   anywhere, keeping that ends in deletion, or a Redownload that would delete the file
+   all count as deleting.
+2. **You confirm it.** The assistant has to tell you what will happen and get your yes.
+   Assistants that support it (MCP "elicitation") also show you a **Fetchbox: …  Go
+   ahead?** prompt from fetchbox-mcp itself, and nothing happens unless you accept. And
+   because it's a tool of its own, Claude asks your permission for it separately: allowing
+   the everyday tools "always" never lets this one through unasked.
+3. **Your key has the last word.** A **Read only** key can't change anything through any
+   tool.
+
+Signing in and out, the desktop app's own calls, and live event streams aren't reachable
+through these tools at all. Everything done shows in Fetchbox's **Activity**, under the
+key's (or person's) name.
 
 ## When something's wrong
 

@@ -6,7 +6,8 @@ suggest (trending, by mood or genre, more like a title), tell what's in a movie 
 and who's in it, look at the library, episodes, the queue and the calendar, add titles,
 choose a release, and answer or make requests. With `--public-url` it serves Claude's
 phone and web apps, each person signing in with their Fetchbox account. What it may do is what its API
-key (or the person signed in) may do. It never removes titles or deletes files.
+key (or the person signed in) may do, and it asks the person before anything that deletes
+or changes settings (`api_call_destructive`).
 
 ```sh
 FETCHBOX_URL=http://192.168.1.10:8787 FETCHBOX_API_KEY=fb_… \

@@ -264,7 +264,7 @@ color:inherit;font:inherit}}button{{margin-top:22px;width:100%;padding:11px;bord
 border-radius:8px;background:#2f6fde;color:#fff;font:inherit;font-weight:600;
 cursor:pointer}}.bad{{color:var(--bad);margin:16px 0 0}}</style></head><body><main>
 <h1>Sign in to Fetchbox</h1><p>Your assistant asks to use your Fetchbox. It can do what
-your account can, and never remove or delete anything.</p>
+your account can, and asks you before deleting anything or changing settings.</p>
 <form method="post" action="signin"><input type="hidden" name="ticket" value="{ticket}">
 <label for="u">Username</label><input id="u" name="username" autocomplete="username"
 required value="{username}"><label for="p">Password</label><input id="p" name="password"
