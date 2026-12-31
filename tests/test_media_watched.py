@@ -65,3 +65,16 @@ async def test_needs_the_media_servers_scope(server: Running, client: httpx.Asyn
     async with server.client(r.json()["key"]) as k:
         got = await k.get("/media-servers/recently-watched")
         assert got.status_code == 403 and "integrations:read" in got.text
+
+
+async def test_played_lately(server: Running, client: httpx.AsyncClient) -> None:
+    asked: list[str] = []
+
+    async def recently_watched(kind: str, **_k: Any) -> list[Watched]:
+        asked.append(kind)
+        return [Watched(guids=[], name="Portishead", when=WHEN)]
+
+    server.app.state.integrations.recently_watched = recently_watched
+    r = await client.get("/media-servers/recently-watched", params={"kind": "music"})
+    assert r.status_code == 200, r.text
+    assert asked == ["music"] and r.json()[0]["name"] == "Portishead"

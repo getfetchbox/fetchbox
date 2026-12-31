@@ -335,3 +335,103 @@ async def test_an_albums_songs_in_words() -> None:
         {"number": 2, "name": "Paranoid Android", "here": False},
         {"number": 3, "name": "Subterranean Homesick Alien", "here": False},
     ]
+
+
+async def test_stuck_downloads_in_words() -> None:
+    fb = _fake({
+        "/downloads": lambda r: [
+            {"id": "d1", "name": "Dune.2021", "status": "downloading", "progress": 0.4,
+             "stalls": 2, "live": {"seeds": 0, "peers": 0, "download_rate": 0}},
+            {"id": "d2", "name": "Arrival.2016", "status": "downloading", "progress": 0.9,
+             "stalls": 0, "live": {"seeds": 12, "seeds_total": 80, "peers": 3,
+                                   "download_rate": 2 * 1024**2, "eta_seconds": 120}},
+            {"id": "d3", "name": "Heat.1995", "status": "queued", "progress": 0,
+             "waiting": "Not enough room on its drive"},
+        ],
+    })  # fmt: skip
+    out = (await _ask(fb, "downloads"))["downloads"]
+    assert out[0]["looks_stuck"].startswith("No one to download from right now (stalled 2 times")
+    assert (out[0]["seeders"], out[0]["peers"], out[0]["stalled_times"]) == (0, 0, 2)
+    assert "looks_stuck" not in out[1] and out[1]["seeders_in_swarm"] == 80
+    assert out[1]["speed"] == "2.0 MB/s" and out[1]["minutes_left"] == 2
+    assert out[2]["looks_stuck"] == "Waiting: Not enough room on its drive"
+
+
+async def test_people_across_the_library_in_words() -> None:
+    def credits(name: str) -> Any:
+        return lambda r: {"cast": [
+            {"name": "Amy Adams", "tmdb_id": 9273, "character": "x"},
+            {"name": "Denis Villeneuve", "tmdb_id": 137427, "job": "director"},
+            *([{"name": "Timothée Chalamet", "tmdb_id": 1190668, "character": "Paul"}]
+              if name == "dune" else []),
+        ]}  # fmt: skip
+
+    fb = _fake({
+        "/titles": lambda r: {"items": [
+            {"id": "t1", "kind": "movie", "name": "Dune", "year": 2021, "tmdb_id": 438631,
+             "added_at": "2026-12-02"},
+            {"id": "t2", "kind": "movie", "name": "Arrival", "year": 2016, "tmdb_id": 329865,
+             "added_at": "2026-12-01"},
+        ], "next_cursor": None} if r.url.params.get("filter[kind]") == "movie" else
+            {"items": [], "next_cursor": None},
+        "/discovery/movies/438631": credits("dune"),
+        "/discovery/movies/329865": credits("arrival"),
+        "/trending/explore/person/9273": lambda r: {"rows": [
+            {"key": "person_library", "items": [{"tmdb_id": 329865, "title_id": "t2"}]},
+            {"key": "person_acting", "items": [
+                {"tmdb_id": 329865, "kind": "movie", "name": "Arrival", "title_id": "t2"},
+                {"tmdb_id": 59436, "kind": "movie", "name": "Enchanted", "year": 2007,
+                 "part": "Giselle"}]},
+        ]},
+    })  # fmt: skip
+    out = await _ask(fb, "people_in_library", missing_for_top=1)
+    assert out["read"] == "2 of 2 titles"
+    first = out["people"][0]
+    assert (first["name"], first["in"]) == ("Amy Adams", 2)
+    assert first["missing"] == [{"tmdb_id": 59436, "kind": "movie", "name": "Enchanted",
+                                 "year": 2007, "part": "Giselle"}]  # fmt: skip
+    assert [p["name"] for p in out["people"]] == ["Amy Adams", "Timothée Chalamet"]
+    directors = await _ask(fb, "people_in_library", job="directing")
+    assert directors["people"] == [{"name": "Denis Villeneuve", "person_id": 137427, "in": 2,
+                                    "titles": ["Dune (2021)", "Arrival (2016)"]}]  # fmt: skip
+
+
+async def test_listening_and_artists_links_in_words() -> None:
+    fb = _fake({
+        "/media-servers/recently-watched": lambda r: [
+            {"name": "Portishead", "when": "2026-12-30T20:00:00Z"},
+            {"name": "Massive Attack", "when": "2026-12-29T20:00:00Z"}]
+            if r.url.params.get("kind") == "music" else [],
+        "/titles": lambda r: {"items": [{"id": "m1", "name": "Portishead"}], "next_cursor": None},
+        "/music/members": lambda r: {"kind": "members", "people": [
+            {"name": "Beth Gibbons", "mbid": "b1", "begin_year": 1991, "current": True},
+            {"name": "Dave McDonald", "mbid": "d1", "begin_year": 1991, "end_year": 1994,
+             "current": False}]},
+        "/trending/explore/artist/p1/worked-with": lambda r: {"people": [
+            {"name": "Rustin Man", "mbid": "r1", "releases": 2}]},
+        "/trending/explore/artist/p1/person": lambda r: {"tmdb_id": None},
+    })  # fmt: skip
+    heard = await _ask(fb, "listened_lately")
+    assert heard["artists"] == [
+        {"name": "Portishead", "when": "2026-12-30T20:00:00Z", "in_library": "m1"},
+        {"name": "Massive Attack", "when": "2026-12-29T20:00:00Z"},
+    ]
+    links = await _ask(fb, "artist_connections", mbid="p1")
+    assert links["members"] == [
+        {"name": "Beth Gibbons", "mbid": "b1", "from": 1991, "still_in_it": True},
+        {"name": "Dave McDonald", "mbid": "d1", "from": 1991, "until": 1994,
+         "still_in_it": False},
+    ]  # fmt: skip
+    assert links["worked_with"] == [{"name": "Rustin Man", "mbid": "r1", "releases_together": 2}]
+    assert "on_screen_too" not in links
+
+
+async def test_people_across_a_real_library(
+    server: Running, c: httpx.AsyncClient, fakes: Fakes
+) -> None:
+    async with _assistant(server, await _key(c, ["*"])) as a:
+        await _call(a, "add_movie_or_show", kind="movie", tmdb_id=DUNE, search_now=False)
+        err, out = await _call(a, "people_in_library", missing_for_top=1)
+        assert not err and out["read"] == "1 of 1 titles", out
+        err, out = await _call(a, "downloads", include_finished=True)
+        assert not err, out

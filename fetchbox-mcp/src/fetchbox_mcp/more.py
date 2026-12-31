@@ -3,6 +3,7 @@ sizes, quality, versions and keeping for good, choosing a release, plugins' kind
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
@@ -422,6 +423,179 @@ def register(mcp: MCPServer, fb: Api) -> None:
             await fb.post(f"/wanted/{w['id']}/search")
             searching = True
         return clean({"album": a.get("name"), "getting_it": get, "searching": searching or None})
+
+    # ---- across the library -----------------------------------------------------------
+
+    @mcp.tool(annotations=READ)
+    async def people_in_library(
+        job: Annotated[
+            Literal["acting", "directing", "writing", "any"],
+            Field(description="Actors, directors (and shows' creators), writers, or anyone"),
+        ] = "acting",
+        kind: Annotated[
+            Literal["movie", "series", "both"], Field(description="Whose cast: movies, shows")
+        ] = "movie",
+        top: Annotated[int, Field(ge=1, le=50, description="How many people")] = 15,
+        missing_for_top: Annotated[
+            int,
+            Field(
+                ge=0,
+                le=5,
+                description="For the first this many: their work not in the library (slower)",
+            ),
+        ] = 0,
+        max_titles: Annotated[
+            int, Field(ge=10, le=500, description="Titles read, newest added first")
+        ] = 200,
+    ) -> dict[str, Any]:
+        """The people who turn up most across the library (in its movies' or shows' casts
+        and crews), each with the titles they're in; and, for the first few, what else of
+        theirs there is that the library hasn't (to add). Reads each title's credits, so a
+        big library takes a while; Fetchbox keeps them, so asking again is quick."""
+        kinds = ["movie", "series"] if kind == "both" else [kind]
+        titles: list[dict[str, Any]] = []
+        for k in kinds:
+            cursor = None
+            for _ in range(40):
+                q = {"filter[kind]": k, "limit": 500, "cursor": cursor, "sort": "-added_at"}
+                page = await fb.get("/titles", **q)
+                titles += [t for t in page["items"] if t.get("tmdb_id")]
+                cursor = page.get("next_cursor")
+                if not cursor:
+                    break
+        total = len(titles)
+        titles = sorted(titles, key=lambda t: str(t.get("added_at") or ""), reverse=True)
+        titles = titles[:max_titles]
+        gate = asyncio.Semaphore(6)
+
+        async def credits(t: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+            async with gate:
+                path = f"/discovery/{'movies' if t['kind'] == 'movie' else 'series'}/{t['tmdb_id']}"
+                try:
+                    return t, list((await fb.get(path)).get("cast") or [])
+                except ToolError:
+                    return t, []
+
+        def fits(c: dict[str, Any]) -> bool:
+            j = str(c.get("job") or "")
+            if job == "acting":
+                return not j
+            if job == "directing":
+                return j in ("director", "creator")
+            if job == "writing":
+                return j in ("writer", "screenplay", "novel", "story", "creator")
+            return True
+
+        found: dict[Any, dict[str, Any]] = {}
+        for t, cast in await asyncio.gather(*(credits(t) for t in titles)):
+            name = f"{t['name']} ({t['year']})" if t.get("year") else t["name"]
+            for c in cast:
+                if not fits(c):
+                    continue
+                key = c.get("tmdb_id") or c["name"].casefold()
+                p = found.setdefault(key, {"name": c["name"], "person_id": c.get("tmdb_id"),
+                                           "titles": []})  # fmt: skip
+                if name not in p["titles"]:
+                    p["titles"].append(name)
+        people = sorted(found.values(), key=lambda p: (-len(p["titles"]), p["name"]))[:top]
+        out = [
+            clean({"name": p["name"], "person_id": p["person_id"], "in": len(p["titles"]),
+                   "titles": p["titles"][:10]})
+            for p in people
+        ]  # fmt: skip
+        for row, p in zip(out[:missing_for_top], people[:missing_for_top], strict=False):
+            if not p["person_id"]:
+                row["missing"] = "unknown (needs Fetchbox's TMDB key)"
+                continue
+            page = await fb.get(f"/trending/explore/person/{p['person_id']}")
+            seen: set[int] = set()
+            missing = []
+            for r in page.get("rows", []):
+                if str(r.get("key") or "").endswith("library"):
+                    continue
+                for i in r.get("items", []):
+                    if i.get("title_id") or i.get("tmdb_id") in seen:
+                        continue
+                    seen.add(i.get("tmdb_id"))
+                    missing.append(clean({"tmdb_id": i.get("tmdb_id"), "kind": i.get("kind"),
+                                          "name": i.get("name"), "year": i.get("year"),
+                                          "part": i.get("part")}))  # fmt: skip
+            row["missing"] = missing[:25] or "nothing: the library has it all"
+        return {"read": f"{len(titles)} of {total} titles", "people": out}
+
+    @mcp.tool(annotations=READ)
+    async def listened_lately(
+        limit: Annotated[int, Field(ge=1, le=50)] = 20,
+    ) -> dict[str, Any]:
+        """The artists played lately on the media server (by anyone there), latest first,
+        each saying if they're in the library: to suggest albums of theirs not yet here, or
+        artists like them."""
+        got = await fb.get("/media-servers/recently-watched", kind="music", limit=limit)
+        mine: dict[str, str] = {}
+        if got:
+            cursor = None
+            for _ in range(40):
+                try:
+                    page = await fb.get("/titles", **{"filter[kind]": "music", "limit": 500,
+                                                      "cursor": cursor})  # fmt: skip
+                except ToolError:
+                    break
+                mine |= {str(t["name"]).casefold(): t["id"] for t in page["items"]}
+                cursor = page.get("next_cursor")
+                if not cursor:
+                    break
+        return {
+            "artists": [
+                clean({"name": w.get("name"), "when": w.get("when"),
+                       "in_library": mine.get(str(w.get("name")).casefold())})
+                for w in got
+            ] or "nothing (or no media server connected)"
+        }  # fmt: skip
+
+    @mcp.tool(annotations=READ)
+    async def artist_connections(
+        mbid: Annotated[str | None, Field(description="The artist's mbid (from `search`)")] = None,
+        title_id: Annotated[str | None, Field(description="Or their library id")] = None,
+    ) -> dict[str, Any]:
+        """Who an artist is linked to: a band's members (still in it, then those who left,
+        with their years) or the bands a solo artist is in, and who they've made music
+        with (features, duets: most often first). Each with their mbid, and in the library
+        or not. And whether they have movies and shows too (`person` then has them)."""
+        if title_id:
+            t = await fb.get(f"/titles/{title_id}")
+            mbid = t.get("mbid")
+        if not mbid:
+            raise ToolError("Give the artist's mbid (from `search`) or their library id")
+        members = await fb.get("/music/members", artist=mbid)
+        try:
+            worked = await fb.get(f"/trending/explore/artist/{mbid}/worked-with")
+        except ToolError:
+            worked = {}
+        try:
+            screen = await fb.get(f"/trending/explore/artist/{mbid}/person")
+        except ToolError:
+            screen = {}
+        kind = members.get("kind") or ""
+        people = [
+            clean({"name": p.get("name"), "mbid": p.get("mbid"), "from": p.get("begin_year"),
+                   "until": p.get("end_year"), "still_in_it": p.get("current"),
+                   "in_library": p.get("in_library")})
+            for p in members.get("people", []) if not p.get("self")
+        ]  # fmt: skip
+        return clean(
+            {
+                "members" if kind == "members" else "in_bands": people,
+                "worked_with": [
+                    clean({"name": p.get("name"), "mbid": p.get("mbid"),
+                           "releases_together": p.get("releases"),
+                           "in_library": p.get("in_library")})
+                    for p in (worked.get("people") or [])[:20]
+                ],
+                "on_screen_too": (
+                    {"person_id": screen["tmdb_id"]} if screen.get("tmdb_id") else None
+                ),
+            }
+        ) or {"found": "no one linked (or MusicBrainz isn't answering)"}  # fmt: skip
 
     # ---- what's new -------------------------------------------------------------------
 

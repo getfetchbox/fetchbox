@@ -175,7 +175,7 @@ async def media_watched(
 
 
 class RecentlyWatchedOut(BaseModel):
-    name: str
+    name: str = Field(description="The title's name on the server (music: the artist's)")
     tmdb_id: int | None = None
     imdb_id: str | None = None
     when: datetime = Field(description="Last watched (a show: its latest episode)")
@@ -184,10 +184,11 @@ class RecentlyWatchedOut(BaseModel):
 @router.get("/recently-watched", response_model=list[RecentlyWatchedOut], dependencies=_read)
 async def recently_watched(
     request: Request,
-    kind: Literal["movie", "series"] = "movie",
+    kind: Literal["movie", "series", "music"] = "movie",
     limit: int = Query(20, ge=1, le=100),
 ) -> list[RecentlyWatchedOut]:
-    """Movies or shows watched lately on the media servers, by anyone, the latest first."""
+    """Movies or shows watched lately on the media servers, by anyone, the latest first; or
+    (music) the artists played lately."""
     got = await _svc(request).recently_watched(kind, limit=limit)
     out: list[RecentlyWatchedOut] = []
     for w in got:

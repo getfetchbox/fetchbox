@@ -2223,7 +2223,8 @@ export interface paths {
         };
         /**
          * Recently Watched
-         * @description Movies or shows watched lately on the media servers, by anyone, the latest first.
+         * @description Movies or shows watched lately on the media servers, by anyone, the latest first; or
+         *     (music) the artists played lately.
          */
         get: operations["recently_watched_api_v1_media_servers_recently_watched_get"];
         put?: never;
@@ -11811,7 +11812,10 @@ export interface components {
         RecentlyWatchedOut: {
             /** Imdb Id */
             imdb_id?: string | null;
-            /** Name */
+            /**
+             * Name
+             * @description The title's name on the server (music: the artist's)
+             */
             name: string;
             /** Tmdb Id */
             tmdb_id?: number | null;
@@ -21076,7 +21080,7 @@ export interface operations {
     recently_watched_api_v1_media_servers_recently_watched_get: {
         parameters: {
             query?: {
-                kind?: "movie" | "series";
+                kind?: "movie" | "series" | "music";
                 limit?: number;
             };
             header?: never;

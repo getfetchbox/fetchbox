@@ -13099,6 +13099,7 @@
       "title": "Imdb Id"
      },
      "name": {
+      "description": "The title's name on the server (music: the artist's)",
       "title": "Name",
       "type": "string"
      },
@@ -21896,7 +21897,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.21.103"
+  "version": "0.21.104"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -31397,7 +31398,7 @@
   },
   "/api/v1/media-servers/recently-watched": {
    "get": {
-    "description": "Movies or shows watched lately on the media servers, by anyone, the latest first.",
+    "description": "Movies or shows watched lately on the media servers, by anyone, the latest first; or\n(music) the artists played lately.",
     "operationId": "recently_watched_api_v1_media_servers_recently_watched_get",
     "parameters": [
      {
@@ -31408,7 +31409,8 @@
        "default": "movie",
        "enum": [
         "movie",
-        "series"
+        "series",
+        "music"
        ],
        "title": "Kind",
        "type": "string"
