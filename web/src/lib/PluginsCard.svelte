@@ -56,7 +56,12 @@
 	});
 
 	const TRUST = $derived(tx.plugins_trust);
-	const uses = (p: P) => (p.permissions.length ? p.permissions.map((x) => srv(x.words)).join(' · ') : tx.nothing_beyond_fetchbox);
+	const uses = (p: P) =>
+		p.permissions.length
+			? p.permissions
+					.map((x) => (x.id === 'network' && p.hosts?.length ? `${srv(x.words)} (${tx.plugin_only_hosts(p.hosts.join(', '))})` : srv(x.words)))
+					.join(' · ')
+			: tx.nothing_beyond_fetchbox;
 
 	function status(p: P): [string, string] {
 		if (p.running) return [tx.plugin_running, 'ok'];
@@ -202,6 +207,12 @@
 					{uses(p)}{#if p.contributes.length}{tx.adds(' · ', p.contributes.map((c) => c.name).join(', '))}{/if}
 					{#if p.homepage} · <a href={p.homepage} target="_blank" rel="noreferrer">{tx.homepage}</a>{/if}
 				</p>
+				{#if p.running && p.isolation}
+					<p class="muted small">{p.isolation.confined ? tx.plugin_kept_apart : tx.plugin_own_process}</p>
+					{#if p.isolation.refused}
+						<p class="notice warn small">{tx.plugin_refused(p.isolation.refused, p.isolation.refusals.at(-1)?.what ?? '')}</p>
+					{/if}
+				{/if}
 				{#if p.running}
 					{#each p.actions.filter((a) => a.on === 'library') as a (`${a.addon}/${a.method}`)}
 						{@const key = `${p.id}/${a.addon}/${a.method}`}

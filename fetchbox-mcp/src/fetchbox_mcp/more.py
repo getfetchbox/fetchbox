@@ -262,6 +262,8 @@ def register(mcp: MCPServer, fb: Api) -> None:
                 "missing": [e["number"] for e, w in eps if w == "Looking for it"],
                 "not_out_yet": [e["number"] for e, w in eps if w == "Not out yet"],
                 "not_wanted": [e["number"] for e, w in eps if w == "Not monitored"],
+                "downloading": [e["number"] for e, w in eps if w == "Downloading"],
+                "still_to_get": [e["number"] for e, w in eps if w == "Still to get"],
             }
             if season is not None:
                 row["list"] = [
@@ -673,6 +675,7 @@ def register(mcp: MCPServer, fb: Api) -> None:
         try:
             notices = await fb.get("/notices")
             unread = [n for n in notices.get("items", []) if not n.get("read")]
+            result["unread_notifications"] = notices.get("unread", len(unread))
             if unread:
                 result["notifications"] = [
                     clean({"when": n.get("created_at"), "what": n.get("text")}) for n in unread[:20]

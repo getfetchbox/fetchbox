@@ -69,9 +69,9 @@ class PluginKinds(Protocol):
         """(kind id, name, indexer categories) of each running plugin kind."""
         ...
 
-    def parse(self, kind: str, name: str) -> Read | None: ...
+    async def parse(self, kind: str, name: str) -> Read | None: ...
 
-    def claims(self, kind: str, name: str) -> bool:
+    async def claims(self, kind: str, name: str) -> bool:
         """The kind says a release in another kind's categories is surely its own."""
         ...
 
@@ -205,28 +205,28 @@ class TrendingService:
         core = [("movie", "Movies", ()), ("series", "TV", ()), ("music", "Music", ())]
         return core + (self.plugins.kinds() if self.plugins else [])
 
-    def _read(self, kind: str, name: str) -> Read | None:
+    async def _read(self, kind: str, name: str) -> Read | None:
         if kind in ("movie", "series"):
             return read_video(kind, name)
         if kind == "music":
             return read_music(name)
-        return self.plugins.parse(kind, name) if self.plugins else None
+        return await self.plugins.parse(kind, name) if self.plugins else None
 
     def _plugin_kinds(self) -> list[str]:
         return [k for k, _, _ in self.plugins.kinds()] if self.plugins else []
 
-    def _read_any(self, kind: str, name: str) -> tuple[str, Read] | None:
+    async def _read_any(self, kind: str, name: str) -> tuple[str, Read] | None:
         """A plugin kind's release read by its kind, else by another plugin kind that says
         it's surely its own (a manga volume an indexer files under Books is Comics'): its
         kind and reading."""
-        if (r := self._read(kind, name)) is not None:
+        if (r := await self._read(kind, name)) is not None:
             return kind, r
         if kind in ("movie", "series", "music") or self.plugins is None:
             return None
         for other in self._plugin_kinds():
-            if other == kind or not self.plugins.claims(other, name):
+            if other == kind or not await self.plugins.claims(other, name):
                 continue
-            if (r := self._read(other, name)) is not None:
+            if (r := await self._read(other, name)) is not None:
                 return other, r
         return None
 
@@ -265,7 +265,7 @@ class TrendingService:
             rows: dict[tuple[str, str], tuple[ReleaseCandidate, Read]] = {}
             for src, releases in zip(sources, found, strict=True):
                 for c in releases:
-                    if (got := self._read_any(kind, c.title)) is None:
+                    if (got := await self._read_any(kind, c.title)) is None:
                         continue
                     into, r = got
                     into = moved.get((into, r.key[:300]), into)
@@ -384,7 +384,7 @@ class TrendingService:
             for row in rows:
                 if (row.kind, row.key) in kept:
                     continue  # (chosen, or moved here, by hand)
-                got = self._read_any(row.kind, row.name)
+                got = await self._read_any(row.kind, row.name)
                 if got is None:
                     have.discard((row.kind, row.source_id, row.name))
                     await s.delete(row)  # no kind's any more
@@ -761,10 +761,10 @@ class TrendingService:
         kinds: dict[str, str] = {}
         members: dict[str, list[ReleaseCandidate]] = {}
         for c in candidates:
-            gk, r = kind, self._read(kind, c.title)
+            gk, r = kind, await self._read(kind, c.title)
             if r is None and kind in ("movie", "series"):
                 gk = "series" if kind == "movie" else "movie"
-                r = self._read(gk, c.title)
+                r = await self._read(gk, c.title)
             key = r.key if r is not None else f"name:{c.title.strip().lower()}"
             g = groups.setdefault(key, Group(key, r.label if r else c.title, r.year if r else None))
             kinds.setdefault(key, gk if r is not None else kind)

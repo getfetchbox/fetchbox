@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, SecretStr, field_validator
 from fetchbox.core.providers import TestResult, registry
 from fetchbox.core.secrets import strip_key
 from fetchbox.providers.media_servers import (
+    CatalogTitle,
     Library,
     MediaLink,
     MediaServerError,
@@ -445,6 +446,30 @@ class PlexProvider(MediaServerProvider):
                     if ids:
                         out.append(ids)
         return by
+
+    async def catalog_titles(self, kind: str) -> list[CatalogTitle]:
+        want = {"movie": "movie", "series": "show"}.get(kind)
+        if want is None:
+            return []
+        out: list[CatalogTitle] = []
+        for lib in [x for x in await self.libraries() if x.kind == kind]:
+            r = await self._get(f"/library/sections/{lib.id}/all",
+                                type={"movie": 1, "show": 2}[want], includeGuids=1)  # fmt: skip
+            try:
+                items = r.json()["MediaContainer"].get("Metadata") or []
+            except (ValueError, KeyError, TypeError):
+                continue
+            for m in items:
+                if m.get("type") != want or m.get("deletedAt"):
+                    continue
+                ids = {str(g.get("id", "")).lower() for g in m.get("Guid") or []}
+                ids |= legacy_ids(m.get("guid"))
+                ids.discard("")
+                year = m.get("year")
+                out.append(CatalogTitle(name=str(m.get("title") or ""), library=lib.name,
+                                        year=int(year) if isinstance(year, int) else None,
+                                        ids=sorted(ids)))  # fmt: skip
+        return out
 
     async def libraries(self) -> list[Library]:
         r = await self._get("/library/sections")

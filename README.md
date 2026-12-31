@@ -23,6 +23,8 @@ What it does:
   from a film series you've started. Genre and mood tiles (cozy, funny, ...) go on as far as you scroll, music
   has its charts, genres and moods, and a poster's trailer plays right there (an album's or
   artist's best-known song, its video from YouTube).
+- **Search by what it's about:** "food" finds Chef, The Menu and Ratatouille beside the
+  titles called that (with a TMDB key); "christmas" in music, Christmas albums.
 - **Discover people:** search finds actors, directors and writers as well as titles. Each
   one's page, a click away from any **Cast & Crew** (actors first, then the director and
   the rest of the crew), shows what's in your library with them first, then everything

@@ -490,7 +490,7 @@ dev = [
 
 [[package]]
 name = "fetchbox-mcp"
-version = "0.4.0"
+version = "0.5.0"
 source = { editable = "fetchbox-mcp" }
 dependencies = [
     { name = "httpx" },
@@ -505,7 +505,7 @@ requires-dist = [
 
 [[package]]
 name = "fetchbox-plugin-api"
-version = "1.11.0"
+version = "2.0.0"
 source = { editable = "plugin-api" }
 dependencies = [
     { name = "httpx" },

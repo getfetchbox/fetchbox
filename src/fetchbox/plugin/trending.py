@@ -30,10 +30,10 @@ class PluginTrending:
             if getattr(k, "categories", ())
         ]  # a kind without categories: its releases can't be told apart in a feed
 
-    def parse(self, kind: str, name: str) -> Read | None:
+    async def parse(self, kind: str, name: str) -> Read | None:
         try:
             k, _ = self.titles.kind(kind)
-            p = k.parse(name)
+            p = await k.parse(name)
         except Exception as exc:  # the plugin's parse failing: not its kind's
             log.debug("trending.plugin_parse_failed", kind=kind, error=str(exc))
             return None
@@ -45,12 +45,12 @@ class PluginTrending:
             detail = f"#{first:g}" if len(p.numbers) == 1 else f"#{first:g}-{p.numbers[-1]:g}"
         return Read(f"{key}|{p.year or ''}", p.title, p.year, detail, p.quality)
 
-    def claims(self, kind: str, name: str) -> bool:
+    async def claims(self, kind: str, name: str) -> bool:
         """Whether the kind says a release in another kind's categories is surely its own
         (API 1.7; a kind that doesn't say claims none)."""
         try:
             k, _ = self.titles.kind(kind)
-            return bool(getattr(k, "claims", lambda _n: False)(name))
+            return bool(await k.claims(name))
         except Exception as exc:
             log.debug("trending.plugin_claims_failed", kind=kind, error=str(exc))
             return False

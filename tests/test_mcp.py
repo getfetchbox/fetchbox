@@ -58,6 +58,9 @@ async def test_the_tools_and_what_they_say(server: Running, c: httpx.AsyncClient
             "block_release", "blocked_releases", "unblock_release", "where_to_watch", "watchlist",
             "answer_watchlist", "sync_watchlists", "follow_list", "request_music",
             "request_other", "savable", "save_link", "choose_album_songs", "plugin_actions",
+            "plugin_tools", "library_summary", "set_looking", "download_again",
+            "cancel_download", "remove_title", "media_server_library", "better_copies",
+            "answer_better_copies", "connections", "search_by_subject",
             "run_plugin_action", "mark_notifications_read", "api_endpoints", "api_call",
             "api_call_destructive", "add_many", "follow_acquisition", "acquisition_status",
         }  # fmt: skip
@@ -70,16 +73,29 @@ async def test_the_tools_and_what_they_say(server: Running, c: httpx.AsyncClient
                 "answer_watchlist", "sync_watchlists", "follow_list", "request_music",
                 "request_other", "save_link", "choose_album_songs", "run_plugin_action",
                 "mark_notifications_read", "api_call", "api_call_destructive",
-                "add_many"}  # fmt: skip
+                "add_many", "set_looking", "download_again", "cancel_download",
+                "answer_better_copies",
+                "remove_title"}  # fmt: skip
+        # what deletes says so, and does nothing without the person's yes
+        destroys = {"api_call_destructive", "cancel_download", "remove_title"}
         for name, t in tools.items():
             looks = name not in does
             assert t.annotations is not None and t.annotations.read_only_hint is looks, name
             # (the one that deletes or changes settings says so: assistants ask first)
-            assert bool(t.annotations.destructive_hint) is (name == "api_call_destructive"), name
-        assert not any(w in n for n in tools for w in ("remove", "delete"))
+            assert bool(t.annotations.destructive_hint) is (name in destroys), name
+            if name in destroys:
+                assert {"what_will_happen", "user_agreed"} <= set(t.input_schema["required"])
+        # (a tool named for removing or deleting is one of those)
+        assert all(n in destroys for n in tools if "remove" in n or "delete" in n)
 
         err, status = await _call(a, "fetchbox_status")
         assert not err and status["version"] and status["health"] in ("ok", "warning", "error")
+        # the computer Fetchbox runs on (not the assistant's): its own status says
+        import socket
+
+        pc = status["computer"]
+        assert pc["name"] == socket.gethostname() and pc["system"] and pc["cpus"] >= 1
+        assert pc["data_folder"] and pc["memory_gb"] > 0
 
 
 async def test_find_add_and_look(server: Running, c: httpx.AsyncClient, fakes: Fakes) -> None:
@@ -106,6 +122,24 @@ async def test_find_add_and_look(server: Running, c: httpx.AsyncClient, fakes: F
         assert [x["id"] for x in lib["titles"]] == [tid] and lib["more"] is False
         err, lib = await _call(a, "library", name="nothing like it")
         assert lib["titles"] == []
+        # "what do I have": only what's downloaded, with how many there are in all
+        assert lib["in_all"] == {"titles": 0, "have": 0, "wanted": 0}
+        err, lib = await _call(a, "library", kind="movie", have="have")
+        assert lib["titles"] == [] and lib["in_all"]["wanted"] >= 1
+        from sqlalchemy import update
+
+        from fetchbox.modules.media.models import WantedItem
+
+        async with server.app.state.fb.db.sessionmaker() as s:
+            await s.execute(update(WantedItem).where(WantedItem.title_id == tid)
+                            .values(state="acquired"))  # fmt: skip
+            await s.commit()
+        err, lib = await _call(a, "library", kind="movie", have="have")
+        assert [x["id"] for x in lib["titles"]] == [tid] and lib["in_all"]["have"] == 1
+        err, lib = await _call(a, "library", kind="movie", status="have_it")
+        assert [x["id"] for x in lib["titles"]] == [tid] and lib["by_status"]["Have it"] == 1
+        err, lib = await _call(a, "library", kind="movie", have="wanted")
+        assert tid not in [x["id"] for x in lib["titles"]]
         err, one = await _call(a, "title", title_id=tid)
         assert one["id"] == tid and one["quality_profile_id"] == hd["id"]
 

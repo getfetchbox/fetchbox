@@ -2,7 +2,9 @@
 
 A plugin adds to Fetchbox without changing it: subtitles for your movies, a new kind of thing to collect (comics, audiobooks), a connection to one more service. You write only what's specific to your plugin; searching, grabbing, the queue, importing, renaming, history, notifications and health come from Fetchbox.
 
-This is the plugin API, **version 1**. Within API 1 it only grows: nothing you use is removed, renamed or changes meaning.
+This is the plugin API, **version 2**. Within API 2 it only grows: nothing you use is removed, renamed or changes meaning.
+
+**How a plugin runs (API 2).** Each plugin runs in a process of its own, never inside Fetchbox. Fetchbox reads what the plugin is from that process, and reaches it only through `ctx`: every call is checked against the plugin's permissions, and the network only goes to the hosts it declares. On Linux and in Docker the process is also shut in by the system: it reads Python and its own folder (and, with Library files, the library folders), writes only its own folder, opens no internet connections of its own and runs no programs. A process that ends is started again; one that doesn't answer a call within 60 seconds (a job: 10 minutes) or grows past 512 MB is stopped and started again. Your code is written the same way as before; what changes is in [Moving from API 1](#moving-from-api-1).
 
 > **Installing.** In Fetchbox: Settings > Plugins, *Install from a file* with a plugin's wheel (`.whl`), or paste its address (a release's `.whl` link) and click Install. It asks for its settings when it needs any. Or copy the `.whl` into the data folder's `plugins/drop` (in Docker, `/config/plugins/drop`): it's installed within a minute, then waits in Settings > Plugins to be turned on; a newer version of an installed plugin replaces it and stays on or off as it was, and a file that can't be installed is moved to `drop/failed` with the reason in Health. In Docker, `FETCHBOX_PLUGINS` takes wheel addresses, comma-separated, and installs them at start into `/config`, so they survive image updates. `fetchbox serve --no-plugins` starts with every plugin off. A plugin that fails five times within an hour pauses for an hour; Health and Settings > Plugins say why. The plugins there are, and their addresses: [Plugins](plugin-list.md). Every class and function of the API: [the API reference](plugin-api.md).
 
@@ -15,7 +17,7 @@ version's file names), with pytest for the test kit:
 ```sh
 python -m venv .venv && . .venv/bin/activate
 R=https://github.com/getfetchbox/fetchbox/releases/download/v0.21.107
-pip install "$R/fetchbox_plugin_api-1.11.0-py3-none-any.whl" \
+pip install "$R/fetchbox_plugin_api-2.0.0-py3-none-any.whl" \
             "$R/fetchbox-0.21.107-py3-none-any.whl" "pytest>=8" "pytest-asyncio>=0.24"
 
 fetchbox plugin new hello             # fetchbox-hello/: an add-on that already works
@@ -57,7 +59,7 @@ fetchbox-hello/
 ```toml
 [project]
 name = "fetchbox-hello"                       # plugins are named fetchbox-<name>
-dependencies = ["fetchbox-plugin-api>=1,<2"]  # the API; never fetchbox itself
+dependencies = ["fetchbox-plugin-api>=2,<3"]  # the API; never fetchbox itself
 
 [project.entry-points."fetchbox.plugins"]
 hello = "fetchbox_hello:HelloPlugin"          # named after the plugin's id
@@ -77,7 +79,7 @@ class HelloPlugin(Plugin):
     id = "hello"                     # permanent: its settings, data and URLs hang off it
     name = "Hello"
     description = "Writes hello.txt beside every imported movie or episode."
-    fetchbox_api = 1                 # the API version it's written for
+    fetchbox_api = 2                 # the API version it's written for
     homepage = "https://github.com/you/fetchbox-hello"
     permissions = {Permission.LIBRARY_FILES}
     contributes = [Hello]            # media kinds, add-ons and providers
@@ -85,14 +87,19 @@ class HelloPlugin(Plugin):
 
 An id is 2 to 40 lowercase letters, digits, `-` or `_`, starting with a letter.
 
-**Permissions** are shown in plain words before a plugin is installed. They are declared, not enforced: API 1 has no sandbox. `plugin check` compares them with what your code uses.
+**Permissions** are shown in plain words before a plugin is turned on, and enforced while it runs: a `ctx` call outside them raises `PermissionDenied`, is counted, and shows on the plugin's card in Settings > Plugins. `plugin check` compares them with what your code uses.
 
 | Permission | Shown as | Needed when the code uses |
 |---|---|---|
-| `NETWORK` | Uses the network | `ctx.http`, or a network library |
-| `LIBRARY_FILES` | Reads and writes files in your library folders | `ctx.files` |
+| `NETWORK` | Uses the network (only *its hosts*) | `ctx.http`, to the hosts in `hosts` |
+| `LIBRARY_FILES` | Reads and writes files in your library folders | `ctx.files`, or reading library files itself |
 | `LIBRARY` | Changes what's wanted and searches for it | `ctx.library.wanted`, `ctx.library.search` |
 | `NOTIFY` | Sends messages through your notification targets | `ctx.notify` |
+| `ASSISTANT_TOOLS` | Offers tools to AI assistants | `@assistant_tool` (below) |
+
+**Hosts.** With `NETWORK`, list every host the plugin talks to, exactly: `hosts = {"api.opensubtitles.com", "www.opensubtitles.com"}`. A request to any other (a redirect too) is refused before it's sent. No wildcards: each one is shown before the plugin is turned on. A link a service hands you (a download address) needs its host listed too.
+
+There's no permission for running programs: a plugin does its work in Python, or through a service it reaches with `ctx.http`.
 
 ## Add-ons
 
@@ -129,6 +136,7 @@ class Subtitles(Addon):
 - **Other names** (API 1.7, Fetchbox 0.14.5): `Hit.aliases` and `TitleDetails.aliases`, the other names a title is known by (a manga's Japanese and romanised names). Release names written with any of them are the title's, in Most downloaded and when downloading. Default: none.
 - **Releases filed under another kind** (API 1.7, Fetchbox 0.14.5): `claims(release_name) -> bool`, whether a release another kind's indexer categories carry is surely this kind's (a manga volume an indexer files as a book). Most downloaded then shows it under this kind when that kind can't read it. Default: False.
 - **Its page first** (API 1.6, Fetchbox 0.14.2): `async summary(ctx, ref)` returns the title's `TitleDetails` without items, from one quick request; Fetchbox opens its page with it and fills in its items right after with `title()`. Worth it when `title()` takes many requests (a long comic series). Default: none, `title()` as before.
+- **`@assistant_tool(name, description, harmless=False)`** (API 2, with `Permission.ASSISTANT_TOOLS`) offers the method to AI assistants through [Fetchbox's MCP server](mcp.md), as the tool `<plugin id>_<name>`: `async def count(self, ctx, text: str, at_least: int = 0) -> dict`. Its typed keyword arguments are the tool's inputs (checked before it runs); its answer is plain data. Unless `harmless` (it only looks, or only adds), the assistant asks the person before using it.
 - **`@every(days=, hours=, minutes=)`** is a schedule, run at most every 5 minutes. It's listed with your plugin's name; people can change its interval or run it now.
 - Each job has a 10 minute time limit. A job may return a dict: it's kept as the job's result.
 - `self.settings` is your add-on's validated settings.
@@ -255,7 +263,7 @@ Each title of the kind has its own accepted qualities and cutoff, on its page: a
 
 ## Testing
 
-The test kit runs a real Fetchbox in each test, offline, in a temporary folder, with your plugin loaded. Add this to `tests/conftest.py`:
+The test kit runs a real Fetchbox in each test, offline, in a temporary folder, with your plugin loaded in its own process, as Fetchbox runs it (its permissions and hosts enforced, so `fake_http` answers only requests to your declared hosts). Your test and your plugin don't share memory: look at what it did through Fetchbox (`app.ctx(...).store`, its files, the API), and steer it the same way. Add this to `tests/conftest.py`:
 
 ```python
 pytest_plugins = ["fetchbox_plugin.testing"]
@@ -281,7 +289,9 @@ async def test_any_event(fetchbox_app):
 | `app.run(plugin_id, method, item=None)` | Runs an `@every` or `@action` method now, as a job, and waits: `.status`, `.result`, `.error` |
 | `app.fake_http(plugin_id, handler)` | Answers your plugin's `ctx.http` with `handler(request) -> httpx.Response` instead of the network; gives the list of requests it made |
 | `app.client` | Fetchbox's API (`/api/v1`), signed in |
-| `app.ctx(plugin_id)` | Your plugin's `ctx`, to look at what it stored |
+| `app.ctx(plugin_id)` | Your plugin's `ctx` as Fetchbox holds it, to look at what it stored |
+| `app.set_settings(plugin_id, values, part=None)` | Changes some of its settings, as saving them does: it runs with them at once |
+| `app.test_settings(plugin_id, part=None, values=None)` | Its settings' Test button, run by your code: what it says, or its error raised |
 | `app.library_file(path, kind=)` | Where a file is in a library folder |
 | `parse_cases(kind, table)`, `check_parse` | Table-driven tests for `parse` (below) |
 
@@ -305,7 +315,7 @@ An empty field isn't checked; `-` on its own means `parse` should give `None`. A
 A provider connects Fetchbox to one more service of a kind it already has: a notifier, an
 indexer, a download client, a media server. It's Fetchbox's own provider class, not part of
 the plugin API, so a provider plugin depends on `fetchbox` and may need changes when
-Fetchbox changes; within API 1 everything else here doesn't. A notifier, complete:
+Fetchbox changes; within API 2 everything else here doesn't. It runs in the plugin's process like everything else: Fetchbox gives each instance `self.ctx`, and it reaches its service through `self.ctx.http` (with `NETWORK` and the host in `hosts`), since the process can't open connections itself. A notifier, complete:
 
 ```python
 from typing import Any, ClassVar
@@ -315,7 +325,7 @@ from pydantic import BaseModel
 
 from fetchbox.core.providers import TestResult
 from fetchbox.providers.notifiers import Notification, NotifierProvider
-from fetchbox_plugin import Plugin
+from fetchbox_plugin import Permission, Plugin
 
 
 class Webhook(NotifierProvider):
@@ -325,9 +335,8 @@ class Webhook(NotifierProvider):
         url: str
 
     async def send(self, n: Notification) -> None:
-        async with httpx.AsyncClient(timeout=15) as http:
-            r = await http.post(self.settings.url, json={"title": n.title, "body": n.body})
-            r.raise_for_status()
+        r = await self.ctx.http.post(self.settings.url, json={"title": n.title, "body": n.body})
+        r.raise_for_status()
 
     async def test(self) -> TestResult:  # the Test button
         return TestResult(ok=self.settings.url.startswith("https://"), message="checked")
@@ -336,6 +345,8 @@ class Webhook(NotifierProvider):
 class WebhookPlugin(Plugin):
     id = "my-webhook"
     name = "My webhook"
+    permissions = {Permission.NETWORK}
+    hosts = {"hooks.example.com"}     # where its webhooks go
     contributes: ClassVar[list[type[Any]]] = [Webhook]
 ```
 
@@ -349,7 +360,11 @@ same way; the built-in ones in `src/fetchbox/providers` are the examples.
 
 | What you see | What it means |
 |---|---|
-| *… is written for plugin API 2; this Fetchbox supports API 1* | The plugin was written for an API this Fetchbox doesn't have. Update Fetchbox, or use a version of the plugin for API 1 |
+| *… is written for plugin API 1; this Fetchbox supports API 2* | The plugin was written for the old API. Update the plugin (its author: [Moving from API 1](#moving-from-api-1)) |
+| *… isn't one of the plugin's declared hosts* | It asked for a host not in its `hosts`. Add it there (and to the plugin's description of what it reaches) |
+| *… needs the library_files permission* (or another) | It used part of `ctx` its permissions don't include. Declare the permission |
+| *a plugin class is defined at the top of a module* | Its own process imports the class by name, so it can't be made inside a function (tests too) |
+| Refused calls on its card | What it asked for beyond its permissions; its log has the details (`GET /api/v1/plugins/<id>/log`) |
 | The plugin is listed but not running | It isn't approved or turned on yet (Settings > Plugins), or it failed to start: its error is shown there and in Health |
 | *paused for an hour after failing repeatedly* | Five failures within an hour. Its last error says why; it starts again on its own, or when turned off and on |
 | Fetchbox won't start after installing a plugin | Start it with every plugin off: `fetchbox serve --no-plugins` (the desktop app's program takes the same arguments, e.g. `/Applications/Fetchbox.app/Contents/MacOS/Fetchbox serve --no-plugins`), then remove the plugin in Settings > Plugins |
@@ -386,13 +401,22 @@ Two complete plugins in this repository, built with the API alone and tested wit
 |---|---|
 | `fetchbox plugin new <name> [--kind addon\|media] [--dir DIR]` | A new plugin project that works, passes its tests and `plugin check`: the package, the plugin, tests, a README and a CI workflow |
 | `fetchbox plugin test [path] [-- pytest args]` | Runs the plugin's tests with the test kit |
-| `fetchbox plugin check [path]` | Checks it against API 1: the package and entry point, the Plugin class, what it contributes, settings models, permissions against the code, imports of Fetchbox's internals. Prints the fix for each problem; exit code 1 on errors |
+| `fetchbox plugin check [path]` | Checks it against API 2: the package and entry point, the Plugin class, what it contributes, settings models, permissions against the code, imports of Fetchbox's internals. Prints the fix for each problem; exit code 1 on errors |
 | `fetchbox plugin dev [path] [--port 8788] [--data DIR] [--no-browser]` | Fetchbox with the plugin loaded from source and a sample movie, in a throwaway data folder, offline. Saving a file of the plugin loads it again; a mistake is printed and it carries on |
 
 Without Fetchbox installed, `python -m fetchbox_plugin check <path>` and `python -m fetchbox_plugin new <name>` work with the API package alone.
 
 ## Versions and trust
 
-- **API versions.** The plugin API has its own version, separate from Fetchbox's. A plugin declares the one it targets (`fetchbox_api = 1`). A Fetchbox that doesn't support it won't load it, and says which version it needs.
+- **API versions.** The plugin API has its own version, separate from Fetchbox's. A plugin declares the one it targets (`fetchbox_api = 2`). A Fetchbox that doesn't support it won't load it, and says which version it needs. API 1 plugins don't run on Fetchbox 0.22.0 or later.
 - **What counts as the API.** Everything exported from `fetchbox_plugin` and `fetchbox_plugin.testing` is API. Anything else in `fetchbox` is internal.
-- **Trust.** Plugins run inside Fetchbox with its full access: there's no sandbox in API 1. People should install only plugins from authors they trust. The install screen shows your permissions in plain words for that reason.
+- **Trust.** Each plugin runs in its own process with only what it asks for, enforced at every `ctx` call, and on Linux and in Docker by the system too. On Windows and macOS the process isn't shut in, so a plugin could still reach past its permissions there: people should install only plugins from authors they trust. The install screen shows your permissions and hosts in plain words.
+
+## Moving from API 1
+
+1. `fetchbox_api = 2`, and `fetchbox-plugin-api>=2,<3` in `pyproject.toml`.
+2. With `NETWORK`: list your hosts, `hosts = {"api.example.com"}`, every one your code (or a link a service gives you) reaches.
+3. Do everything through `ctx`: a network library of your own, or a program, is refused on Linux and in Docker. A provider uses `self.ctx.http`.
+4. Declare what you use: an undeclared permission is now refused, not just reported by `plugin check`.
+5. Tests: your plugin runs in its own process, so a module-level list it appends to stays empty in the test. Note what happened in `ctx.store` and read it from the test (`app.ctx(plugin_id).store`), steer it the same way, and use `app.set_settings` / `app.test_settings` for settings. Plugin classes are defined at the top of a module.
+6. `fetchbox plugin check` says what's left.

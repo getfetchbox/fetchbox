@@ -664,6 +664,34 @@ async def test_what_the_media_servers_have(c: httpx.AsyncClient, servers: FakeSe
     assert 95396 in shows["tmdb_ids"] and shows["app"] in ("Plex", "Jellyfin")
 
 
+async def test_whats_in_plex_named(
+    c: httpx.AsyncClient, servers: FakeServers, server: Running
+) -> None:
+    """What's in Plex, listed by name and year, whether or not Fetchbox manages it (its
+    title id when it does); its trash left out; a name narrows it."""
+    assert (await c.get("/media-servers/library")).json() == {"app": "", "total": 0, "items": []}
+    servers.plex_library = [
+        {"type": "movie", "title": "Dune", "year": 2021, "ratingKey": "1",
+         "Guid": [{"id": "tmdb://438631"}, {"id": "imdb://tt1160419"}]},
+        {"type": "movie", "title": "Arrival", "year": 2016, "ratingKey": "2",
+         "Guid": [{"id": "tmdb://329865"}]},
+        {"type": "movie", "title": "Binned", "ratingKey": "3", "Guid": [{"id": "tmdb://603"}],
+         "deletedAt": 1765400000},
+    ]  # fmt: skip
+    await _add(c, {"kind": "plex", "name": "Plex", "settings": {
+        "url": "http://plex:32400", "token": PLEX_TOKEN}})  # fmt: skip
+    r = await c.post("/titles", json={"kind": "movie", "tmdb_id": 438631, "search": False})
+    tid = r.json()["id"]
+    got = (await c.get("/media-servers/library", params={"kind": "movie"})).json()
+    assert got["app"] == "Plex" and got["total"] == 2
+    assert [(i["name"], i["year"], i["tmdb_id"], i["library"], i["title_id"])
+            for i in got["items"]] == [("Arrival", 2016, 329865, "Films", None),
+                                       ("Dune", 2021, 438631, "Films", tid)]  # fmt: skip
+    assert got["items"][1]["imdb_id"] == "tt1160419"
+    one = (await c.get("/media-servers/library", params={"q": "arr"})).json()
+    assert [i["name"] for i in one["items"]] == ["Arrival"] and one["total"] == 2
+
+
 async def test_removed_or_in_plexs_trash_is_no_longer_in_plex(
     c: httpx.AsyncClient, servers: FakeServers, server: Running
 ) -> None:

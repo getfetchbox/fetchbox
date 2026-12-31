@@ -3,7 +3,9 @@
 Plugins add to Fetchbox: a new kind of media, something extra for what you already have,
 or one more service. Install one in **Settings > Plugins**: paste its address and click
 **Install** (or *Install from a file* with its `.whl`), then fill in its settings and turn
-it on. Plugins run with Fetchbox's full access, so install only ones you trust. To write
+it on. Each runs in its own process with only what it asks for (its permissions and the
+hosts it reaches, shown before it's turned on); on Windows and macOS that isn't enforced by
+the system, so install only ones you trust. These are for Fetchbox 0.22.0 or later. To write
 your own, see [Writing Fetchbox plugins](plugins.md).
 
 **Updates:** when Fetchbox's latest release carries a newer version of one you have,
@@ -29,13 +31,12 @@ a download came with, which Fetchbox keeps), or, unless turned off, a subtitle t
 *Choose subtitles…* on a movie or an episode lists OpenSubtitles' subtitles in your
 languages, with filters (language, timed to this file, by people, hearing impaired): tick
 any, several of a language included (`Movie.en.2.srt`, …: Plex shows each); those already
-downloaded are marked and counted. Version 0.7.0 needs Fetchbox 0.10.54 or later (the
-languages are Fetchbox's); with an older Fetchbox, use 0.4.0 from its release.
+downloaded are marked and counted.
 
 - **Needs:** a free OpenSubtitles account's API key (Profile > API consumers > New
   consumer). Your username and password are optional: they raise the daily download limit.
 - **Address:**
-  `https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_subtitles-0.7.0-py3-none-any.whl`
+  `https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_subtitles-1.0.0-py3-none-any.whl`
 - **Source:** [`plugins/fetchbox-subtitles`](../plugins/fetchbox-subtitles)
 
 ## Comics
@@ -53,7 +54,7 @@ and top rated manga, with its genres and moods (version 0.8.0, with Fetchbox 0.1
 - **Needs:** a free [ComicVine](https://comicvine.gamespot.com/api/) API key (for series and
   issues), and indexers that carry comics (the Comics category, 7030).
 - **Address:**
-  `https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_comics-0.11.1-py3-none-any.whl`
+  `https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_comics-1.0.0-py3-none-any.whl`
 - **Source:** [`plugins/fetchbox-comics`](../plugins/fetchbox-comics)
 
 ## Books
@@ -67,7 +68,7 @@ releases, with its subjects as genres and moods (version 0.5.0, with Fetchbox 0.
 
 - **Needs:** no key; indexers that carry ebooks (the Books categories, 7020 EBook and 7000).
 - **Address:**
-  `https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_books-0.6.0-py3-none-any.whl`
+  `https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_books-1.0.0-py3-none-any.whl`
 - **Source:** [`plugins/fetchbox-books`](../plugins/fetchbox-books)
 
 ## Copying the file instead
@@ -84,7 +85,7 @@ one that can't be installed moves to `drop/failed`, and Health says why.
 back after an image update (one already installed isn't fetched again):
 
 ```sh
--e FETCHBOX_PLUGINS=https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_comics-0.11.1-py3-none-any.whl
+-e FETCHBOX_PLUGINS=https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_comics-1.0.0-py3-none-any.whl
 ```
 
 Several are separated by commas. Being listed approves them: they run once installed, and

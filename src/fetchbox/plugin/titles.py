@@ -22,7 +22,8 @@ from fetchbox.modules.media.models import PluginItem, Title, WantedItem
 from fetchbox.modules.profiles.models import QualityProfile
 from fetchbox.modules.storage.models import Destination, StorageNode
 from fetchbox.plugin.host import Loaded, PluginHost
-from fetchbox_plugin import Hit, MediaKind, TitleDetails
+from fetchbox.plugin.proxy import RunningKind
+from fetchbox_plugin import Hit, TitleDetails
 
 log = structlog.get_logger(__name__)
 REFRESH_ALL = "plugins.refresh_titles"  # the daily schedule (and job): new issues appear
@@ -100,10 +101,10 @@ class PluginTitles:
                 log.warning("plugin.refresh_failed", title=tid, error=str(exc))
         return {"titles": len(ids), "refreshed": done}
 
-    def running(self) -> list[tuple[str, MediaKind, Loaded]]:
+    def running(self) -> list[tuple[str, RunningKind, Loaded]]:
         return [(kid, k, got) for got in self.host.loaded.values() for kid, k in got.kinds.items()]
 
-    def kind(self, kind_id: str) -> tuple[MediaKind, Loaded]:
+    def kind(self, kind_id: str) -> tuple[RunningKind, Loaded]:
         for kid, k, got in self.running():
             if kid == kind_id:
                 return k, got

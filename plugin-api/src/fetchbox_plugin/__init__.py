@@ -1,8 +1,10 @@
-"""The Fetchbox plugin API, version 1.
+"""The Fetchbox plugin API, version 2.
 
-Everything exported here is the API: within API 1 it only grows; nothing is removed,
-renamed or changes meaning. Install ``fetchbox-plugin-api`` to write, type-check and test a
-plugin; Fetchbox itself includes it (``fetchbox.plugin`` is the same thing).
+Everything exported here is the API: within API 2 it only grows; nothing is removed,
+renamed or changes meaning. Each plugin runs in its own process and reaches Fetchbox only
+through ``ctx``, which Fetchbox checks against the plugin's permissions. Install
+``fetchbox-plugin-api`` to write, type-check and test a plugin; Fetchbox itself includes it
+(``fetchbox.plugin`` is the same thing).
 """
 
 from fetchbox_plugin.addon import (
@@ -11,13 +13,14 @@ from fetchbox_plugin.addon import (
     Choices,
     Panel,
     action,
+    assistant_tool,
     chooser,
     every,
     on,
     panel,
 )
 from fetchbox_plugin.context import Context
-from fetchbox_plugin.errors import NotFound, Refused
+from fetchbox_plugin.errors import NotFound, PermissionDenied, Refused
 from fetchbox_plugin.events import PUBLIC_EVENTS, PublicEvent
 from fetchbox_plugin.kind import (
     MOODS,
@@ -41,7 +44,7 @@ from fetchbox_plugin.manifest import PERMISSION_WORDS, Permission, Plugin
 from fetchbox_plugin.settings import Field, Folder, Secret, Settings, Url
 from fetchbox_plugin.types import FileInfo, ItemInfo, SidecarInfo, TitleInfo
 
-API_VERSION = 1
+API_VERSION = 2
 
 __all__ = [
     "API_VERSION",
@@ -67,6 +70,7 @@ __all__ = [
     "Panel",
     "Parsed",
     "Permission",
+    "PermissionDenied",
     "Picture",
     "Plugin",
     "PublicEvent",
@@ -83,6 +87,7 @@ __all__ = [
     "TitleInfo",
     "Url",
     "action",
+    "assistant_tool",
     "chooser",
     "every",
     "on",

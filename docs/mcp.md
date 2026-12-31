@@ -227,7 +227,16 @@ Good to know:
 | Tool | What it does | Key |
 |---|---|---|
 | `search` | Movies, shows, artists, albums and songs, each saying if it's in the library | Read |
-| `library` | What's in the library, by name or type, with what of each is here | Read |
+| `library` | What's in the library, by name, type, year or status (as the Library page filters), sorted by added, name or year, with each title's status and totals | Read |
+| `search_by_subject` | Movies, shows or albums about something ("food": Chef, The Menu; "christmas" albums), not by name | Read |
+| `library_summary` | How many movies, shows and artists, how many are here, still wanted or not out yet, and episodes and albums here of how many | Read |
+| `media_server_library` | What's on Plex, Jellyfin or Emby, by name and year, whether or not Fetchbox manages it | Read |
+| `connections` | Indexers, download clients, media servers, watchlist accounts, plugins and people, each with the status Settings shows | Read |
+| `better_copies`, `answer_better_copies` | Better copies waiting for your yes, and taking or turning them down | Full |
+| `set_looking` | Stop looking for a movie or show (it stays in the library), or start again | Full |
+| `download_again` | Try a failed or stuck download again | Full |
+| `cancel_download`, `remove_title` | Cancel a download, or remove a title (its files kept unless you say): only after your yes | Full |
+| `plugin_tools` | The tools plugins offer assistants (each also a tool of its own) | Read |
 | `title` | One title: its episodes or albums, quality, dates, and why a search found releases but took none | Read |
 | `recommend` | Explore's rows (trending, more like what you watched lately, popular on each streaming service, …), or more like one title, and the rest of its series | Read |
 | `browse` | By mood (cozy, funny, thrilling, spooky, mind-bending, epic, …; music: chill, party, focus, …) or genre, for movies, shows and music | Read |
@@ -243,7 +252,7 @@ Good to know:
 | `artist_connections` | A band's members (with their years) or the bands a solo artist is in, and who they've made music with | Read |
 | `whats_new` | What arrived, was upgraded or failed lately, and your unread notifications | Read |
 | `leaving_soon` | What's on its way to being deleted (kept until watched, or for some days), and when | Read |
-| `fetchbox_status` | Version and anything that needs attention | Full |
+| `fetchbox_status` | Version, uptime, an update waiting, the computer it runs on (name, system, chip, memory, folders), and anything that needs attention | Full |
 | `activity` | What happened, as far back as asked ("in December"), for everything or one title | Full |
 | `requests` | Requests from friends and family | Full |
 | `add_movie_or_show`, `add_artist`, `add_album_or_song` | Add to the library, in the quality your Quality & rules settings give its type (or one you name) | Full |
@@ -300,6 +309,32 @@ has three general tools:
 | `api_endpoints` | Finds the endpoints for what you ask, with what each takes and answers | Read |
 | `api_call` | Calls one that reads, or changes something harmlessly (adds, searches, pauses, answers, tests, previews) | Read or Full |
 | `api_call_destructive` | Calls one that deletes something or changes settings, users, keys, backups or files: only once you've said yes | Full |
+
+## Statuses
+
+Every status the web app shows comes through, in its words:
+
+| In the web app | Through MCP |
+|---|---|
+| A title's ✓ Have it, Downloading, Looking for it (or episodes), Some episodes still to get, Still to get, Not out yet, Not monitored | `status` on every title (`library`, `title`, …), with `status_detail` as its hover text says it ("28 of 46 episodes in your library", "No digital or disc out yet · In cinemas …", "No release date yet", "TMDB no longer has it") |
+| In Plex (Jellyfin, Emby): on the media server, added or not | `on_media_server` on every movie or show any tool names; `on_media_server_while_missing` for one added while the server had it; `media_server_library` lists them |
+| Downloadable (violet), its seeders, when seen | `downloadable_now` on every movie, show or artist any tool names |
+| Grabbed, Importing, Searching, Locked, Automatic search leaves it alone, last and next search | `title`'s `movie` (its wanted item) |
+| Episodes and albums: each one's status | `episodes` (have, missing, downloading, still to get, not out yet, not wanted), `albums` |
+| Versions: "2160p: 3 of 10" | `title`'s `versions` |
+| Keep: Kept for good, until watched, for N days, Leaving soon / today / now, watched | `title`'s `keeping`, `leaving_soon` |
+| Queue: Queued, Downloading, Paused, Failed, Removed, Seeding, Downloaded · seeding (paused), Checking files, Downloader error, Copying to library, Files left, Not in your library, Stalled, Looks stuck, Waiting for room | `downloads` (`include_finished` for the finished ones) |
+| Imports needing attention, retrying in … | `downloads`' `imports_needing_attention` |
+| Better copies waiting for a yes | `better_copies` (and its count in `downloads`) |
+| Calendar: each entry's status | `calendar`'s `status` |
+| Requests: Waiting for you / for approval, Approved, Declined, Cancelled, Removed, Ended (still in the library), Leaving soon, the title's own status; Kept for good, Kept (was here before), N days left, Asked to keep | `requests` and `my_requests`: `status`, `keeping`, `asked_to_keep`, `title_status` |
+| Indexers: Enabled, Disabled, Backing off; clients; media servers; watchlist accounts' problems | `connections` |
+| Plugins: Running, Not running, Paused, Settings needed, Update available, kept apart, refused calls | `connections`' `plugins` |
+| People: Admin, Requester, Invite not used, Watchlist problem | `connections`' `people` |
+| Health problems, Update available, the computer it runs on | `fetchbox_status` |
+| The bell's unread notifications | `whats_new` |
+
+The Import existing and Move from screens' own steps (Already imported, In library folder, not found in …) are read with `api_endpoints` and `api_call`.
 
 ## What it asks first
 

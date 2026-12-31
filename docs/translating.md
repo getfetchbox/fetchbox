@@ -41,7 +41,7 @@ once someone reads Fetchbox in it), with English wherever a source has none.
 
 ## Plugins
 
-A plugin can carry its own translations (plugin API 1.4, see `docs/plugins.md`): the
+A plugin can carry its own translations (see `docs/plugins.md`): the
 `translations` on its `Plugin`, by language. Optional: a plugin without one shows its
 own words in English.
 

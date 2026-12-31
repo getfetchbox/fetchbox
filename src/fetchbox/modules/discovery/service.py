@@ -208,6 +208,30 @@ class DiscoveryService:
         self._cache.put(key, out, SEARCH_TTL)
         return out
 
+    async def about(self, q: str, kind: MediaKind) -> tuple[list[str], list[TitleSummary]]:
+        """Movies or shows about a subject ("food": Chef, The Menu, ...): TMDB's subject
+        keywords that are those words, or have them as a whole word ("food truck"), and the
+        titles tagged with any of them, most popular first; (the subjects used, the titles).
+        None without a TMDB key, for words that aren't a subject, or when TMDB fails (the
+        name search is the one that matters)."""
+        provider = self.provider()
+        words = _words(q)
+        if not isinstance(provider, TmdbProvider) or not words:
+            return [], []
+        key = ("about", kind, " ".join(words))
+        if (hit := self._cache.get(key)) is not None:
+            return list(hit[0]), list(hit[1])
+        try:
+            found = await provider.keywords(" ".join(words))
+            picked = pick_subjects(" ".join(words), found)
+            titles = await provider.about(kind, [i for i, _ in picked]) if picked else []
+        except MetadataError as exc:
+            log.warning("about_search.failed", error=exc.message)
+            return [], []
+        out = ([n for _, n in picked], titles)
+        self._cache.put(key, out, SEARCH_TTL)
+        return list(out[0]), list(out[1])
+
     async def episodes(self, q: str) -> list[tuple[EpisodeHit, TitleSummary]]:
         """TV episodes by name (Wikidata's: "Ozymandias", Breaking Bad's S5 E14), each with
         its show as a search result would give it (to add it for just that episode); up to
@@ -417,3 +441,20 @@ class DiscoveryService:
             return HealthStatus(status="ok", message=f"{res.message}; a TMDB key adds posters "
                                 "for every movie, backdrops and release dates by kind")  # fmt: skip
         return HealthStatus(status="ok", message=res.message)
+
+
+MAX_SUBJECTS = 6
+
+
+def pick_subjects(q: str, found: list[tuple[int, str]]) -> list[tuple[int, str]]:
+    """Of TMDB's keywords for the words, the subjects they mean: the words themselves (or
+    with an s), then those that have them as a whole word, shortest first ("food", "food
+    truck", "fast food"); up to six. None when no keyword is the words or holds them."""
+    want = q.casefold().strip()
+    forms = {want, want + "s", want.removesuffix("s")}
+    exact = [(i, n) for i, n in found if n.casefold() in forms]
+    holding = [(i, n) for i, n in found
+               if (i, n) not in exact and len(n.split()) <= 3
+               and f" {want} " in f" {n.casefold()} "]  # fmt: skip
+    holding.sort(key=lambda x: len(x[1]))
+    return (exact + holding)[:MAX_SUBJECTS]

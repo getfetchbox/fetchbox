@@ -228,6 +228,25 @@ class MusicService:
 
         return Deezer(transport=self.deezer_transport)
 
+    async def albums_about(self, query: str) -> list[dict[str, Any]]:
+        """Albums about a subject ("christmas"): MusicBrainz's tag of those words, the most
+        tagged first, each with its cover from the Cover Art Archive. None when nobody
+        tagged any, or MusicBrainz doesn't answer (the name search is the one that
+        matters)."""
+        words = " ".join(query.casefold().split())
+        if not words:
+            return []
+        mb = self.client()
+        try:
+            found = await mb.albums_tagged(words)
+        except MusicBrainzError:
+            return []
+        finally:
+            await mb.aclose()
+        for a in found:
+            a["cover"] = f"https://coverartarchive.org/release-group/{a['mbid']}/front-250"
+        return found
+
     async def find(self, query: str) -> dict[str, Any]:
         """Songs, albums and artists for a search: songs and albums from Deezer (ranked by
         popularity, with covers), artists from MusicBrainz (what's added) with Deezer's

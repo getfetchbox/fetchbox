@@ -243,6 +243,44 @@ async def media_have(request: Request, kind: Literal["movie", "series"] = "movie
     return HaveOut(app=app if ids else "", tmdb_ids=tmdb, imdb_ids=imdb)
 
 
+class ServerTitleOut(BaseModel):
+    name: str
+    year: int | None
+    tmdb_id: int | None
+    imdb_id: str | None
+    server: str = Field(description="Which media server has it")
+    library: str = Field(description='Its library there ("Movies", "Kids")')
+    title_id: str | None = Field(description="Its id in Fetchbox's library, when it's there too")
+
+
+class ServerLibraryOut(BaseModel):
+    app: str = Field(description="Plex, Jellyfin or Emby; empty when no server answered")
+    total: int = Field(description="How many it has (before q)")
+    items: list[ServerTitleOut]
+
+
+@router.get("/library", response_model=ServerLibraryOut, dependencies=_read)
+async def media_library(
+    request: Request,
+    kind: Literal["movie", "series"] = "movie",
+    q: str | None = Query(None, description="Part of a name"),
+) -> ServerLibraryOut:
+    """Every movie or show the media servers have (Plex, Jellyfin, Emby), named: what's in
+    Plex, whether or not Fetchbox manages it (`title_id` when it does). By name. Kept 10
+    minutes."""
+    app, rows = await _svc(request).titles(kind)
+    mine = await request.app.state.media.ids_by_tmdb(
+        kind, [r["tmdb_id"] for r in rows if r["tmdb_id"]]
+    )
+    words = (q or "").casefold().split()
+    items = [
+        ServerTitleOut(**r, title_id=mine.get(r["tmdb_id"]) if r["tmdb_id"] else None)
+        for r in sorted(rows, key=lambda r: (r["name"].casefold(), r["year"] or 0))
+        if all(w in r["name"].casefold() for w in words)
+    ]
+    return ServerLibraryOut(app=app, total=len(rows), items=items)
+
+
 @router.get("/kinds", response_model=list[str], dependencies=_read)
 async def server_kinds(request: Request) -> list[str]:
     return _svc(request).kinds()

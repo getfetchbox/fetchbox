@@ -394,6 +394,25 @@ class TmdbProvider(MetadataProvider):
             )
         return [self._summary(kind, r) for r in data.get("results", []) if r.get("id")]
 
+    async def keywords(self, query: str) -> list[tuple[int, str]]:
+        """TMDB's subject keywords for the words ("food": food, food truck, ...): (id, name)."""
+        data = await self._get("/search/keyword", query=query)
+        return [(int(r["id"]), str(r.get("name") or "")) for r in data.get("results", [])
+                if isinstance(r.get("id"), int) and r.get("name")]  # fmt: skip
+
+    async def about(
+        self, kind: MediaKind, keyword_ids: list[int], page: int = 1
+    ) -> list[TitleSummary]:
+        """Movies or shows tagged with any of these subjects, most popular first (enough
+        votes to be known, so a stray tag on an obscure title doesn't lead)."""
+        what = "movie" if kind == "movie" else "tv"
+        data = await self._get(
+            f"/discover/{what}", with_keywords="|".join(map(str, keyword_ids)),
+            sort_by="popularity.desc", page=page,
+            **{"vote_count.gte": 100 if kind == "movie" else 40},
+        )  # fmt: skip
+        return [self._summary(kind, r) for r in data.get("results", []) if r.get("id")]
+
     async def search_people(self, query: str) -> list[PersonHit]:
         """People by name (actors, directors, writers), TMDB's most known first."""
         adult = self.cfg.include_adult

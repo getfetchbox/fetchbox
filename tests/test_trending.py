@@ -171,7 +171,7 @@ async def test_a_plugins_kind() -> None:
         name = "Comics"
         categories = (7030,)
 
-        def parse(self, name: str) -> Any:
+        async def parse(self, name: str) -> Any:  # (a running kind's: awaited)
             if not name.startswith("Saga"):
                 return None
             return SimpleNamespace(title="Saga", numbers=(61.0,), year=2012, quality="CBZ")
@@ -194,9 +194,9 @@ async def test_a_plugins_kind() -> None:
 
     p = PluginTrending(Titles())  # type: ignore[arg-type]
     assert p.kinds() == [("comics", "Comics", (7030,))]
-    read = p.parse("comics", "Saga.061.2019.Digital.cbz")
+    read = await p.parse("comics", "Saga.061.2019.Digital.cbz")
     assert read is not None and (read.key, read.detail, read.quality) == ("saga|2012", "#61", "CBZ")
-    assert p.parse("comics", "Something Else 001") is None
+    assert await p.parse("comics", "Something Else 001") is None
     assert (await p.find("comics", "Saga", 2012)) == {
         "ref": "4050-1", "name": "Saga", "year": 2012, "overview": "",
         "poster_url": "http://x/saga.jpg", "byline": "", "facts": []}  # fmt: skip
@@ -796,7 +796,7 @@ class _TwoKinds:
     def kinds(self) -> list[tuple[str, str, tuple[int, ...]]]:
         return [("books", "Books", (7000,)), ("comics", "Comics", (7030,))]
 
-    def parse(self, kind: str, name: str) -> Any:
+    async def parse(self, kind: str, name: str) -> Any:
         from fetchbox.modules.trending.names import Read
 
         if kind == "comics" and " v01" in name:
@@ -807,7 +807,7 @@ class _TwoKinds:
             return Read(f"{title.lower().replace(' ', '')}|", title, None, None, None)
         return None
 
-    def claims(self, kind: str, name: str) -> bool:
+    async def claims(self, kind: str, name: str) -> bool:
         return kind == "comics" and " v01" in name
 
     async def find(self, kind: str, label: str, year: Any, numbered: bool = False) -> Any:

@@ -5,6 +5,9 @@ Fetchbox's environment (pip), or from a wheel file into ``<data>/plugins/lib`` (
 Plugins, which works in the desktop apps too). A plugin runs only once someone approved it:
 one that turns up by itself (copied in by hand) stays off until approved.
 
+Fetchbox never imports a plugin: what one is (its name, permissions, settings forms) comes
+from its own process, which describes it and stops (``PluginHost.describe``).
+
 Each plugin's settings are kept per contribution (an add-on's, a media kind's), with its
 ``Secret`` fields encrypted like every other secret of Fetchbox.
 """
@@ -26,7 +29,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 import structlog
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 from sqlalchemy import select
 
 from fetchbox.core.db import Database
@@ -35,10 +38,11 @@ from fetchbox.core.providers import HealthStatus
 from fetchbox.core.secrets import MASK, SecretBox, is_encrypted
 from fetchbox.modules.plugins.models import PluginRecord
 from fetchbox.modules.plugins.store import PluginStore
-from fetchbox.plugin.host import PluginHost, PluginLoadError
+from fetchbox.plugin.host import PluginHost, PluginLoadError, Source
+from fetchbox.plugin.proxy import required_names, secret_names
 from fetchbox.plugin.services import PLUGIN_MESSAGE
-from fetchbox_plugin import Addon, MediaKind, Plugin, Secret, Settings
-from fetchbox_plugin.manifest import PERMISSION_WORDS, SUPPORTED_APIS
+from fetchbox_plugin import Secret
+from fetchbox_plugin.manifest import PERMISSION_WORDS, SUPPORTED_APIS, Permission
 
 log = structlog.get_logger(__name__)
 
@@ -62,8 +66,13 @@ class Found:
     entry: str  # module:Class
     dist: str | None
     version: str | None
-    cls: type[Plugin] | None = None
-    error: str | None = None  # couldn't be imported
+    manifest: dict[str, Any] | None = None  # what its process said it is
+    error: str | None = None  # couldn't be loaded to say
+    path: tuple[str, ...] = ()
+
+    @property
+    def source(self) -> Source:
+        return Source(self.entry, self.path, self.manifest)
 
 
 @dataclass
@@ -73,7 +82,7 @@ class Part:
     id: str
     name: str
     kind: str  # addon, media_kind
-    model: type[Settings] | None
+    schema: dict[str, Any] | None  # its settings form, from its process
 
 
 @dataclass
@@ -85,6 +94,9 @@ class View:
 
 def secret_fields(model: type[BaseModel]) -> list[str]:
     return [n for n, f in model.model_fields.items() if f.annotation is Secret]
+
+
+PART_KINDS = {"addon": "addon", "kind": "media_kind", "provider": "provider"}
 
 
 def _move(f: Path, to: Path) -> None:
@@ -131,27 +143,33 @@ class PluginManager:
             sys.path.append(str(self.lib))
         importlib.invalidate_caches()
 
-    def discover(self) -> dict[str, Found]:
+    async def discover(self) -> dict[str, Found]:
+        """The plugins installed: from their packages' entry points (nothing imported), each
+        described by a process of its own."""
         self._ensure_path()
         found: dict[str, Found] = {}
+        path = (str(self.lib),) if self.lib.is_dir() else ()
         for ep in md.entry_points(group=GROUP):
             dist = ep.dist.name if ep.dist else None
             version = ep.dist.version if ep.dist else None
-            f = Found(ep.name, ep.value, dist, version)
-            try:
-                cls = ep.load()
-                if not (isinstance(cls, type) and issubclass(cls, Plugin)):
-                    raise TypeError(f"{ep.value} isn't a Plugin class")
-                f.cls, f.id = cls, getattr(cls, "id", ep.name)
-            except Exception as exc:  # a broken plugin never stops Fetchbox
-                f.error = f"couldn't be imported: {type(exc).__name__}: {exc}"
+            f = Found(ep.name, ep.value, dist, version, path=path)
+            known = self.found.get(ep.name)
+            if known and known.entry == f.entry and known.version == version and known.manifest:
+                f.manifest = known.manifest  # (described already)
+            else:
+                try:
+                    f.manifest = await self.host.describe(f.source)
+                except PluginLoadError as exc:  # a broken plugin never stops Fetchbox
+                    f.error = f"couldn't be loaded: {exc}"
+            if f.manifest:
+                f.id = str(f.manifest.get("id") or ep.name)
             found[f.id] = f
         self.found = found
         return found
 
     async def start(self) -> None:
         """At startup: note what's installed, run what's approved and turned on."""
-        self.discover()
+        await self.discover()
         if (spec := os.environ.get("FETCHBOX_PLUGINS", "").strip()) and self.enabled:
             await self.install_from_env(spec)
         async with self.db.sessionmaker() as s:
@@ -231,11 +249,11 @@ class PluginManager:
         error: str | None = None
         if f is None:
             error = "not installed any more"
-        elif f.cls is None:
+        elif f.manifest is None:
             error = f.error
         else:
             try:
-                await self.host.load(f.cls)
+                await self.host.load(f.source)
             except PluginLoadError as exc:
                 error = str(exc)
             except Exception as exc:
@@ -288,13 +306,12 @@ class PluginManager:
     # ---- settings --------------------------------------------------------------------------
 
     def parts(self, pid: str) -> list[Part]:
+        """Its add-ons and media kinds (each may have settings)."""
         f = self.found.get(pid)
         out = []
-        for c in (f.cls.contributes if f and f.cls else []) or []:
-            if isinstance(c, type) and issubclass(c, Addon):
-                out.append(Part(c.id, c.name, "addon", c.settings_model))
-            elif isinstance(c, type) and issubclass(c, MediaKind):
-                out.append(Part(c.id, c.name, "media_kind", c.settings_model))
+        for c in ((f.manifest or {}).get("contributes") if f else None) or []:
+            if c.get("type") in ("addon", "kind"):
+                out.append(Part(c["id"], c["name"], PART_KINDS[c["type"]], c.get("settings")))
         return out
 
     def _part(self, pid: str, part: str) -> Part:
@@ -316,7 +333,7 @@ class PluginManager:
         """For the browser: Secrets as MASK when set, never their values."""
         p = self._part(pid, part)
         data = dict(((self.records.get(pid) and self.records[pid].settings) or {}).get(part) or {})
-        for k in secret_fields(p.model) if p.model else []:
+        for k in secret_names(p.schema):
             data[k] = MASK if data.get(k) else None
         return data
 
@@ -324,19 +341,14 @@ class PluginManager:
         """Validate and keep a contribution's settings; the plugin runs with them at once.
         Sending MASK back for a Secret keeps it. The problems, empty when valid."""
         p = self._part(pid, part)
-        if p.model is None:
+        if p.schema is None:
             raise PluginError(f"{p.name} has no settings")
-        current = self._settings_for(pid, part)
-        merged = {**current, **values}
-        for k in secret_fields(p.model):
-            if values.get(k) == MASK:
-                merged[k] = current.get(k)
+        merged = self._merged(pid, part, p, values)
         try:
-            model = p.model.model_validate(merged)
-        except ValidationError as exc:
-            return [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()]
-        data = model.model_dump(mode="json")
-        for k in secret_fields(p.model):
+            data = dict(await self._check(pid, "settings.check", part, merged) or {})
+        except ValueError as exc:
+            return [x.strip() for x in str(exc).split(";") if x.strip()]
+        for k in secret_names(p.schema):
             if data.get(k):
                 data[k] = self.box.encrypt(str(data[k]), aad=f"plugin:{pid}:{part}:{k}")
         rec = self.records.get(pid)
@@ -346,37 +358,39 @@ class PluginManager:
         await self.reload(pid)
         return []
 
-    async def test_settings(self, pid: str, part: str, values: dict[str, Any]) -> tuple[bool, str]:
-        """The Test button: the settings as typed (not saved yet), Secrets kept as MASK."""
-        p = self._part(pid, part)
-        if p.model is None:
-            raise PluginError(f"{p.name} has no settings")
+    def _merged(self, pid: str, part: str, p: Part, values: dict[str, Any]) -> dict[str, Any]:
+        """The settings as typed over the stored ones; MASK for a Secret keeps it."""
         current = self._settings_for(pid, part)
         merged = {**current, **values}
-        for k in secret_fields(p.model):
+        for k in secret_names(p.schema):
             if values.get(k) == MASK:
                 merged[k] = current.get(k)
-        try:
-            model = p.model.model_validate(merged)
-        except ValidationError as exc:
-            return False, "; ".join(f"{e['loc'][0]}: {e['msg']}" for e in exc.errors())
-        if type(model).test is Settings.test:
-            return False, "this plugin has no test"
-        got = self.host.loaded.get(pid)
-        ctx = got.ctx if got else None
-        if ctx is None:
-            from fetchbox.plugin.context import PluginContext
+        return merged
 
-            ctx = PluginContext(
-                pid, db=self.db, data_dir=self.host.data_dir, services=self.host.services
-            )
+    async def _check(self, pid: str, method: str, part: str, values: dict[str, Any]) -> Any:
+        f = self.found.get(pid)
+        if f is None or f.manifest is None:
+            raise PluginError(f"{pid} isn't installed" if f is None else str(f.error))
         try:
-            return True, str(await model.test(ctx))
+            return await self.host.settings_call(f.source, method, part, values)
+        except PluginLoadError as exc:
+            raise PluginError(str(exc)) from None
+
+    async def test_settings(self, pid: str, part: str, values: dict[str, Any]) -> tuple[bool, str]:
+        """The Test button: the settings as typed (not saved yet), Secrets kept as MASK; run
+        by the plugin's own code."""
+        p = self._part(pid, part)
+        if p.schema is None:
+            raise PluginError(f"{p.name} has no settings")
+        if not p.schema.get("x-fetchbox-test"):
+            return False, "this plugin has no test"
+        try:
+            return True, str(await self._check(pid, "settings.test", part,
+                                               self._merged(pid, part, p, values)))  # fmt: skip
+        except PluginError:
+            raise
         except Exception as exc:  # the plugin's message for what didn't work
             return False, str(exc) or type(exc).__name__
-        finally:
-            if got is None:
-                await ctx.aclose()
 
     # ---- turning on and off --------------------------------------------------------------
 
@@ -439,7 +453,9 @@ class PluginManager:
         for mod in [m for m in sys.modules if any(m == t or m.startswith(t + ".") for t in top)]:
             del sys.modules[mod]  # the new code, not the old
         before = set(self.found)
-        self.discover()
+        self.found.pop(next((k for k, f in self.found.items() if f.dist and
+                             _norm(f.dist) == _wheel_dist(filename)), ""), None)  # fmt: skip
+        await self.discover()
         new = [
             pid
             for pid, f in self.found.items()
@@ -464,7 +480,7 @@ class PluginManager:
             version=self.found[pid].version,
             error=self.found[pid].error,
         )
-        if self.enabled and enabled and self.found[pid].cls is not None:
+        if self.enabled and enabled and self.found[pid].manifest is not None:
             await self._load(pid)
         return pid
 
@@ -608,28 +624,22 @@ class PluginManager:
     def describe(self, pid: str) -> dict[str, Any]:
         rec = self.records.get(pid)
         f = self.found.get(pid)
-        cls = f.cls if f else None
+        m: dict[str, Any] = (f.manifest if f else None) or {}
         loaded = self.host.loaded.get(pid)
         parts = []
         for p in self.parts(pid):
-            schema = p.model.model_json_schema() if p.model else None
-            missing = []
-            if p.model:
-                try:
-                    p.model.model_validate(self._settings_for(pid, p.id))
-                except ValidationError as exc:
-                    missing = [str(e["loc"][0]) for e in exc.errors() if e["loc"]]
-                except Exception:
-                    missing = []
+            schema = p.schema
+            stored = (((rec.settings if rec else None) or {}).get(p.id)) or {}
+            missing = [k for k in required_names(schema) if stored.get(k) in (None, "")]
             parts.append(
                 {
                     "id": p.id,
                     "name": p.name,
                     "kind": p.kind,
                     "schema": schema,
-                    "values": self.masked(pid, p.id) if p.model else {},
+                    "values": self.masked(pid, p.id) if schema else {},
                     "missing": missing,
-                    "has_test": bool(p.model and p.model.test is not Settings.test),
+                    "has_test": bool(schema and schema.get("x-fetchbox-test")),
                 }
             )
         actions = []
@@ -660,28 +670,27 @@ class PluginManager:
                     )  # fmt: skip
         return {
             "id": pid,
-            "name": getattr(cls, "name", pid),
-            "description": getattr(cls, "description", ""),
+            "name": m.get("name") or pid,
+            "description": m.get("description") or "",
             "version": (rec.version if rec else None) or (f.version if f else None),
-            "homepage": getattr(cls, "homepage", None),
-            "api": getattr(cls, "fetchbox_api", None),
-            "api_supported": getattr(cls, "fetchbox_api", None) in SUPPORTED_APIS,
+            "homepage": m.get("homepage"),
+            "api": m.get("fetchbox_api"),
+            "api_supported": m.get("fetchbox_api") in SUPPORTED_APIS,
             "permissions": [
-                {"id": str(p), "words": PERMISSION_WORDS.get(p, str(p))}
-                for p in sorted(getattr(cls, "permissions", ()) or (), key=str)
+                {"id": str(p), "words": PERMISSION_WORDS.get(Permission(p), str(p))}
+                for p in sorted(m.get("permissions") or [])
+                if p in Permission.__members__.values()
             ],
+            "hosts": list(m.get("hosts") or []),
             "contributes": [
                 {
-                    "id": getattr(c, "id", c.__name__),
-                    "name": getattr(c, "name", c.__name__),
-                    "kind": "media_kind"
-                    if isinstance(c, type) and issubclass(c, MediaKind)
-                    else "addon"
-                    if isinstance(c, type) and issubclass(c, Addon)
-                    else "provider",
+                    "id": c.get("id") or c.get("class"),
+                    "name": c.get("name") or c.get("class"),
+                    "kind": PART_KINDS.get(c.get("type", ""), "provider"),
                 }
-                for c in (getattr(cls, "contributes", None) or [])
+                for c in m.get("contributes") or []
             ],
+            "isolation": _isolation(loaded),
             "source": rec.source if rec else "installed",
             "approved": bool(rec and rec.approved),
             "enabled": bool(rec and rec.enabled),
@@ -698,9 +707,58 @@ class PluginManager:
             "choosers": choosers,
         }
 
+    def assistant_tools(self) -> list[dict[str, Any]]:
+        """The tools running plugins offer AI assistants (``@assistant_tool``)."""
+        out = []
+        for pid, got in self.host.loaded.items():
+            for addon_id, addon in got.addons.items():
+                tools = getattr(type(addon), "tools", None) or {}
+                for name, (_method, spec) in tools.items():
+                    schema = spec.get("input_schema") or {"type": "object"}
+                    out.append({"plugin": pid, "plugin_name": got.plugin.name, "addon": addon_id,
+                                "name": name, "tool": f"{pid.replace('-', '_')}_{name}",
+                                "description": spec["description"],
+                                "harmless": bool(spec.get("harmless")),
+                                "input_schema": schema})  # fmt: skip
+        return out
+
+    async def call_tool(self, pid: str, name: str, inputs: dict[str, Any]) -> Any:
+        """Run a plugin's assistant tool; what it answers. LookupError: no such tool."""
+        got = self.host.loaded.get(pid)
+        for addon in got.addons.values() if got else []:
+            tools = getattr(type(addon), "tools", None) or {}
+            if name in tools:
+                method = tools[name][0]
+                return await getattr(addon, method)(got.ctx if got else None, **inputs)
+        raise LookupError(f"{pid} has no assistant tool {name!r} (is it running?)")
+
+    def log_lines(self, pid: str) -> list[str]:
+        """The last lines its process wrote (its log, and anything it printed)."""
+        got = self.host.loaded.get(pid)
+        return list(got.process.lines) if got and got.process else []
+
     def all(self) -> list[dict[str, Any]]:
         ids = sorted(set(self.records) | set(self.found))
         return [self.describe(pid) for pid in ids]
+
+
+def _isolation(loaded: Any) -> dict[str, Any] | None:
+    """How a running plugin is kept apart: its own process, confined or not (and why), and
+    what it was refused lately."""
+    if loaded is None or loaded.process is None:
+        return None
+    c = loaded.process.confined or {}
+    b = loaded.bridge
+    return {
+        "confined": bool(c.get("confined")),
+        "how": str(c.get("how") or ""),
+        "why_not": str(c.get("why") or ""),
+        "restarts": loaded.process.restarts,
+        "last_end": loaded.process.last_end,
+        "refused": b.refused_count if b else 0,
+        "refusals": [{"at": datetime.fromtimestamp(r.at, UTC), "what": r.what}
+                     for r in (b.refusals if b else [])][-5:],
+    }  # fmt: skip
 
 
 def _norm(name: str) -> str:

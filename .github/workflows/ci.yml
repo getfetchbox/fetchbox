@@ -112,7 +112,13 @@ jobs:
       - name: Run the container
         run: |
           mkdir -p /tmp/media && sudo chown 1000:1000 /tmp/media
+          # a tiny plugin, served from here and installed at start (FETCHBOX_PLUGINS)
+          mkdir -p /tmp/wheels && python3 packaging/smoke_plugin.py \
+            /tmp/wheels/fetchbox_smoke-1.0.0-py3-none-any.whl
+          (cd /tmp/wheels && python3 -m http.server 8099 --bind 0.0.0.0 >/dev/null 2>&1 &)
           docker run -d --name fb -p 8787:8787 -e FETCHBOX_ADMIN_PASSWORD=ci-password-123 \
+            --add-host=host.docker.internal:host-gateway \
+            -e FETCHBOX_PLUGINS=http://host.docker.internal:8099/fetchbox_smoke-1.0.0-py3-none-any.whl \
             -v /tmp/media:/data fetchbox:ci
           for i in $(seq 1 60); do
             curl -sf http://127.0.0.1:8787/api/v1/system/ping && break; sleep 2
@@ -136,5 +142,17 @@ jobs:
             -d '{"username":"admin","password":"ci-password-123"}' -o /dev/null
           curl -sf -b /tmp/ck http://127.0.0.1:8787/api/v1/system/health | tee /dev/stderr \
             | python3 -c "import json,sys; c={x['name']: x for x in json.load(sys.stdin)['checks']}['download_folder']; assert 'container' not in c['message'], c"
+          # the plugin: running in its own process (how it's kept apart in Docker, said),
+          # answering through it
+          for i in $(seq 1 45); do
+            curl -sf -b /tmp/ck http://127.0.0.1:8787/api/v1/plugins/smoke \
+              | python3 -c "import json,sys; d=json.load(sys.stdin); sys.exit(0 if d['running'] else 1)" && break
+            sleep 2
+          done
+          curl -sf -b /tmp/ck http://127.0.0.1:8787/api/v1/plugins/smoke \
+            | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['running'], d; print('isolation:', d['isolation'])"
+          curl -sf -b /tmp/ck -X POST http://127.0.0.1:8787/api/v1/plugins/smoke/assistant-tools/echo \
+            -H 'Content-Type: application/json' -d '{"inputs":{"text":"hello"}}' \
+            | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['result']['echo'] == 'hello', d; print('plugin answered:', d)"
       - if: failure()
         run: docker logs fb

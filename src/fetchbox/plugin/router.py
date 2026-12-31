@@ -94,6 +94,21 @@ class PluginUpdateOut(BaseModel):
     url: str = Field(description="Its wheel, in the latest release")
 
 
+class RefusalOut(BaseModel):
+    at: datetime
+    what: str = Field(description="What the plugin tried that its permissions don't allow")
+
+
+class IsolationOut(BaseModel):
+    confined: bool = Field(description="Its process is shut in by the system (Linux, Docker)")
+    how: str = Field(description="How: 'Landlock ABI 6 (with network), seccomp'")
+    why_not: str = Field(description="Why it isn't (another system, an old kernel)")
+    restarts: int = Field(description="Times its process was started again")
+    last_end: str | None = Field(description="Why its process last stopped by itself")
+    refused: int = Field(description="Calls refused since it started")
+    refusals: list[RefusalOut] = Field(description="The latest refused calls")
+
+
 class PluginOut(BaseModel):
     id: str
     name: str
@@ -123,6 +138,33 @@ class PluginOut(BaseModel):
         description="A newer version in Fetchbox's latest release (the plugins Fetchbox "
         "releases carry: Subtitles, Comics); null: up to date, or not one of those",
     )
+    hosts: list[str] = Field([], description="The only hosts it may reach (Uses the network)")
+    isolation: IsolationOut | None = Field(
+        None, description="Running: its own process, how it's kept apart, what it was refused"
+    )
+
+
+class AssistantToolOut(BaseModel):
+    plugin: str
+    plugin_name: str
+    addon: str
+    name: str
+    tool: str = Field(description="The name an assistant knows it by: <plugin>_<name>")
+    description: str
+    harmless: bool = Field(description="It only looks or adds: no need to ask first")
+    input_schema: dict[str, Any]
+
+
+class ToolIn(BaseModel):
+    inputs: dict[str, Any] = Field(default_factory=dict)
+
+
+class ToolOut(BaseModel):
+    result: Any
+
+
+class PluginLogOut(BaseModel):
+    lines: list[str] = Field(description="The last lines its process wrote, oldest first")
 
 
 class PluginPatch(BaseModel):
@@ -484,10 +526,10 @@ async def _kind_naming(request: Request, kind: str, pattern: str | None) -> Kind
     )  # fmt: skip
 
 
-def _checked(request: Request, kind: str, pattern: str) -> str:
+async def _checked(request: Request, kind: str, pattern: str) -> str:
     k, _got = _titles(request).kind(kind)
     try:
-        got: str = request.app.state.plugin_pipeline.check_pattern(k, pattern)
+        got: str = await request.app.state.plugin_pipeline.check_pattern(k, pattern)
     except ValueError as exc:
         bad = [FieldError(field="body.pattern", message=str(exc))]
         raise ProblemError(422, "Validation Failed", str(exc), slug="validation",
@@ -508,7 +550,7 @@ async def get_kind_naming(kind: str, request: Request) -> KindNamingOut:
 async def preview_kind_naming(kind: str, body: KindNamingIn, request: Request) -> KindNamingOut:
     """Examples for a naming, before saving it."""
     k, _got = _titles(request).kind(kind)
-    pattern = _checked(request, kind, body.pattern) if body.pattern else str(k.naming.pattern)
+    pattern = await _checked(request, kind, body.pattern) if body.pattern else str(k.naming.pattern)
     return await _kind_naming(request, kind, pattern)
 
 
@@ -520,7 +562,7 @@ async def set_kind_naming(
     """Name the kind's new files this way (empty: its plugin's own). Files already in the
     library keep their names until renamed."""
     k, _got = _titles(request).kind(kind)
-    pattern = _checked(request, kind, body.pattern) if body.pattern else None
+    pattern = await _checked(request, kind, body.pattern) if body.pattern else None
     if pattern == str(k.naming.pattern):
         pattern = None  # (its plugin's own: follows the plugin's, as it changes)
     dest = await _titles(request).folder(kind)
@@ -714,6 +756,67 @@ async def panels(
 ) -> list[PanelOut]:
     """The running add-ons' panels for a title page (none when no plugin has one)."""
     return [PanelOut.model_validate(p) for p in await _mgr(request).panels(on, id)]
+
+
+@router.get("/assistant-tools", response_model=list[AssistantToolOut], dependencies=_read)
+async def assistant_tools(request: Request) -> list[AssistantToolOut]:
+    """The tools running plugins offer AI assistants (Fetchbox's MCP server offers them)."""
+    return [AssistantToolOut.model_validate(t) for t in _mgr(request).assistant_tools()]
+
+
+@router.post(
+    "/{plugin_id}/assistant-tools/{name}",
+    response_model=ToolOut,
+    dependencies=_write,
+    responses=pr(404, 422, 502),
+)
+async def call_assistant_tool(plugin_id: str, name: str, body: ToolIn, request: Request) -> ToolOut:
+    """Run a plugin's assistant tool with these inputs; what it answers."""
+    m = _mgr(request)
+    if not any(t["plugin"] == plugin_id and t["name"] == name for t in m.assistant_tools()):
+        raise NotFoundError("assistant tool", f"{plugin_id}/{name}")
+    try:
+        result = await m.call_tool(plugin_id, name, body.inputs)
+    except (TypeError, ValueError) as exc:
+        raise ProblemError(422, "Validation Failed", str(exc), slug="validation") from None
+    except LookupError as exc:
+        raise NotFoundError("assistant tool", f"{plugin_id}/{name}") from exc
+    except Exception as exc:  # the plugin's own failure
+        raise ProblemError(502, "Bad Gateway", f"{type(exc).__name__}: {exc}",
+                           slug="plugin") from None  # fmt: skip
+    from fetchbox_plugin.wire import encode
+
+    try:
+        encode(result)
+    except Exception:
+        result = str(result)
+    return ToolOut(result=_plain(result))
+
+
+def _plain(v: Any) -> Any:
+    """A tool's answer as JSON (dataclasses and models as their fields)."""
+    import dataclasses
+
+    if isinstance(v, BaseModel):
+        return v.model_dump(mode="json")
+    if dataclasses.is_dataclass(v) and not isinstance(v, type):
+        return {f.name: _plain(getattr(v, f.name)) for f in dataclasses.fields(v)}
+    if isinstance(v, dict):
+        return {str(k): _plain(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple, set, frozenset)):
+        return [_plain(x) for x in v]
+    if isinstance(v, (date, datetime)):
+        return v.isoformat()
+    return v if isinstance(v, (str, int, float, bool, type(None))) else str(v)
+
+
+@router.get("/{plugin_id}/log", response_model=PluginLogOut, dependencies=_write,
+            responses=pr(404))  # fmt: skip
+async def plugin_log(plugin_id: str, request: Request) -> PluginLogOut:
+    """The last lines its process wrote: its log, and anything it printed."""
+    m = _mgr(request)
+    _out(m, plugin_id)
+    return PluginLogOut(lines=m.log_lines(plugin_id))
 
 
 @router.get("", response_model=list[PluginOut], dependencies=_read)

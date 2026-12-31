@@ -83,18 +83,15 @@ async def test_subtitles_already_there_are_kept(fetchbox_app: Any) -> None:
 
 
 async def test_a_track_inside_counts_unless_turned_off(fetchbox_app: Any) -> None:
-    from fetchbox_subtitles import Subtitles
-
     app, _seen = await _app(fetchbox_app, FakeOpenSubtitles())  # English found, French not
     f = await app.add_file("Dune", 2021, tmdb_id=438631, imported=False)
     f.path.write_bytes(mkv([(1, None, False), (17, "eng", False)]))
-    addon = app.host.loaded["subtitles"].addons["subtitles"]
-    assert isinstance(addon, Subtitles)
+    addon = app.host.loaded["subtitles"].addons["subtitles"]  # (it runs in its own process)
     p = await addon.status(app.ctx("subtitles"), f.title_id)
     assert p.table and p.table[0]["English"] == "✓ (in the video)"
     await app.run("subtitles", "find_everywhere")
     assert not f.path.with_suffix(".en.srt").exists()  # the track counts
 
-    addon.settings = addon.settings.model_copy(update={"count_embedded": False})
+    await app.set_settings("subtitles", {"count_embedded": False})
     await app.run("subtitles", "find_everywhere")
     assert f.path.with_suffix(".en.srt").read_bytes() == SRT  # now it's downloaded

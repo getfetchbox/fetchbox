@@ -34,7 +34,7 @@ from fetchbox_plugin.settings import has_test
 def test_fetchbox_plugin_is_the_same_api() -> None:
     for name in fetchbox_plugin.__all__:
         assert getattr(fetchbox.plugin, name) is getattr(fetchbox_plugin, name), name
-    assert fetchbox_plugin.API_VERSION == 1
+    assert fetchbox_plugin.API_VERSION == 2
 
 
 # ---- settings -----------------------------------------------------------------------------
@@ -143,7 +143,7 @@ def test_a_plugin_declares_itself() -> None:
         permissions = {Permission.NETWORK, Permission.LIBRARY_FILES}  # noqa: RUF012
         contributes = [Subs]  # noqa: RUF012
 
-    assert Subtitles.fetchbox_api == 1 and Subtitles.contributes == [Subs]
+    assert Subtitles.fetchbox_api == 2 and Subtitles.contributes == [Subs]
     assert set(PERMISSION_WORDS) == set(Permission)  # each permission has its plain words
     assert PERMISSION_WORDS[Permission.NETWORK] == "Uses the network"
 

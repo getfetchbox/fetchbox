@@ -195,6 +195,7 @@ class IntegrationsService:
         self._learned: dict[str, tuple[float, list[PathMapping]]] = {}  # server id ->
         self._links: dict[tuple[Any, ...], tuple[float, tuple[str, MediaLink] | None]] = {}
         self._have: dict[str, tuple[float, str, dict[str, set[str]]]] = {}
+        self._titles: dict[str, tuple[float, str, list[dict[str, Any]]]] = {}
         self._fresh_until = 0.0  # what they have isn't kept until then (something was removed)
         # an IMDb or TVDB id -> the title it is (its kind and TMDB id): set by the app
         self.find_title: Callable[[str, str], Awaitable[Any]] | None = None
@@ -388,6 +389,46 @@ class IntegrationsService:
                     self._look_up(kind, sorted(unknown)), name="media-server-ids"
                 )
         return app, by
+
+    async def titles(self, kind: str) -> tuple[str, list[dict[str, Any]]]:
+        """(the app's name, every movie or show the enabled media servers have, named): one
+        row per title (the same one on two servers once), with its TMDB and IMDb ids where
+        known. Kept as long as ``have``; a server that doesn't answer adds nothing."""
+        now = time.monotonic()
+        if (got := self._titles.get(kind)) and now - got[0] < HAVE_TTL and now >= self._fresh_until:
+            return got[1], got[2]
+        app, rows, seen = "", list[dict[str, Any]](), set[str]()
+        for row in await self.all():
+            if not row.enabled:
+                continue
+            p = self._provider(row)
+            try:
+                found = await p.catalog_titles(kind)
+            except NotImplementedError:
+                continue
+            except Exception as exc:  # unreachable, refused: say nothing rather than fail
+                log.info("media_servers.titles_failed", server=row.name, error=str(exc))
+                continue
+            finally:
+                await p.aclose()
+            app = app or {"plex": "Plex", "jellyfin": "Jellyfin", "emby": "Emby"}.get(
+                row.kind, row.name
+            )
+            for t in found:
+                tmdb = next((int(i[7:]) for i in t.ids
+                             if i.startswith("tmdb://") and i[7:].isdigit()), None)  # fmt: skip
+                if tmdb is None:
+                    tmdb = self._known_tmdb(kind, set(t.ids), set())
+                imdb = next((i[7:] for i in t.ids if i.startswith("imdb://")), None)
+                key = f"tmdb:{tmdb}" if tmdb else f"name:{t.name.casefold()}:{t.year}"
+                if key in seen:
+                    continue
+                seen.add(key)
+                rows.append({"name": t.name, "year": t.year, "tmdb_id": tmdb, "imdb_id": imdb,
+                             "server": row.name, "library": t.library})  # fmt: skip
+        if rows:
+            self._titles[kind] = (now, app, rows)
+        return app, rows
 
     def _known_tmdb(self, kind: str, item: set[str], unknown: set[str]) -> int | None:
         """The TMDB id of a title known only by IMDb or TVDB ids, when looked up already;

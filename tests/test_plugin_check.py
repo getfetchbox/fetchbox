@@ -74,7 +74,7 @@ def test_a_good_plugin_passes(tmp_path: Path) -> None:
     root, _ = project(tmp_path)
     r = check_plugin(root)
     assert r.ok and r.problems == [] and r.plugin == "hello"
-    assert r.text() == "hello: no problems found (API 1)"
+    assert r.text() == "hello: no problems found (API 2)"
 
 
 def test_not_a_project(tmp_path: Path) -> None:
@@ -157,7 +157,29 @@ def test_fetchbox_internals_are_flagged(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("change", "want"),
     [
-        (("    fetchbox_api = 1\n", "    fetchbox_api = 2\n"), "fetchbox_api = 2: this API is [1]"),
+        (("    fetchbox_api = 2\n", "    fetchbox_api = 1\n"), "fetchbox_api = 1: this API is [2]"),
+        # the network: only with the hosts it talks to, exact names
+        (
+            (
+                "    permissions = {{Permission.LIBRARY_FILES}}",
+                "    permissions = {{Permission.LIBRARY_FILES, Permission.NETWORK}}",
+            ),
+            "Permission.NETWORK needs the hosts it talks to",
+        ),
+        (
+            (
+                "    permissions = {{Permission.LIBRARY_FILES}}",
+                '    permissions = {{Permission.NETWORK}}\n    hosts = {{"*.example.com"}}',
+            ),
+            "not host names: *.example.com",
+        ),
+        (
+            (
+                "    permissions = {{Permission.LIBRARY_FILES}}",
+                '    permissions = {{Permission.LIBRARY_FILES}}\n    hosts = {{"api.example.com"}}',
+            ),
+            "`hosts` without Permission.NETWORK",
+        ),
         (("    contributes = [Hello]", "    contributes = [Hello()]"), "a class, not an instance"),
         (("    contributes = [Hello]", "    contributes = [dict]"), "isn't a MediaKind, an Addon"),
         (("    contributes = [Hello]", "    contributes = []"), "contributes nothing"),
@@ -167,7 +189,7 @@ def test_fetchbox_internals_are_flagged(tmp_path: Path) -> None:
 def test_manifest_mistakes(tmp_path: Path, change: tuple[str, str], want: str) -> None:
     code = GOOD.replace(
         '    name = "Hello"\n    description',
-        '    name = "Hello"\n    fetchbox_api = 1\n    description',
+        '    name = "Hello"\n    fetchbox_api = 2\n    description',
     )
     assert change[0] in code
     r = check_plugin(project(tmp_path, code.replace(*change))[0])
@@ -195,3 +217,12 @@ def test_runs_without_fetchbox(tmp_path: Path) -> None:
     r = subprocess.run([sys.executable, "-c", probe, str(root)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert "hello: no problems found" in r.stdout
+
+
+def test_running_programs_is_refused(tmp_path: Path) -> None:
+    """API 2 has no permission for running programs: importing subprocess is an error."""
+    code = "import subprocess\n" + GOOD
+    r = check_plugin(project(tmp_path, code)[0])
+    assert not r.ok
+    [p] = [p for p in r.problems if "run programs" in p.message]
+    assert p.where.endswith(":1") and p.message.startswith("imports subprocess")

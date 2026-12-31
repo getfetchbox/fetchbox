@@ -102,6 +102,10 @@ class FakeTmdb:
         # TMDB's videos (append_to_response=videos): a show's, and each season's; TMDB
         # gives the ones in the language asked for (iso_639_1)
         self.tv_videos: dict[int, list[dict[str, Any]]] = {}
+        # subjects: TMDB's keywords (/search/keyword) and the titles tagged with each
+        # (/discover/... with_keywords), most popular first
+        self.keywords: list[dict[str, Any]] = []
+        self.tagged: dict[int, list[dict[str, Any]]] = {}
         self.season_videos: dict[tuple[int, int], list[dict[str, Any]]] = {}
 
     @property
@@ -143,6 +147,19 @@ class FakeTmdb:
             if "year" in q:
                 hits = [m for m in hits if m["release_date"].startswith(q["year"])]
             return httpx.Response(200, json={"results": hits, "total_pages": 1})
+        if path == "/search/keyword":
+            term = q["query"].lower()
+            hits = [k for k in self.keywords if term in k["name"].lower()]
+            return httpx.Response(200, json={"results": hits, "total_pages": 1})
+        if path in ("/discover/movie", "/discover/tv") and "with_keywords" in q:
+            ids = [int(x) for x in q["with_keywords"].split("|")]
+            rows, seen = [], set()
+            for i in ids:
+                for r in self.tagged.get(i, []):
+                    if r["id"] not in seen:
+                        seen.add(r["id"])
+                        rows.append(r)
+            return httpx.Response(200, json={"results": rows, "total_pages": 1})
         if path == "/search/person":
             return httpx.Response(200, json={"results": self.found_people})
         if path == "/search/tv":

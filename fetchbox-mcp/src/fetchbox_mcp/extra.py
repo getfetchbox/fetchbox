@@ -44,6 +44,8 @@ def file_words(f: dict[str, Any], episode: str | None = None) -> dict[str, Any]:
             "subtitles_beside": [s.get("name") or s.get("path") for s in f.get("sidecars") or []],
             "minutes": round(secs / 60) if secs else None,
             "release_group": f.get("release_group"),
+            "release": f.get("original_name"),
+            "filed_as": f.get("link_mode"),
             "added": f.get("imported_at"),
         }
     )

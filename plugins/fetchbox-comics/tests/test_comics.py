@@ -80,7 +80,7 @@ async def _ctx(fetchbox_app: Any) -> tuple[Any, list[httpx.Request]]:
 async def test_comics_join_the_media_kinds(fetchbox_app: Any) -> None:
     app, _ = await _ctx(fetchbox_app)
     kind = app.host.loaded["comics"].kinds["comics"]
-    assert kind.settings.comicvine_key.value == "cv-key"
+    assert kind.settings["comicvine_key"] == "cv-key"  # (as its process checked them)
 
 
 async def test_search_and_a_series_issues(fetchbox_app: Any) -> None:
@@ -121,7 +121,7 @@ async def test_a_wrong_key_is_said_plainly(fetchbox_app: Any) -> None:
     with pytest.raises(Exception, match="refused the API key"):
         await kind.search(app.ctx("comics"), "saga")
     with pytest.raises(Exception, match="refused the API key"):
-        await kind.settings.test(app.ctx("comics"))
+        await app.test_settings("comics")
 
 
 def test_naming_and_queries() -> None:

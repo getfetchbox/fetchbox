@@ -118,7 +118,7 @@ version = "0.1.0"
 description = "{what}"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["fetchbox-plugin-api>=1,<2"]
+dependencies = ["fetchbox-plugin-api>=2,<3"]
 
 [project.entry-points."fetchbox.plugins"]
 {id} = "{module}:{cls}Plugin"
@@ -169,7 +169,7 @@ class {cls}Plugin(Plugin):
     id = "{id}"
     name = "{title}"
     description = "{what}"
-    fetchbox_api = 1
+    fetchbox_api = 2
     permissions = {{Permission.LIBRARY_FILES}}
     contributes = [{cls}]
 '''
@@ -229,7 +229,8 @@ class {cls}(MediaKind):
     )
 
     async def search(self, ctx, text: str) -> list[Hit]:
-        # Ask your metadata source here (with ctx.http, and Permission.NETWORK)
+        # Ask your metadata source here (with ctx.http: Permission.NETWORK, and its host in
+        # `hosts`, the only ones the plugin may reach)
         return [Hit(ref="saga", name="Saga", year=2012)] if "saga" in text.lower() else []
 
     async def title(self, ctx, ref: str) -> TitleDetails:
@@ -252,7 +253,7 @@ class {cls}Plugin(Plugin):
     id = "{id}"
     name = "{title}"
     description = "{what}"
-    fetchbox_api = 1
+    fetchbox_api = 2
     permissions = set()
     contributes = [{cls}]
 '''

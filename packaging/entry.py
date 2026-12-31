@@ -3,6 +3,8 @@
 Double-clicked with no arguments on Windows or macOS, it starts the tray; with
 arguments it is the normal ``fetchbox`` command line (the tray starts the server by
 running this same program as ``fetchbox serve``). The Linux build is command line only.
+``plugin-runner``: a plugin's own process (there's no separate Python in these builds), as
+``python -m fetchbox_plugin.runner`` is elsewhere.
 """
 
 import multiprocessing
@@ -37,6 +39,12 @@ def _console_to_file() -> None:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["plugin-runner"]:  # first: its stdin and stdout are Fetchbox's channel
+        from fetchbox_plugin.runner import main as plugin_runner
+
+        del sys.argv[1]
+        plugin_runner()
+        raise SystemExit(0)
     multiprocessing.freeze_support()
     _console_to_file()
     if len(sys.argv) == 1 and sys.platform in ("win32", "darwin"):

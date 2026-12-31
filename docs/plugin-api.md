@@ -1,8 +1,8 @@
-# Plugin API reference (API 1)
+# Plugin API reference (API 2)
 
 Everything a plugin can use, from `fetchbox_plugin`. Generated from the API itself by
 `plugin-api/scripts/reference.py`; for how the pieces fit together, see the guide,
-[Writing Fetchbox plugins](plugins.md). Within API 1 this only grows: nothing is
+[Writing Fetchbox plugins](plugins.md). Within API 2 this only grows: nothing is
 removed, renamed or changes meaning.
 
 ## The plugin
@@ -17,11 +17,12 @@ Subclass once per plugin package and point the ``fetchbox.plugins`` entry point 
 id: ClassVar[str]  # permanent: settings, stored data and URLs hang off it
 name: ClassVar[str]
 description: ClassVar[str] = ""
-fetchbox_api: ClassVar[int] = 1  # the plugin API version it was written for
-min_fetchbox: ClassVar[str | None] = None  # when it needs an API 1 addition
+fetchbox_api: ClassVar[int] = 2  # the plugin API version it was written for
+min_fetchbox: ClassVar[str | None] = None  # when it needs an API 2 addition
 homepage: ClassVar[str | None] = None
 version: ClassVar[str | None] = None  # from the package's metadata when not set
 permissions: ClassVar[frozenset[Permission] | set[Permission]] = frozenset()
+hosts: ClassVar[frozenset[str] | set[str]] = frozenset()
 contributes: ClassVar[list[type[Any]]] = []  # media kinds, add-ons and providers
 translations: ClassVar[dict[str, dict[str, str]]] = {}
 ```
@@ -30,14 +31,15 @@ translations: ClassVar[dict[str, dict[str, str]]] = {}
 
 `class Permission(StrEnum)`
 
-What a plugin uses, shown in plain words before it's installed. Declared, not enforced
-(API 1 has no sandbox); ``fetchbox plugin check`` compares them with the code.
+What a plugin may do, shown in plain words before it's installed and enforced while it
+runs: each plugin runs in its own process, and Fetchbox checks every ``ctx`` call.
 
 ```python
-NETWORK = "network"  # "Uses the network"
+NETWORK = "network"  # "Uses the network": only the hosts in ``hosts``
 LIBRARY_FILES = "library_files"  # "Reads and writes files in your library folders"
 LIBRARY = "library"  # "Changes what's wanted and searches for it"
 NOTIFY = "notify"  # "Sends messages through your notification targets"
+ASSISTANT_TOOLS = "assistant_tools"  # "Offers tools to AI assistants"
 ```
 
 ### `PERMISSION_WORDS`
@@ -48,10 +50,11 @@ NOTIFY = "notify"  # "Sends messages through your notification targets"
 - `library_files`: Reads and writes files in your library folders
 - `library`: Changes what's wanted and searches for it
 - `notify`: Sends messages through your notification targets
+- `assistant_tools`: Offers tools to AI assistants
 
 ### `API_VERSION`
 
-`API_VERSION = 1`
+`API_VERSION = 2`
 
 ## Add-ons
 
@@ -202,6 +205,18 @@ data: dict[str, Any] = Field(default_factory=dict)
 - `library.folder_changed`: Files in library folders changed
 - `system.started`: Fetchbox started
 - `system.stopping`: Fetchbox is shutting down
+
+### `assistant_tool`
+
+```python
+assistant_tool(name: str, description: str, *, harmless: bool = False) -> Callable[[F], F]
+```
+
+A tool AI assistants can use (API 2, with ``Permission.ASSISTANT_TOOLS``): ``async
+def m(self, ctx, **inputs) -> dict``. Its inputs are the method's typed keyword
+arguments (they become the tool's input schema); its answer, plain data. Offered to the
+assistant as ``<plugin id>_<name>``. Unless ``harmless`` (it only looks, or only adds),
+the assistant asks the person before using it.
 
 ## Media kinds
 
@@ -700,3 +715,11 @@ There's no such title, item or file (any more): ``except NotFound``.
 `class Refused(PermissionError)`
 
 Something a plugin may not do, such as changing another plugin's sidecar.
+
+### `PermissionDenied`
+
+`class PermissionDenied(Refused)`
+
+A ``ctx`` call outside the plugin's permissions (or a host it didn't declare): API 2
+plugins run in their own process, and Fetchbox checks every call. Shown on the plugin's
+card and in Health.

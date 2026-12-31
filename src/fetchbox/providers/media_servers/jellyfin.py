@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, SecretStr, field_validator
 from fetchbox.core.providers import TestResult, registry
 from fetchbox.core.secrets import strip_key
 from fetchbox.providers.media_servers import (
+    CatalogTitle,
     Library,
     MediaLink,
     MediaServerError,
@@ -182,6 +183,30 @@ class JellyfinProvider(MediaServerProvider):
         for lib in [x for x in await self.libraries() if x.kind == kind]:
             by[lib.id.replace("-", "")] = await self._catalog(kind, lib.id)
         return by
+
+    async def catalog_titles(self, kind: str) -> list[CatalogTitle]:
+        kind_type = {"movie": "Movie", "series": "Series"}.get(kind)
+        if kind_type is None:
+            return []
+        back = {k.lower(): scheme for scheme, keys in PROVIDER_KEYS.items() for k in keys}
+        out: list[CatalogTitle] = []
+        for lib in [x for x in await self.libraries() if x.kind == kind]:
+            params = {"IncludeItemTypes": kind_type, "Recursive": "true", "ParentId": lib.id,
+                      "Fields": "ProviderIds,ProductionYear"}  # fmt: skip
+            r = await self._call("GET", "/Items", params=params)
+            try:
+                items = r.json().get("Items") or []
+            except ValueError:
+                continue
+            for i in items:
+                ids = {f"{scheme}://{str(v).lower()}"
+                       for k, v in (i.get("ProviderIds") or {}).items()
+                       if v and (scheme := back.get(str(k).lower()))}  # fmt: skip
+                year = i.get("ProductionYear")
+                out.append(CatalogTitle(name=str(i.get("Name") or ""), library=lib.name,
+                                        year=int(year) if isinstance(year, int) else None,
+                                        ids=sorted(ids)))  # fmt: skip
+        return out
 
     async def _catalog(self, kind: str, library: str | None = None) -> list[set[str]]:
         kind_type = {"movie": "Movie", "series": "Series"}.get(kind)

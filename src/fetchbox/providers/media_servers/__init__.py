@@ -27,6 +27,15 @@ class Library(BaseModel):
     paths: list[str]  # as the server sees them
 
 
+class CatalogTitle(BaseModel):
+    """One title a media server has, as it names it."""
+
+    name: str
+    year: int | None = None
+    ids: list[str] = []  # "tmdb://603", "imdb://tt0133093"
+    library: str = ""  # the library it's in, by its name
+
+
 def check_url(v: str) -> str:
     v = v.strip().rstrip("/")
     parts = urlsplit(v)
@@ -168,6 +177,11 @@ class MediaServerProvider(Provider):
         """As ``catalog_items``, by library (its id, dashes dropped): what one person who
         sees only some libraries can watch. "": a library it can't say."""
         return {"": await self.catalog_items(kind)}
+
+    async def catalog_titles(self, kind: str) -> list[CatalogTitle]:
+        """Every title of a kind the server has, with its name, year and library (what's in
+        Plex, listed). One pass, no search."""
+        raise NotImplementedError
 
     async def watched(self, link: MediaLink, user_id: str, user_name: str) -> datetime | None:
         """When this user finished the title ``link`` points at (a movie: watched; a show:

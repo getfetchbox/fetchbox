@@ -29,6 +29,7 @@ GROUPS = {
         "Panel",
         "PublicEvent",
         "PUBLIC_EVENTS",
+        "assistant_tool",
     ],
     "Media kinds": [
         "MediaKind",
@@ -50,7 +51,7 @@ GROUPS = {
     ],
     "Settings": ["Settings", "Field", "Secret", "Url", "Folder"],
     "What ctx gives you": ["Context", "TitleInfo", "ItemInfo", "FileInfo", "SidecarInfo"],
-    "Errors": ["NotFound", "Refused"],
+    "Errors": ["NotFound", "Refused", "PermissionDenied"],
 }
 
 
@@ -151,7 +152,7 @@ def render() -> str:
         "",
         "Everything a plugin can use, from `fetchbox_plugin`. Generated from the API itself by",
         "`plugin-api/scripts/reference.py`; for how the pieces fit together, see the guide,",
-        "[Writing Fetchbox plugins](plugins.md). Within API 1 this only grows: nothing is",
+        "[Writing Fetchbox plugins](plugins.md). Within API 2 this only grows: nothing is",
         "removed, renamed or changes meaning.",
         "",
     ]
