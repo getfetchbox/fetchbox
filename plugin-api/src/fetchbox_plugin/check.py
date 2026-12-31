@@ -1,9 +1,11 @@
 """``fetchbox plugin check <path>``: a plugin checked against API 1, with how to fix each problem.
 
 It reads the project's pyproject.toml, imports the plugin (declaration mistakes surface
-then, with their own messages), checks the manifest and what it contributes, and reads the
-source to compare the permissions declared with what the code uses and to flag imports of
-Fetchbox's internals. Also runs without Fetchbox: ``python -m fetchbox_plugin check <path>``.
+then, with their own messages), checks the manifest and what it contributes (as Fetchbox
+reads it: ``fetchbox_plugin.describe``), and reads the source to compare the permissions
+declared with what the code uses, and to flag what a plugin's process can't do
+(run programs, reach the network past ctx.http) and imports of Fetchbox's internals. Also
+runs without Fetchbox: ``python -m fetchbox_plugin check <path>``.
 """
 
 from __future__ import annotations
@@ -32,6 +34,8 @@ CTX_USES: dict[str, Permission] = {
 }
 LIBRARY_CHANGES = {"wanted", "search"}  # ctx.library.<these> change what's wanted
 NETWORK_MODULES = {"httpx", "requests", "aiohttp", "urllib", "http", "socket", "websockets"}
+DIRECT_NETWORK = NETWORK_MODULES - {"httpx", "http"}  # (httpx: ctx.http's Response type)
+PROGRAMS = {"subprocess", "multiprocessing", "pty", "pexpect", "sh"}
 
 
 @dataclass(frozen=True)
@@ -203,6 +207,32 @@ def _manifest(cls: type, key: str, report: Report) -> None:
             "contributes nothing",
             "contributes = [YourKind, YourAddon]  (media kinds, add-ons, providers)",
         )
+    hosts = set(getattr(cls, "hosts", set()) or set())
+    if Permission.NETWORK in perms and not hosts:
+        report.warn(
+            where,
+            "uses the network but lists no hosts: it may reach any site",
+            'hosts = {"api.example.com"}  (each it talks to; then only those are allowed)',
+        )
+    if report.ok:  # the rest as Fetchbox reads it (hosts, assistant tools' permission)
+        from fetchbox_plugin.describe import DescribeError, describe
+
+        try:
+            describe(cls)
+        except DescribeError as exc:
+            report.error(where, str(exc).split(": ", 1)[-1], _FIXES.get(_kind(str(exc)), ""))
+        except Exception as exc:  # (a declaration Fetchbox can't read)
+            report.error(where, f"can't be described: {type(exc).__name__}: {exc}")
+
+
+_FIXES = {
+    "hosts": 'hosts = {"api.example.com"}  (exact names, each one it talks to)',
+    "tools": "permissions = {..., Permission.ASSISTANT_TOOLS}",
+}
+
+
+def _kind(message: str) -> str:
+    return "tools" if "assistant tools" in message else "hosts" if "host" in message else ""
 
 
 def _contributions(cls: type, report: Report) -> None:
@@ -287,6 +317,20 @@ def _source(root: Path, module: str, cls: type, report: Report) -> None:
                     )
                 if head in NETWORK_MODULES:
                     used.setdefault(Permission.NETWORK, f"{rel}:{line} (import {m})")
+                if head in DIRECT_NETWORK:
+                    report.warn(
+                        f"{rel}:{line}",
+                        f"imports {m}: a plugin's process can't reach the network itself "
+                        "(Linux and Docker refuse it)",
+                        "use ctx.http, with Permission.NETWORK and the host in `hosts`",
+                    )
+                if head in PROGRAMS:
+                    report.error(
+                        f"{rel}:{line}",
+                        f"imports {m}: a plugin can't run programs (the API has no such "
+                        "permission; Linux and Docker refuse it)",
+                        "do it in Python, or with a service reached through ctx.http",
+                    )
             if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Attribute):
                 inner = node.value
                 if isinstance(inner.value, ast.Name) and inner.value.id == "ctx":

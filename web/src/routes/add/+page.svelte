@@ -62,6 +62,15 @@
 
 	let q = $state('');
 	let results = $state<S['TitleSummary'][] | null>(null);
+	// What's about the words ("food": Chef, The Menu), beside the names that match
+	let subject = $state<S['SubjectOut'] | null>(null);
+	let aboutAlbums = $state<S['MusicSubjectOut'] | null>(null);
+	const aboutItems = $derived(
+		(subject?.items ?? []).filter((a) => !(results ?? []).some((r) => r.tmdb_id === a.tmdb_id))
+	);
+	const aboutRecords = $derived(
+		(aboutAlbums?.albums ?? []).filter((a) => !records.some((r) => r.title === a.title && r.artist === a.artist))
+	);
 	// people whose name was searched for (actors, directors: a TMDB key's), above the titles;
 	// each opens their page
 	let persons = $state<S['PersonHit'][]>([]);
@@ -803,9 +812,26 @@
 			songs = [];
 			records = [];
 			episodes = [];
+			subject = null;
+			aboutAlbums = null;
 			searched = '';
 		}
 		try {
+			// (subjects alongside: never in the names' way, nothing said if they can't be had)
+			if (k === 'music')
+				void get<S['MusicSubjectOut']>('/music/subject', { q: query })
+					.catch(() => null)
+					.then((a) => {
+						if (mine === seq) aboutAlbums = a;
+					});
+			else
+				void get<S['SubjectOut']>('/discovery/about', { q: query, kind: k })
+					.catch(() => null)
+					.then((a) => {
+						if (mine !== seq) return;
+						subject = a;
+						if (a?.items.length) void loadFound(a.items);
+					});
 			if (k === 'music') {
 				const f = await get<S['MusicFound']>('/music/find', { q: query });
 				if (mine === seq) {
@@ -1516,6 +1542,64 @@
 		</div>
 	{/if}
 
+	{#snippet titleCard(r: S['TitleSummary'])}
+				{@const mine = owned.get(`${r.kind}:${r.tmdb_id}`)}
+				{@const open = () => ask({ kind: kind as 'movie' | 'series', r })}
+				<ResultCard
+					poster={local(r)?.poster_url || r.poster_url}
+					name={local(r)?.name || r.name}
+					year={r.year}
+					released={r.released}
+					dateText={r.kind === 'movie' ? movieWhen(r.tmdb_id) : null}
+					rating={r.rating}
+					original={r.original_name}
+					status={mine ? status(mine) : inServer(r.kind, r.tmdb_id) ? { label: tx.in_app(server.app), tone: 'inplex' } : null}
+					overview={local(r)?.overview || r.overview}
+					link={[localUrl(`https://www.themoviedb.org/${r.kind === 'movie' ? 'movie' : 'tv'}/${r.tmdb_id}`), 'TMDB']}
+					href={mine ? `/title/${mine}` : null}
+					onopen={() => pickIf(adding === null && !!profile, open)}
+					busy={!mine && (adding !== null || !profile)}
+					chosen={pending !== null && pending.kind !== 'music' && pending.r.tmdb_id === r.tmdb_id}
+					label={mine ? tx.card_open_title(local(r)?.name || r.name, status(mine).label.replace('✓ ', '')) : tx.add_name_year(local(r)?.name || r.name, r.year)}
+					ready={mine || inServer(r.kind, r.tmdb_id) ? null : videoMark(r.kind, r.tmdb_id)}
+					watch={mine || inServer(r.kind, r.tmdb_id) ? null : { kind: r.kind, tmdbId: r.tmdb_id }}
+				/>
+	{/snippet}
+	{#snippet aboutRow()}
+		{#if aboutItems.length && subject}
+			<h2 class="group">{tx.about_subject(searched)} <span class="subjects small muted">{subject.subjects.join(' · ')}</span></h2>
+			<div data-poster-grid class="results">
+				{#each aboutItems as r (r.tmdb_id)}
+					{@render titleCard(r)}
+				{/each}
+			</div>
+		{/if}
+	{/snippet}
+	{#snippet aboutAlbumRow()}
+		{#if aboutRecords.length && aboutAlbums}
+			<h2 class="group">{tx.about_subject(searched)} <span class="subjects small muted">{aboutAlbums.subjects.join(' · ')}</span></h2>
+			<div data-poster-grid class="results">
+				{#each aboutRecords as rc (rc.mbid)}
+					{@const open = () =>
+						askRelease({ what: 'album', name: rc.title, artist: rc.artist, cover: rc.cover, find: { title: rc.title, artist: rc.artist } })}
+					<ResultCard
+						poster={rc.cover}
+						square
+						name={rc.title}
+						detail={rc.artist}
+						year={rc.year}
+						onopen={() => pickIf(addingArtist === null && !!profile, open)}
+						busy={addingArtist !== null || !profile}
+						chosen={pending?.kind === 'music' && pending.release?.what === 'album' && pending.release.name === rc.title && pending.release.artist === rc.artist}
+						label={tx.add_the_album_by(rc.title, rc.artist)}
+						status={albumStatus(artistIdOf(rc.artist), rc.title)}
+						ready={albumStatus(artistIdOf(rc.artist), rc.title) ? null : albumMark(rc.artist, rc.title)}
+						watch={albumStatus(artistIdOf(rc.artist), rc.title) ? null : { kind: 'music', artist: rc.artist, album: rc.title }}
+					/>
+				{/each}
+			</div>
+		{/if}
+	{/snippet}
 	{#snippet episodeRow()}
 		{#if kind === 'series' && episodes.length}
 			<!-- episodes by their name: each adds its show for just it (its page, when it's here) -->
@@ -1637,7 +1721,8 @@
 
 	{#if artists !== null}
 		{#if !artists.length && !songs.length && !records.length}
-			<p class="empty">{tx.nothing_found_for(searched)}</p>
+			{#if !aboutRecords.length}<p class="empty">{tx.nothing_found_for(searched)}</p>{/if}
+			{@render aboutAlbumRow()}
 			{#if !fromIndexers && !finding}
 				<p class="find"><button type="button" onclick={() => findIndexers(searched)}>{tx.search_the_indexers_for(searched)}</button></p>
 			{/if}
@@ -1651,6 +1736,7 @@
 			{:else}
 				{@render songGroup()}{@render albumGroup()}{@render artistGroup()}
 			{/if}
+			{@render aboutAlbumRow()}
 		{/if}
 	{/if}
 
@@ -1682,7 +1768,8 @@
 	{#if results !== null}
 		{#if results.length === 0}
 			<!-- (an episode by that name found: that's the answer, not "no shows") -->
-			{#if !(kind === 'series' && episodes.length)}<p class="empty">{tx.no_found_for(info.plural, searched)}</p>{/if}
+			{#if !(kind === 'series' && episodes.length) && !aboutItems.length}<p class="empty">{tx.no_found_for(info.plural, searched)}</p>{/if}
+			{@render aboutRow()}
 			{@render episodeRow()}
 			{#if !fromIndexers && !finding}
 				<p class="find"><button type="button" onclick={() => findIndexers(searched)}>{tx.search_the_indexers_for(searched)}</button></p>
@@ -1690,30 +1777,11 @@
 		{:else}
 			<div data-poster-grid class="results">
 				{#each results as r (r.tmdb_id)}
-					{@const mine = owned.get(`${r.kind}:${r.tmdb_id}`)}
-					{@const open = () => ask({ kind: kind as 'movie' | 'series', r })}
-					<ResultCard
-						poster={local(r)?.poster_url || r.poster_url}
-						name={local(r)?.name || r.name}
-						year={r.year}
-						released={r.released}
-						dateText={r.kind === 'movie' ? movieWhen(r.tmdb_id) : null}
-						rating={r.rating}
-						original={r.original_name}
-						status={mine ? status(mine) : inServer(r.kind, r.tmdb_id) ? { label: tx.in_app(server.app), tone: 'inplex' } : null}
-						overview={local(r)?.overview || r.overview}
-						link={[localUrl(`https://www.themoviedb.org/${r.kind === 'movie' ? 'movie' : 'tv'}/${r.tmdb_id}`), 'TMDB']}
-						href={mine ? `/title/${mine}` : null}
-						onopen={() => pickIf(adding === null && !!profile, open)}
-						busy={!mine && (adding !== null || !profile)}
-						chosen={pending !== null && pending.kind !== 'music' && pending.r.tmdb_id === r.tmdb_id}
-						label={mine ? tx.card_open_title(local(r)?.name || r.name, status(mine).label.replace('✓ ', '')) : tx.add_name_year(local(r)?.name || r.name, r.year)}
-						ready={mine || inServer(r.kind, r.tmdb_id) ? null : videoMark(r.kind, r.tmdb_id)}
-						watch={mine || inServer(r.kind, r.tmdb_id) ? null : { kind: r.kind, tmdbId: r.tmdb_id }}
-					/>
+					{@render titleCard(r)}
 				{/each}
 			</div>
 			{@render episodeRow()}
+			{@render aboutRow()}
 			{#if !fromIndexers && !finding}
 				<p class="find small muted">{tx.not_what_youre_looking_for} <button type="button" class="link small" onclick={() => findIndexers(searched)}>{tx.search_the_indexers}</button></p>
 			{/if}
@@ -2081,6 +2149,12 @@
 	.body {
 		flex: 1;
 		min-width: 0;
+	}
+	/* the subjects a search's "About …" row found, beside its heading */
+	h2.group .subjects {
+		font-weight: normal;
+		margin-left: 0.4rem;
+		overflow-wrap: anywhere;
 	}
 	h2.group {
 		margin: 1.4rem 0 -0.4rem;

@@ -29,6 +29,7 @@ GROUPS = {
         "Panel",
         "PublicEvent",
         "PUBLIC_EVENTS",
+        "assistant_tool",
     ],
     "Media kinds": [
         "MediaKind",
@@ -50,7 +51,7 @@ GROUPS = {
     ],
     "Settings": ["Settings", "Field", "Secret", "Url", "Folder"],
     "What ctx gives you": ["Context", "TitleInfo", "ItemInfo", "FileInfo", "SidecarInfo"],
-    "Errors": ["NotFound", "Refused"],
+    "Errors": ["NotFound", "Refused", "PermissionDenied"],
 }
 
 

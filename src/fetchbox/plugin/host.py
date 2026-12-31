@@ -8,7 +8,10 @@
   plugin UI.
 - A media kind is added to Fetchbox's list of kinds.
 
-Unloading undoes all of it. Installing plugins (finding them, approving them, turning them
+Each plugin runs in its own process (process.py), and Fetchbox sees it only through its
+description and stand-ins that call that process (proxy.py); what the plugin asks of
+Fetchbox is checked against its permissions (bridge.py). Unloading undoes all of it and
+stops the process. Installing plugins (finding them, approving them, turning them
 off in Settings) builds on this.
 """
 
@@ -17,15 +20,16 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
+import os
 import re
+import sys
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import structlog
-from pydantic import ValidationError
 
 from fetchbox import __version__
 from fetchbox.core import kinds
@@ -34,10 +38,19 @@ from fetchbox.core.events import Actor, Event, EventBus, Subject
 from fetchbox.core.jobs import JobContext, PermanentJobError
 from fetchbox.core.providers import ProviderRegistry
 from fetchbox.core.schedules import ScheduleDef, Scheduler
+from fetchbox.plugin.bridge import Bridge
 from fetchbox.plugin.context import PluginContext, check_id
 from fetchbox.plugin.events import INTERNAL_TYPES, to_public
+from fetchbox.plugin.process import Limits, PluginProcess, StartError
+from fetchbox.plugin.proxy import (
+    PluginInfo,
+    RunningKind,
+    addon_class,
+    kind_class,
+    provider_class,
+)
 from fetchbox.plugin.services import Services
-from fetchbox_plugin import Addon, MediaKind, Plugin, PublicEvent, Settings
+from fetchbox_plugin import Addon, Plugin, PublicEvent
 from fetchbox_plugin.manifest import SUPPORTED_APIS
 
 log = structlog.get_logger(__name__)
@@ -60,6 +73,35 @@ class PluginLoadError(Exception):
     """A plugin that can't be loaded; the message says why."""
 
 
+@dataclass(frozen=True)
+class Source:
+    """Where a plugin's code is: its entry point ("module:Class") and the folders to import
+    it from (besides Fetchbox's own environment)."""
+
+    ref: str
+    path: tuple[str, ...] = ()
+    manifest: dict[str, Any] | None = field(default=None, compare=False, hash=False)  # known
+
+    @classmethod
+    def of(cls, plugin: type[Plugin]) -> Source:
+        """A Plugin class's source: importable by its module and name (a class made inside a
+        function isn't), from the folder its top package is in."""
+        if not (isinstance(plugin, type) and issubclass(plugin, Plugin)):
+            raise PluginLoadError(f"{plugin!r} isn't a Plugin class")
+        if "<locals>" in plugin.__qualname__:
+            raise PluginLoadError(f"{plugin.__qualname__}: a plugin class is defined at the top "
+                                  "of a module, so its own process can import it")  # fmt: skip
+        mod = sys.modules.get(plugin.__module__)
+        where: tuple[str, ...] = ()
+        if mod is not None and getattr(mod, "__file__", None):
+            file = Path(mod.__file__).resolve()  # type: ignore[arg-type]
+            root = file.parent.parent if file.name == "__init__.py" else file.parent
+            for _ in range(plugin.__module__.count(".")):
+                root = root.parent
+            where = (str(root),)
+        return cls(f"{plugin.__module__}:{plugin.__qualname__}", where)
+
+
 @dataclass
 class _OnHandler:
     events: frozenset[str]
@@ -69,10 +111,12 @@ class _OnHandler:
 
 @dataclass
 class Loaded:
-    plugin: type[Plugin]
+    plugin: PluginInfo
     ctx: PluginContext
+    process: PluginProcess | None = None
+    bridge: Bridge | None = None
     addons: dict[str, Addon] = field(default_factory=dict)
-    kinds: dict[str, MediaKind] = field(default_factory=dict)
+    kinds: dict[str, RunningKind] = field(default_factory=dict)
     on: list[_OnHandler] = field(default_factory=list)
     job_types: list[str] = field(default_factory=list)
     schedules: list[str] = field(default_factory=list)
@@ -102,6 +146,8 @@ class PluginHost:
         data_dir: Path,
         settings_for: Callable[[str, str], dict[str, Any]] = lambda plugin, part: {},
         providers: ProviderRegistry | None = None,
+        library_roots: Callable[[], Awaitable[list[str]]] | None = None,
+        confine: bool = True,
     ) -> None:
         self.db = db
         self.bus = bus
@@ -110,42 +156,163 @@ class PluginHost:
         self.data_dir = data_dir
         self.settings_for = settings_for  # (plugin id, contribution id) -> stored settings
         self.providers = providers  # where a plugin's indexers and notifiers join the built-in
+        self._roots = library_roots  # what Library files lets a plugin's process read
+        self.confine = confine  # shut each plugin's process in, where the system allows
+        self.limits: Callable[[str], Limits] = lambda plugin: Limits()
         self.loaded: dict[str, Loaded] = {}
+
+        async def folders_changed(ev: Event) -> None:
+            if self.loaded:
+                await self.check_roots()
+
+        self.bus.on("storage.destination_added", "storage.destination_updated",
+                    "storage.destination_removed")(folders_changed)  # fmt: skip
 
     # ---- loading ------------------------------------------------------------------------
 
-    async def load(self, plugin: type[Plugin]) -> Loaded:
-        pid = self._check(plugin)
+    async def load(self, plugin: type[Plugin] | Source) -> Loaded:
+        """Start the plugin's process, and add what it contributes."""
+        source = plugin if isinstance(plugin, Source) else Source.of(plugin)
+        pid = self._check(getattr(plugin, "id", None) if not isinstance(plugin, Source) else None)
+        holder: dict[str, Bridge] = {}
+
+        async def handler(method: str, params: dict[str, Any]) -> Any:
+            return await holder["bridge"].handle(method, params)
+
+        manifest = source.manifest or await self.describe(source)
+        pid = self._check_manifest(manifest, pid)
+        proc = PluginProcess(plugin_id=pid, ref=source.ref, path=list(source.path),
+                             data_dir=self.data_dir / "plugins" / pid, permissions=[],
+                             library_roots=[], handler=handler, confine=self.confine)  # fmt: skip
+        perms = list(manifest.get("permissions") or [])
+        proc.permissions = perms
+        proc.library_roots = await self.library_roots() if "library_files" in perms else []
+        proc.limits = self.limits(pid)
         ctx = PluginContext(pid, db=self.db, data_dir=self.data_dir, services=self.services)
-        got = Loaded(plugin, ctx)
+        got: Loaded | None = None
         try:
-            for part in plugin.contributes:
-                if isinstance(part, type) and issubclass(part, MediaKind):
-                    self._add_kind(got, part)
-                elif isinstance(part, type) and issubclass(part, Addon):
-                    self._add_addon(got, part)
-                elif isinstance(part, type) and all(
-                    hasattr(part, a) for a in ("category", "kind", "Settings")
-                ):
+            try:
+                started = await proc.start()
+            except StartError as exc:
+                raise PluginLoadError(str(exc)) from None
+            if started.get("permissions") != manifest.get("permissions") or \
+                    started.get("hosts") != manifest.get("hosts"):  # fmt: skip
+                raise PluginLoadError(f"{pid} changed since it was looked at; look again")
+            manifest = started
+            parts: list[type[Any]] = []
+            for d in manifest.get("contributes") or []:
+                if d["type"] == "kind":
+                    parts.append(kind_class(proc, d))
+                elif d["type"] == "addon":
+                    parts.append(addon_class(proc, d, JOB_TIME_LIMIT))
+                else:
+                    parts.append(provider_class(proc, d))
+            got = Loaded(PluginInfo(manifest, parts), ctx, proc)
+            got.bridge = holder["bridge"] = Bridge(
+                pid,
+                frozenset(perms),
+                frozenset(manifest.get("hosts") or []),
+                ctx,
+                define_job=lambda name, attempts: self._plugin_job(got, name, attempts),
+            )
+            for part in parts:
+                if issubclass(part, RunningKind):
+                    await self._add_kind(got, part)
+                elif issubclass(part, Addon):
+                    await self._add_addon(got, part)
+                else:
                     self._add_provider(got, part)
             if got.on:
                 got.bus_handler = self._on_events(got)
                 self.bus.on(*INTERNAL_TYPES)(got.bus_handler)
             if got.schedules:
                 await self.scheduler.sync()
-        except Exception:
-            self._undo(got)
+            proc.on_restart = lambda: self._resend_settings(got)
+        except BaseException:
+            if got is not None:
+                self._undo(got)
+            await proc.stop()
             await ctx.aclose()
             raise
         self.loaded[pid] = got
-        log.info("plugin.loaded", plugin=pid, contributes=[c.__name__ for c in plugin.contributes])
+        log.info("plugin.loaded", plugin=pid, contributes=[c.__name__ for c in parts],
+                 confined=proc.confined.get("how") or proc.confined.get("why"))  # fmt: skip
         return got
+
+    async def library_roots(self) -> list[str]:
+        """The library folders there now (Library files lets a plugin's process read them;
+        its confinement is fixed when it starts, so only ones that exist count)."""
+        found = list(await self._roots()) if self._roots is not None else []
+        return [r for r in found if await asyncio.to_thread(os.path.isdir, r)]
+
+    async def check_roots(self, got: Loaded | None = None) -> None:
+        """The library folders changed (one added, moved, or there now that wasn't): each
+        plugin with Library files whose process can't read them all is started again, so
+        it can. Cheap when nothing changed; checked before its jobs and on storage events."""
+        targets = [got] if got is not None else list(self.loaded.values())
+        roots: list[str] | None = None
+        for g in targets:
+            proc = g.process
+            if proc is None or "library_files" not in proc.permissions or not proc.confine:
+                continue
+            if roots is None:
+                roots = await self.library_roots()
+            if sorted(roots) != sorted(proc.library_roots):
+                proc.library_roots = roots
+                await proc.restart("the library folders changed")
+
+    async def describe(self, source: Source) -> dict[str, Any]:
+        """What a plugin is, from a process of its own that's stopped again (confined with no
+        permissions: importing a plugin needs none). PluginLoadError when it can't say."""
+
+        async def refuse(method: str, params: dict[str, Any]) -> Any:
+            raise PermissionError("a plugin being looked at can't call Fetchbox")
+
+        proc = PluginProcess(plugin_id="describe", ref=source.ref, path=list(source.path),
+                             data_dir=self.data_dir / "plugins" / ".describe", permissions=[],
+                             library_roots=[], handler=refuse, confine=self.confine)  # fmt: skip
+        try:
+            return await proc.start()
+        except StartError as exc:
+            raise PluginLoadError(str(exc)) from None
+        finally:
+            await proc.stop()
+
+    async def settings_call(
+        self, source: Source, method: str, part: str, values: dict[str, Any]
+    ) -> Any:
+        """A part's settings checked ("settings.check") or tested ("settings.test") by the
+        plugin's own code: in its running process, else in one started for it (with its
+        permissions, since a test may reach its service)."""
+        manifest = source.manifest or await self.describe(source)
+        pid = str(manifest["id"])
+        got = self.loaded.get(pid)
+        if got is not None and got.process is not None:
+            return await got.process.call(method, part=part, values=values)
+        perms = list(manifest.get("permissions") or [])
+        ctx = PluginContext(pid, db=self.db, data_dir=self.data_dir, services=self.services)
+        bridge = Bridge(pid, frozenset(perms), frozenset(manifest.get("hosts") or []), ctx)
+        proc = PluginProcess(plugin_id=pid, ref=source.ref, path=list(source.path),
+                             data_dir=self.data_dir / "plugins" / pid, permissions=perms,
+                             library_roots=await self.library_roots() if "library_files" in perms
+                             else [], handler=bridge.handle, confine=self.confine)  # fmt: skip
+        try:
+            try:
+                await proc.start()
+            except StartError as exc:
+                raise PluginLoadError(str(exc)) from None
+            return await proc.call(method, part=part, values=values)
+        finally:
+            await proc.stop()
+            await ctx.aclose()
 
     async def unload(self, plugin_id: str) -> None:
         got = self.loaded.pop(plugin_id, None)
         if got is None:
             return
         self._undo(got)
+        if got.process is not None:
+            await got.process.stop()
         await got.ctx.aclose()
         log.info("plugin.unloaded", plugin=plugin_id)
 
@@ -177,26 +344,31 @@ class PluginHost:
         job = await self.services.jobs.enqueue(job_type, {"item": item, "ids": ids})
         return job.id if job else None
 
-    def _check(self, plugin: type[Plugin]) -> str:
-        if not (isinstance(plugin, type) and issubclass(plugin, Plugin)):
-            raise PluginLoadError(f"{plugin!r} isn't a Plugin class")
-        pid = getattr(plugin, "id", "")
-        try:
-            check_id(pid)
-        except ValueError as exc:
-            raise PluginLoadError(str(exc)) from None
-        if plugin.fetchbox_api not in SUPPORTED_APIS:
-            raise PluginLoadError(
-                f"{pid} is written for plugin API {plugin.fetchbox_api}; this Fetchbox "
-                f"supports API {', '.join(map(str, sorted(SUPPORTED_APIS)))}"
-            )
-        if (need := plugin.min_fetchbox) and _release(need) > _release(__version__):
-            raise PluginLoadError(f"{pid} needs Fetchbox {need} or later; this is {__version__}")
-        if pid in self.loaded:
+    def _check(self, pid: str | None) -> str | None:
+        if pid is not None and pid in self.loaded:
             raise PluginLoadError(f"{pid} is already loaded")
         return pid
 
-    def _add_kind(self, got: Loaded, part: type[MediaKind]) -> None:
+    def _check_manifest(self, m: dict[str, Any], pid: str | None) -> str:
+        found = str(m.get("id") or "")
+        try:
+            check_id(found)
+        except ValueError as exc:
+            raise PluginLoadError(str(exc)) from None
+        if pid is not None and found != pid:
+            raise PluginLoadError(f"{pid}: its process says it's {found}")
+        if m.get("fetchbox_api") not in SUPPORTED_APIS:
+            raise PluginLoadError(
+                f"{found} is written for plugin API {m.get('fetchbox_api')}; this Fetchbox "
+                f"supports API {', '.join(map(str, sorted(SUPPORTED_APIS)))}"
+            )
+        if (need := m.get("min_fetchbox")) and _release(need) > _release(__version__):
+            raise PluginLoadError(f"{found} needs Fetchbox {need} or later; this is {__version__}")
+        if found in self.loaded:
+            raise PluginLoadError(f"{found} is already loaded")
+        return found
+
+    async def _add_kind(self, got: Loaded, part: type[RunningKind]) -> None:
         pid = got.ctx.plugin_id
         try:
             kinds.register(
@@ -214,13 +386,13 @@ class PluginHost:
         except kinds.KindError as exc:
             raise PluginLoadError(f"{pid}: {exc}") from None
         kind = part()
-        kind.settings = self._settings(pid, part.id, part.settings_model)
+        kind.settings = await self._settings(got, part.id, part.settings_model)
         got.kinds[part.id] = kind
 
-    def _add_addon(self, got: Loaded, part: type[Addon]) -> None:
+    async def _add_addon(self, got: Loaded, part: type[Addon]) -> None:
         pid = got.ctx.plugin_id
         addon = part()
-        addon.settings = self._settings(pid, part.id, part.settings_model)
+        addon.settings = await self._settings(got, part.id, part.settings_model)
         got.addons[part.id] = addon
         found = part.handlers()
         for name, spec in found["on"]:
@@ -261,18 +433,47 @@ class PluginHost:
             raise PluginLoadError(f"{got.ctx.plugin_id}: {exc}") from None
         got.providers.append(part)
 
-    def _settings(self, pid: str, part: str, model: type[Settings] | None) -> Settings | None:
+    async def _settings(self, got: Loaded, part: str, model: Any) -> dict[str, Any] | None:
+        """A part's stored settings, checked and handed to it in its process."""
         if model is None:
             return None
+        pid = got.ctx.plugin_id
+        assert got.process is not None
         try:
-            return model.model_validate(self.settings_for(pid, part))
-        except ValidationError as exc:
-            wrong = "; ".join(
-                f"{'.'.join(map(str, e['loc'])) or part}: {e['msg']}" for e in exc.errors()
+            checked = await got.process.call(
+                "settings.set", part=part, values=self.settings_for(pid, part)
             )
-            raise PluginLoadError(
-                f"{pid}: its settings aren't complete or valid ({wrong})"
-            ) from None
+        except ValueError as exc:
+            raise PluginLoadError(f"{pid}: its settings aren't complete or valid ({exc})") from None
+        return dict(checked or {})
+
+    async def _resend_settings(self, got: Loaded) -> None:
+        """A restarted process: each part's settings again."""
+        parts: list[tuple[str, Any]] = [*got.addons.items(), *got.kinds.items()]
+        for part_id, part in parts:
+            if (model := type(part).settings_model) is not None:
+                with contextlib.suppress(Exception):
+                    await self._settings(got, part_id, model)
+
+    def _plugin_job(self, got: Loaded, name: str, attempts: int) -> None:
+        """A job the plugin declared (``@ctx.jobs.job``): run in its process."""
+        job_type = f"plugin.{got.ctx.plugin_id}.{name}"
+        if job_type in got.job_types or got.process is None or got.bridge is None:
+            return
+        proc, bridge = got.process, got.bridge
+
+        async def run(job: JobContext) -> dict[str, Any]:
+            bridge.jobs[job.job_id] = job
+            try:
+                out = await proc.call("job.run", JOB_TIME_LIMIT, name=name,
+                                      job_id=job.job_id, attempt=job.attempt,
+                                      payload=dict(job.payload or {}))  # fmt: skip
+            finally:
+                bridge.jobs.pop(job.job_id, None)
+            return dict(out or {})
+
+        self.services.jobs.register(job_type, run, queue="io", max_attempts=attempts)
+        got.job_types.append(job_type)
 
     def _job(
         self, got: Loaded, job_type: str, addon: Addon, method: str, how: str, *, label: str = ""
@@ -285,8 +486,10 @@ class PluginHost:
         async def run(job: JobContext) -> dict[str, Any]:
             if got.paused():
                 return {"skipped": f"{got.plugin.name} is paused after failing repeatedly"}
+            await self.check_roots(got)
             try:
-                async with asyncio.timeout(JOB_TIME_LIMIT):
+                # (the call to its process has the limit itself, and says so; this is a margin)
+                async with asyncio.timeout(JOB_TIME_LIMIT + 5):
                     if how == "event":
                         try:
                             event = PublicEvent.model_validate(job.payload["event"])

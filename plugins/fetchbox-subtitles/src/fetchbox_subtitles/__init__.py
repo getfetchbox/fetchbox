@@ -497,8 +497,10 @@ class SubtitlesPlugin(Plugin):
     name = "Subtitles"
     description = "Subtitles from OpenSubtitles for movies and episodes, filed beside them."
     fetchbox_api = 1
-    min_fetchbox = "0.10.54"  # the subtitle languages come from Fetchbox
     translations = TRANSLATIONS  # its words in Japanese (plugin API 1.4)
     homepage = "https://github.com/getfetchbox/fetchbox/tree/main/plugins/fetchbox-subtitles"
     permissions: ClassVar[set[Permission]] = {Permission.NETWORK, Permission.LIBRARY_FILES}
+    # the API, and where its download links point
+    hosts: ClassVar[set[str]] = {"api.opensubtitles.com", "www.opensubtitles.com",
+                                 "dl.opensubtitles.com"}  # fmt: skip
     contributes: ClassVar[list[type[Any]]] = [Subtitles]

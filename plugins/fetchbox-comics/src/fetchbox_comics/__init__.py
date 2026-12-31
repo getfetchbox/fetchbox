@@ -628,4 +628,5 @@ class ComicsPlugin(Plugin):
     # Fetchbox: declared, shown when installing ("Uses the network"); `fetchbox plugin
     # check` compares them with what the code does
     permissions: ClassVar[set[Permission]] = {Permission.NETWORK}
+    hosts: ClassVar[set[str]] = {"comicvine.gamespot.com", "graphql.anilist.co"}
     contributes: ClassVar[list[type[Any]]] = [Comics]

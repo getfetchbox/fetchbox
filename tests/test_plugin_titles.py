@@ -1,9 +1,12 @@
 """Titles of a plugin media kind through the API: the kind listed, searched, a title added
-with its items wanted, its library folder made, refreshed; duplicates and failures said."""
+with its items wanted, its library folder made, refreshed; duplicates and failures said.
+
+The test kind runs in its own process, as every plugin does: a test steers it through its
+store (``await steer(server, "issues", [...])``) and reads what it was asked from its notes.
+"""
 
 from __future__ import annotations
 
-import contextlib
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, ClassVar
@@ -11,17 +14,23 @@ from typing import Any, ClassVar
 import httpx
 import pytest
 
+from fetchbox.modules.plugins.store import PluginStore
 from fetchbox_plugin import (
     Hit,
     Item,
     MediaKind,
     Naming,
     Parsed,
+    Picture,
     Plugin,
     Qualities,
+    Shelf,
+    Shelves,
+    Tile,
     TitleDetails,
 )
 from tests.conftest import Running
+from tests.plugin_notes import forget, note, notes
 from tests.torrents import until
 
 SOON = date.today() + timedelta(days=30)
@@ -29,7 +38,19 @@ ISSUES = [
     Item("i1", 1, "Chapter One", date(2012, 3, 14)),
     Item("i2", 2, "Chapter Two", date(2012, 4, 11)),
 ]
-FAIL: dict[str, Any] = {}
+
+
+VARIANT = Picture("https://img.example/v.jpg", "Variant")
+
+
+def _item(d: dict[str, Any]) -> Item:
+    return Item(d["ref"], d["number"], d["name"], date.fromisoformat(d["released"]),
+                overview=d.get("overview") or "", poster_url=d.get("poster_url"))  # fmt: skip
+
+
+def issue(ref: str, number: float, name: str, released: date, **kw: Any) -> dict[str, Any]:
+    """An issue to add to the kind's title (``steer(server, "issues", [issue(...)])``)."""
+    return {"ref": ref, "number": number, "name": name, "released": released.isoformat(), **kw}
 
 
 class Zines(MediaKind):
@@ -41,8 +62,11 @@ class Zines(MediaKind):
     naming = Naming("{series} #{issue}", tokens={"series", "issue"})
 
     async def search(self, ctx: Any, text: str) -> list[Hit]:
-        if FAIL.get("search"):
+        if (await ctx.store.get("fail", {})).get("search"):
             raise RuntimeError("the zine library is closed")
+        if await ctx.store.get("search") == "facts":
+            return [Hit("saga", "Saga", 2012, "Space opera.", None, byline="Brian K. Vaughan",
+                        facts=["Image", "66 issues"])]  # fmt: skip
         return (
             [Hit("saga", "Saga", 2012, "Space opera.", "https://img.example/saga.jpg")]
             if "saga" in text.lower()
@@ -50,8 +74,19 @@ class Zines(MediaKind):
         )
 
     async def title(self, ctx: Any, ref: str) -> TitleDetails:
+        items = [*ISSUES, *[_item(d) for d in await ctx.store.get("issues", [])]]
+        how = await ctx.store.get("title")
+        if how == "made":  # who made it, facts, another picture
+            return TitleDetails(ref, "Saga", 2012, "Space opera.", "https://img.example/saga.jpg",
+                                items=items, byline="Brian K. Vaughan, Fiona Staples",
+                                facts=["Image", "66 issues"],
+                                pictures=[VARIANT])  # fmt: skip
+        if how == "pictures":
+            return TitleDetails(ref, "Saga", 2012, "Space opera.", "https://img.example/saga.jpg",
+                                items=items,
+                                pictures=[VARIANT])  # fmt: skip
         return TitleDetails(
-            ref, "Saga", 2012, "Space opera.", items=list(ISSUES), extra={"publisher": "Image"}
+            ref, "Saga", 2012, "Space opera.", items=items, extra={"publisher": "Image"}
         )
 
     def parse(self, release_name: str) -> Parsed | None:
@@ -61,19 +96,103 @@ class Zines(MediaKind):
         return {"series": title.name, "issue": item.number}
 
 
+def _hit(n: int) -> Hit:
+    return Hit(f"z{n}", f"Zine {n}", 2020, "", f"https://pic/{n}.jpg",
+               backdrop_url=f"https://wide/{n}.jpg" if n == 1 else None)  # fmt: skip
+
+
+class RichZines(Zines):
+    """The same kind with every optional method (API 1.5 to 1.10)."""
+
+    popular_name = "New this week"
+    popular_source = "Zine Vine"
+
+    async def popular(self, ctx: Any, window: str) -> list[Hit]:  # type: ignore[override]
+        await note(ctx, "popular", window)
+        return [Hit("saga", "Saga", 2012, "Space opera.", None, byline="Brian K. Vaughan")]
+
+    async def summary(self, ctx: Any, ref: str) -> TitleDetails:
+        return TitleDetails(ref, "Saga", 2012, "Space opera.")
+
+    async def pictures(self, ctx: Any, ref: str) -> list[Picture] | None:
+        how = await ctx.store.get("pictures")
+        if how == "broken":
+            raise RuntimeError("down")
+        return [Picture("https://img.example/q.jpg", "#1")] if how == "quick" else None
+
+    async def explore(self, ctx: Any) -> Shelves:
+        await note(ctx, "call", "explore")
+        return Shelves(
+            rows=[Shelf("New this week", [_hit(n) for n in range(1, 6)]),
+                  Shelf("Too short", [_hit(9)])],
+            hero=[_hit(1)], genres=[Tile("genre:art", "Art", "https://pic/art.jpg")],
+            moods=[Tile("mood:cozy", mood="cozy", picture="https://pic/c.jpg"),
+                   Tile("x", "No mood")],
+            credit="From Zine Vine",
+        )  # fmt: skip
+
+    async def browse(self, ctx: Any, ref: str, page: int = 1) -> list[Hit]:
+        await note(ctx, "call", f"{ref}#{page}")
+        return [_hit(2), Hit("nopic", "No picture")]
+
+    async def related(self, ctx: Any, ref: str) -> list[Hit]:
+        if (await ctx.store.get("fail", {})).get("related"):
+            raise RuntimeError("down")
+        return [
+            Hit("saga", "Saga", 2012, "", None, rating=8.4),
+            Hit("saga2", "Saga II", 2020, "", None),
+        ]
+
+
 class ZinesPlugin(Plugin):
     id = "zines"
     name = "Zines"
     contributes: ClassVar[list[type[Any]]] = [Zines]
 
 
+class RichZinesPlugin(Plugin):
+    id = "zines"
+    name = "Zines"
+    contributes: ClassVar[list[type[Any]]] = [RichZines]
+
+
+async def steer(server: Running, key: str, value: Any) -> None:
+    """Set what the test kind reads from its store."""
+    await PluginStore(server.app.state.fb.db, "zines").set(key, value)
+
+
+async def _clean(server: Running) -> None:
+    store = PluginStore(server.app.state.fb.db, "zines")
+    for k in await store.keys():
+        await store.delete(k)
+    await forget(server.app.state.fb.db, "zines")
+
+
+async def rich(server: Running) -> None:
+    """The kind with every optional method, in place of the plain one."""
+    host = server.app.state.plugins.host
+    await host.unload("zines")
+    await host.load(RichZinesPlugin)
+
+
+async def plain(server: Running) -> None:
+    host = server.app.state.plugins.host
+    await host.unload("zines")
+    await host.load(ZinesPlugin)
+
+
+async def _calls(server: Running, what: str = "call") -> list[Any]:
+    return [v for k, v in await notes(server.app.state.fb.db, "zines") if k == what]
+
+
 @pytest.fixture
 async def zines(server: Running) -> Any:
     host = server.app.state.plugins.host
-    FAIL.clear()
+    await _clean(server)
     await host.load(ZinesPlugin)
     yield
     await host.unload("zines")
+    await _clean(server)
 
 
 async def test_a_plugin_kind_title(
@@ -113,33 +232,27 @@ async def test_a_plugin_kind_title(
     assert (await c.post("/plugins/kinds/zines/titles", json={"ref": "saga"})).status_code == 409
 
     # refreshed: a new issue appears, wanted
-    ISSUES.append(Item("i3", 3, "Chapter Three", SOON))
-    try:
-        assert (await c.post(f"/plugins/titles/{tid}/refresh")).status_code == 200
-        items = (await c.get(f"/plugins/titles/{tid}/items")).json()
-        assert [i["number"] for i in items] == [1.0, 2.0, 3.0]
-    finally:
-        ISSUES.pop()
+    await steer(server, "issues", [issue("i3", 3, "Chapter Three", SOON)])
+    assert (await c.post(f"/plugins/titles/{tid}/refresh")).status_code == 200
+    items = (await c.get(f"/plugins/titles/{tid}/items")).json()
+    assert [i["number"] for i in items] == [1.0, 2.0, 3.0]
 
 
-async def test_only_future_issues(zines: Any, c: httpx.AsyncClient) -> None:
-    ISSUES.append(Item("i9", 9, "Next", SOON))
-    try:
-        tid = (
-            await c.post("/plugins/kinds/zines/titles", json={"ref": "saga", "monitor": "future"})
-        ).json()["id"]
-        items = (await c.get(f"/plugins/titles/{tid}/items")).json()
-        assert [(i["number"], i["monitored"]) for i in items] == [
-            (1.0, False),
-            (2.0, False),
-            (9.0, True),
-        ]
-    finally:
-        ISSUES.pop()
+async def test_only_future_issues(zines: Any, c: httpx.AsyncClient, server: Running) -> None:
+    await steer(server, "issues", [issue("i9", 9, "Next", SOON)])
+    tid = (
+        await c.post("/plugins/kinds/zines/titles", json={"ref": "saga", "monitor": "future"})
+    ).json()["id"]
+    items = (await c.get(f"/plugins/titles/{tid}/items")).json()
+    assert [(i["number"], i["monitored"]) for i in items] == [
+        (1.0, False),
+        (2.0, False),
+        (9.0, True),
+    ]
 
 
-async def test_failures_are_said(zines: Any, c: httpx.AsyncClient) -> None:
-    FAIL["search"] = True
+async def test_failures_are_said(zines: Any, c: httpx.AsyncClient, server: Running) -> None:
+    await steer(server, "fail", {"search": True})
     r = await c.get("/plugins/kinds/zines/search", params={"q": "saga"})
     assert r.status_code == 502 and "the zine library is closed" in r.json()["detail"]
     assert (await c.get("/plugins/kinds/nope/search", params={"q": "x"})).status_code == 404
@@ -177,19 +290,16 @@ async def test_titles_are_read_again_daily(
     tid = (await c.post("/plugins/kinds/zines/titles", json={"ref": "saga"})).json()["id"]
     scheds = {s["name"]: s for s in (await c.get("/automation/schedules")).json()}
     assert scheds[REFRESH_ALL]["interval_seconds"] == 24 * 3600
-    ISSUES.append(Item("i3", 3, "Chapter Three", SOON))
-    try:
-        assert (await c.post(f"/automation/schedules/{REFRESH_ALL}/run")).status_code in (200, 202)
+    await steer(server, "issues", [issue("i3", 3, "Chapter Three", SOON)])
+    assert (await c.post(f"/automation/schedules/{REFRESH_ALL}/run")).status_code in (200, 202)
 
-        async def three() -> bool:
-            items = (await c.get(f"/plugins/titles/{tid}/items")).json()
-            return [i["number"] for i in items] == [1.0, 2.0, 3.0]
-
-        await until(three, within=10)
+    async def three() -> bool:
         items = (await c.get(f"/plugins/titles/{tid}/items")).json()
-        assert items[-1]["monitored"] is True  # wanted, as the title's monitor setting says
-    finally:
-        ISSUES.pop()
+        return [i["number"] for i in items] == [1.0, 2.0, 3.0]
+
+    await until(three, within=10)
+    items = (await c.get(f"/plugins/titles/{tid}/items")).json()
+    assert items[-1]["monitored"] is True  # wanted, as the title's monitor setting says
 
 
 async def test_searching_one_item(zines: Any, c: httpx.AsyncClient) -> None:
@@ -217,24 +327,16 @@ async def test_all_items_wanted_or_none(zines: Any, c: httpx.AsyncClient) -> Non
     assert missing.status_code == 404
 
 
-async def test_items_words_and_covers_and_other_pictures(zines: Any, c: httpx.AsyncClient) -> None:
+async def test_items_words_and_covers_and_other_pictures(
+    zines: Any, c: httpx.AsyncClient, server: Running
+) -> None:
     """Plugin API 1.5: an item's summary and cover show in its title's list; who made the
     title and facts about it under its name; the kind's other pictures and its items'
     covers are offered by Change picture."""
-    from fetchbox_plugin import Picture
-
-    ISSUES.append(Item("i4", 4, "Chapter Four", date(2012, 6, 1), overview="Prince Robot's "
-                       "trail.", poster_url="https://img.example/4.jpg"))  # fmt: skip
-    old = Zines.title
-
-    async def title(self: Any, ctx: Any, ref: str) -> TitleDetails:
-        d = await old(self, ctx, ref)
-        return TitleDetails(d.ref, d.name, d.year, d.overview, "https://img.example/saga.jpg",
-                            items=d.items, byline="Brian K. Vaughan, Fiona Staples",
-                            facts=["Image", "66 issues"],
-                            pictures=[Picture("https://img.example/v.jpg", "Variant")])  # fmt: skip
-
-    Zines.title = title  # type: ignore[method-assign]
+    four = issue("i4", 4, "Chapter Four", date(2012, 6, 1), overview="Prince Robot's trail.",
+                 poster_url="https://img.example/4.jpg")  # fmt: skip
+    await steer(server, "issues", [four])
+    await steer(server, "title", "made")
     try:
         r = await c.post("/plugins/kinds/zines/titles", json={"ref": "saga"})
         assert r.status_code == 201, r.text
@@ -259,24 +361,16 @@ async def test_items_words_and_covers_and_other_pictures(zines: Any, c: httpx.As
         assert (await c.post(f"/plugins/titles/{tid}/refresh")).status_code == 200
         assert (await c.get(f"/titles/{tid}")).json()["poster_url"] == "https://img.example/4.jpg"
     finally:
-        Zines.title = old  # type: ignore[method-assign]
-        ISSUES.pop()
+        pass
 
 
-async def test_a_search_results_maker_and_facts(zines: Any, c: httpx.AsyncClient) -> None:
+async def test_a_search_results_maker_and_facts(
+    zines: Any, c: httpx.AsyncClient, server: Running
+) -> None:
     """Plugin API 1.5: a search result's byline and facts, shown on its card."""
-    old = Zines.search
-
-    async def search(self: Any, ctx: Any, text: str) -> list[Hit]:
-        return [Hit("saga", "Saga", 2012, "Space opera.", None, byline="Brian K. Vaughan",
-                    facts=["Image", "66 issues"])]  # fmt: skip
-
-    Zines.search = search  # type: ignore[method-assign]
-    try:
-        [hit] = (await c.get("/plugins/kinds/zines/search", params={"q": "saga"})).json()
-        assert (hit["byline"], hit["facts"]) == ("Brian K. Vaughan", ["Image", "66 issues"])
-    finally:
-        Zines.search = old  # type: ignore[method-assign]
+    await steer(server, "search", "facts")
+    [hit] = (await c.get("/plugins/kinds/zines/search", params={"q": "saga"})).json()
+    assert (hit["byline"], hit["facts"]) == ("Brian K. Vaughan", ["Image", "66 issues"])
 
 
 async def test_a_plugin_kinds_title_in_the_background(zines: Any, c: httpx.AsyncClient) -> None:
@@ -302,29 +396,19 @@ async def test_a_plugin_kinds_title_in_the_background(zines: Any, c: httpx.Async
     assert none.status_code == 404
 
 
-async def test_a_kinds_own_popular_list(zines: Any, c: httpx.AsyncClient) -> None:
+async def test_a_kinds_own_popular_list(zines: Any, c: httpx.AsyncClient, server: Running) -> None:
     """Plugin API 1.5: popular() is the kind's list beside Most downloaded, by its name."""
-    calls: list[str] = []
-
-    async def popular(self: Any, ctx: Any, window: str) -> list[Hit]:
-        calls.append(window)
-        return [Hit("saga", "Saga", 2012, "Space opera.", None, byline="Brian K. Vaughan")]
-
-    Zines.popular = popular  # type: ignore[method-assign]
-    Zines.popular_name, Zines.popular_source = "New this week", "Zine Vine"  # type: ignore[misc]
-    try:
-        r = await c.post("/plugins/kinds/zines/titles", json={"ref": "saga", "monitor": "none"})
-        tid = r.json()["id"]
-        got = (await c.get("/trending/popular", params={"kind": "zines", "window": "day"})).json()
-        assert (got["name"], got["source"]) == ("New this week", "Zine Vine")
-        [item] = got["items"]
-        assert item["hit"]["ref"] == "saga" and item["hit"]["byline"] == "Brian K. Vaughan"
-        assert item["title_id"] == tid  # (already in the library: its page)
-        assert calls == ["day"]
-    finally:
-        del Zines.popular
-        Zines.popular_name, Zines.popular_source = "", ""  # type: ignore[misc]
+    await rich(server)
+    r = await c.post("/plugins/kinds/zines/titles", json={"ref": "saga", "monitor": "none"})
+    tid = r.json()["id"]
+    got = (await c.get("/trending/popular", params={"kind": "zines", "window": "day"})).json()
+    assert (got["name"], got["source"]) == ("New this week", "Zine Vine")
+    [item] = got["items"]
+    assert item["hit"]["ref"] == "saga" and item["hit"]["byline"] == "Brian K. Vaughan"
+    assert item["title_id"] == tid  # (already in the library: its page)
+    assert await _calls(server, "popular") == ["day"]
     # a kind without one: none (Most downloaded only)
+    await plain(server)
     got = (await c.get("/trending/popular", params={"kind": "zines", "window": "week"})).json()
     assert got["items"] == [] and got["name"] == ""
 
@@ -359,106 +443,54 @@ async def test_not_this_for_every_kind(zines: Any, c: httpx.AsyncClient, server:
     assert (found["artist"]["mbid"], found["album"]["mbid"]) == ("a1", "g1")
 
 
-async def test_its_page_first_then_its_items(zines: Any, c: httpx.AsyncClient) -> None:
+async def test_its_page_first_then_its_items(
+    zines: Any, c: httpx.AsyncClient, server: Running
+) -> None:
     """API 1.6: a kind's summary() opens its page at once; its items come right after."""
-    from tests.torrents import until
+    await rich(server)
+    r = await c.post("/plugins/kinds/zines/titles", params={"background": "true"},
+                     json={"ref": "saga"})  # fmt: skip
+    job_id = r.json()["job_id"]
 
-    async def summary(self: Any, ctx: Any, ref: str) -> TitleDetails:
-        return TitleDetails(ref, "Saga", 2012, "Space opera.")
+    async def added() -> bool:
+        return (await c.get(f"/jobs/{job_id}")).json()["status"] == "succeeded"
 
-    Zines.summary = summary  # type: ignore[method-assign]
-    try:
-        r = await c.post("/plugins/kinds/zines/titles", params={"background": "true"},
-                         json={"ref": "saga"})  # fmt: skip
-        job_id = r.json()["job_id"]
+    await until(added)
+    tid = (await c.get(f"/jobs/{job_id}")).json()["result"]["title_id"]
 
-        async def added() -> bool:
-            return (await c.get(f"/jobs/{job_id}")).json()["status"] == "succeeded"
+    async def items() -> bool:
+        return len((await c.get(f"/plugins/titles/{tid}/items")).json()) == 2
 
-        await until(added)
-        tid = (await c.get(f"/jobs/{job_id}")).json()["result"]["title_id"]
-
-        async def items() -> bool:
-            return len((await c.get(f"/plugins/titles/{tid}/items")).json()) == 2
-
-        await until(items)  # (read by the refresh queued after it)
-    finally:
-        del Zines.summary
+    await until(items)  # (read by the refresh queued after it)
 
 
-async def test_a_search_results_pictures_before_its_added(zines: Any, c: httpx.AsyncClient) -> None:
+async def test_a_search_results_pictures_before_its_added(
+    zines: Any, c: httpx.AsyncClient, server: Running
+) -> None:
     """The Add dialog's slides (API 1.8): the kind's pictures(); else its title()'s other
     pictures and items' covers; none when it fails."""
-    from fetchbox_plugin import Picture
-
-    old = Zines.title
-
-    async def title(self: Any, ctx: Any, ref: str) -> TitleDetails:
-        d = await old(self, ctx, ref)
-        items = [
-            *d.items,
-            Item("i9", 9, "Nine", date(2013, 1, 1), poster_url="https://img.example/9.jpg"),
-        ]
-        variant = Picture("https://img.example/v.jpg", "Variant")
-        return TitleDetails(d.ref, d.name, d.year, d.overview, "https://img.example/saga.jpg",
-                            items=items, pictures=[variant])  # fmt: skip
-
-    Zines.title = title  # type: ignore[method-assign]
-    try:
-        got = (await c.get("/plugins/kinds/zines/pictures", params={"ref": "saga"})).json()
-        assert [(p["url"], p["label"]) for p in got] == [
-            ("https://img.example/v.jpg", "Variant"),
-            ("https://img.example/9.jpg", "#9 Nine"),
-        ]
-
-        async def quick(self: Any, ctx: Any, ref: str) -> list[Any]:
-            return [Picture("https://img.example/q.jpg", "#1")]
-
-        Zines.pictures = quick  # type: ignore[attr-defined]
-        got = (await c.get("/plugins/kinds/zines/pictures", params={"ref": "saga"})).json()
-        assert [p["url"] for p in got] == ["https://img.example/q.jpg"]
-
-        async def broken(self: Any, ctx: Any, ref: str) -> list[Any]:
-            raise RuntimeError("down")
-
-        Zines.pictures = broken  # type: ignore[attr-defined]
-        assert (await c.get("/plugins/kinds/zines/pictures", params={"ref": "saga"})).json() == []
-    finally:
-        Zines.title = old  # type: ignore[method-assign]
-        with contextlib.suppress(AttributeError):
-            del Zines.pictures  # type: ignore[attr-defined]
+    await steer(server, "issues", [issue("i9", 9, "Nine", date(2013, 1, 1),
+                                         poster_url="https://img.example/9.jpg")])  # fmt: skip
+    await steer(server, "title", "pictures")
+    got = (await c.get("/plugins/kinds/zines/pictures", params={"ref": "saga"})).json()
+    assert [(p["url"], p["label"]) for p in got] == [
+        ("https://img.example/v.jpg", "Variant"),
+        ("https://img.example/9.jpg", "#9 Nine"),
+    ]
+    await rich(server)
+    await steer(server, "pictures", "quick")
+    got = (await c.get("/plugins/kinds/zines/pictures", params={"ref": "saga"})).json()
+    assert [p["url"] for p in got] == ["https://img.example/q.jpg"]
+    await steer(server, "pictures", "broken")
+    assert (await c.get("/plugins/kinds/zines/pictures", params={"ref": "saga"})).json() == []
 
 
-async def test_a_kinds_own_explore(zines: Any, c: httpx.AsyncClient) -> None:
+async def test_a_kinds_own_explore(zines: Any, c: httpx.AsyncClient, server: Running) -> None:
     """Plugin API 1.9: explore() gives Explore's rows, genres and moods; browse() a tile's."""
-    from fetchbox_plugin import Shelf, Shelves, Tile
-
-    calls: list[str] = []
-
-    def hit(n: int) -> Hit:
-        return Hit(f"z{n}", f"Zine {n}", 2020, "", f"https://pic/{n}.jpg",
-                   backdrop_url=f"https://wide/{n}.jpg" if n == 1 else None)  # fmt: skip
-
-    async def explore(self: Any, ctx: Any) -> Shelves:
-        calls.append("explore")
-        return Shelves(
-            rows=[Shelf("New this week", [hit(n) for n in range(1, 6)]),
-                  Shelf("Too short", [hit(9)])],
-            hero=[hit(1)], genres=[Tile("genre:art", "Art", "https://pic/art.jpg")],
-            moods=[Tile("mood:cozy", mood="cozy", picture="https://pic/c.jpg"),
-                   Tile("x", "No mood")],
-            credit="From Zine Vine",
-        )  # fmt: skip
-
-    async def browse(self: Any, ctx: Any, ref: str, page: int = 1) -> list[Hit]:
-        calls.append(f"{ref}#{page}")
-        return [hit(2), Hit("nopic", "No picture")]
-
     # a kind without explore(): none (its Popular list stays)
     got = (await c.get("/trending/shelves", params={"kind": "zines"})).json()
     assert got["available"] is False
-    Zines.explore = explore  # type: ignore[method-assign]
-    Zines.browse = browse  # type: ignore[method-assign]
+    await rich(server)
     try:
         r = await c.post("/plugins/kinds/zines/titles", json={"ref": "z2", "monitor": "none"})
         tid = r.json()["id"]
@@ -471,34 +503,24 @@ async def test_a_kinds_own_explore(zines: Any, c: httpx.AsyncClient) -> None:
         assert [g["name"] for g in got["genres"]] == ["Art"]
         assert [m["mood"] for m in got["moods"]] == ["cozy"]  # (one without a mood: not one)
         await c.get("/trending/shelves", params={"kind": "zines"})
-        assert calls == ["explore"]  # (kept)
+        assert await _calls(server) == ["explore"]  # (kept)
         tile = (
             await c.get("/trending/shelves/tile", params={"kind": "zines", "ref": "mood:cozy"})
         ).json()
         assert [i["name"] for i in tile] == ["Zine 2"] and tile[0]["title_id"] == tid
-        assert calls[-1] == "mood:cozy#1"
+        assert (await _calls(server))[-1] == "mood:cozy#1"
         params = {"kind": "zines", "ref": "mood:cozy", "page": 2}
         await c.get("/trending/shelves/tile", params=params)
-        assert calls[-1] == "mood:cozy#2"
+        assert (await _calls(server))[-1] == "mood:cozy#2"
     finally:
-        del Zines.explore
-        del Zines.browse
+        pass
 
 
-async def test_a_titles_series_related(zines: Any, c: httpx.AsyncClient) -> None:
+async def test_a_titles_series_related(zines: Any, c: httpx.AsyncClient, server: Running) -> None:
     """related() (API 1.10): a title's series, the title marked, the library's marked; by a
     search result's ref or a library title; none without it or when it fails."""
     assert (await c.get("/plugins/kinds/zines/related", params={"ref": "saga"})).json() == []
-
-    async def related(self: Any, ctx: Any, ref: str) -> list[Hit]:
-        if FAIL.get("related"):
-            raise RuntimeError("down")
-        return [
-            Hit("saga", "Saga", 2012, "", None, rating=8.4),
-            Hit("saga2", "Saga II", 2020, "", None),
-        ]
-
-    Zines.related = related  # type: ignore[attr-defined]
+    await rich(server)
     try:
         got = (await c.get("/plugins/kinds/zines/related", params={"ref": "saga"})).json()
         assert [(h["ref"], h["this"], h["title_id"]) for h in got] == [
@@ -509,8 +531,7 @@ async def test_a_titles_series_related(zines: Any, c: httpx.AsyncClient) -> None
         assert [(h["ref"], h["this"], h["title_id"]) for h in got] == [
             ("saga", True, tid), ("saga2", False, None)]  # fmt: skip
         assert (await c.get("/plugins/titles/nope/related")).status_code == 404
-        FAIL["related"] = True
+        await steer(server, "fail", {"related": True})
         assert (await c.get("/plugins/kinds/zines/related", params={"ref": "saga"})).json() == []
     finally:
-        FAIL.pop("related", None)
-        del Zines.related  # type: ignore[attr-defined]
+        pass

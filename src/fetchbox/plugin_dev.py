@@ -10,17 +10,14 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import importlib
 import os
-import sys
 import tempfile
 import tomllib
 import webbrowser
 from pathlib import Path
 from typing import Any
 
-from fetchbox.plugin.host import PluginHost
-from fetchbox_plugin import Plugin
+from fetchbox.plugin.host import PluginHost, PluginLoadError, Source
 
 POLL_S = 1.0
 
@@ -54,22 +51,12 @@ class DevSession:
                 out[f] = f.stat().st_mtime_ns
         return out
 
-    def _import(self) -> type[Plugin]:
-        for name in [m for m in sys.modules if m == self.top or m.startswith(self.top + ".")]:
-            del sys.modules[name]  # a fresh import: the code as it is now
-        importlib.invalidate_caches()
-        if str(self.path) not in sys.path:
-            sys.path.insert(0, str(self.path))
-        cls = getattr(importlib.import_module(self.module), self.attr, None)
-        if not (isinstance(cls, type) and issubclass(cls, Plugin)):
-            raise DevError(f"{self.module}:{self.attr} isn't a Plugin class")
-        return cls
-
     async def load(self) -> str:
-        cls = self._import()
-        await self.host.load(cls)
-        self.plugin_id = cls.id
-        return cls.id
+        """Start the plugin from its source, in a process of its own (a fresh one each time:
+        the code as it is now)."""
+        got = await self.host.load(Source(f"{self.module}:{self.attr}", (str(self.path),)))
+        self.plugin_id = got.ctx.plugin_id
+        return self.plugin_id
 
     async def check(self) -> str | None:
         """Reload when a file changed: what happened (None when nothing changed)."""
@@ -83,7 +70,8 @@ class DevSession:
         try:
             pid = await self.load()
         except Exception as exc:  # the developer's code: say what's wrong, keep running
-            return f"not loaded: {type(exc).__name__}: {exc} (fix it and save again)"
+            said = str(exc) if isinstance(exc, PluginLoadError) else f"{type(exc).__name__}: {exc}"
+            return f"not loaded: {said} (fix it and save again)"
         return f"reloaded {pid}"
 
 
@@ -128,8 +116,11 @@ async def run(project: Path, *, port: int, data: Path | None, browser: bool) -> 
             notifications=st.notifications,
             autosearch=st.autosearch,
         )
+        from fetchbox.app import _library_roots
+
         host = PluginHost(db=st.fb.db, bus=st.fb.bus, scheduler=st.fb.scheduler,
-                          services=services, data_dir=root / "data")  # fmt: skip
+                          services=services, data_dir=root / "data",
+                          library_roots=lambda: _library_roots(st.storage))  # fmt: skip
         session = DevSession(host, project)
         url = f"http://127.0.0.1:{port}"
         try:

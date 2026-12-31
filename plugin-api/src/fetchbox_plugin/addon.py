@@ -21,6 +21,7 @@ add-on never delays an import.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -89,6 +90,35 @@ def action(label: str, *, on: Level = "item", needs_file: bool = False) -> Calla
 
     def deco(fn: F) -> F:
         fn.__fetchbox_action__ = ActionSpec(label, on, needs_file)  # type: ignore[attr-defined]
+        return fn
+
+    return deco
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    name: str
+    description: str
+    harmless: bool
+
+
+TOOL_NAME = re.compile(r"^[a-z][a-z0-9_]{1,39}$")
+
+
+def assistant_tool(name: str, description: str, *, harmless: bool = False) -> Callable[[F], F]:
+    """A tool AI assistants can use (API 1.12, Fetchbox 0.22.0, with
+    ``Permission.ASSISTANT_TOOLS``): ``async
+    def m(self, ctx, **inputs) -> dict``. Its inputs are the method's typed keyword
+    arguments (they become the tool's input schema); its answer, plain data. Offered to the
+    assistant as ``<plugin id>_<name>``. Unless ``harmless`` (it only looks, or only adds),
+    the assistant asks the person before using it."""
+    if not TOOL_NAME.match(name):
+        raise ValueError("a tool's name: 2 to 40 lowercase letters, digits or _")
+    if not description.strip():
+        raise ValueError("a tool needs a description: it's how the assistant knows what it does")
+
+    def deco(fn: F) -> F:
+        fn.__fetchbox_tool__ = ToolSpec(name, description.strip(), harmless)  # type: ignore[attr-defined]
         return fn
 
     return deco
@@ -208,7 +238,7 @@ class Addon:
     def handlers(cls) -> dict[str, list[tuple[str, Any]]]:
         """The add-on's decorated methods by what they are: on, action, every, panel."""
         out: dict[str, list[tuple[str, Any]]] = {
-            "on": [], "action": [], "every": [], "panel": [], "chooser": []
+            "on": [], "action": [], "every": [], "panel": [], "chooser": [], "tool": []
         }  # fmt: skip
         for name in dir(cls):
             fn = getattr(cls, name, None)

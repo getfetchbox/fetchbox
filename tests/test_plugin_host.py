@@ -22,6 +22,7 @@ from fetchbox_plugin import (
     MediaKind,
     Naming,
     Parsed,
+    Permission,
     Plugin,
     PublicEvent,
     Qualities,
@@ -33,10 +34,9 @@ from fetchbox_plugin import (
 )
 from tests.conftest import Running
 from tests.pipeline import Fakes, _movie
+from tests.plugin_notes import forget, note, notes, wait_for
 from tests.test_library_api import _acquire, fast, made, seed  # noqa: F401
 from tests.torrents import Made, until
-
-SEEN: list[tuple[str, Any]] = []
 
 
 class Greeting(Settings):
@@ -51,28 +51,28 @@ class Watcher(Addon):
 
     @on("title.added")
     async def added(self, ctx: Any, event: PublicEvent) -> None:
-        await ctx.store.set("last", event.title_id)  # before SEEN: the test reads it then
-        SEEN.append(("added", (event.title_id, event.kind, event.data.get("name"))))
+        await ctx.store.set("last", event.title_id)  # before the note: the test reads it then
+        await note(ctx, "added", (event.title_id, event.kind, event.data.get("name")))
 
     @on("file.imported")
     async def imported(self, ctx: Any, event: PublicEvent) -> None:
         f = event.file
         assert f is not None
         await ctx.files.add_sidecar(f, "hello.txt", f"{self.settings.word}\n".encode())
-        SEEN.append(("imported", f))
+        await note(ctx, "imported", f)
 
     @every(hours=6)
     async def tidy(self, ctx: Any) -> dict[str, Any]:
-        SEEN.append(("tidy", None))
+        await note(ctx, "tidy")
         return {"tidied": 1}
 
     @action("Say hello", on="title")
     async def hello(self, ctx: Any, item: Any) -> None:
-        SEEN.append(("hello", item))
+        await note(ctx, "hello", item)
 
     @action("Hello, everyone", on="library")
     async def everyone(self, ctx: Any) -> dict[str, Any]:  # the whole library: no item
-        SEEN.append(("everyone", None))
+        await note(ctx, "everyone")
         return {"message": "said hello"}
 
 
@@ -83,7 +83,7 @@ class ShowsOnly(Addon):
 
     @on("title.added")
     async def added(self, ctx: Any, event: PublicEvent) -> None:
-        SEEN.append(("shows", event.title_id))
+        await note(ctx, "shows", event.title_id)
 
 
 class Broken(Addon):
@@ -92,7 +92,7 @@ class Broken(Addon):
 
     @on("title.added")
     async def added(self, ctx: Any, event: PublicEvent) -> None:
-        SEEN.append(("broken", None))
+        await note(ctx, "broken")
         raise RuntimeError("this add-on always fails")
 
 
@@ -120,7 +120,51 @@ class Comics(MediaKind):
 class Hello(Plugin):
     id = "hello"
     name = "Hello"
+    permissions: ClassVar[set[Permission]] = {Permission.LIBRARY_FILES}  # (its sidecar)
     contributes: ClassVar[list[type[Any]]] = [Watcher, ShowsOnly, Broken, Comics]
+
+
+# what can't be loaded (a plugin class is at the top of a module: its process imports it)
+class Future(Plugin):
+    id = "future"
+    name = "Future"
+    fetchbox_api = 2
+
+
+class BadId(Plugin):
+    id = "Bad Id"
+    name = "Bad"
+
+
+class Newer(Plugin):
+    id = "newer"
+    name = "Newer"
+    min_fetchbox = "99.0.0"
+
+
+class Twin(Plugin):  # a second plugin with the same media kind
+    id = "twin"
+    name = "Twin"
+    contributes: ClassVar[list[type[Any]]] = [Comics]
+
+
+class Needs(Settings):
+    api_key: str = Field(title="Key")
+
+
+class Keyed(Addon):
+    id = "keyed"
+    name = "Keyed"
+    settings = Needs
+
+    @on("title.added")
+    async def added(self, ctx: Any, event: PublicEvent) -> None: ...
+
+
+class KeyedPlugin(Plugin):
+    id = "keyed"
+    name = "Keyed"
+    contributes: ClassVar[list[type[Any]]] = [Keyed]
 
 
 def _host(server: Running, settings: Any, **kw: Any) -> PluginHost:
@@ -133,7 +177,7 @@ def _host(server: Running, settings: Any, **kw: Any) -> PluginHost:
 
 @pytest.fixture
 async def host(server: Running, settings: Any) -> AsyncIterator[PluginHost]:
-    SEEN.clear()
+    await forget(server.app.state.fb.db, "hello")
     h = _host(
         server, settings, settings_for=lambda p, part: {"word": "Hi"} if part == "watcher" else {}
     )
@@ -142,22 +186,19 @@ async def host(server: Running, settings: Any) -> AsyncIterator[PluginHost]:
     await h.unload("hello")
 
 
-async def _seen(kind: str, within: float = 15) -> list[Any]:
-    async def got() -> bool:
-        return any(k == kind for k, _ in SEEN)
-
-    await until(got, within=within)
-    return [v for k, v in SEEN if k == kind]
+async def _seen(server: Running, what: str, within: float = 15) -> list[Any]:
+    return await wait_for(server.app.state.fb.db, "hello", what, within)
 
 
 async def test_an_event_handler_runs_as_a_job(
     c: httpx.AsyncClient, host: PluginHost, server: Running
 ) -> None:
     movie = await _movie(c)
-    [(title_id, kind, name)] = await _seen("added")
+    [(title_id, kind, name)] = await _seen(server, "added")
     assert (title_id, kind, name) == (movie["id"], "movie", "Dune")
     assert await host.loaded["hello"].ctx.store.get("last") == movie["id"]
-    assert [k for k, _ in SEEN].count("shows") == 0  # applies only to series
+    db = server.app.state.fb.db
+    assert [k for k, _ in await notes(db, "hello")].count("shows") == 0  # only series
 
     async def succeeded() -> bool:  # the handler ran; the job records itself just after
         jobs = (await c.get("/jobs", params={"limit": 100})).json()
@@ -168,10 +209,12 @@ async def test_an_event_handler_runs_as_a_job(
     await until(succeeded, within=15)
 
 
-async def test_a_failing_handler_fails_alone(c: httpx.AsyncClient, host: PluginHost) -> None:
+async def test_a_failing_handler_fails_alone(
+    c: httpx.AsyncClient, host: PluginHost, server: Running
+) -> None:
     await _movie(c)
-    await _seen("added")
-    await _seen("broken")
+    await _seen(server, "added")
+    await _seen(server, "broken")
 
     async def failed() -> bool:
         items = (await c.get("/jobs", params={"limit": 100})).json()
@@ -180,10 +223,12 @@ async def test_a_failing_handler_fails_alone(c: httpx.AsyncClient, host: PluginH
                    and "always fails" in (j.get("error") or "") for j in items)  # fmt: skip
 
     await until(failed, within=15)
-    assert len(await _seen("added")) == 1  # the other add-on's handler ran, once
+    assert len(await _seen(server, "added")) == 1  # the other add-on's handler ran, once
 
 
-async def test_a_schedule_and_an_action(c: httpx.AsyncClient, host: PluginHost) -> None:
+async def test_a_schedule_and_an_action(
+    c: httpx.AsyncClient, host: PluginHost, server: Running
+) -> None:
     got = host.loaded["hello"]
     [name] = got.schedules
     assert name == "plugin.hello.watcher.tidy"
@@ -191,15 +236,15 @@ async def test_a_schedule_and_an_action(c: httpx.AsyncClient, host: PluginHost) 
     assert scheds[name]["description"] == "Hello: tidy"
     assert scheds[name]["interval_seconds"] == 6 * 3600
     assert (await c.post(f"/automation/schedules/{name}/run")).status_code in (200, 202)
-    assert await _seen("tidy") == [None]
+    assert await _seen(server, "tidy") == [None]
 
     job_id = await host.run_action("hello", "watcher", "hello", "title-1")
-    assert job_id and await _seen("hello") == ["title-1"]
+    assert job_id and await _seen(server, "hello") == ["title-1"]
     # one for the whole library: run without an item
     levels = {n: spec.level for n, spec in Watcher.handlers()["action"]}
     assert levels == {"hello": "title", "everyone": "library"}
     assert await host.run_action("hello", "watcher", "everyone", None)
-    assert await _seen("everyone") == [None]
+    assert await _seen(server, "everyone") == [None]
     # and what it said is in Activity (finished jobs aren't logged; a pressed button is)
 
     async def logged() -> list[str]:
@@ -226,7 +271,8 @@ async def test_a_media_kind_joins_the_list(host: PluginHost) -> None:
 async def test_unloading_undoes_it_all(
     c: httpx.AsyncClient, server: Running, settings: Any
 ) -> None:
-    SEEN.clear()
+    db = server.app.state.fb.db
+    await forget(db, "hello")
     h = _host(server, settings)
     await h.load(Hello)
     await h.unload("hello")
@@ -234,7 +280,7 @@ async def test_unloading_undoes_it_all(
     assert "plugin.hello.watcher.tidy" not in server.app.state.fb.scheduler.definitions
     await _movie(c)
     await until(lambda: _title_added(c), within=10)
-    assert SEEN == []  # no handler ran, nothing was queued
+    assert await notes(db, "hello") == []  # no handler ran, nothing was queued
     jobs = (await c.get("/jobs", params={"limit": 100})).json()
     assert not any(j["type"].startswith("plugin.") for j in jobs.get("items", jobs))
     await h.load(Hello)  # and it loads again
@@ -246,25 +292,6 @@ async def _title_added(c: httpx.AsyncClient) -> bool:
 
 
 async def test_what_cant_be_loaded(server: Running, settings: Any, host: PluginHost) -> None:
-    class Future(Plugin):
-        id = "future"
-        name = "Future"
-        fetchbox_api = 2
-
-    class BadId(Plugin):
-        id = "Bad Id"
-        name = "Bad"
-
-    class Newer(Plugin):
-        id = "newer"
-        name = "Newer"
-        min_fetchbox = "99.0.0"
-
-    class Twin(Plugin):  # a second plugin with the same media kind
-        id = "twin"
-        name = "Twin"
-        contributes: ClassVar[list[type[Any]]] = [Comics]
-
     with pytest.raises(PluginLoadError, match="plugin API 2; this Fetchbox supports API 1"):
         await host.load(Future)
     with pytest.raises(PluginLoadError, match="plugin id"):
@@ -287,7 +314,7 @@ async def test_an_import_runs_the_addon_with_its_settings(
     host: PluginHost,
 ) -> None:
     movie = await _acquire(c, fakes, server, made, seed)
-    [file_id] = await _seen("imported", within=30)
+    [file_id] = await _seen(server, "imported", within=30)
     [f] = (await c.get(f"/titles/{movie['id']}/files")).json()
     assert file_id == f["id"]
     path = await host.loaded["hello"].ctx.files.path(file_id)
@@ -295,22 +322,6 @@ async def test_an_import_runs_the_addon_with_its_settings(
 
 
 async def test_settings_that_dont_validate_say_which(server: Running, settings: Any) -> None:
-    class Needs(Settings):
-        api_key: str = Field(title="Key")
-
-    class Keyed(Addon):
-        id = "keyed"
-        name = "Keyed"
-        settings = Needs
-
-        @on("title.added")
-        async def added(self, ctx: Any, event: PublicEvent) -> None: ...
-
-    class KeyedPlugin(Plugin):
-        id = "keyed"
-        name = "Keyed"
-        contributes: ClassVar[list[type[Any]]] = [Keyed]
-
     h = _host(server, settings)
     with pytest.raises(
         PluginLoadError,

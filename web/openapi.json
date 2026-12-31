@@ -1349,6 +1349,57 @@
     "title": "ArtistPersonOut",
     "type": "object"
    },
+   "AssistantToolOut": {
+    "properties": {
+     "addon": {
+      "title": "Addon",
+      "type": "string"
+     },
+     "description": {
+      "title": "Description",
+      "type": "string"
+     },
+     "harmless": {
+      "description": "It only looks or adds: no need to ask first",
+      "title": "Harmless",
+      "type": "boolean"
+     },
+     "input_schema": {
+      "additionalProperties": true,
+      "title": "Input Schema",
+      "type": "object"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "plugin": {
+      "title": "Plugin",
+      "type": "string"
+     },
+     "plugin_name": {
+      "title": "Plugin Name",
+      "type": "string"
+     },
+     "tool": {
+      "description": "The name an assistant knows it by: <plugin>_<name>",
+      "title": "Tool",
+      "type": "string"
+     }
+    },
+    "required": [
+     "plugin",
+     "plugin_name",
+     "addon",
+     "name",
+     "tool",
+     "description",
+     "harmless",
+     "input_schema"
+    ],
+    "title": "AssistantToolOut",
+    "type": "object"
+   },
    "AuthStatus": {
     "properties": {
      "setup_required": {
@@ -7045,6 +7096,66 @@
     "title": "IpCheckOut",
     "type": "object"
    },
+   "IsolationOut": {
+    "properties": {
+     "confined": {
+      "description": "Its process is shut in by the system (Linux, Docker)",
+      "title": "Confined",
+      "type": "boolean"
+     },
+     "how": {
+      "description": "How: 'Landlock ABI 6 (with network), seccomp'",
+      "title": "How",
+      "type": "string"
+     },
+     "last_end": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Why its process last stopped by itself",
+      "title": "Last End"
+     },
+     "refusals": {
+      "description": "The latest refused calls",
+      "items": {
+       "$ref": "#/components/schemas/RefusalOut"
+      },
+      "title": "Refusals",
+      "type": "array"
+     },
+     "refused": {
+      "description": "Calls refused since it started",
+      "title": "Refused",
+      "type": "integer"
+     },
+     "restarts": {
+      "description": "Times its process was started again",
+      "title": "Restarts",
+      "type": "integer"
+     },
+     "why_not": {
+      "description": "Why it isn't (another system, an old kernel)",
+      "title": "Why Not",
+      "type": "string"
+     }
+    },
+    "required": [
+     "confined",
+     "how",
+     "why_not",
+     "restarts",
+     "last_end",
+     "refused",
+     "refusals"
+    ],
+    "title": "IsolationOut",
+    "type": "object"
+   },
    "ItemOut": {
     "properties": {
      "account": {
@@ -9771,6 +9882,31 @@
     "title": "MusicFound",
     "type": "object"
    },
+   "MusicSubjectOut": {
+    "properties": {
+     "albums": {
+      "items": {
+       "$ref": "#/components/schemas/SubjectAlbum"
+      },
+      "title": "Albums",
+      "type": "array"
+     },
+     "subjects": {
+      "description": "The subject it found (the words), or none",
+      "items": {
+       "type": "string"
+      },
+      "title": "Subjects",
+      "type": "array"
+     }
+    },
+    "required": [
+     "subjects",
+     "albums"
+    ],
+    "title": "MusicSubjectOut",
+    "type": "object"
+   },
    "NamingIn": {
     "properties": {
      "patterns": {
@@ -11977,6 +12113,23 @@
     "title": "PluginJobOut",
     "type": "object"
    },
+   "PluginLogOut": {
+    "properties": {
+     "lines": {
+      "description": "The last lines its process wrote, oldest first",
+      "items": {
+       "type": "string"
+      },
+      "title": "Lines",
+      "type": "array"
+     }
+    },
+    "required": [
+     "lines"
+    ],
+    "title": "PluginLogOut",
+    "type": "object"
+   },
    "PluginOut": {
     "properties": {
      "actions": {
@@ -12051,9 +12204,29 @@
       ],
       "title": "Homepage"
      },
+     "hosts": {
+      "default": [],
+      "description": "The only hosts it may reach (Uses the network)",
+      "items": {
+       "type": "string"
+      },
+      "title": "Hosts",
+      "type": "array"
+     },
      "id": {
       "title": "Id",
       "type": "string"
+     },
+     "isolation": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/IsolationOut"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Running: its own process, how it's kept apart, what it was refused"
      },
      "last_error": {
       "anyOf": [
@@ -13386,6 +13559,26 @@
      }
     },
     "title": "RedownloadIn",
+    "type": "object"
+   },
+   "RefusalOut": {
+    "properties": {
+     "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+     },
+     "what": {
+      "description": "What the plugin tried that its permissions don't allow",
+      "title": "What",
+      "type": "string"
+     }
+    },
+    "required": [
+     "at",
+     "what"
+    ],
+    "title": "RefusalOut",
     "type": "object"
    },
    "Rejection": {
@@ -16499,6 +16692,34 @@
     "title": "ServerHasOut",
     "type": "object"
    },
+   "ServerLibraryOut": {
+    "properties": {
+     "app": {
+      "description": "Plex, Jellyfin or Emby; empty when no server answered",
+      "title": "App",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ServerTitleOut"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "total": {
+      "description": "How many it has (before q)",
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "app",
+     "total",
+     "items"
+    ],
+    "title": "ServerLibraryOut",
+    "type": "object"
+   },
    "ServerStateOut": {
     "properties": {
      "automatic_search": {
@@ -16551,6 +16772,80 @@
      "boot"
     ],
     "title": "ServerStateOut",
+    "type": "object"
+   },
+   "ServerTitleOut": {
+    "properties": {
+     "imdb_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Imdb Id"
+     },
+     "library": {
+      "description": "Its library there (\"Movies\", \"Kids\")",
+      "title": "Library",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "server": {
+      "description": "Which media server has it",
+      "title": "Server",
+      "type": "string"
+     },
+     "title_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Its id in Fetchbox's library, when it's there too",
+      "title": "Title Id"
+     },
+     "tmdb_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tmdb Id"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     }
+    },
+    "required": [
+     "name",
+     "year",
+     "tmdb_id",
+     "imdb_id",
+     "server",
+     "library",
+     "title_id"
+    ],
+    "title": "ServerTitleOut",
     "type": "object"
    },
    "SessionOut": {
@@ -17462,6 +17757,110 @@
      "expires_in"
     ],
     "title": "StreamToken",
+    "type": "object"
+   },
+   "SubjectAlbum": {
+    "properties": {
+     "artist": {
+      "title": "Artist",
+      "type": "string"
+     },
+     "artist_in_library": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Its artist's library id, if added",
+      "title": "Artist In Library"
+     },
+     "artist_mbid": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Artist Mbid"
+     },
+     "cover": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cover"
+     },
+     "kind": {
+      "description": "album or compile",
+      "title": "Kind",
+      "type": "string"
+     },
+     "mbid": {
+      "title": "Mbid",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     }
+    },
+    "required": [
+     "mbid",
+     "title",
+     "artist",
+     "artist_mbid",
+     "kind",
+     "year",
+     "cover",
+     "artist_in_library"
+    ],
+    "title": "SubjectAlbum",
+    "type": "object"
+   },
+   "SubjectOut": {
+    "properties": {
+     "items": {
+      "description": "Titles about them, most popular first",
+      "items": {
+       "$ref": "#/components/schemas/SearchHit"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "subjects": {
+      "description": "The subjects it found for the words (\"food\", \"food truck\"); empty: the words aren't one",
+      "items": {
+       "type": "string"
+      },
+      "title": "Subjects",
+      "type": "array"
+     }
+    },
+    "required": [
+     "subjects",
+     "items"
+    ],
+    "title": "SubjectOut",
     "type": "object"
    },
    "SubtitleLanguage": {
@@ -18864,6 +19263,12 @@
    },
    "TitleState": {
     "properties": {
+     "detail": {
+      "default": "",
+      "description": "What its hover text and page add, as the web app says it: \"28 of 46 episodes in your library\", \"No digital or disc out yet \u00b7 In cinemas 2026-07-17\", \"No release date yet\", the day it's out, \"TMDB no longer has it\"; empty when there's nothing to add",
+      "title": "Detail",
+      "type": "string"
+     },
      "held": {
       "default": false,
       "description": "What's missing of it was added while a media server had it: shown as on the media server while it still has it",
@@ -19076,6 +19481,29 @@
      }
     },
     "title": "TitleTextOut",
+    "type": "object"
+   },
+   "ToolIn": {
+    "properties": {
+     "inputs": {
+      "additionalProperties": true,
+      "title": "Inputs",
+      "type": "object"
+     }
+    },
+    "title": "ToolIn",
+    "type": "object"
+   },
+   "ToolOut": {
+    "properties": {
+     "result": {
+      "title": "Result"
+     }
+    },
+    "required": [
+     "result"
+    ],
+    "title": "ToolOut",
     "type": "object"
    },
    "TrackOut": {
@@ -22245,7 +22673,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.21.107"
+  "version": "0.22.0"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -25511,6 +25939,109 @@
      "storage"
     ],
     "x-fetchbox-harmless": true
+   }
+  },
+  "/api/v1/discovery/about": {
+   "get": {
+    "description": "Movies or shows about a subject, for Add's search beside the names that match:\n\"food\" gives Chef, The Menu, Ratatouille. TMDB's subject keywords (needs a TMDB key;\nnone without one). Each says if it's in the library already.",
+    "operationId": "about_api_v1_discovery_about_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "minLength": 1,
+       "title": "Q",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "default": "movie",
+       "enum": [
+        "movie",
+        "series"
+       ],
+       "title": "Kind",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SubjectOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     },
+     "502": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Bad Gateway"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Service Unavailable"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "About",
+    "tags": [
+     "discovery"
+    ]
    }
   },
   "/api/v1/discovery/episodes": {
@@ -31620,6 +32151,83 @@
     ]
    }
   },
+  "/api/v1/media-servers/library": {
+   "get": {
+    "description": "Every movie or show the media servers have (Plex, Jellyfin, Emby), named: what's in\nPlex, whether or not Fetchbox manages it (`title_id` when it does). By name. Kept 10\nminutes.",
+    "operationId": "media_library_api_v1_media_servers_library_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "default": "movie",
+       "enum": [
+        "movie",
+        "series"
+       ],
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Part of a name",
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Part of a name",
+       "title": "Q"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServerLibraryOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Media Library",
+    "tags": [
+     "integrations"
+    ]
+   }
+  },
   "/api/v1/media-servers/link": {
    "get": {
     "description": "Where to watch a title: the first media server that has it (Plex, Jellyfin, Emby),\nor null.",
@@ -33284,6 +33892,62 @@
     ]
    }
   },
+  "/api/v1/music/subject": {
+   "get": {
+    "description": "Albums about a subject, for Add's search beside the names that match: what people\ntagged with those words on MusicBrainz (\"christmas\", \"sea shanty\"), the most tagged\nfirst. None when nobody did.",
+    "operationId": "music_subject_api_v1_music_subject_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": true,
+      "schema": {
+       "maxLength": 200,
+       "minLength": 1,
+       "title": "Q",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MusicSubjectOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Music Subject",
+    "tags": [
+     "music"
+    ]
+   }
+  },
   "/api/v1/music/want": {
    "post": {
     "description": "Download one album, or one song of it, and nothing else of the artist's (who is\nadded first, wanting nothing more, when new). The artist is returned.",
@@ -34322,6 +34986,43 @@
      }
     ],
     "summary": "List Plugins",
+    "tags": [
+     "plugins"
+    ]
+   }
+  },
+  "/api/v1/plugins/assistant-tools": {
+   "get": {
+    "description": "The tools running plugins offer AI assistants (Fetchbox's MCP server offers them).",
+    "operationId": "assistant_tools_api_v1_plugins_assistant_tools_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/AssistantToolOut"
+         },
+         "title": "Response Assistant Tools Api V1 Plugins Assistant Tools Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Assistant Tools",
     "tags": [
      "plugins"
     ]
@@ -36334,6 +37035,102 @@
     "x-fetchbox-harmless": true
    }
   },
+  "/api/v1/plugins/{plugin_id}/assistant-tools/{name}": {
+   "post": {
+    "description": "Run a plugin's assistant tool with these inputs; what it answers.",
+    "operationId": "call_assistant_tool_api_v1_plugins__plugin_id__assistant_tools__name__post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "plugin_id",
+      "required": true,
+      "schema": {
+       "title": "Plugin Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ToolIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ToolOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     },
+     "502": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Bad Gateway"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Call Assistant Tool",
+    "tags": [
+     "plugins"
+    ]
+   }
+  },
   "/api/v1/plugins/{plugin_id}/choosers/{addon}/{method}": {
    "get": {
     "description": "A chooser's list for an item: what its dialog shows.",
@@ -36549,6 +37346,71 @@
      "plugins"
     ],
     "x-fetchbox-harmless": true
+   }
+  },
+  "/api/v1/plugins/{plugin_id}/log": {
+   "get": {
+    "description": "The last lines its process wrote: its log, and anything it printed.",
+    "operationId": "plugin_log_api_v1_plugins__plugin_id__log_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "plugin_id",
+      "required": true,
+      "schema": {
+       "title": "Plugin Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PluginLogOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Plugin Log",
+    "tags": [
+     "plugins"
+    ]
    }
   },
   "/api/v1/plugins/{plugin_id}/settings/{part}": {

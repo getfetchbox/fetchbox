@@ -1,6 +1,6 @@
 [project]
 name = "fetchbox"
-version = "0.21.107"
+version = "0.22.0"
 description = "Self-hosted media manager for movies and TV with a built-in torrent engine"
 readme = "README.md"
 license = "MIT"
@@ -31,7 +31,7 @@ dependencies = [
     "mutagen>=1.47",
     # TRaSH Guides' formats are .NET regular expressions (variable-width look-behind)
     "regex>=2024.11",
-    "fetchbox-plugin-api>=1,<2",  # the plugin API (plugin-api/, version = API)
+    "fetchbox-plugin-api>=1.12,<2",  # the plugin API (plugin-api/, version = API)
 ]
 
 [project.optional-dependencies]

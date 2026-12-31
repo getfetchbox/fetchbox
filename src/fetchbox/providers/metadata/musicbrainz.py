@@ -340,6 +340,27 @@ class MusicBrainzClient:
         d = await self._get("/artist", query=query, limit=limit)
         return [self._artist(a) for a in d.get("artists") or []]
 
+    async def albums_tagged(self, tag: str, limit: int = 24) -> list[dict[str, Any]]:
+        """Albums people tagged with a subject ("christmas", "sea shanty"), the most tagged
+        first: mbid, title, artist, artist_mbid, kind, year."""
+        d = await self._get(
+            "/release-group", query=f"tag:{_q(tag)} AND primarytype:album", limit=limit
+        )
+        out = []
+        for g in d.get("release-groups") or []:
+            credit = (g.get("artist-credit") or [{}])[0]
+            artist = credit.get("artist") or {}
+            day = str(g.get("first-release-date") or "")
+            secondary = [str(x).lower() for x in g.get("secondary-types") or []]
+            out.append({
+                "mbid": g.get("id"), "title": str(g.get("title") or ""),
+                "artist": str(credit.get("name") or artist.get("name") or ""),
+                "artist_mbid": artist.get("id"),
+                "kind": "compile" if "compilation" in secondary else "album",
+                "year": int(day[:4]) if day[:4].isdigit() else None,
+            })  # fmt: skip
+        return [a for a in out if a["mbid"] and a["title"] and a["artist"]]
+
     async def artist_by_alias(self, name: str) -> ArtistResult | None:
         """The one artist MusicBrainz lists ``name`` as a name of: their own, or one of their
         other names (ABBA's Japanese アバ); None when none, or more than one (no guessing)."""

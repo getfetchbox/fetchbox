@@ -658,6 +658,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/discovery/about": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * About
+         * @description Movies or shows about a subject, for Add's search beside the names that match:
+         *     "food" gives Chef, The Menu, Ratatouille. TMDB's subject keywords (needs a TMDB key;
+         *     none without one). Each says if it's in the library already.
+         */
+        get: operations["about_api_v1_discovery_about_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/discovery/episodes": {
         parameters: {
             query?: never;
@@ -2194,6 +2216,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/media-servers/library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Media Library
+         * @description Every movie or show the media servers have (Plex, Jellyfin, Emby), named: what's in
+         *     Plex, whether or not Fetchbox manages it (`title_id` when it does). By name. Kept 10
+         *     minutes.
+         */
+        get: operations["media_library_api_v1_media_servers_library_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media-servers/link": {
         parameters: {
             query?: never;
@@ -2571,6 +2615,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/music/subject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Music Subject
+         * @description Albums about a subject, for Add's search beside the names that match: what people
+         *     tagged with those words on MusicBrainz ("christmas", "sea shanty"), the most tagged
+         *     first. None when nobody did.
+         */
+        get: operations["music_subject_api_v1_music_subject_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/music/want": {
         parameters: {
             query?: never;
@@ -2830,6 +2896,26 @@ export interface paths {
         };
         /** List Plugins */
         get: operations["list_plugins_api_v1_plugins_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/assistant-tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Assistant Tools
+         * @description The tools running plugins offer AI assistants (Fetchbox's MCP server offers them).
+         */
+        get: operations["assistant_tools_api_v1_plugins_assistant_tools_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3263,6 +3349,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plugins/{plugin_id}/assistant-tools/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Call Assistant Tool
+         * @description Run a plugin's assistant tool with these inputs; what it answers.
+         */
+        post: operations["call_assistant_tool_api_v1_plugins__plugin_id__assistant_tools__name__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plugins/{plugin_id}/choosers/{addon}/{method}": {
         parameters: {
             query?: never;
@@ -3281,6 +3387,26 @@ export interface paths {
          * @description The ticked rows to the plugin, as a job (wait for it as for an action).
          */
         post: operations["chooser_choose_api_v1_plugins__plugin_id__choosers__addon___method__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{plugin_id}/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Plugin Log
+         * @description The last lines its process wrote: its log, and anything it printed.
+         */
+        get: operations["plugin_log_api_v1_plugins__plugin_id__log_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6882,6 +7008,33 @@ export interface components {
              */
             tmdb_id?: number | null;
         };
+        /** AssistantToolOut */
+        AssistantToolOut: {
+            /** Addon */
+            addon: string;
+            /** Description */
+            description: string;
+            /**
+             * Harmless
+             * @description It only looks or adds: no need to ask first
+             */
+            harmless: boolean;
+            /** Input Schema */
+            input_schema: {
+                [key: string]: unknown;
+            };
+            /** Name */
+            name: string;
+            /** Plugin */
+            plugin: string;
+            /** Plugin Name */
+            plugin_name: string;
+            /**
+             * Tool
+             * @description The name an assistant knows it by: <plugin>_<name>
+             */
+            tool: string;
+        };
         /** AuthStatus */
         AuthStatus: {
             /**
@@ -9192,6 +9345,44 @@ export interface components {
              */
             usual: string | null;
         };
+        /** IsolationOut */
+        IsolationOut: {
+            /**
+             * Confined
+             * @description Its process is shut in by the system (Linux, Docker)
+             */
+            confined: boolean;
+            /**
+             * How
+             * @description How: 'Landlock ABI 6 (with network), seccomp'
+             */
+            how: string;
+            /**
+             * Last End
+             * @description Why its process last stopped by itself
+             */
+            last_end: string | null;
+            /**
+             * Refusals
+             * @description The latest refused calls
+             */
+            refusals: components["schemas"]["RefusalOut"][];
+            /**
+             * Refused
+             * @description Calls refused since it started
+             */
+            refused: number;
+            /**
+             * Restarts
+             * @description Times its process was started again
+             */
+            restarts: number;
+            /**
+             * Why Not
+             * @description Why it isn't (another system, an old kernel)
+             */
+            why_not: string;
+        };
         /** ItemOut */
         ItemOut: {
             /**
@@ -10377,6 +10568,16 @@ export interface components {
             /** Songs */
             songs: components["schemas"]["SongHit"][];
         };
+        /** MusicSubjectOut */
+        MusicSubjectOut: {
+            /** Albums */
+            albums: components["schemas"]["SubjectAlbum"][];
+            /**
+             * Subjects
+             * @description The subject it found (the words), or none
+             */
+            subjects: string[];
+        };
         /** NamingIn */
         NamingIn: {
             /** Patterns */
@@ -11327,6 +11528,14 @@ export interface components {
             /** Job Id */
             job_id: string | null;
         };
+        /** PluginLogOut */
+        PluginLogOut: {
+            /**
+             * Lines
+             * @description The last lines its process wrote, oldest first
+             */
+            lines: string[];
+        };
         /** PluginOut */
         PluginOut: {
             /** Actions */
@@ -11353,8 +11562,16 @@ export interface components {
             error: string | null;
             /** Homepage */
             homepage: string | null;
+            /**
+             * Hosts
+             * @description The only hosts it may reach (Uses the network)
+             * @default []
+             */
+            hosts: string[];
             /** Id */
             id: string;
+            /** @description Running: its own process, how it's kept apart, what it was refused */
+            isolation?: components["schemas"]["IsolationOut"] | null;
             /**
              * Last Error
              * @description Its last failed job's error
@@ -11960,6 +12177,19 @@ export interface components {
              * @default true
              */
             delete_file: boolean;
+        };
+        /** RefusalOut */
+        RefusalOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * What
+             * @description What the plugin tried that its permissions don't allow
+             */
+            what: string;
         };
         /** Rejection */
         Rejection: {
@@ -13261,6 +13491,21 @@ export interface components {
             /** Tmdb Ids */
             tmdb_ids: number[];
         };
+        /** ServerLibraryOut */
+        ServerLibraryOut: {
+            /**
+             * App
+             * @description Plex, Jellyfin or Emby; empty when no server answered
+             */
+            app: string;
+            /** Items */
+            items: components["schemas"]["ServerTitleOut"][];
+            /**
+             * Total
+             * @description How many it has (before q)
+             */
+            total: number;
+        };
         /** ServerStateOut */
         ServerStateOut: {
             /**
@@ -13294,6 +13539,32 @@ export interface components {
             upgrades: "off" | "ask" | "auto";
             /** Version */
             version: string;
+        };
+        /** ServerTitleOut */
+        ServerTitleOut: {
+            /** Imdb Id */
+            imdb_id: string | null;
+            /**
+             * Library
+             * @description Its library there ("Movies", "Kids")
+             */
+            library: string;
+            /** Name */
+            name: string;
+            /**
+             * Server
+             * @description Which media server has it
+             */
+            server: string;
+            /**
+             * Title Id
+             * @description Its id in Fetchbox's library, when it's there too
+             */
+            title_id: string | null;
+            /** Tmdb Id */
+            tmdb_id: number | null;
+            /** Year */
+            year: number | null;
         };
         /** SessionOut */
         SessionOut: {
@@ -13723,6 +13994,44 @@ export interface components {
             expires_in: number;
             /** Token */
             token: string;
+        };
+        /** SubjectAlbum */
+        SubjectAlbum: {
+            /** Artist */
+            artist: string;
+            /**
+             * Artist In Library
+             * @description Its artist's library id, if added
+             */
+            artist_in_library: string | null;
+            /** Artist Mbid */
+            artist_mbid: string | null;
+            /** Cover */
+            cover: string | null;
+            /**
+             * Kind
+             * @description album or compile
+             */
+            kind: string;
+            /** Mbid */
+            mbid: string;
+            /** Title */
+            title: string;
+            /** Year */
+            year: number | null;
+        };
+        /** SubjectOut */
+        SubjectOut: {
+            /**
+             * Items
+             * @description Titles about them, most popular first
+             */
+            items: components["schemas"]["SearchHit"][];
+            /**
+             * Subjects
+             * @description The subjects it found for the words ("food", "food truck"); empty: the words aren't one
+             */
+            subjects: string[];
         };
         /** SubtitleLanguage */
         SubtitleLanguage: {
@@ -14274,6 +14583,12 @@ export interface components {
         /** TitleState */
         TitleState: {
             /**
+             * Detail
+             * @description What its hover text and page add, as the web app says it: "28 of 46 episodes in your library", "No digital or disc out yet · In cinemas 2026-07-17", "No release date yet", the day it's out, "TMDB no longer has it"; empty when there's nothing to add
+             * @default
+             */
+            detail: string;
+            /**
              * Held
              * @description What's missing of it was added while a media server had it: shown as on the media server while it still has it
              * @default false
@@ -14353,6 +14668,18 @@ export interface components {
             poster_url?: string | null;
             /** Tagline */
             tagline?: string | null;
+        };
+        /** ToolIn */
+        ToolIn: {
+            /** Inputs */
+            inputs?: {
+                [key: string]: unknown;
+            };
+        };
+        /** ToolOut */
+        ToolOut: {
+            /** Result */
+            result: unknown;
         };
         /** TrackOut */
         TrackOut: {
@@ -17635,6 +17962,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    about_api_v1_discovery_about_get: {
+        parameters: {
+            query: {
+                q: string;
+                kind?: "movie" | "series";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubjectOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
                 };
             };
         };
@@ -21191,6 +21580,39 @@ export interface operations {
             };
         };
     };
+    media_library_api_v1_media_servers_library_get: {
+        parameters: {
+            query?: {
+                kind?: "movie" | "series";
+                /** @description Part of a name */
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerLibraryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     media_link_api_v1_media_servers_link_get: {
         parameters: {
             query: {
@@ -21982,6 +22404,37 @@ export interface operations {
             };
         };
     };
+    music_subject_api_v1_music_subject_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicSubjectOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     want_music_api_v1_music_want_post: {
         parameters: {
             query?: never;
@@ -22579,6 +23032,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PluginOut"][];
+                };
+            };
+        };
+    };
+    assistant_tools_api_v1_plugins_assistant_tools_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantToolOut"][];
                 };
             };
         };
@@ -23789,6 +24262,63 @@ export interface operations {
             };
         };
     };
+    call_assistant_tool_api_v1_plugins__plugin_id__assistant_tools__name__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plugin_id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToolIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
     chooser_choices_api_v1_plugins__plugin_id__choosers__addon___method__get: {
         parameters: {
             query: {
@@ -23892,6 +24422,47 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plugin_log_api_v1_plugins__plugin_id__log_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plugin_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginLogOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

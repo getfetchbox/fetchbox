@@ -29,9 +29,10 @@ from fetchbox.modules.releases.parser import parse_release
 from fetchbox.modules.releases.refusals import Refused, record, round_up, summarize
 from fetchbox.modules.releases.rules import compile_rules
 from fetchbox.modules.system.config import RulesConfig
+from fetchbox.plugin.proxy import RunningKind
 from fetchbox.plugin.titles import LOOKUP_SECONDS, PluginTitles
 from fetchbox.providers.indexers import ReleaseCandidate, SearchQuery
-from fetchbox_plugin import File, Group, Item, MediaKind, TitleDetails
+from fetchbox_plugin import File, Group, Item, TitleDetails
 
 log = structlog.get_logger(__name__)
 
@@ -72,7 +73,7 @@ class PluginPipeline:
                 ).all()
             ]
 
-    def qualities(self, title: Title, kind: MediaKind) -> tuple[list[str], str]:
+    def qualities(self, title: Title, kind: RunningKind) -> tuple[list[str], str]:
         """The title's accepted qualities (best first) and its cutoff: as chosen on its page,
         else the type's in Download rules, else every quality of the kind (the best enough)."""
         names = list(kind.qualities.names)
@@ -126,7 +127,7 @@ class PluginPipeline:
             return {"searched": 0, "results": 0, "grabbed": 0}
         details = self._details(title, rows)
         items = [Item(p.ref, p.number, p.name, p.released, p.group_ref) for p, _w in wanted]
-        queries = kind.queries(details, items)
+        queries = await kind.queries(details, items)
         sources = await self.sources.release_sources()
         found: dict[str, ReleaseCandidate] = {}
         for q in queries:
@@ -174,7 +175,8 @@ class PluginPipeline:
         files = await self.current([w.id for _p, w in wanted if w.state == "acquired"])
         details = self._details(title, rows)
         p, _w = wanted[0]
-        queries = kind.queries(details, [Item(p.ref, p.number, p.name, p.released, p.group_ref)])
+        one = Item(p.ref, p.number, p.name, p.released, p.group_ref)
+        queries = await kind.queries(details, [one])
         sources = await self.sources.release_sources()
         found: dict[str, ReleaseCandidate] = {}
         failures: list[tuple[str, str]] = []
@@ -210,22 +212,22 @@ class PluginPipeline:
         return out, len(sources), failures
 
     async def file_name(
-        self, title: Title, kind: MediaKind, details: TitleDetails, item: Item, suffix: str
+        self, title: Title, kind: RunningKind, details: TitleDetails, item: Item, suffix: str
     ) -> str:
         """Where an item's file goes in its library folder: the kind's naming (its pattern
         filled in by its name_tokens), each part made safe, with the file's own suffix."""
-        rel = (await self.pattern(title, kind)).format(**kind.name_tokens(details, item))
+        rel = (await self.pattern(title, kind)).format(**await kind.name_tokens(details, item))
         parts = [safe_component(x) for x in PurePosixPath(rel).parts if x not in ("", ".", "..")]
         return "/".join(parts) + suffix.lower()
 
-    async def pattern(self, title: Title, kind: MediaKind) -> str:
+    async def pattern(self, title: Title, kind: RunningKind) -> str:
         """The title's file naming: its library folder's, chosen in Settings > Library, else
         its plugin's own."""
         return (await self.library.plugin_pattern(await self.destination(title))) or str(
             kind.naming.pattern
         )
 
-    def check_pattern(self, kind: MediaKind, pattern: str) -> str:
+    async def check_pattern(self, kind: RunningKind, pattern: str) -> str:
         """A file naming for the kind: only its tokens ({series}, {issue:03}…), and one it
         can fill in. Raises ValueError saying what's wrong."""
         import string
@@ -245,7 +247,7 @@ class PluginPipeline:
         details = TitleDetails("example", "Example", 2024)
         item = Item("1", 1.0, "Example", date(2024, 1, 1))
         try:
-            pattern.format(**kind.name_tokens(details, item))
+            pattern.format(**await kind.name_tokens(details, item))
         except Exception as exc:
             raise ValueError(f"can't be filled in: {exc}") from None
         return pattern
@@ -265,14 +267,15 @@ class PluginPipeline:
             for p, _w in rows[:2]:
                 item = Item(p.ref, p.number, p.name, p.released, p.group_ref)
                 try:
-                    rel = pattern.format(**kind.name_tokens(details, item))
+                    rel = pattern.format(**await kind.name_tokens(details, item))
                 except Exception:
                     continue
                 out.append("/".join(safe_component(x) for x in PurePosixPath(rel).parts
                                     if x not in ("", ".", "..")) + _suffix(kind))  # fmt: skip
         if not out:
             item = Item("1", 1.0, "Example", date(2024, 1, 1))
-            rel = pattern.format(**kind.name_tokens(TitleDetails("example", "Example", 2024), item))
+            example = TitleDetails("example", "Example", 2024)
+            rel = pattern.format(**await kind.name_tokens(example, item))
             out.append(
                 "/".join(safe_component(x) for x in PurePosixPath(rel).parts) + _suffix(kind)
             )
@@ -355,7 +358,7 @@ class PluginPipeline:
         allowed, cutoff = self.qualities(title, kind)
         for rel in [f for f in files if f not in known]:
             try:
-                parsed = kind.parse(PurePosixPath(rel).name)
+                parsed = await kind.parse(PurePosixPath(rel).name)
             except Exception:
                 parsed = None
             if parsed is None or title_key(parsed.title) not in want_keys:
@@ -441,7 +444,7 @@ class PluginPipeline:
         return out
 
     async def _wanted(
-        self, title: Title, kind: MediaKind, item_ids: list[str] | None
+        self, title: Title, kind: RunningKind, item_ids: list[str] | None
     ) -> tuple[
         list[tuple[PluginItem, WantedItem]],
         list[tuple[PluginItem, WantedItem]],
@@ -474,7 +477,7 @@ class PluginPipeline:
     async def decide(
         self,
         title: Title,
-        kind: MediaKind,
+        kind: RunningKind,
         details: TitleDetails,
         wanted: list[tuple[PluginItem, WantedItem]],
         found: list[ReleaseCandidate],
@@ -532,7 +535,7 @@ class PluginPipeline:
                 skip(c, "rule", "Download rules: Never, or Must include")
                 continue
             try:
-                parsed = kind.parse(c.title)
+                parsed = await kind.parse(c.title)
             except Exception:  # the plugin's parser failing on a name: not this kind's
                 parsed = None
             if parsed is None or title_key(parsed.title) not in want_keys:
@@ -616,7 +619,7 @@ class PluginPipeline:
         client_files = {f.path.replace("\\", "/"): f for f in await lib._files(d)}
         files = [File(path, f.size) for path, f in client_files.items()]
         try:
-            chosen = kind.pick(files, items)
+            chosen = await kind.pick(files, items)
         except Exception as exc:
             raise ImportProblem(
                 f"{kind.name} couldn't tell the files apart: {exc}", retry=False
@@ -671,7 +674,7 @@ class PluginPipeline:
         return {"titles": len(ids), "grabbed": grabbed}
 
 
-def _suffix(kind: MediaKind) -> str:
+def _suffix(kind: RunningKind) -> str:
     """The file type of the kind's best quality, for an example name (Comics: ".cbz")."""
     types = {t.lower() for t in kind.file_types}
     for q in kind.qualities.names:

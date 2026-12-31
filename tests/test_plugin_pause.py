@@ -14,8 +14,7 @@ import httpx
 from fetchbox.plugin import host as host_mod
 from fetchbox_plugin import Addon, Plugin, PublicEvent, every, on
 from fetchbox_plugin.testing import fetchbox_app  # noqa: F401
-
-CALLS: list[str] = []
+from tests.plugin_notes import note, notes
 
 
 class Flaky(Addon):
@@ -24,12 +23,12 @@ class Flaky(Addon):
 
     @on("title.added")
     async def added(self, ctx: Any, event: PublicEvent) -> None:
-        CALLS.append("added")
+        await note(ctx, "added")
         raise RuntimeError("the service is down")
 
     @every(hours=1)
     async def tidy(self, ctx: Any) -> dict[str, Any]:
-        CALLS.append("tidy")
+        await note(ctx, "tidy")
         return {"tidied": True}
 
 
@@ -40,7 +39,6 @@ class FlakyPlugin(Plugin):
 
 
 async def test_failing_repeatedly_pauses_it(fetchbox_app: Any) -> None:
-    CALLS.clear()
     app = await fetchbox_app(plugins=[FlakyPlugin])
     got = app.host.loaded["flaky"]
     for _ in range(host_mod.PAUSE_AFTER):
@@ -50,7 +48,8 @@ async def test_failing_repeatedly_pauses_it(fetchbox_app: Any) -> None:
     assert await app.emit("title.added", kind="movie") == []  # not even queued
     ran = await app.run("flaky", "tidy")
     assert ran.result == {"skipped": "Flaky is paused after failing repeatedly"}
-    assert CALLS.count("added") == host_mod.PAUSE_AFTER and "tidy" not in CALLS
+    calls = [k for k, _ in await notes(app.fastapi.state.fb.db, "flaky")]
+    assert calls.count("added") == host_mod.PAUSE_AFTER and "tidy" not in calls
 
     got.paused_until = time.time() - 1  # an hour later
     assert not got.paused() and got.failures == []

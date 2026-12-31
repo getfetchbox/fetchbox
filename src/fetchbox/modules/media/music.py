@@ -228,6 +228,46 @@ class MusicService:
 
         return Deezer(transport=self.deezer_transport)
 
+    async def albums_about(self, query: str) -> tuple[list[str], list[dict[str, Any]]]:
+        """Albums about a subject ("christmas"): MusicBrainz's tag of those words, the most
+        tagged first, each with its cover from the Cover Art Archive; (the subjects found,
+        the albums). Several subjects ("christmas or winter"): the phrase if it's a tag,
+        else each word's, taken in turn. None when nobody tagged any, or MusicBrainz
+        doesn't answer (the name search is the one that matters)."""
+        from fetchbox.modules.discovery.service import FILLER
+
+        whole = " ".join(query.casefold().split())
+        if not whole:
+            return [], []
+        mb = self.client()
+        subjects: list[str] = []
+        found: list[dict[str, Any]] = []
+        try:
+            found = await mb.albums_tagged(whole)
+            if found:
+                subjects = [whole]
+            else:
+                each = [w for w in whole.split() if w not in FILLER]
+                lists: list[list[dict[str, Any]]] = []
+                for w in each if len(each) > 1 else []:
+                    got = await mb.albums_tagged(w, limit=12)
+                    if got:
+                        subjects.append(w)
+                        lists.append(got)
+                seen: set[str] = set()
+                for row in zip(*[lst + [None] * (12 - len(lst)) for lst in lists], strict=False):
+                    for a in row:
+                        if a is not None and a["mbid"] not in seen:
+                            seen.add(a["mbid"])
+                            found.append(a)
+        except MusicBrainzError:
+            return [], []
+        finally:
+            await mb.aclose()
+        for a in found:
+            a["cover"] = f"https://coverartarchive.org/release-group/{a['mbid']}/front-250"
+        return subjects, found
+
     async def find(self, query: str) -> dict[str, Any]:
         """Songs, albums and artists for a search: songs and albums from Deezer (ranked by
         popularity, with covers), artists from MusicBrainz (what's added) with Deezer's

@@ -50,6 +50,30 @@ async def search(
     return [SearchHit(**h.model_dump(), in_library=mine.get(h.tmdb_id)) for h in hits]
 
 
+class SubjectOut(BaseModel):
+    subjects: list[str] = Field(
+        description='The subjects it found for the words ("food", '
+        '"food truck"); empty: the words aren\'t one'
+    )
+    items: list[SearchHit] = Field(description="Titles about them, most popular first")
+
+
+@router.get("/about", response_model=SubjectOut, dependencies=_read, responses=_errors)
+async def about(
+    request: Request,
+    q: str = Query(min_length=1, max_length=200),
+    kind: MediaKind = "movie",
+) -> SubjectOut:
+    """Movies or shows about a subject, for Add's search beside the names that match:
+    "food" gives Chef, The Menu, Ratatouille. TMDB's subject keywords (needs a TMDB key;
+    none without one). Each says if it's in the library already."""
+    subjects, hits = await _svc(request).about(q, kind)
+    mine = await request.app.state.media.ids_by_tmdb(kind, [h.tmdb_id for h in hits])
+    return SubjectOut(subjects=subjects,
+                    items=[SearchHit(**h.model_dump(), in_library=mine.get(h.tmdb_id))
+                           for h in hits])  # fmt: skip
+
+
 class EpisodeHitOut(BaseModel):
     name: str
     season: int

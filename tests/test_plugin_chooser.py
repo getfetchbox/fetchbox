@@ -10,9 +10,8 @@ import pytest
 
 from fetchbox_plugin import Addon, Choice, Choices, Plugin, chooser
 from tests.conftest import Running
+from tests.plugin_notes import forget, note, notes
 from tests.torrents import until
-
-GOT: list[tuple[str, list[str]]] = []
 
 
 class Picker(Addon):
@@ -29,7 +28,7 @@ class Picker(Addon):
         )  # fmt: skip
 
     async def take(self, ctx: Any, item: str, ids: list[str]) -> dict[str, Any]:
-        GOT.append((item, ids))
+        await note(ctx, "took", [item, ids])
         return {"message": f"took {len(ids)}"}
 
 
@@ -47,8 +46,8 @@ def test_a_chooser_needs_its_apply_method() -> None:
 
 
 async def test_a_chooser_from_list_to_job(server: Running, c: httpx.AsyncClient) -> None:
-    GOT.clear()
     host = server.app.state.plugins.host
+    await forget(server.app.state.fb.db, "picker")
     await host.load(PickerPlugin)
     try:
         assert ("picker", "offer") in host.loaded["picker"].choosers
@@ -61,7 +60,7 @@ async def test_a_chooser_from_list_to_job(server: Running, c: httpx.AsyncClient)
             return (await c.get(f"/jobs/{job_id}")).json()["status"] == "succeeded"
 
         await until(done, within=10)
-        assert GOT == [("I1", ["b"])]
+        assert await notes(server.app.state.fb.db, "picker") == [("took", ["I1", ["b"]])]
         assert (await c.get(f"/jobs/{job_id}")).json()["result"]["message"] == "took 1"
         with pytest.raises(LookupError):
             await host.choices("picker", "picker", "nope", "I1")

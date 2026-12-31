@@ -102,6 +102,11 @@ class FakeTmdb:
         # TMDB's videos (append_to_response=videos): a show's, and each season's; TMDB
         # gives the ones in the language asked for (iso_639_1)
         self.tv_videos: dict[int, list[dict[str, Any]]] = {}
+        # subjects: TMDB's keywords (/search/keyword) and the titles tagged with each
+        # (/discover/... with_keywords), most popular first
+        self.keywords: list[dict[str, Any]] = []
+        self.tagged: dict[int, list[dict[str, Any]]] = {}
+        self.more_genres: list[dict[str, Any]] = []  # beside Science Fiction
         self.season_videos: dict[tuple[int, int], list[dict[str, Any]]] = {}
 
     @property
@@ -143,6 +148,29 @@ class FakeTmdb:
             if "year" in q:
                 hits = [m for m in hits if m["release_date"].startswith(q["year"])]
             return httpx.Response(200, json={"results": hits, "total_pages": 1})
+        if path == "/search/keyword":
+            term = q["query"].lower()
+            hits = [k for k in self.keywords if term in k["name"].lower()]
+            return httpx.Response(200, json={"results": hits, "total_pages": 1})
+        if path in ("/discover/movie", "/discover/tv") and (
+            "with_keywords" in q or "with_genres" in q
+        ):
+            words = q.get("with_keywords", "")
+            every = "," in words  # TMDB: a comma is "and", a pipe "or"
+            ids = [int(x) for x in words.replace(",", "|").split("|") if x]
+            rows, seen = [], set()
+            for i in ids:
+                for r in self.tagged.get(i, []):
+                    if r["id"] in seen:
+                        continue
+                    if every and not all(r in self.tagged.get(j, []) for j in ids):
+                        continue
+                    seen.add(r["id"])
+                    rows.append(r)
+            if "with_genres" in q:
+                want = {int(x) for x in q["with_genres"].split(",")}
+                rows = [r for r in rows if want <= set(r.get("genre_ids") or [])]
+            return httpx.Response(200, json={"results": rows, "total_pages": 1})
         if path == "/search/person":
             return httpx.Response(200, json={"results": self.found_people})
         if path == "/search/tv":
@@ -151,7 +179,8 @@ class FakeTmdb:
         if path.startswith("/genre/"):
             ja = q.get("language") == "ja-JP"
             return httpx.Response(200, json={"genres": [
-                {"id": 878, "name": "サイエンスフィクション" if ja else "Science Fiction"}]})  # fmt: skip
+                {"id": 878, "name": "サイエンスフィクション" if ja else "Science Fiction"},
+                *self.more_genres]})  # fmt: skip
         if path.startswith("/movie/"):
             m = self.movies.get(int(path.split("/")[2]))
             if m and "translations" in q.get("append_to_response", ""):

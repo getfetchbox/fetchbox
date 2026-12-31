@@ -34,7 +34,7 @@ class FakeOpenSubtitles:
         }
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
-        if req.url.host == "dl.opensubtitles.example":
+        if req.url.host == "dl.opensubtitles.com":
             return httpx.Response(200, content=SRT)
         if "fetch" in req.headers["user-agent"].lower():  # as the real gateway does
             return httpx.Response(403, json={"error": "Blocked (kong-user-agent-block)"})
@@ -59,7 +59,7 @@ class FakeOpenSubtitles:
             return httpx.Response(
                 200,
                 json={
-                    "link": f"https://dl.opensubtitles.example/{fid}.srt",
+                    "link": f"https://dl.opensubtitles.com/{fid}.srt",
                     "remaining": self.remaining,
                 },
             )
@@ -261,10 +261,7 @@ async def test_the_status_panel(fetchbox_app: Any) -> None:
     """On a title's page: each file and language, added or waiting."""
     app, _seen = await _app(fetchbox_app, FakeOpenSubtitles())  # English found, French not
     f = await app.add_file("Dune", 2021, tmdb_id=438631)
-    from fetchbox_subtitles import Subtitles
-
-    addon = app.host.loaded["subtitles"].addons["subtitles"]
-    assert isinstance(addon, Subtitles)
+    addon = app.host.loaded["subtitles"].addons["subtitles"]  # (it runs in its own process)
     p = await addon.status(app.ctx("subtitles"), f.title_id)
     # one file: where each is, not "1 of 1"
     assert p.status == "English: added · French: waiting (tried daily) · the rest tried again daily"
@@ -273,12 +270,9 @@ async def test_the_status_panel(fetchbox_app: Any) -> None:
 
 async def test_a_title_with_everything_has_no_find_button(fetchbox_app: Any) -> None:
     """Every file has every language: the panel says so and is done (no Find button)."""
-    from fetchbox_subtitles import Subtitles
-
     app, _seen = await _app(fetchbox_app, FakeOpenSubtitles(), ["en"])
     f = await app.add_file("Dune", 2021, tmdb_id=438631)
-    addon = app.host.loaded["subtitles"].addons["subtitles"]
-    assert isinstance(addon, Subtitles)
+    addon = app.host.loaded["subtitles"].addons["subtitles"]  # (it runs in its own process)
     p = await addon.status(app.ctx("subtitles"), f.title_id)
     assert p.status == "English: added · all your languages are there" and p.done
     # French wanted too: not done, the button back

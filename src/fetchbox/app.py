@@ -435,6 +435,7 @@ def create_app(
         plugin_host = PluginHost(
             db=db, bus=bus, scheduler=state.scheduler, data_dir=settings.data_dir,
             providers=state.providers,
+            library_roots=lambda: _library_roots(storage),
             services=Services(library=library, media=media, jobs=jobs,
                               notifications=notifications, autosearch=autosearch),
         )  # fmt: skip
@@ -678,3 +679,8 @@ def create_app(
     app.include_router(compat_router.radarr)
     install_ui(app, static_dir or STATIC_DIR)
     return app
+
+
+async def _library_roots(storage: Any) -> list[str]:
+    """Every library folder: what a plugin with Library files may read."""
+    return [d.path for d in await storage.destinations() if d.path]

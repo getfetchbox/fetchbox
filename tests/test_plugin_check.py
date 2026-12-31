@@ -158,6 +158,21 @@ def test_fetchbox_internals_are_flagged(tmp_path: Path) -> None:
     ("change", "want"),
     [
         (("    fetchbox_api = 1\n", "    fetchbox_api = 2\n"), "fetchbox_api = 2: this API is [1]"),
+        # hosts: exact names, and only with the network
+        (
+            (
+                "    permissions = {{Permission.LIBRARY_FILES}}",
+                '    permissions = {{Permission.NETWORK}}\n    hosts = {{"*.example.com"}}',
+            ),
+            "not host names: *.example.com",
+        ),
+        (
+            (
+                "    permissions = {{Permission.LIBRARY_FILES}}",
+                '    permissions = {{Permission.LIBRARY_FILES}}\n    hosts = {{"api.example.com"}}',
+            ),
+            "`hosts` without Permission.NETWORK",
+        ),
         (("    contributes = [Hello]", "    contributes = [Hello()]"), "a class, not an instance"),
         (("    contributes = [Hello]", "    contributes = [dict]"), "isn't a MediaKind, an Addon"),
         (("    contributes = [Hello]", "    contributes = []"), "contributes nothing"),
@@ -195,3 +210,21 @@ def test_runs_without_fetchbox(tmp_path: Path) -> None:
     r = subprocess.run([sys.executable, "-c", probe, str(root)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert "hello: no problems found" in r.stdout
+
+
+def test_running_programs_is_refused(tmp_path: Path) -> None:
+    """There's no permission for running programs: importing subprocess is an error."""
+    code = "import subprocess\n" + GOOD
+    r = check_plugin(project(tmp_path, code)[0])
+    assert not r.ok
+    [p] = [p for p in r.problems if "run programs" in p.message]
+    assert p.where.endswith(":1") and p.message.startswith("imports subprocess")
+
+
+def test_the_network_without_hosts_is_a_warning(tmp_path: Path) -> None:
+    """Listing no hosts still works (any host, as before API 1.12): said, not an error."""
+    net = "    permissions = {{Permission.LIBRARY_FILES, Permission.NETWORK}}"
+    code = GOOD.replace("    permissions = {{Permission.LIBRARY_FILES}}", net)
+    r = check_plugin(project(tmp_path, code)[0])
+    assert any("lists no hosts" in p.message for p in r.problems), r.text()
+    assert not any(p.level == "error" and "hosts" in p.message for p in r.problems)

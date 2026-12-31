@@ -19,6 +19,8 @@ import datetime as dt
 import logging
 import os
 import sys
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Annotated, Any, Literal, Protocol
@@ -85,6 +87,18 @@ TV shows and music into their library (watched in Plex, Jellyfin or Emby).
   `api_endpoints` to find it, `api_call` to call it. What deletes or changes settings is
   `api_call_destructive`: first tell the person exactly what will happen and wait for their
   yes; never on your own initiative, never to tidy up, never several at once unasked.
+- Statuses are Fetchbox's own words: say them as given (`status`, `status_detail`).
+  `on_media_server` means Plex (or Jellyfin, Emby) has it, even when Fetchbox doesn't manage
+  it; `downloadable_now` means a top-quality release is out now. "What's in my Plex?":
+  `media_server_library` (Fetchbox reads it; never look on the user's own computer).
+- "Movies about food", "christmas albums": `search_by_subject` (what they're about, from
+  Fetchbox), not names you guess.
+- "How many do I have?": `library_summary`. Stop or start looking: `set_looking`. Better
+  copies waiting for a yes: `better_copies`. Settings' statuses (indexers, clients,
+  plugins, people): `connections`. Removing a title or cancelling a download
+  (`remove_title`, `cancel_download`) only after the person's yes.
+- Questions about the machine Fetchbox runs on: `fetchbox_status`, never the computer
+  you're on.
 - If a tool says the API key isn't allowed something, tell the user which permission it
   needs; don't retry.
 """
@@ -233,6 +247,18 @@ def have_words(t: dict[str, Any]) -> str | None:
     return None
 
 
+def has_some(t: dict[str, Any]) -> bool:
+    """Whether any of a title is downloaded: a movie that's here, a show with an episode
+    here, an artist with an album here (Fetchbox's own state where it says it)."""
+    tone = (t.get("state") or {}).get("tone")
+    if tone == "acquired":
+        return True
+    if t.get("kind") == "movie":
+        return any(w.get("state") == "acquired" for w in t.get("wanted") or [])
+    stats = t.get("episodes") or t.get("albums") or t.get("items") or {}
+    return bool(stats.get("acquired"))
+
+
 def title_line(t: dict[str, Any]) -> dict[str, Any]:
     return clean(
         {
@@ -241,6 +267,128 @@ def title_line(t: dict[str, Any]) -> dict[str, Any]:
             "name": t.get("name"),
             "year": t.get("year"),
             "status": said_state(t) or have_words(t),
+            "status_detail": (t.get("state") or {}).get("detail") or None,
+            "on_media_server_while_missing": True if (t.get("state") or {}).get("held") else None,
+        }
+    )
+
+
+STATUS_TONES = {"have_it": "acquired", "looking_for_it": "missing", "still_to_get": "waiting",
+                "on_media_server": "inplex", "downloading": "downloading",
+                "not_out_yet": "upcoming", "not_monitored": "unmonitored"}  # fmt: skip
+TONE_WORDS = {"acquired": "Have it", "missing": "Looking for it", "waiting": "Still to get",
+              "inplex": "On the media server", "downloading": "Downloading",
+              "upcoming": "Not out yet", "unmonitored": "Not monitored"}  # fmt: skip
+FINISHED = {
+    "seeding": "seeding (sharing it back)",
+    "paused": "paused",
+    "checking": "checking its files",
+    "downloading": "checking its files",
+    "metadata": "checking its files",
+    "error": "its downloader shows an error",
+    "gone": "no longer in its downloader",
+}
+
+
+def wanted_line(w: dict[str, Any] | None) -> dict[str, Any] | None:
+    """A movie's (or episode's, album's) wanted item, as the title page tells it."""
+    if not w:
+        return None
+    return clean(
+        {
+            "state": w.get("state"),
+            "looking_for_it": w.get("monitored"),
+            "good_enough": w.get("cutoff_met"),
+            "only_searched_when_asked": w.get("asked_only") or None,
+            "on_media_server_when_added": w.get("held") or None,
+            "locked": w.get("lock") or None,
+            "last_searched": w.get("last_search_at"),
+            "next_search": w.get("next_search_at"),
+        }
+    )
+
+
+def calendar_words(e: dict[str, Any]) -> str:
+    """A calendar entry's status, as the calendar shows it."""
+    state = e.get("state")
+    if state == "acquired":
+        return "Have it"
+    if state in ("grabbed", "downloading", "importing"):
+        return "Downloading"
+    if not e.get("monitored", True):
+        return "Not monitored"
+    if e.get("asked_only") or e.get("gone"):
+        return "Still to get"
+    day = str(e.get("date") or "")[:10]
+    return "Not out yet" if day > dt.date.today().isoformat() else "Looking for it"
+
+
+def request_words(r: dict[str, Any], *, admin: bool) -> str:
+    """A request's status, as the requests page's badge says it."""
+    state = r.get("state")
+    if state == "pending":
+        return "Waiting for you" if admin else "Waiting for approval"
+    fixed = {"declined": "Declined", "cancelled": "Cancelled", "removed": "Removed",
+             "done": "Ended (still in the library)"}  # fmt: skip
+    if state in fixed:
+        return fixed[state]
+    leaves = r.get("expires_at")
+    if r.get("available_at") and leaves and _days_until(leaves) < 3:
+        return "Leaving soon"
+    t = r.get("title") or {}
+    if t.get("label"):
+        return str(t["label"]).removeprefix("✓ ")
+    return "Approved" if state == "approved" else str(state or "")
+
+
+def keep_words(r: dict[str, Any]) -> str | None:
+    """How long a request's title is kept, as the requests page says it."""
+    if r.get("owned_before"):
+        return "Kept (was here before)"
+    if r.get("keep") == "forever":
+        return "Kept for good"
+    if r.get("state") == "approved" and r.get("expires_at"):
+        d = _days_until(r["expires_at"])
+        return "Leaving now" if d <= 0 else "Leaving today" if d < 1 else f"{round(d)} days left"
+    return {"days": f"Keep {r.get('keep_days')} days", "saved": "Keep until saved",
+            "watched": "Keep until watched"}.get(str(r.get("keep")))  # fmt: skip
+
+
+def _days_until(iso: str) -> float:
+    when = dt.datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=dt.UTC)
+    return (when - dt.datetime.now(dt.UTC)).total_seconds() / 86400
+
+
+def request_line(r: dict[str, Any], *, who: bool = False) -> dict[str, Any]:
+    """A request as the requests pages show it: its status and keeping in their words, and
+    its title's status there."""
+    t = r.get("title") or {}
+    return clean(
+        {
+            "status": request_words(r, admin=who),
+            "keeping": keep_words(r),
+            "asked_to_keep": r.get("keep_asked") or None,
+            "id": r.get("id"),
+            "who": r.get("user") if who else None,
+            "kind": r.get("kind"),
+            "name": r.get("name"),
+            "year": r.get("year"),
+            "tmdb_id": r.get("tmdb_id"),
+            "state": r.get("state"),
+            "title_id": r.get("title_id"),
+            "title_status": str(t.get("label") or "").removeprefix("✓ ") or None,
+            "title_status_detail": t.get("detail") or None,
+            "note": r.get("note"),
+            "asked": r.get("created_at"),
+            "decided": r.get("decided_at"),
+            "declined_because": r.get("reason"),
+            "ready": r.get("available_at"),
+            "watched": r.get("watched_at"),
+            "leaves": r.get("expires_at"),
+            "kept_for_good": r.get("keep") or None,
+            "had_it_before": r.get("owned_before") or None,
         }
     )
 
@@ -322,7 +470,18 @@ Kind = Literal["movie", "series", "music"]
 
 
 def build(fb: Api, **server: Any) -> MCPServer:
-    mcp = MCPServer(name="Fetchbox", version=VERSION, instructions=INSTRUCTIONS, **server)
+    from fetchbox_mcp import plugins
+
+    holder: dict[str, plugins.PluginTools] = {}
+    inner = server.pop("lifespan", None)
+
+    @asynccontextmanager
+    async def lifespan(app: MCPServer) -> AsyncIterator[Any]:
+        async with plugins.lifespan(holder["tools"], inner)(app) as value:
+            yield value
+
+    mcp = MCPServer(name="Fetchbox", version=VERSION, instructions=INSTRUCTIONS,
+                    lifespan=lifespan, **server)  # fmt: skip
 
     async def library_index(kind: str) -> dict[Any, str]:
         """The library's titles of a kind: TMDB id (movies, shows) or MusicBrainz id -> id."""
@@ -348,9 +507,31 @@ def build(fb: Api, **server: Any) -> MCPServer:
 
     @mcp.tool(annotations=READ)
     async def fetchbox_status() -> dict[str, Any]:
-        """Fetchbox's version, how long it's been running, and anything that needs
-        attention (its health checks that aren't fine)."""
+        """Fetchbox's version, how long it's been running, the computer it runs on (its
+        name, system, chip, memory, where its data and downloads are, how it's installed),
+        and anything that needs attention (its health checks that aren't fine). Answer
+        questions about the machine Fetchbox is on from this, never from the computer the
+        assistant runs on."""
         status = await fb.get("/system/status")
+        try:
+            up = await fb.get("/system/updates")
+        except ToolError:
+            up = {}
+        h = status.get("host") or {}
+        gb = 1e9  # (Fetchbox's sizes are decimal)
+        machine = clean({
+            "name": h.get("name"),
+            "system": h.get("os_label") or h.get("os"),
+            "wsl_distro": h.get("wsl_distro"),
+            "chip": h.get("arch"),
+            "cpus": h.get("cpus"),
+            "memory_gb": round(h["memory_total"] / gb, 1) if h.get("memory_total") else None,
+            "memory_free_gb": round(h["memory_available"] / gb, 1)
+            if h.get("memory_available") else None,
+            "installed_as": h.get("install"),
+            "data_folder": h.get("data_dir"),
+            "downloads_folder": h.get("downloads_root"),
+        })  # fmt: skip
         health = await fb.get("/system/health")
         problems = [
             clean({"check": c["name"], "status": c["status"], "message": c["message"]})
@@ -361,6 +542,10 @@ def build(fb: Api, **server: Any) -> MCPServer:
             {
                 "version": status.get("version"),
                 "running_for_hours": round(status.get("uptime_seconds", 0) / 3600, 1),
+                "started_at": status.get("started_at"),
+                "update_available": up.get("latest") if up.get("update_available") else None,
+                "updating_now": up.get("installing") or None,
+                "computer": machine or None,
                 "health": health.get("status"),
                 "problems": problems,
             }
@@ -396,6 +581,11 @@ def build(fb: Api, **server: Any) -> MCPServer:
                         "name": h.get("name"),
                         "year": h.get("year"),
                         "overview": (h.get("overview") or "")[:240],
+                        "released": h.get("released"),
+                        "rating": h.get("rating"),
+                        "original_name": h.get("original_name")
+                        if h.get("original_name") != h.get("name")
+                        else None,
                         "in_library": h.get("in_library") if told else mine.get(h.get("tmdb_id")),
                     }
                 )
@@ -434,30 +624,89 @@ def build(fb: Api, **server: Any) -> MCPServer:
     async def library(
         name: Annotated[str | None, Field(description="Part of a title's name; empty: all")] = None,
         kind: Annotated[Kind | None, Field(description="Only movies, shows or music")] = None,
+        have: Annotated[
+            Literal["all", "have", "wanted"],
+            Field(
+                description="have: only what's downloaded (all of it, or some episodes or "
+                "albums); wanted: only what's still to get; all: both. For \"what do I "
+                'have" use have'
+            ),
+        ] = "all",
+        status: Annotated[
+            Literal[
+                "any",
+                "have_it",
+                "looking_for_it",
+                "still_to_get",
+                "on_media_server",
+                "downloading",
+                "not_out_yet",
+                "not_monitored",
+            ],
+            Field(
+                description="Only titles in this status, as the Library page filters "
+                "(on_media_server: still missing here, but the media server has it)"
+            ),
+        ] = "any",
+        sort: Annotated[
+            Literal["added", "name", "year", "oldest"],
+            Field(
+                description="added: newest added first; name: A to Z; year: newest first; "
+                "oldest: by year, oldest first"
+            ),
+        ] = "added",
+        year_from: Annotated[int | None, Field(description="Only from this year on")] = None,
+        year_to: Annotated[int | None, Field(description="Only up to this year")] = None,
         limit: Annotated[int, Field(ge=1, le=200)] = 25,
     ) -> dict[str, Any]:
-        """What's in the library: titles (movies, shows, artists) with what of each is here.
-        Newest added first."""
+        """What's in the library: titles (movies, shows, artists) with what of each is here,
+        newest added first, and how many there are in all (have it / still wanted), so a
+        short list is never mistaken for the whole library."""
         words = (name or "").casefold().split()
         found: list[dict[str, Any]] = []
+        counts = {"titles": 0, "have": 0, "wanted": 0}
+        by_status: dict[str, int] = {}
         cursor = None
+        complete = True
         for _ in range(40):
             page = await fb.get(
                 "/titles",
-                **{"filter[kind]": kind, "limit": 500, "cursor": cursor, "sort": "-added_at",
-                   "q": name or None},
+                **{"filter[kind]": kind, "limit": 500, "cursor": cursor, "q": name or None,
+                   "sort": {"added": "-added_at", "name": "sort_name", "year": "-year",
+                            "oldest": "year"}[sort]},
             )  # fmt: skip
             for t in page["items"]:
                 names = " ".join(
                     str(x)
                     for x in (t.get("name"), t.get("original_name"), *(t.get("alt_titles") or []))
                 ).casefold()
-                if all(w in names for w in words):
+                if not all(w in names for w in words):
+                    continue
+                y = t.get("year")
+                if (year_from and (not y or y < year_from)) or (year_to and (not y or y > year_to)):
+                    continue
+                here = has_some(t)
+                counts["titles"] += 1
+                counts["have" if here else "wanted"] += 1
+                st = t.get("state") or {}
+                tone = "inplex" if st.get("held") else st.get("tone")
+                by_status[tone or "?"] = by_status.get(tone or "?", 0) + 1
+                if status != "any" and STATUS_TONES[status] != tone:
+                    continue
+                if have == "all" or (have == "have") == here:
                     found.append(title_line(t))
             cursor = page.get("next_cursor")
-            if not cursor or len(found) >= limit:
+            if not cursor:
                 break
-        return {"titles": found[:limit], "more": len(found) > limit or bool(cursor)}
+        else:
+            complete = False
+        out: dict[str, Any] = {"titles": found[:limit], "more": len(found) > limit,
+                               "matching": len(found), "in_all": counts,
+                               "by_status": {TONE_WORDS.get(k, k): v
+                                             for k, v in sorted(by_status.items())}}  # fmt: skip
+        if not complete:
+            out["note"] = "counted the first 20,000 titles only"
+        return out
 
     @mcp.tool(annotations=READ)
     async def title(
@@ -466,9 +715,50 @@ def build(fb: Api, **server: Any) -> MCPServer:
         """One title in the library: what it is, what of it is here, its quality profile,
         and, when a search found releases but took none, why ("found but not taken")."""
         t = await fb.get(f"/titles/{title_id}")
+        extra: dict[str, Any] = {}
+        for key, path in (("versions", "versions"), ("keep", "keep"), ("history", "history")):
+            try:
+                extra[key] = await fb.get(f"/titles/{title_id}/{path}", **(
+                    {"limit": 15} if key == "history" else {}))  # fmt: skip
+            except ToolError:
+                extra[key] = None
+        vitems = (extra["versions"] or {}).get("items") or []
+
+        def have_of(vid: Any) -> str | None:
+            mine = [w for w in vitems if w.get("version_id") == vid]
+            got = sum(1 for w in mine if w.get("state") == "acquired")
+            return f"{got} of {len(mine)}" if mine else None
+
+        versions = [
+            clean({"quality": v.get("profile_name"), "resolution": v.get("resolution"),
+                   "main": v.get("main") or None, "for": v.get("scope"),
+                   "seasons": v.get("seasons") or None,
+                   "have": None if v.get("main") else have_of(v.get("id"))})
+            for v in (extra["versions"] or {}).get("versions") or []
+        ]  # fmt: skip
+        k = extra["keep"] or {}
+        keep = clean({
+            "mode": {"forever": "kept for good", "watched": "until watched",
+                     "days": f"for {k.get('days')} days"}.get(str(k.get("mode")), k.get("mode")),
+            "deleted_days_after_watched": k.get("grace_days") if k.get("mode") == "watched"
+            else None,
+            "leaving": sorted({str(i["expires_at"])[:10] for i in k.get("items") or []
+                               if i.get("expires_at") and not i.get("deleted_at")}) or None,
+            "watched": sorted({str(i["watched_at"])[:10] for i in k.get("items") or []
+                               if i.get("watched_at")}) or None,
+        }) if k else None  # fmt: skip
+        history = [
+            clean({"when": h.get("created_at"), "what": str(h.get("type", "")).replace("_", " "),
+                   "details": {x: y for x, y in (h.get("data") or {}).items()
+                               if isinstance(y, (str, int, float, bool))} or None})
+            for h in (extra["history"] or {}).get("items") or []
+        ]  # fmt: skip
         return clean(
             {
                 **title_line(t),
+                "versions": versions if len(versions) > 1 else None,
+                "keeping": keep,
+                "history_latest": history or None,
                 "overview": t.get("overview"),
                 "genres": t.get("genres"),
                 "facts": t.get("facts"),
@@ -481,6 +771,29 @@ def build(fb: Api, **server: Any) -> MCPServer:
                 "disc": t.get("physical_date"),
                 "found_but_not_taken": t.get("refused"),
                 "added": t.get("added_at"),
+                "rating": t.get("rating"),
+                "runtime_minutes": t.get("runtime"),
+                "original_name": t.get("original_name")
+                if t.get("original_name") != t.get("name")
+                else None,
+                "original_language": t.get("original_language"),
+                "also_known_as": (t.get("alt_titles") or [])[:8] or None,
+                "by": t.get("byline"),
+                "about": (t.get("about") or {}).get("en")
+                if isinstance(t.get("about"), dict)
+                else t.get("about"),
+                "show_status": t.get("status"),
+                "search_starts": t.get("available_from"),
+                "searched_for_when_out_in": t.get("minimum_availability"),
+                "no_release_date_yet": t.get("no_release_date") or None,
+                "source_dropped_it_on": t.get("gone"),
+                "takes_any_file_size": t.get("any_size") or None,
+                "file_sizes_times_usual": t.get("size_allowance"),
+                "tmdb_id": t.get("tmdb_id"),
+                "imdb_id": t.get("imdb_id"),
+                "mbid": t.get("mbid"),
+                "details_refreshed": t.get("refreshed_at"),
+                "movie": wanted_line((t.get("wanted") or [None])[0]),
             }
         )
 
@@ -493,7 +806,7 @@ def build(fb: Api, **server: Any) -> MCPServer:
         """The download queue: what's downloading, waiting or paused, how far along, how fast,
         who it's downloading from (seeders, peers), and whether one looks stuck (and why)."""
         states = ["queued", "downloading", "paused"] + (
-            ["completed", "failed"] if include_finished else []
+            ["completed", "failed", "removed"] if include_finished else []
         )
         items = await fb.get("/downloads", status=states)
         out = []
@@ -521,10 +834,41 @@ def build(fb: Api, **server: Any) -> MCPServer:
                         "waiting": d.get("waiting"),
                         "error": d.get("error"),
                         "title_id": d.get("title_id"),
+                        "copying_into_library": f"{round(d['copying'] * 100)}%"
+                        if d.get("copying") is not None
+                        else None,
+                        "finished_and": FINISHED.get(str(d.get("now")))
+                        if d.get("completed_at")
+                        else None,
+                        "ratio": d.get("ratio") if d.get("completed_at") else None,
+                        "filed_as": d.get("imported_as"),
+                        "filed_in": d.get("imported_to"),
+                        "not_in_library": True if d.get("in_library") is False else None,
+                        "files_left_in_download_folder": d.get("files_left") or None,
                     }
                 )
             )
-        return {"downloads": out} if out else {"downloads": "none"}
+        result: dict[str, Any] = {"downloads": out or "none"}
+        # what the queue page shows above the list: imports needing attention, better
+        # copies waiting for a yes
+        try:
+            stuck_imports = [i for i in await fb.get("/imports")
+                             if i.get("status") == "needs_attention"]  # fmt: skip
+        except ToolError:
+            stuck_imports = []
+        if stuck_imports:
+            result["imports_needing_attention"] = [
+                clean({"download_id": i.get("download_id"), "name": i.get("name"),
+                       "problem": i.get("error"), "tried_again_at": i.get("retry_at")})
+                for i in stuck_imports
+            ]  # fmt: skip
+        try:
+            offers = await fb.get("/upgrades")
+        except ToolError:
+            offers = []
+        if offers:
+            result["better_copies_waiting_for_a_yes"] = len(offers)
+        return result
 
     @mcp.tool(annotations=READ)
     async def calendar(
@@ -551,7 +895,10 @@ def build(fb: Api, **server: Any) -> MCPServer:
                         "episode_name": e.get("episode_name"),
                         "album": e.get("album"),
                         "release": e.get("release"),
-                        "state": e.get("state"),
+                        "status": calendar_words(e),
+                        "on_media_server_while_missing": e.get("held") or None,
+                        "kind": e.get("kind"),
+                        "tmdb_id": e.get("tmdb_id"),
                         "title_id": e.get("title_id"),
                     }
                 )
@@ -600,30 +947,15 @@ def build(fb: Api, **server: Any) -> MCPServer:
     ) -> dict[str, Any]:
         """What friends and family asked for, and whose request it is."""
         items = await fb.get("/requests", state=None if state == "all" else [state])
-        return {
-            "requests": [
-                clean(
-                    {
-                        "id": r.get("id"),
-                        "who": r.get("user"),
-                        "kind": r.get("kind"),
-                        "name": r.get("name"),
-                        "year": r.get("year"),
-                        "state": r.get("state"),
-                        "note": r.get("note"),
-                        "asked": r.get("created_at"),
-                    }
-                )
-                for r in items[:100]
-            ]
-        }
+        return {"requests": [request_line(r, who=True) for r in items[:100]]}
 
     @mcp.tool(annotations=READ)
     async def quality_profiles(
         kind: Annotated[Kind | None, Field(description="Only a type's profiles")] = None,
     ) -> dict[str, Any]:
         """The quality profiles (e.g. 1080p, 2160p) titles can be added with: each one's id,
-        name and type."""
+        name and type, its qualities (best first: the top is the goal), whether it upgrades
+        and up to which quality, and its audio languages."""
         items = await fb.get("/quality-profiles", kind=kind)
         return {
             "profiles": [
@@ -633,6 +965,13 @@ def build(fb: Api, **server: Any) -> MCPServer:
                         "name": p.get("name"),
                         "kind": p.get("kind"),
                         "up_to": p.get("cutoff"),
+                        "qualities_best_first": [
+                            str(x.get("name") if isinstance(x, dict) else x)
+                            for x in reversed(p.get("ladder") or [])
+                        ]
+                        or None,
+                        "upgrades": p.get("upgrade_allowed"),
+                        "audio_languages": p.get("languages") or None,
                     }
                 )
                 for p in items
@@ -862,22 +1201,7 @@ def build(fb: Api, **server: Any) -> MCPServer:
     async def my_requests() -> dict[str, Any]:
         """The requests of whoever is signed in: what they asked for and how each is going."""
         items = await fb.get("/requests/mine")
-        return {
-            "requests": [
-                clean(
-                    {
-                        "id": r.get("id"),
-                        "name": r.get("name"),
-                        "kind": r.get("kind"),
-                        "year": r.get("year"),
-                        "state": r.get("state"),
-                        "ready": r.get("available_at"),
-                        "reason": r.get("reason"),
-                    }
-                )
-                for r in items[:100]
-            ]
-        }
+        return {"requests": [request_line(r) for r in items[:100]]}
 
     # ---- doing ------------------------------------------------------------------------
 
@@ -1079,6 +1403,13 @@ def build(fb: Api, **server: Any) -> MCPServer:
     extra.register(mcp, fb)
     general.register(mcp, fb)
     follow.register(mcp, fb)
+    holder["tools"] = plugins.register(mcp, fb)
+    from fetchbox_mcp import basics
+
+    basics.register(mcp, fb)
+    from fetchbox_mcp import servers
+
+    servers.mark_every_tool(mcp, fb)  # (last: every tool's answer)
     return mcp
 
 

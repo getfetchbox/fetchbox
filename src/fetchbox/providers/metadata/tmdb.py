@@ -394,6 +394,34 @@ class TmdbProvider(MetadataProvider):
             )
         return [self._summary(kind, r) for r in data.get("results", []) if r.get("id")]
 
+    async def keywords(self, query: str) -> list[tuple[int, str]]:
+        """TMDB's subject keywords for the words ("food": food, food truck, ...): (id, name)."""
+        data = await self._get("/search/keyword", query=query)
+        return [(int(r["id"]), str(r.get("name") or "")) for r in data.get("results", [])
+                if isinstance(r.get("id"), int) and r.get("name")]  # fmt: skip
+
+    async def about(
+        self,
+        kind: MediaKind,
+        keyword_ids: list[int],
+        page: int = 1,
+        *,
+        all_of: bool = False,
+        genre_ids: list[int] | None = None,
+    ) -> list[TitleSummary]:
+        """Movies or shows tagged with any of these subjects (``all_of``: with every one),
+        and of all these genres, most popular first (enough votes to be known, so a stray
+        tag on an obscure title doesn't lead)."""
+        what = "movie" if kind == "movie" else "tv"
+        data = await self._get(
+            f"/discover/{what}",
+            with_keywords=(",".join if all_of else "|".join)(map(str, keyword_ids)) or None,
+            with_genres=",".join(map(str, genre_ids or [])) or None,
+            sort_by="popularity.desc", page=page,
+            **{"vote_count.gte": 100 if kind == "movie" else 40},
+        )  # fmt: skip
+        return [self._summary(kind, r) for r in data.get("results", []) if r.get("id")]
+
     async def search_people(self, query: str) -> list[PersonHit]:
         """People by name (actors, directors, writers), TMDB's most known first."""
         adult = self.cfg.include_adult
@@ -453,6 +481,10 @@ class TmdbProvider(MetadataProvider):
             for r in data.get("results") or []
             if isinstance(r.get("provider_id"), int)
         ]  # fmt: skip
+
+    async def genres_en(self, kind: MediaKind) -> dict[int, str]:
+        """Genre names by id, in English (what a search's words are matched with too)."""
+        return await self._genre_names("movie" if kind == "movie" else "tv", "en-US")
 
     async def genres(self, kind: MediaKind) -> dict[int, str]:
         """Genre names by id, in the chosen language."""

@@ -12,11 +12,7 @@ MINE = b"1\n00:00:01,000 --> 00:00:03,000\nMy own.\n"
 
 
 async def _addon(app: Any) -> Any:
-    from fetchbox_subtitles import Subtitles
-
-    addon = app.host.loaded["subtitles"].addons["subtitles"]
-    assert isinstance(addon, Subtitles)
-    return addon
+    return app.host.loaded["subtitles"].addons["subtitles"]  # (it runs in its own process)
 
 
 async def test_choose_one_several_or_none(fetchbox_app: Any) -> None:

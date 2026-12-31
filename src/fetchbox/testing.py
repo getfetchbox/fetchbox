@@ -1,5 +1,6 @@
-"""The test kit's engine: a real Fetchbox, in-process, with plugins loaded. Plugin authors
-use it through ``fetchbox_plugin.testing``; everything here is internal.
+"""The test kit's engine: a real Fetchbox, in-process, with plugins loaded, each in its own
+process as Fetchbox runs them (confined, with its permissions enforced). Plugin authors use
+it through ``fetchbox_plugin.testing``; everything here is internal.
 
 It never touches the network or the real Downloads folder: the library, the data folder and
 the torrent engine are all under a temporary folder, isolated.
@@ -77,8 +78,40 @@ class App:
         self.data_dir = root / "data"
 
     def ctx(self, plugin_id: str) -> PluginContext:
-        """The plugin's ctx, to look at what it stored or wrote."""
+        """The plugin's ctx as Fetchbox holds it (the plugin runs in its own process), to look
+        at what it stored or wrote."""
         return self.host.loaded[plugin_id].ctx
+
+    async def set_settings(
+        self, plugin_id: str, values: dict[str, Any], part: str | None = None
+    ) -> None:
+        """Change some of its settings, as saving them in Settings does: the plugin runs
+        with them at once. ``part``: the add-on's or media kind's id (default: the
+        plugin's)."""
+        got = self.host.loaded[plugin_id]
+        part = part or plugin_id
+        before = self.host.settings_for
+        merged = {**before(plugin_id, part), **values}
+
+        def settings_for(p: str, q: str) -> dict[str, Any]:
+            return dict(merged) if (p, q) == (plugin_id, part) else before(p, q)
+
+        self.host.settings_for = settings_for
+        target = got.addons.get(part) or got.kinds.get(part)
+        assert got.process is not None and target is not None, f"{plugin_id} has no {part}"
+        target.settings = await got.process.call("settings.set", part=part, values=merged)
+
+    async def test_settings(
+        self, plugin_id: str, part: str | None = None, values: dict[str, Any] | None = None
+    ) -> str:
+        """Its settings' Test button, run by the plugin (in its process): what it says, or
+        its error raised. ``part``: the add-on's or media kind's id (default: the plugin's);
+        ``values``: settings to try (default: the ones it runs with)."""
+        got = self.host.loaded[plugin_id]
+        part = part or plugin_id
+        use = values if values is not None else self.host.settings_for(plugin_id, part)
+        assert got.process is not None
+        return str(await got.process.call("settings.test", part=part, values=use))
 
     def fake_http(
         self, plugin_id: str, handler: Callable[[httpx.Request], httpx.Response]
@@ -91,8 +124,12 @@ class App:
             seen.append(req)
             return handler(req)
 
-        ctx = self.ctx(plugin_id)
-        ctx.http = PluginHttp(plugin_id, transport=httpx.MockTransport(record))
+        got = self.host.loaded[plugin_id]
+        http = PluginHttp(plugin_id, transport=httpx.MockTransport(record))
+        if got.bridge is not None:  # (its declared hosts still the only ones it may reach)
+            got.bridge.use_http(http)
+        else:
+            got.ctx.http = http
         return seen
 
     async def emit(
@@ -264,9 +301,12 @@ async def start(
                 notifications=st.notifications,
                 autosearch=st.autosearch,
             )
+            from fetchbox.app import _library_roots
+
             host = PluginHost(db=st.fb.db, bus=st.fb.bus, scheduler=st.fb.scheduler,
                               services=services, data_dir=root / "data",
-                              settings_for=settings_for)  # fmt: skip
+                              settings_for=settings_for,
+                              library_roots=lambda: _library_roots(st.storage))  # fmt: skip
             client = httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=fastapi),
                 base_url="http://fetchbox/api/v1",

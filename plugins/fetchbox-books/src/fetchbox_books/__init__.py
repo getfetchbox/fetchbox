@@ -271,4 +271,5 @@ class BooksPlugin(Plugin):
     fetchbox_api = 1
     homepage = "https://github.com/getfetchbox/fetchbox/tree/main/plugins/fetchbox-books"
     permissions: ClassVar[set[Permission]] = {Permission.NETWORK}
+    hosts: ClassVar[set[str]] = {"openlibrary.org"}
     contributes: ClassVar[list[type[Any]]] = [Books]

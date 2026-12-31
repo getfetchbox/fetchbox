@@ -651,6 +651,36 @@ async def find_music(request: Request, q: str = Query(min_length=1, max_length=2
     )
 
 
+class SubjectAlbum(BaseModel):
+    mbid: str
+    title: str
+    artist: str
+    artist_mbid: str | None
+    kind: str = Field(description="album or compile")
+    year: int | None
+    cover: str | None
+    artist_in_library: str | None = Field(description="Its artist's library id, if added")
+
+
+class MusicSubjectOut(BaseModel):
+    subjects: list[str] = Field(description="The subject it found (the words), or none")
+    albums: list[SubjectAlbum]
+
+
+@router.get("/music/subject", response_model=MusicSubjectOut, dependencies=_read)
+async def music_subject(
+    request: Request, q: str = Query(min_length=1, max_length=200)
+) -> MusicSubjectOut:
+    """Albums about a subject, for Add's search beside the names that match: what people
+    tagged with those words on MusicBrainz ("christmas", "sea shanty"), the most tagged
+    first. None when nobody did."""
+    music = _music(request)
+    subjects, found = await music.albums_about(q)
+    have = {t.mbid: t.id for t in await music.artists()}
+    albums = [SubjectAlbum(**a, artist_in_library=have.get(a.get("artist_mbid"))) for a in found]
+    return MusicSubjectOut(subjects=subjects if albums else [], albums=albums)
+
+
 class PickOut(BaseModel):
     """A song or album found on MusicBrainz: what adding it downloads."""
 
