@@ -31,6 +31,7 @@ from fetchbox.modules.media.router import (
     about_out,
     own_folder,
 )
+from fetchbox.modules.media.state import TitleState, item_state
 from fetchbox.modules.releases.rules import default_profile_id
 from fetchbox.providers.metadata import MetadataError
 from fetchbox.providers.metadata.musicbrainz import BandPerson, MusicBrainzError
@@ -388,6 +389,9 @@ class TrackOut(BaseModel):
 
 class AlbumOut(BaseModel):
     id: str
+    state: TitleState | None = Field(
+        default=None, description="Have it, Downloading, Looking for it, Not out yet, ..."
+    )
     mbid: str
     name: str
     kind: AlbumKind
@@ -418,6 +422,7 @@ class AlbumOut(BaseModel):
 async def list_albums(title_id: str, request: Request) -> list[AlbumOut]:
     """An artist's albums, newest first, each with its wanted item and tracks."""
     here = await request.app.state.library.tracks_here(title_id)
+    auto = request.app.state.media.automatic()
     return [
         AlbumOut(
             id=a.id,
@@ -430,6 +435,7 @@ async def list_albums(title_id: str, request: Request) -> list[AlbumOut]:
             edition_mbid=a.edition_mbid,
             editions=len((a.meta or {}).get("editions") or []),
             wanted=WantedOut.model_validate(w),
+            state=item_state(w, a.release_date, auto),
             tracks=[
                 TrackOut(
                     id=t.id,
@@ -902,6 +908,11 @@ class AlbumSongsIn(BaseModel):
     search: bool | None = Field(
         default=None, description="A song newly wanted: searched now; empty: the Download rules'"
     )
+    add: bool = Field(
+        default=False,
+        description="These songs as well as the ones wanted already (the album all wanted: "
+        "unchanged); not given: just these",
+    )
 
 
 @router.put(
@@ -932,7 +943,7 @@ async def set_album_songs(
         gone = await music.set_songs(
             title_id, album_id,
             None if body.songs is None else [x.model_dump() for x in body.songs],
-            here=here, search_after=later, actor=p.actor(),
+            here=here, search_after=later, actor=p.actor(), add=body.add,
         )  # fmt: skip
     except MusicBrainzError as exc:  # (its editions asked for: busy, or not answering)
         raise ProblemError(409, "Conflict", exc.message, slug="musicbrainz-busy") from exc

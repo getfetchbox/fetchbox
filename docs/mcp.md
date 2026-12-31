@@ -12,6 +12,7 @@ Ask your AI assistant about your library and have it get things for you, in plai
 - "Which episodes of The Bear am I missing? Just get season 2."
 - "Which Radiohead albums do I have? Get OK Computer."
 - "Which actors turn up most in my films, and what of theirs am I missing?"
+- "Get everything of Christopher Nolan's I'm missing, and tell me when they're in."
 - "Albums by artists I've been playing that I don't have yet." "Who's in Portishead?"
 - "Is anything stuck downloading?"
 - "What quality is my copy of Dune? Is it HDR?" "How much space is left?"
@@ -245,7 +246,9 @@ Good to know:
 | `fetchbox_status` | Version and anything that needs attention | Full |
 | `activity` | What happened, as far back as asked ("in December"), for everything or one title | Full |
 | `requests` | Requests from friends and family | Full |
-| `add_movie_or_show`, `add_artist`, `add_album_or_song` | Add to the library, in a quality you choose | Full |
+| `add_movie_or_show`, `add_artist`, `add_album_or_song` | Add to the library, in the quality your Quality & rules settings give its type (or one you name) | Full |
+| `add_many` | Add several at once ("everything of Nolan's I'm missing"), with progress title by title, saying which were added, already here, or couldn't be | Full |
+| `follow_acquisition`, `acquisition_status` | Follow what was added as Fetchbox looks for it, grabs, downloads and files it: each title's stage, how far it's downloaded, and whether it looks stuck | Read |
 | `search_for_title` | Search again for what a title is missing | Full |
 | `pause_download`, `resume_download` | Pause or resume a download | Full |
 | `approve_request`, `decline_request` | Answer a request, with a reason if you like | Full |
@@ -271,6 +274,15 @@ Good to know:
 | `request`, `my_requests` | Ask for a title, and see your requests (someone signed in) | Requester |
 
 Everything it does shows in Fetchbox's **Activity**, under the key's name (or the person's).
+
+**Resources:** the library, the download queue, what's coming out in the next 14 days,
+and each followed acquisition are also MCP resources (`fetchbox://library`,
+`fetchbox://downloads`, `fetchbox://calendar`, `fetchbox://acquisitions/…`), for
+assistants that read them; one that listens for changes is told when a followed
+acquisition, or the queue, moves on.
+
+**Quality:** nothing asks you which quality to use. Each type gets the default from
+**Settings > Quality & rules** (movies, TV, music), unless you name one ("in 2160p").
 
 **Ready-made prompts:** assistants that list an MCP server's prompts offer three under
 Fetchbox: *Weekly roundup* (what arrived, failed and is

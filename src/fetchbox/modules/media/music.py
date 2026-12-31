@@ -661,9 +661,11 @@ class MusicService:
         here: set[str],
         search_after: datetime | None,
         actor: Actor,
+        add: bool = False,
     ) -> list[str]:
         """The songs of an album wanted, as ticked on its artist's page: ``None`` all of it,
-        ``[]`` none (no longer monitored; its files stay, counted as here), else just those.
+        ``[]`` none (no longer monitored; its files stay, counted as here), else just those
+        (``add``: those as well as the ones wanted already; all of it wanted: unchanged).
         A song newly wanted that isn't here (``here``: the tracks with a file) is looked
         for; the album counts as here once every song wanted is. Returns the tracks no
         longer wanted (their ids), for their files to go when asked."""
@@ -687,6 +689,8 @@ class MusicService:
                 )
                 was = album.songs
                 before = [t for t in tracks if w.monitored and (was is None or wants(t, was))]
+                if add and songs is not None and w.monitored:
+                    songs = None if was is None else [*was, *songs]
                 if songs is not None and tracks and all(wants(t, songs) for t in tracks):
                     songs = None  # (every song ticked: the album)
                 if songs == []:

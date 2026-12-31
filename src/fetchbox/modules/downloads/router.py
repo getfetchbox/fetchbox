@@ -105,6 +105,11 @@ class DownloadOut(_Versioned):
         description="Over and gone from Fetchbox's own client, but its copy is still in the "
         "download folder (POST /downloads/{id}/delete-files deletes it)",
     )
+    stuck: str | None = Field(
+        default=None,
+        description="Why it looks stuck (no one to download from, stalled before, failed, "
+        "waiting for room), by the rule Fetchbox acts on; null: it doesn't",
+    )
 
 
 def _out(
@@ -115,6 +120,7 @@ def _out(
     titles: dict[str, str] | None = None,
     own: set[str] | None = None,
     left: set[str] | None = None,
+    policies: dict[str, Policy] | None = None,
 ) -> DownloadOut:
     t = svc.live.get(d.id)
     where, how = (imported or {}).get(d.id, (None, None))
@@ -151,6 +157,7 @@ def _out(
         copying=svc.copying.get(d.id) if d.import_status == "importing" else None,
         now=svc.state_now(d, own or set()),
         files_left=d.id in (left or set()),
+        stuck=svc.stuck(d, (policies or {}).get(d.client_id or "")),
     )
     if response is not None:
         response.headers["ETag"] = out.etag
@@ -189,7 +196,9 @@ async def list_downloads(
     titles = await svc.titles_of([d.grab_id for d in rows])
     own = await svc.own_ids()
     left = await svc.copies_left(rows, own)
-    return [_out(svc, d, imported=imported, titles=titles, own=own, left=left) for d in rows]
+    policies = {c.id: svc.policy(c) for c in await svc.client_rows()}
+    return [_out(svc, d, imported=imported, titles=titles, own=own, left=left,
+                 policies=policies) for d in rows]  # fmt: skip
 
 
 class OtherIn(BaseModel):

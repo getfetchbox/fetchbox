@@ -818,7 +818,7 @@ export interface paths {
         /**
          * Search
          * @description Search for movies or shows: TMDB with a key, else TVmaze (shows) and Wikidata
-         *     (movies), no key needed.
+         *     (movies), no key needed. Each says if it's in the library already.
          */
         get: operations["search_api_v1_discovery_search_get"];
         put?: never;
@@ -4720,6 +4720,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/titles/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Library People
+         * @description The people who turn up most in the library's movies or shows (their casts and crews,
+         *     as TMDB has them), each with the titles they're in; for the first few, what of their
+         *     work the library hasn't. Credits are kept, so asking again is quick.
+         */
+        get: operations["library_people_api_v1_titles_people_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/titles/remove": {
         parameters: {
             query?: never;
@@ -6535,12 +6557,20 @@ export interface components {
              * @description Only these songs of it are wanted (added on their own)
              */
             songs?: string[] | null;
+            /** @description Have it, Downloading, Looking for it, Not out yet, ... */
+            state?: components["schemas"]["TitleState"] | null;
             /** Tracks */
             tracks: components["schemas"]["TrackOut"][];
             wanted: components["schemas"]["WantedOut"];
         };
         /** AlbumSongsIn */
         AlbumSongsIn: {
+            /**
+             * Add
+             * @description These songs as well as the ones wanted already (the album all wanted: unchanged); not given: just these
+             * @default false
+             */
+            add: boolean;
             /**
              * Delete Files
              * @description The files of songs no longer wanted go too: each to its library folder's recycle folder (at once where it has none). Not given: they stay
@@ -7886,6 +7916,11 @@ export interface components {
              */
             status: "queued" | "downloading" | "paused" | "completed" | "failed" | "removed";
             /**
+             * Stuck
+             * @description Why it looks stuck (no one to download from, stalled before, failed, waiting for room), by the rule Fetchbox acts on; null: it doesn't
+             */
+            stuck?: string | null;
+            /**
              * Title Id
              * @description The title it's for (in lists)
              */
@@ -7985,6 +8020,8 @@ export interface components {
              * @description Minutes, by TMDB (or TVmaze)
              */
             runtime?: number | null;
+            /** @description Have it, Downloading, Looking for it, Not out yet, ... */
+            state?: components["schemas"]["TitleState"] | null;
             /**
              * Still Url
              * @description A frame from it
@@ -9599,6 +9636,62 @@ export interface components {
             title_id: string;
             /** Tmdb Id */
             tmdb_id: number | null;
+        };
+        /** LibraryPeopleOut */
+        LibraryPeopleOut: {
+            /**
+             * Of
+             * @description Titles of that kind in the library
+             */
+            of: number;
+            /** People */
+            people: components["schemas"]["LibraryPerson"][];
+            /**
+             * Read
+             * @description Titles whose credits were read
+             */
+            read: number;
+        };
+        /** LibraryPerson */
+        LibraryPerson: {
+            /**
+             * Count
+             * @description How many of the library's titles they're in
+             */
+            count: number;
+            /**
+             * Missing
+             * @description What of their work the library hasn't (when asked for)
+             */
+            missing?: components["schemas"]["LibraryWork"][] | null;
+            /** Name */
+            name: string;
+            /**
+             * Person Id
+             * @description Their TMDB id (null without a TMDB key)
+             */
+            person_id: number | null;
+            /**
+             * Titles
+             * @description Those titles (Name (year)), the newest added first
+             */
+            titles: string[];
+        };
+        /** LibraryWork */
+        LibraryWork: {
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /**
+             * Part
+             * @description Their character, or their job
+             */
+            part?: string | null;
+            /** Tmdb Id */
+            tmdb_id: number;
+            /** Year */
+            year?: number | null;
         };
         /** LimitsIO */
         LimitsIO: {
@@ -12928,6 +13021,44 @@ export interface components {
             /** Until Score */
             until_score: number;
         };
+        /** SearchHit */
+        SearchHit: {
+            /** Animation */
+            animation?: boolean | null;
+            /**
+             * In Library
+             * @description Already in the library: its title's id
+             */
+            in_library?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "movie" | "series";
+            /** Name */
+            name: string;
+            /** Original Language */
+            original_language?: string | null;
+            /** Original Name */
+            original_name?: string | null;
+            /**
+             * Overview
+             * @default
+             */
+            overview: string;
+            /** Poster Url */
+            poster_url?: string | null;
+            /** Rating */
+            rating?: number | null;
+            /** Released */
+            released?: string | null;
+            /** Tmdb Id */
+            tmdb_id: number;
+            /** Votes */
+            votes?: number | null;
+            /** Year */
+            year?: number | null;
+        };
         /** SeasonDetail */
         SeasonDetail: {
             /** Air Date */
@@ -14067,6 +14198,8 @@ export interface components {
             size_allowance?: number | null;
             /** Sort Name */
             sort_name: string;
+            /** @description What of it is here, in the words used everywhere: Have it, Downloading, Looking for it (or episodes), Still to get, Not out yet, Not monitored */
+            state?: components["schemas"]["TitleState"] | null;
             /** Status */
             status: string | null;
             /**
@@ -17783,7 +17916,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TitleSummary"][];
+                    "application/json": components["schemas"]["SearchHit"][];
                 };
             };
             /** @description Not Found */
@@ -26696,6 +26829,8 @@ export interface operations {
                 sort?: string | null;
                 limit?: number;
                 cursor?: string | null;
+                /** @description Only titles whose name (or original or other name) has these words, any case: up to `limit` of them, in one page */
+                q?: string | null;
             };
             header?: never;
             path?: never;
@@ -26833,6 +26968,43 @@ export interface operations {
                     "application/json": {
                         [key: string]: components["schemas"]["TitleLocalOut"];
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    library_people_api_v1_titles_people_get: {
+        parameters: {
+            query?: {
+                job?: "acting" | "directing" | "writing" | "any";
+                kind?: "movie" | "series" | "both";
+                top?: number;
+                /** @description Titles read, newest added first */
+                max_titles?: number;
+                /** @description For the first this many: their work not in the library */
+                missing_for_top?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryPeopleOut"];
                 };
             };
             /** @description Validation Error */

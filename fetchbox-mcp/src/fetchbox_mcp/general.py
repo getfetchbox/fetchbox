@@ -23,6 +23,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
+from fetchbox_mcp import spec
+
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
 
@@ -145,7 +147,9 @@ def _deleting(value: Any) -> str | None:
     return None
 
 
-def why_destructive(method: str, path: str, query: dict[str, Any] | None, body: Any) -> str | None:
+def why_destructive(
+    method: str, path: str, query: dict[str, Any] | None, body: Any, harmless: bool | None = None
+) -> str | None:
     """Why a call needs the person's say-so (deletes, changes settings, or isn't known to
     be harmless), or None: it's harmless."""
     m = method.upper()
@@ -166,7 +170,9 @@ def why_destructive(method: str, path: str, query: dict[str, Any] | None, body: 
         isinstance(body, dict) and body.get("mode") == "forever"
     ):
         return "keeping a title for some days or until watched ends in its deletion"
-    if not any(m == sm and rx.match(path) for sm, rx in _SAFE):
+    # (Fetchbox's own marks where it has them; else the same list, kept here for older ones)
+    listed = any(m == sm and rx.match(path) for sm, rx in _SAFE) if harmless is None else harmless
+    if not listed:
         return "it changes settings, users or files, or isn't known to be harmless"
     return None
 
@@ -254,12 +260,13 @@ async def ask_person(
 
 
 def register(mcp: MCPServer, fb: Api) -> None:
-    spec: dict[str, Any] = {}
-
-    async def openapi() -> dict[str, Any]:
-        if not spec:
-            spec.update(await fb.get("/openapi.json"))
-        return spec
+    async def marked(method: str, path: str) -> bool | None:
+        """Fetchbox's own word on a change being harmless (None: this Fetchbox doesn't say)."""
+        doc = await spec.openapi(fb)
+        if not spec.marks_harmless(doc):
+            return None
+        op = spec.operation(doc, method, path)
+        return bool(op and op.get("x-fetchbox-harmless"))
 
     def summary_of(schema: dict[str, Any], components: dict[str, Any]) -> dict[str, Any]:
         """A body's or answer's fields, one level down (name: type, required, words)."""
@@ -308,7 +315,7 @@ def register(mcp: MCPServer, fb: Api) -> None:
         history, health, users, indexers, download clients, naming, backups, and the rest.
         Each says what it does, what it takes, and which tool calls it (`api_call`, or
         `api_call_destructive` when it deletes or changes settings)."""
-        doc = await openapi()
+        doc = await spec.openapi(fb)
         components = (doc.get("components") or {}).get("schemas") or {}
         words = [w for w in re.split(r"\W+", search.casefold()) if w]
         found: list[tuple[int, str, str, dict[str, Any]]] = []
@@ -334,9 +341,12 @@ def register(mcp: MCPServer, fb: Api) -> None:
         for _, method, short, op in found[:limit]:
             if REFUSED.match(short):
                 continue
-            tool = (
-                "api_call_destructive" if why_destructive(method, short, None, None) else "api_call"
-            )
+            filled = re.sub(r"\{[^}]+\}", "x1", short)
+            says = op.get("x-fetchbox-harmless") if spec.marks_harmless(doc) else None
+            if method == "GET":
+                says = True
+            harm = why_destructive(method, filled, None, None, None if says is None else bool(says))
+            tool = "api_call_destructive" if harm else "api_call"
             row: dict[str, Any] = {
                 "method": method,
                 "path": short,
@@ -401,7 +411,7 @@ def register(mcp: MCPServer, fb: Api) -> None:
         p = clean_path(path)
         if REFUSED.match(p):
             raise ToolError("Not through this tool: signing in, the desktop tray and live streams")
-        why = why_destructive(method, p, query, body)
+        why = why_destructive(method, p, query, body, await marked(method, p))
         if why:
             raise ToolError(
                 f"Not done: {method} {p} needs the person's say-so ({why}). Tell them exactly "

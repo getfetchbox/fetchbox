@@ -41,6 +41,7 @@ from fetchbox.modules.media.service import (
     poster_of,
     release_unknown,
 )
+from fetchbox.modules.media.state import TitleState, item_state, stage
 from fetchbox.modules.releases.rules import default_profile_id
 from fetchbox.providers.metadata.musicbrainz import cover_url
 
@@ -164,6 +165,11 @@ class TitleOut(_Versioned):
     sort_name: str
     year: int | None
     status: str | None
+    state: TitleState | None = Field(
+        default=None,
+        description="What of it is here, in the words used everywhere: Have it, Downloading, "
+        "Looking for it (or episodes), Still to get, Not out yet, Not monitored",
+    )
     profile_id: str
     destination_id: str | None
     monitor_mode: str
@@ -305,10 +311,14 @@ async def _many(svc: MediaService, titles: list[Title]) -> list[TitleOut]:
     albums = await svc.album_stats([t.id for t in titles if t.kind == "music"])
     core = ("movie", "series", "music")
     items = await svc.plugin_item_stats([t.id for t in titles if t.kind not in core])
-    return [
+    outs = [
         title_out(t, wanted.get(t.id, []), stats.get(t.id), albums.get(t.id), items.get(t.id))
         for t in titles
     ]
+    auto = svc.automatic()
+    for o in outs:
+        o.state = stage(o, auto)
+    return outs
 
 
 def _future(d: date | None) -> date | None:
@@ -424,13 +434,38 @@ async def list_titles(
     sort: str | None = Query(None, description=f"One of {', '.join(TITLE_SORT.options)}"),
     limit: int = Query(50, ge=1, le=500),
     cursor: str | None = None,
+    q: str | None = Query(
+        None,
+        max_length=200,
+        description="Only titles whose name (or original or other name) has these words, "
+        "any case: up to `limit` of them, in one page",
+    ),
 ) -> TitlePage:
     svc = _svc(request)
     async with svc.db.sessionmaker() as s:
+        if q and q.strip():
+            words = q.casefold().split()
+            found: list[Title] = []
+            page: str | None = None
+            for _ in range(1000):  # (500 at a time, as far as the library goes)
+                rows, page = await paginate(s, svc.list_query(kind), TITLE_SORT,
+                                            sort_param=sort, limit=500, cursor=page)  # fmt: skip
+                found += [t for t in rows if all(w in _names(t) for w in words)]
+                if not page or len(found) >= limit:
+                    break
+            found = found[:limit]
+            return TitlePage(items=await _many(svc, found), next_cursor=None)
         rows, nxt = await paginate(
             s, svc.list_query(kind), TITLE_SORT, sort_param=sort, limit=limit, cursor=cursor
         )
     return TitlePage(items=await _many(svc, list(rows)), next_cursor=nxt)
+
+
+def _names(t: Title) -> str:
+    """Every name a title goes by, to search in."""
+    meta = t.meta or {}
+    others = [meta.get("original_name"), *(meta.get("alt_titles") or [])]
+    return " ".join(str(x) for x in (t.name, t.sort_name, *others) if x).casefold()
 
 
 def own_folder(name: str | None, field: str = "body.title_folder") -> str | None:
@@ -584,6 +619,109 @@ async def title_text(title_id: str, request: Request, language: str = _LANG) -> 
     return TitleTextOut(name=row.name, overview=row.overview, tagline=row.tagline,
                         genres=row.genres or [], episodes=row.episodes or {},
                         poster_url=None if chosen else row.poster_url)  # fmt: skip
+
+
+class LibraryWork(BaseModel):
+    tmdb_id: int
+    kind: str
+    name: str
+    year: int | None = None
+    part: str | None = Field(default=None, description="Their character, or their job")
+
+
+class LibraryPerson(BaseModel):
+    name: str
+    person_id: int | None = Field(description="Their TMDB id (null without a TMDB key)")
+    count: int = Field(description="How many of the library's titles they're in")
+    titles: list[str] = Field(description="Those titles (Name (year)), the newest added first")
+    missing: list[LibraryWork] | None = Field(
+        default=None, description="What of their work the library hasn't (when asked for)"
+    )
+
+
+class LibraryPeopleOut(BaseModel):
+    read: int = Field(description="Titles whose credits were read")
+    of: int = Field(description="Titles of that kind in the library")
+    people: list[LibraryPerson]
+
+
+CREDIT_JOBS: dict[str, tuple[str, ...]] = {
+    "directing": ("director", "creator"),
+    "writing": ("writer", "screenplay", "novel", "story", "creator"),
+}
+
+
+@router.get("/titles/people", response_model=LibraryPeopleOut, dependencies=_read)
+async def library_people(
+    request: Request,
+    job: Literal["acting", "directing", "writing", "any"] = "acting",
+    kind: Literal["movie", "series", "both"] = "movie",
+    top: int = Query(15, ge=1, le=50),
+    max_titles: int = Query(200, ge=10, le=500, description="Titles read, newest added first"),
+    missing_for_top: int = Query(
+        0, ge=0, le=5, description="For the first this many: their work not in the library"
+    ),
+) -> LibraryPeopleOut:
+    """The people who turn up most in the library's movies or shows (their casts and crews,
+    as TMDB has them), each with the titles they're in; for the first few, what of their
+    work the library hasn't. Credits are kept, so asking again is quick."""
+    svc = _svc(request)
+    discovery = request.app.state.discovery
+    kinds: list[str] = ["movie", "series"] if kind == "both" else [kind]
+    rows = await svc.newest_with_tmdb(kinds)
+    titles = rows[:max_titles]
+    gate = asyncio.Semaphore(6)
+
+    async def credits(t: Title) -> tuple[Title, list[Any]]:
+        async with gate:
+            try:
+                d = await (discovery.movie if t.kind == "movie" else discovery.series)(t.tmdb_id)
+                return t, list(d.cast or [])
+            except Exception:  # (one that can't be read: left out, the rest still count)
+                return t, []
+
+    def fits(c: Any) -> bool:
+        j = (c.job or "").lower()
+        if job == "acting":
+            return not j
+        return job == "any" or j in CREDIT_JOBS[job]
+
+    found: dict[Any, LibraryPerson] = {}
+    for t, cast in await asyncio.gather(*(credits(t) for t in titles)):
+        name = f"{t.name} ({t.year})" if t.year else t.name
+        for c in cast:
+            if not fits(c):
+                continue
+            key = c.tmdb_id or c.name.casefold()
+            p = found.setdefault(key, LibraryPerson(name=c.name, person_id=c.tmdb_id, count=0,
+                                                    titles=[]))  # fmt: skip
+            if name not in p.titles:
+                p.titles.append(name)
+                p.count += 1
+    people = sorted(found.values(), key=lambda p: (-p.count, p.name))[:top]
+    explore = getattr(request.app.state, "explore", None)
+    for p in people[:missing_for_top]:
+        if not p.person_id or explore is None:
+            continue
+        try:
+            page = await explore.person(p.person_id)
+        except Exception:  # (TMDB not answering: their work not listed, the rest still is)
+            continue
+        seen: set[int] = set()
+        missing: list[LibraryWork] = []
+        for r in page.rows:
+            if str(r.key).endswith("library"):
+                continue
+            for i in r.items:
+                if i.title_id or i.tmdb_id in seen:
+                    continue
+                seen.add(i.tmdb_id)
+                missing.append(LibraryWork(tmdb_id=i.tmdb_id, kind=i.kind, name=i.name,
+                                           year=i.year, part=i.part))  # fmt: skip
+        p.missing = missing[:30]
+    for p in people:
+        p.titles = p.titles[:12]
+    return LibraryPeopleOut(read=len(titles), of=len(rows), people=people)
 
 
 @router.get("/titles/{title_id}", response_model=TitleOut, dependencies=_read, responses=pr(404))
@@ -824,6 +962,9 @@ async def refresh_title(
 
 class EpisodeOut(BaseModel):
     id: str
+    state: TitleState | None = Field(
+        default=None, description="Have it, Downloading, Looking for it, Not out yet, ..."
+    )
     number: int
     absolute_number: int | None
     name: str | None
@@ -852,6 +993,7 @@ class SeasonPatch(BaseModel):
 )
 async def list_episodes(title_id: str, request: Request) -> list[SeasonOut]:
     """A series' seasons and episodes, each with its wanted item (state, monitored...)."""
+    auto = _svc(request).automatic()
     return [
         SeasonOut(
             number=season.number,
@@ -867,6 +1009,7 @@ async def list_episodes(title_id: str, request: Request) -> list[SeasonOut]:
                     overview=ep.overview,
                     still_url=ep.still_url,
                     runtime=ep.runtime,
+                    state=item_state(w, ep.air_date, auto),
                 )
                 for ep, w in rows
             ],
