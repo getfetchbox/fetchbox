@@ -7,6 +7,7 @@
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { localUrl } from '#lib/i18n/links.ts';
 	import { dayText } from './days.ts';
+	import FollowButton from './FollowButton.svelte';
 
 	// (a musician's page: no TMDB page, their MusicBrainz one)
 	let { person, mbid = null }: { person: S['PersonInfo']; mbid?: string | null } = $props();
@@ -44,6 +45,7 @@
 			<p class="bio" class:open bind:this={bio}>{person.biography}</p>
 			{#if long || open}<button type="button" class="link small" onclick={() => (open = !open)}>{open ? tx.person_less : tx.person_more}</button>{/if}
 		{/if}
+		<p class="follow-row"><FollowButton tmdbId={mbid ? 0 : person.tmdb_id} knownFor={person.known_for ?? null} {mbid} /></p>
 		<p class="links small">
 			{#if person.tmdb_id}<a href={localUrl(`https://www.themoviedb.org/person/${person.tmdb_id}`)} target="_blank" rel="noreferrer">TMDB ↗</a>{/if}
 			{#if mbid}<a href={`https://musicbrainz.org/artist/${mbid}`} target="_blank" rel="noreferrer">MusicBrainz ↗</a>{/if}
@@ -53,6 +55,9 @@
 </header>
 
 <style>
+	.follow-row {
+		margin: 0.5rem 0 0;
+	}
 	.person {
 		display: flex;
 		gap: 1.25rem;

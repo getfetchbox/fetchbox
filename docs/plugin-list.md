@@ -1,9 +1,10 @@
 # Plugins
 
 Plugins add to Fetchbox: a new kind of media, something extra for what you already have,
-or one more service. Install one in **Settings > Plugins**: paste its address and click
-**Install** (or *Install from a file* with its `.whl`), then fill in its settings and turn
-it on. Each runs in its own process with only what it asks for (its permissions and the
+or one more service. Install one in **Settings > Plugins**: the plugins below are listed
+there under **More plugins**, each with what it reaches and needs, and an **Install**
+button. Or paste a plugin's address and click **Install** (or *Install from a file* with its
+`.whl`). Then fill in its settings and turn it on. Each runs in its own process with only what it asks for (its permissions and the
 hosts it reaches, shown before it's turned on); on Windows and macOS that isn't enforced by
 the system, so install only ones you trust. To write
 your own, see [Writing Fetchbox plugins](plugins.md).

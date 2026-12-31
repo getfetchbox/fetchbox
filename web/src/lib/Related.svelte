@@ -7,6 +7,7 @@
 </script>
 
 <script lang="ts">
+	import FollowCollection from './FollowCollection.svelte';
 	// "Related movies" (TV shows, music, books, comics), a row of posters after a title's cast
 	// (its page, Add's dialogs): first its series (a movie's collection in order, a show's
 	// sequels and spin-offs, a manga's prequels, sequels and spin-offs; a book's author's
@@ -60,6 +61,7 @@
 
 	type Row = { key: string; pick: RelatedPick; name: string; poster: string | null; meta: string; titleId: string | null; this: boolean };
 	let rows = $state<Row[]>([]);
+	let collection = $state<number | null>(null); // a movie series' TMDB collection (to follow)
 	const video = $derived(kind === 'movie' || kind === 'series');
 	const music = $derived(kind === 'music');
 	const GAP = ' ';
@@ -88,6 +90,7 @@
 				.then((r) => {
 					if (k !== kind || id !== tmdbId) return;
 					videoItems = r.items;
+					collection = r.collection_id ?? null;
 					void loadFound(r.items);
 					const movies = r.items.filter((i) => i.kind === 'movie').map((i) => i.tmdb_id);
 					if (movies.length) wantMovieDates(movies);
@@ -204,7 +207,10 @@
 
 {#if rows.length}
 	<section class="related" aria-label={title}>
-		<h3>{title}</h3>
+		<div class="head">
+			<h3>{title}</h3>
+			{#if collection}<span class="follow"><FollowCollection id={collection} /></span>{/if}
+		</div>
 		<div class="track" class:square={music}>
 			<div class="scroller" bind:this={scroller} onscroll={ends}>
 				{#each rows as r (r.key)}
@@ -227,6 +233,17 @@
 {/if}
 
 <style>
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.5rem 1rem;
+	}
+	.follow {
+		display: inline-flex;
+		gap: 0.4rem;
+		align-items: baseline;
+	}
 	.related {
 		display: grid;
 		gap: 0.6rem;

@@ -50,6 +50,10 @@ class RelatedArtist(BaseModel):
 class RelatedOut(BaseModel):
     name: str = Field("", description='A movie series\' name ("Dune Collection"); shows: none')
     items: list[RelatedItem] = []
+    collection_id: int | None = Field(
+        None,
+        description="A movie series' TMDB collection (follow: themoviedb.org/collection/<id>)",
+    )
 
 
 def _summary(d: TitleSummary) -> TitleSummary:
@@ -69,6 +73,7 @@ class Related:
         self.music: Any = None  # (MusicService: what MusicBrainz links an artist to)
         self.listenbrainz_transport: Any = None  # (tests: a fake ListenBrainz)
         self._by_id: dict[str, tuple[float, list[tuple[str, str | None, str | None]]]] = {}
+        self._collections: dict[int, int] = {}  # movie -> its TMDB collection, when it has one
 
     def _wikidata(self) -> OpenProvider:
         p = self.discovery.provider()
@@ -96,7 +101,8 @@ class Related:
         owned = {int(t.tmdb_id): t.id for t in await self.media.all_titles()
                  if t.kind == kind and t.tmdb_id}  # fmt: skip
         n = self._series_len.get(key, len(items))
-        return RelatedOut(name=name, items=[
+        cid = self._collections.get(int(tmdb_id)) if kind == "movie" else None
+        return RelatedOut(name=name, collection_id=cid, items=[
             RelatedItem(**s.model_dump(), title_id=owned.get(s.tmdb_id), this=s.tmdb_id == tmdb_id,
                         series=at < n)
             for at, s in enumerate(items)
@@ -250,6 +256,8 @@ class Related:
             if cid is None:
                 return "", []
             name, parts = await p.collection(cid)
+            if len(parts) > 1:
+                self._collections[int(tmdb_id)] = int(cid)
             return (name, parts) if len(parts) > 1 else ("", [])
         name, ids = await self._wikidata().movie_series(tmdb_id)
         return (name, await self._details("movie", ids)) if ids else ("", [])

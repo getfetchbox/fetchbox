@@ -25,6 +25,14 @@ What it does:
   artist's best-known song, its video from YouTube).
 - **Search by what it's about:** "food" finds Chef, The Menu and Ratatouille beside the
   titles called that (with a TMDB key); "christmas" in music, Christmas albums.
+- **Complete your collections:** the Add page shows what you've started and not finished:
+  film series ("Harry Potter: 5 of 7"), shows with seasons you don't have, artists with
+  albums you don't have. Tick what's missing and get it in one go.
+- **Follow people and series:** follow a director, writer or actor from their page (or an
+  artist's new albums), or a film series from its row: what's new and coming arrives like a
+  followed list's.
+- **A weekly digest:** what arrived, what's coming, what's stuck and what's leaving, once a
+  week, through any notification channel that chooses it.
 - **Discover people:** search finds actors, directors and writers as well as titles. Each
   one's page, a click away from any **Cast & Crew** (actors first, then the director and
   the rest of the crew), shows what's in your library with them first, then everything
@@ -88,7 +96,8 @@ What it does:
   it's added and downloaded. Fetchbox uses the token your Plex server was added with, or
   Plex's own sign-in for anyone else in the household; optionally it asks you first.
   Public **Trakt** watchlists work the same way, for Jellyfin and Emby households too.
-  So do public **lists**: a Letterboxd list or watchlist, a TMDB list or collection.
+  So do public **lists**: a Letterboxd list or watchlist, a TMDB list or collection, and
+  **people** (their new work as a director, writer or actor).
 - **VPN guard:** the built-in engine can be limited to your VPN's connection. If the VPN
   drops, a kill switch pauses every torrent until it's back, and the health page says so;
   *Check* shows the address peers see next to your usual one.

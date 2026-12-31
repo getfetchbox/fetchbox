@@ -39,6 +39,11 @@ anything that deletes or changes settings** (see [What it asks first](#what-it-a
 
 ## Setup guide
 
+**The quick way:** in Fetchbox, **Settings > Apps & API keys > Connect an AI assistant**
+makes the assistant's key and shows its configuration with your Fetchbox's address and the
+key filled in, ready to copy; it then says when an assistant has connected. The steps below
+are the same thing by hand, with more detail.
+
 About ten minutes. Steps 1 to 5 are done once; step 6 checks it works.
 
 ### 1. In Fetchbox: what's worth having set up
@@ -228,6 +233,8 @@ Good to know:
 |---|---|---|
 | `search` | Movies, shows, artists, albums and songs, each saying if it's in the library | Read |
 | `library` | What's in the library, by name, type, year or status (as the Library page filters), sorted by added, name or year, with each title's status and totals | Read |
+| `complete_collections` | What you've started and not finished: film series, a show's seasons, an artist's albums, with what's missing | Read |
+| `follow_person`, `follow_series` | Follow a director, writer or actor (their new and upcoming work), or a film series | Full |
 | `search_by_subject` | Movies, shows or albums about something ("food": Chef, The Menu; "christmas" albums), not by name | Read |
 | `library_summary` | How many movies, shows and artists, how many are here, still wanted or not out yet, and episodes and albums here of how many | Read |
 | `media_server_library` | What's on Plex, Jellyfin or Emby, by name and year, whether or not Fetchbox manages it | Read |

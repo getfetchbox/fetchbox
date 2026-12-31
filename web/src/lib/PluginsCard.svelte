@@ -44,12 +44,27 @@
 	}
 	let open = $state<Record<string, boolean>>({});
 
+	// The plugins Fetchbox's releases carry, to install from here
+	let directory = $state<S['DirectoryPluginOut'][]>([]);
+	const available = $derived(directory.filter((d) => !d.installed && !(plugins ?? []).some((p) => p.id === d.id)));
 	async function load() {
 		try {
 			plugins = await get<P[]>('/plugins');
 		} catch (e) {
 			error = e instanceof ApiError ? e.message : String(e);
 		}
+		const listed = await get<S['DirectoryPluginOut'][]>('/plugins/directory').catch(() => directory);
+		directory = Array.isArray(listed) ? listed : [];
+	}
+	const reaches = (d: S['DirectoryPluginOut']) =>
+		d.permissions.length
+			? d.permissions
+					.map((x) => (x.id !== 'network' ? srv(x.words) : `${srv(x.words)} (${d.hosts.length ? tx.plugin_only_hosts(d.hosts.join(', ')) : tx.plugin_any_host})`))
+					.join(' · ')
+			: tx.nothing_beyond_fetchbox;
+	async function installListed(d: S['DirectoryPluginOut']) {
+		const ok = await ask(tx.turn_on_plugin_confirm(d.name, reaches(d), TRUST), tx.install);
+		if (ok) await act(d.id, () => post('/plugins/install-url', { url: d.url }));
 	}
 	$effect(() => {
 		load();
@@ -179,6 +194,23 @@
 		</p>
 	{/if}
 	{#if error}<p class="notice error small">{error}</p>{/if}
+	{#if available.length}
+		<section class="stack" aria-labelledby="more-plugins">
+			<h3 id="more-plugins" class="small">{tx.more_plugins}</h3>
+			{#each available as d (d.id)}
+				<div class="plugin stack listed">
+					<div class="spread">
+						<div><strong>{d.name}</strong> <span class="muted small">{d.version}</span></div>
+						<button class="small primary" onclick={() => installListed(d)} disabled={!!busy}>{busy === d.id ? tx.installing_ellipsis : tx.install}</button>
+					</div>
+					{#if d.description}<p class="small">{srv(d.description)}</p>{/if}
+					<p class="muted small">
+						{reaches(d)}{#if d.kinds.length}{tx.adds(' · ', d.kinds.join(', '))}{/if}{d.needs.length ? ` · ${tx.plugin_needs(d.needs.join(', '))}` : ''}
+					</p>
+				</div>
+			{/each}
+		</section>
+	{/if}
 	{#if plugins === null}
 		<p class="muted small">{tx.loading}</p>
 	{:else if plugins.length === 0}

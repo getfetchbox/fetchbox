@@ -61,6 +61,7 @@ async def test_the_tools_and_what_they_say(server: Running, c: httpx.AsyncClient
             "plugin_tools", "library_summary", "set_looking", "download_again",
             "cancel_download", "remove_title", "media_server_library", "better_copies",
             "answer_better_copies", "connections", "search_by_subject",
+            "complete_collections", "follow_person", "follow_series",
             "run_plugin_action", "mark_notifications_read", "api_endpoints", "api_call",
             "api_call_destructive", "add_many", "follow_acquisition", "acquisition_status",
         }  # fmt: skip
@@ -74,7 +75,7 @@ async def test_the_tools_and_what_they_say(server: Running, c: httpx.AsyncClient
                 "request_other", "save_link", "choose_album_songs", "run_plugin_action",
                 "mark_notifications_read", "api_call", "api_call_destructive",
                 "add_many", "set_looking", "download_again", "cancel_download",
-                "answer_better_copies",
+                "answer_better_copies", "follow_person", "follow_series",
                 "remove_title"}  # fmt: skip
         # what deletes says so, and does nothing without the person's yes
         destroys = {"api_call_destructive", "cancel_download", "remove_title"}

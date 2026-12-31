@@ -139,6 +139,62 @@ def register(mcp: MCPServer, fb: Any) -> None:
         return out or {"found": f"nothing Fetchbox knows as being about {subject!r}"}
 
     @mcp.tool(annotations=READ)
+    async def complete_collections(
+        kind: Annotated[str, Field(description="movie, series or music")] = "movie",
+    ) -> dict[str, Any]:
+        """What you've started and not finished: film series ("Harry Potter: 5 of 7", with
+        the released parts you don't have), shows with seasons out you don't have, artists
+        with studio albums you don't have; nearest to complete first. Get what's missing with
+        `add_movie_or_show` (a film's tmdb_id), `get_season`, or `get_album`."""
+        if kind not in ("movie", "series", "music"):
+            raise ToolError("kind is movie, series or music")
+        got = await fb.get("/discovery/collections", kind=kind)
+        out: dict[str, Any] = {"collections": [
+            {k: v for k, v in {
+                "name": c.get("name"), "have": f"{c.get('have')} of {c.get('total')}",
+                "title_id": c.get("title_id"), "collection_id": c.get("collection_id"),
+                "missing": [{x: y for x, y in m.items() if y is not None and x != "poster_url"}
+                            for m in c.get("missing") or []],
+            }.items() if v is not None}
+            for c in got.get("items") or []
+        ]}  # fmt: skip
+        if got.get("reading"):
+            out["note"] = "still finding which series your films are in: ask again shortly"
+        if got.get("needs_key"):
+            out["note"] = "film series need a TMDB key in Fetchbox (Settings > Posters & info)"
+        return out
+
+    @mcp.tool(annotations=CHANGE)
+    async def follow_person(
+        person_id: Annotated[int, Field(description="Their TMDB person id (from `person`)")],
+        role: Annotated[
+            str, Field(description="directing, writing or acting; empty: what they're known for")
+        ] = "",
+    ) -> dict[str, Any]:
+        """Follow someone: their new and upcoming films and shows in that role come in like a
+        followed list's (added, or waiting for a yes, as Fetchbox's watchlist settings say);
+        not their past work. "Get every new Villeneuve film." """
+        url = f"https://www.themoviedb.org/person/{int(person_id)}" + (f"#{role}" if role else "")
+        got = await fb.post("/watchlist/lists", {"url": url})
+        return {"following": got.get("name"), "list_id": got.get("id")}
+
+    @mcp.tool(annotations=CHANGE)
+    async def follow_series(
+        collection_id: Annotated[
+            int,
+            Field(
+                description="A film series' TMDB collection id "
+                "(from `complete_collections` or `details`)"
+            ),
+        ],
+    ) -> dict[str, Any]:
+        """Follow a film series (a TMDB collection): its new films come in like a followed
+        list's."""
+        url = f"https://www.themoviedb.org/collection/{int(collection_id)}"
+        got = await fb.post("/watchlist/lists", {"url": url})
+        return {"following": got.get("name"), "list_id": got.get("id")}
+
+    @mcp.tool(annotations=READ)
     async def media_server_library(
         kind: Annotated[str, Field(description="movie or series")] = "movie",
         name: Annotated[str | None, Field(description="Part of a name; empty: all")] = None,

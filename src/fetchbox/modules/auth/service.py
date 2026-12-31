@@ -633,7 +633,9 @@ class AuthService:
         """Keys changed outside this service (a settings reset): checked afresh."""
         self._key_cache.clear()
 
-    async def resolve_api_key(self, raw: str, *, ip: str | None) -> Principal | None:
+    async def resolve_api_key(
+        self, raw: str, *, ip: str | None, agent: str | None = None
+    ) -> Principal | None:
         parsed = parse_key(raw)
         if parsed is None:
             return None
@@ -644,7 +646,7 @@ class AuthService:
             if hit.expires_at is not None and hit.expires_at <= now:
                 self._key_cache.pop(cache_id, None)
                 return None
-            self._touch_key_later(hit.principal.id, ip)
+            self._touch_key_later(hit.principal.id, ip, agent=agent)
             return hit.principal
 
         prefix, secret = parsed
@@ -660,15 +662,19 @@ class AuthService:
             type="api_key", id=key.id, name=key.name, scopes=frozenset(key.scopes), via="api_key"
         )
         self._key_cache[cache_id] = _CachedKey(principal, key.expires_at, time.monotonic())
-        self._touch_key_later(key.id, ip, force=True)
+        self._touch_key_later(key.id, ip, force=True, agent=agent)
         return principal
 
-    def _touch_key_later(self, key_id: str, ip: str | None, *, force: bool = False) -> None:
-        task = asyncio.create_task(self._touch_key(key_id, ip, force=force))
+    def _touch_key_later(
+        self, key_id: str, ip: str | None, *, force: bool = False, agent: str | None = None
+    ) -> None:
+        task = asyncio.create_task(self._touch_key(key_id, ip, force=force, agent=agent))
         self._bg.add(task)
         task.add_done_callback(self._bg.discard)
 
-    async def _touch_key(self, key_id: str, ip: str | None, *, force: bool) -> None:
+    async def _touch_key(
+        self, key_id: str, ip: str | None, *, force: bool, agent: str | None = None
+    ) -> None:
         """Record last use, at most once per KEY_TOUCH_EVERY per key, to limit writes."""
         now = utcnow()
         try:
@@ -679,7 +685,10 @@ class AuthService:
                         (ApiKey.last_used_at.is_(None))
                         | (ApiKey.last_used_at < now - KEY_TOUCH_EVERY)
                     )
-                await s.execute(q.values(last_used_at=now, last_used_ip=ip))
+                values: dict[str, Any] = {"last_used_at": now, "last_used_ip": ip}
+                if agent:
+                    values["last_used_by"] = agent.strip()[:100]
+                await s.execute(q.values(**values))
                 await s.commit()
         except Exception:
             log.warning("api_key_touch_failed", key_id=key_id, exc_info=True)

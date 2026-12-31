@@ -175,7 +175,7 @@ async def resolve_principal(
     elif "x-api-key" in conn.headers:
         raw = conn.headers["x-api-key"].strip()
     if raw is not None:
-        principal = await auth.resolve_api_key(raw, ip=ip)
+        principal = await auth.resolve_api_key(raw, ip=ip, agent=conn.headers.get("user-agent"))
         if principal is None:
             raise AuthFailed(401, "Invalid, expired or revoked API key", "unauthorized")
         return dataclasses.replace(principal, ip=ip)
