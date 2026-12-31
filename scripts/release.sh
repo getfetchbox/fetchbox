@@ -155,7 +155,10 @@ sleep 20
 until checks_done; do fresh_token; sleep 30; done
 if ! checks_pass; then
   gh pr checks "$N" -R "$R" | grep fail || true
-  RID=$(gh pr checks "$N" -R "$R" 2>/dev/null | grep fail | grep -oE 'runs/[0-9]+' | head -1 | cut -d/ -f2)
+  # (gh pr checks exits non-zero once a check failed: with pipefail that alone stopped the
+  # release here, silently, before the check could be run again)
+  RID=$(gh pr checks "$N" -R "$R" 2>/dev/null | grep fail | grep -oE 'runs/[0-9]+' | head -1 | cut -d/ -f2 || true)
+  [ -n "$RID" ] || stop "a PR check failed and its run can't be found"
   say "a check failed: running it once more"
   gh run rerun "$RID" -R "$R" --failed
   sleep 30

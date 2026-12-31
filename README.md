@@ -126,7 +126,8 @@ What it does:
 - **In your AI assistant:** ask Claude (or any assistant that supports MCP) "something
   cozy to watch?", "what's most downloaded this week?", "get Arrival in 2160p" or "why
   didn't it download?". It answers from your Fetchbox, adds and requests with an API key
-  that decides what it may do, and never removes anything. It knows what's in every
+  that decides what it may do, and asks you before anything that deletes or changes
+  settings. It reaches all of Fetchbox's API, and knows what's in every
   movie and show ("who's in it?"), finds episodes you're missing, says if you've seen
   something, and picks a smaller copy if you ask. On your phone too, through Claude's
   app. See [docs/mcp.md](docs/mcp.md).

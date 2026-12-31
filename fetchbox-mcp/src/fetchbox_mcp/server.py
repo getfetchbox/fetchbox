@@ -4,7 +4,8 @@ An assistant (Claude Desktop, an editor, any MCP client) starts it, and its tool
 Fetchbox at ``FETCHBOX_URL`` with the API key ``FETCHBOX_API_KEY``. The key's scopes are
 all it may do: a read-only key can look but never add. Or, for a friend or family member,
 it signs in as them (``FETCHBOX_USERNAME``, ``FETCHBOX_PASSWORD``): what their account
-allows, browsing and their own requests. Nothing removes or deletes.
+allows, browsing and their own requests. What deletes or changes settings needs the
+person's say-so (general.py).
 
     FETCHBOX_URL=http://192.168.1.10:8787 FETCHBOX_API_KEY=fb_... fetchbox-mcp
     fetchbox-mcp --http --port 8790     # Streamable HTTP at http://127.0.0.1:8790/mcp
@@ -28,7 +29,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from fetchbox_mcp import extra, more
+from fetchbox_mcp import extra, general, more
 from fetchbox_mcp.more import size_words
 
 try:
@@ -80,7 +81,10 @@ TV shows and music into their library (watched in Plex, Jellyfin or Emby).
   (find missing subtitles): `plugin_actions`, `run_plugin_action`.
 - Someone who requests can also ask for an album or song (`request_music`) or a plugin's
   kind (`request_other`), and save what's ready (`savable`, then `save_link`).
-- Nothing here removes titles or deletes files: that's done in Fetchbox itself.
+- Anything else in Fetchbox's API (settings, logs, health, users, indexers, ...):
+  `api_endpoints` to find it, `api_call` to call it. What deletes or changes settings is
+  `api_call_destructive`: first tell the person exactly what will happen and wait for their
+  yes; never on your own initiative, never to tidy up, never several at once unasked.
 - If a tool says the API key isn't allowed something, tell the user which permission it
   needs; don't retry.
 """
@@ -1064,6 +1068,7 @@ def build(fb: Api, **server: Any) -> MCPServer:
 
     more.register(mcp, fb)
     extra.register(mcp, fb)
+    general.register(mcp, fb)
     return mcp
 
 

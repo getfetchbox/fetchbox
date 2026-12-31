@@ -58,7 +58,8 @@ async def test_the_tools_and_what_they_say(server: Running, c: httpx.AsyncClient
             "block_release", "blocked_releases", "unblock_release", "where_to_watch", "watchlist",
             "answer_watchlist", "sync_watchlists", "follow_list", "request_music",
             "request_other", "savable", "save_link", "choose_album_songs", "plugin_actions",
-            "run_plugin_action", "mark_notifications_read",
+            "run_plugin_action", "mark_notifications_read", "api_endpoints", "api_call",
+            "api_call_destructive",
         }  # fmt: skip
         # what only looks says so; nothing removes or deletes
         does = {"add_movie_or_show", "add_artist", "add_album_or_song", "search_for_title",
@@ -68,11 +69,12 @@ async def test_the_tools_and_what_they_say(server: Running, c: httpx.AsyncClient
                 "get_album", "get_another_copy", "block_release", "unblock_release",
                 "answer_watchlist", "sync_watchlists", "follow_list", "request_music",
                 "request_other", "save_link", "choose_album_songs", "run_plugin_action",
-                "mark_notifications_read"}  # fmt: skip
+                "mark_notifications_read", "api_call", "api_call_destructive"}  # fmt: skip
         for name, t in tools.items():
             looks = name not in does
             assert t.annotations is not None and t.annotations.read_only_hint is looks, name
-            assert not t.annotations.destructive_hint, name
+            # (the one that deletes or changes settings says so: assistants ask first)
+            assert bool(t.annotations.destructive_hint) is (name == "api_call_destructive"), name
         assert not any(w in n for n in tools for w in ("remove", "delete"))
 
         err, status = await _call(a, "fetchbox_status")

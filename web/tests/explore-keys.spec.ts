@@ -205,6 +205,20 @@ test("a row's ‹ › with the focus: ← → scroll its row, the banner stays",
 });
 
 test('a poster opened with Enter keeps its highlight once Esc closes the dialog; the keys go on from it', async ({ page }) => {
+	// every focus change and history step, with where it came from: said if this goes wrong
+	await page.addInitScript(() => {
+		const w = window as unknown as { __focus: string[] };
+		w.__focus = [];
+		const at = () => performance.now().toFixed(0);
+		document.addEventListener('focusin', (e) => {
+			const t = e.target as HTMLElement;
+			const from = (new Error().stack ?? '').split('\n').slice(2, 6).map((l) => l.trim()).join(' < ');
+			w.__focus.push(`${at()} focus ${t.getAttribute('aria-label') ?? t.tagName} :: ${from}`);
+		}, true);
+		addEventListener('popstate', () => w.__focus.push(`${at()} popstate`));
+		addEventListener('keydown', (e) => w.__focus.push(`${at()} key ${e.key}`), true);
+	});
+	const focusLog = async () => (await page.evaluate(() => (window as unknown as { __focus: string[] }).__focus)).join('\n');
 	await page.goto('/add');
 	await focusPoster(page, 'Alpha 2');
 	await page.keyboard.press('Enter');
@@ -218,7 +232,7 @@ test('a poster opened with Enter keeps its highlight once Esc closes the dialog;
 	expect(await focusedName(page)).toBe('Alpha 3');
 	// and stays there once the dialog's history step is done (never handed back to Alpha 2)
 	await page.waitForTimeout(700);
-	expect(await focusedName(page)).toBe('Alpha 3');
+	expect(await focusedName(page), await focusLog()).toBe('Alpha 3');
 	expect(await page.evaluate(() => document.activeElement?.matches(':focus-visible'))).toBe(true);
 });
 
