@@ -21,7 +21,7 @@ class HelloPlugin(Plugin):
     contributes = [Hello]
 ```
 
-Within API 2 everything here only grows: nothing is removed, renamed or changes meaning. Each plugin runs in its own process; Fetchbox checks every `ctx` call against its permissions and hosts.
+Within API 1 everything here only grows: nothing is removed, renamed or changes meaning. Each plugin runs in its own process; Fetchbox checks every `ctx` call against its permissions and hosts.
 Fetchbox includes this package, so a plugin needs only `fetchbox-plugin-api` as a dependency.
 
 The guide, with everything the API offers and the test kit:

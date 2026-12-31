@@ -268,7 +268,7 @@ class BooksPlugin(Plugin):
             "Self-help": "Саморазвитие",
         },
     }
-    fetchbox_api = 2
+    fetchbox_api = 1
     homepage = "https://github.com/getfetchbox/fetchbox/tree/main/plugins/fetchbox-books"
     permissions: ClassVar[set[Permission]] = {Permission.NETWORK}
     hosts: ClassVar[set[str]] = {"openlibrary.org"}

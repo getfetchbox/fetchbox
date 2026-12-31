@@ -136,7 +136,7 @@ def describe_provider(cls: type) -> dict[str, Any]:
 
 
 def describe(plugin: type[Plugin], version: str | None = None) -> dict[str, Any]:
-    """The plugin as data; DescribeError when it breaks API 2's rules."""
+    """The plugin as data; DescribeError when it breaks the API's rules."""
     if not (isinstance(plugin, type) and issubclass(plugin, Plugin)):
         raise DescribeError(f"{plugin!r} isn't a Plugin class")
     pid = getattr(plugin, "id", "")
@@ -153,8 +153,6 @@ def describe(plugin: type[Plugin], version: str | None = None) -> dict[str, Any]
     bad = [h for h in hosts if not HOST.match(h)]
     if bad:
         raise DescribeError(f"{pid}: not host names: {', '.join(bad)} (exact names, no wildcards)")
-    if Permission.NETWORK in perms and not hosts:
-        raise DescribeError(f"{pid}: Permission.NETWORK needs the hosts it talks to, in `hosts`")
     if hosts and Permission.NETWORK not in perms:
         raise DescribeError(f"{pid}: `hosts` without Permission.NETWORK")
     parts: list[dict[str, Any]] = []

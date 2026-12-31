@@ -496,7 +496,7 @@ class SubtitlesPlugin(Plugin):
     id = "subtitles"
     name = "Subtitles"
     description = "Subtitles from OpenSubtitles for movies and episodes, filed beside them."
-    fetchbox_api = 2
+    fetchbox_api = 1
     translations = TRANSLATIONS  # its words in Japanese (plugin API 1.4)
     homepage = "https://github.com/getfetchbox/fetchbox/tree/main/plugins/fetchbox-subtitles"
     permissions: ClassVar[set[Permission]] = {Permission.NETWORK, Permission.LIBRARY_FILES}

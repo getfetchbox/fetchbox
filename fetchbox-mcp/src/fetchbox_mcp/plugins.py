@@ -1,4 +1,4 @@
-"""The tools Fetchbox's plugins offer assistants (plugin API 2, ``@assistant_tool``), each
+"""The tools Fetchbox's plugins offer assistants (plugin API 1.12, ``@assistant_tool``), each
 offered here as a tool of its own, ``<plugin>_<name>``, with the plugin's own inputs.
 
 They're read when fetchbox-mcp starts and again by ``plugin_tools`` (a plugin turned on or

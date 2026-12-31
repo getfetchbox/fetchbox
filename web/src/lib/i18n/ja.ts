@@ -1397,6 +1397,7 @@ export const messages: Messages = {
 	adding_ellipsis: '追加中…',
 	add_plain: '追加',
 	plugins_trust: 'プラグインはそれぞれ専用のプロセスで動き、求めたもの（オンにする前に表示）だけを使えます。Linux と Docker ではシステムもそれを守らせます。それ以外では超えることもできるため、信頼できる人のプラグインだけをインストールしてください。',
+	plugin_any_host: 'どのサイトにも',
 	plugin_only_hosts: (hosts: string) => `${hosts} のみ`,
 	plugin_kept_apart: '専用のプロセスで、システムに閉じ込められて動いています：求めたものだけ。',
 	plugin_own_process: '専用のプロセスで動いています。このシステムでは閉じ込められないため、求めるものを Fetchbox が確かめます。',

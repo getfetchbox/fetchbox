@@ -3,7 +3,8 @@ against the plugin's permissions first. A call outside them is refused with
 PermissionDenied, counted, and shown on the plugin's card and in Health; nothing a plugin
 sends can reach past this list.
 
-    http.*      Permission.NETWORK, and only to the plugin's declared hosts (redirects too)
+    http.*      Permission.NETWORK, and only to the plugin's listed hosts (redirects too);
+                none listed: any host (as plugins before API 1.12)
     files.*     Permission.LIBRARY_FILES
     library.wanted / library.search   Permission.LIBRARY
     notify      Permission.NOTIFY
@@ -74,7 +75,7 @@ class Bridge:
         raise PermissionDenied(why)
 
     def allowed_host(self, host: str) -> bool:
-        return host.lower().rstrip(".") in self.hosts
+        return not self.hosts or host.lower().rstrip(".") in self.hosts
 
     async def _host_check(self, request: httpx.Request) -> None:
         host = request.url.host

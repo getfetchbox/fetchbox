@@ -1,6 +1,6 @@
-"""The Fetchbox plugin API, version 2.
+"""The Fetchbox plugin API, version 1.
 
-Everything exported here is the API: within API 2 it only grows; nothing is removed,
+Everything exported here is the API: within API 1 it only grows; nothing is removed,
 renamed or changes meaning. Each plugin runs in its own process and reaches Fetchbox only
 through ``ctx``, which Fetchbox checks against the plugin's permissions. Install
 ``fetchbox-plugin-api`` to write, type-check and test a plugin; Fetchbox itself includes it
@@ -44,7 +44,7 @@ from fetchbox_plugin.manifest import PERMISSION_WORDS, Permission, Plugin
 from fetchbox_plugin.settings import Field, Folder, Secret, Settings, Url
 from fetchbox_plugin.types import FileInfo, ItemInfo, SidecarInfo, TitleInfo
 
-API_VERSION = 2
+API_VERSION = 1
 
 __all__ = [
     "API_VERSION",

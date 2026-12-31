@@ -222,15 +222,56 @@ class DiscoveryService:
         if (hit := self._cache.get(key)) is not None:
             return list(hit[0]), list(hit[1])
         try:
-            found = await provider.keywords(" ".join(words))
-            picked = pick_subjects(" ".join(words), found)
-            titles = await provider.about(kind, [i for i, _ in picked]) if picked else []
+            whole = " ".join(words)
+            picked = pick_subjects(whole, await provider.keywords(whole))
+            names = [n for _, n in picked]
+            each = [w for w in words if w not in FILLER]
+            if len(each) > 1 and not any(n.casefold() == whole for n in names):
+                titles, names = await self._several(provider, kind, each)
+            else:
+                titles = await provider.about(kind, [i for i, _ in picked]) if picked else []
         except MetadataError as exc:
             log.warning("about_search.failed", error=exc.message)
             return [], []
-        out = ([n for _, n in picked], titles)
+        out = (names, titles)
         self._cache.put(key, out, SEARCH_TTL)
         return list(out[0]), list(out[1])
+
+    async def _several(
+        self, provider: TmdbProvider, kind: MediaKind, words: list[str]
+    ) -> tuple[list[TitleSummary], list[str]]:
+        """Titles for several words ("romantic chocolate", "food or cooking"): a word that's
+        a genre is that genre ("romantic": Romance), the others their subjects. Those with
+        every word first (Romance films tagged chocolate: Chocolat), then those with any;
+        (the titles, the genres and subjects used)."""
+        genres = {**await provider.genres(kind), **await provider.genres_en(kind)}
+        genre_ids: list[int] = []
+        groups: list[list[tuple[int, str]]] = []
+        names: list[str] = []
+        for w in words:
+            g = genre_of(w, genres)
+            if g is not None:
+                if g not in genre_ids:
+                    genre_ids.append(g)
+                    names.append(genres[g])
+                continue
+            group = pick_subjects(w, await provider.keywords(w))[:PER_WORD]
+            if group:
+                groups.append(group)
+                names += [n for _, n in group if n not in names]
+        if not groups and not genre_ids:
+            return [], []
+        out: list[TitleSummary] = []
+        if len(groups) + (1 if genre_ids else 0) > 1:  # every word: one subject of each
+            out = await provider.about(kind, [g[0][0] for g in groups], all_of=True,
+                                       genre_ids=genre_ids)  # fmt: skip
+        anyof = [i for g in groups for i, _ in g]
+        if anyof:  # then any of them (in the genres, when some words were genres)
+            more = await provider.about(kind, anyof, genre_ids=genre_ids)
+            if not more and genre_ids:
+                more = await provider.about(kind, anyof)
+            out += [t for t in more if t.tmdb_id not in {o.tmdb_id for o in out}]
+        return out, names[:MAX_SUBJECTS_ALL]
 
     async def episodes(self, q: str) -> list[tuple[EpisodeHit, TitleSummary]]:
         """TV episodes by name (Wikidata's: "Ozymandias", Breaking Bad's S5 E14), each with
@@ -444,6 +485,12 @@ class DiscoveryService:
 
 
 MAX_SUBJECTS = 6
+MAX_SUBJECTS_ALL = 9  # several words' subjects together
+PER_WORD = 3  # each word's best few, so every word is heard
+# Words that join or frame subjects, not subjects themselves ("food or cooking movies")
+FILLER = frozenset({"or", "and", "&", "the", "a", "an", "of", "about", "with", "related",
+                    "movie", "movies", "film", "films", "show", "shows", "tv", "series",
+                    "music", "album", "albums", "songs"})  # fmt: skip
 
 
 def pick_subjects(q: str, found: list[tuple[int, str]]) -> list[tuple[int, str]]:
@@ -458,3 +505,16 @@ def pick_subjects(q: str, found: list[tuple[int, str]]) -> list[tuple[int, str]]
                and f" {want} " in f" {n.casefold()} "]  # fmt: skip
     holding.sort(key=lambda x: len(x[1]))
     return (exact + holding)[:MAX_SUBJECTS]
+
+
+def genre_of(word: str, genres: dict[int, str]) -> int | None:
+    """The genre a word is ("romantic": Romance, "scifi" no, "science": Science Fiction):
+    its name, or one sharing its first five letters with the word; None otherwise."""
+    w = word.casefold()
+    for gid, name in genres.items():
+        first = name.casefold().split()[0] if name else ""
+        if not first:
+            continue
+        if w == first or (len(w) >= 5 and len(first) >= 5 and w[:5] == first[:5]):
+            return gid
+    return None

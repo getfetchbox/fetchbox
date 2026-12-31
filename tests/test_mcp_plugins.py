@@ -1,4 +1,4 @@
-"""fetchbox-mcp offers the tools Fetchbox's plugins offer (plugin API 2), each as a tool of its
+"""fetchbox-mcp offers the tools Fetchbox's plugins offer (plugin API 1.12), each as a tool of its
 own with the plugin's inputs: a harmless one is used at once; any other needs the person's
 yes, asked by fetchbox-mcp where the assistant can show it; a plugin turned off takes its
 tools with it."""

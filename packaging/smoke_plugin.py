@@ -1,4 +1,4 @@
-"""A tiny plugin (plugin API 2) for the smoke tests: one harmless assistant tool, ``echo``,
+"""A tiny plugin (plugin API 1.12) for the smoke tests: one harmless assistant tool, ``echo``,
 answered from the plugin's own process. Its wheel is made here, with no build tools.
 Usage: python smoke_plugin.py <wheel path to write>"""
 
@@ -23,7 +23,7 @@ class Smoke(Addon):
 class SmokePlugin(Plugin):
     id = "smoke"
     name = "Smoke test"
-    fetchbox_api = 2
+    fetchbox_api = 1
     permissions = {Permission.ASSISTANT_TOOLS}
     contributes = [Smoke]
 """

@@ -65,7 +65,11 @@ def _tagged_mb(seen: list[str]) -> httpx.MockTransport:
             "first-release-date": "1994-11-01",
             "artist-credit": [{"name": "Mariah Carey",
                                "artist": {"id": "mbid-mariah", "name": "Mariah Carey"}}],
-        }] if 'tag:"christmas"' in q else []  # fmt: skip
+        }] if 'tag:"christmas"' in q else [{
+            "id": "rg-snow", "title": "Snow", "primary-type": "Album",
+            "artist-credit": [{"name": "Winter Band",
+                               "artist": {"id": "wb", "name": "Winter Band"}}],
+        }] if 'tag:"winter"' in q else []  # fmt: skip
         return httpx.Response(200, json={"release-groups": groups})
 
     return httpx.MockTransport(handle)
@@ -76,7 +80,7 @@ async def test_albums_about_a_subject(c: httpx.AsyncClient, server: Running) -> 
     music = server.app.state.music
     music.transport, music.interval = _tagged_mb(seen), 0
     got = (await c.get("/music/subject", params={"q": "Christmas"})).json()
-    assert got["subjects"] == ["Christmas"]
+    assert got["subjects"] == ["christmas"]
     [a] = got["albums"]
     assert (a["title"], a["artist"], a["year"], a["kind"]) == ("Christmas", "Mariah Carey",
                                                                 1994, "album")  # fmt: skip
@@ -101,3 +105,50 @@ async def test_an_assistant_searches_by_subject(
         assert [t["name"] for t in got["movies"]["titles"]] == ["The Menu", "Chef"]
         err, none = await _call(a, "search_by_subject", subject="dune", kind="movie")
         assert "nothing Fetchbox knows" in str(none)
+
+
+async def test_several_subjects_in_one_search(c: httpx.AsyncClient, fakes: Fakes) -> None:
+    """ "food or cooking movies": each word's subjects together (joining words and "movies"
+    skipped); a phrase that is a subject itself ("food truck") is kept as it is."""
+    fakes.tmdb.keywords = [{"id": 1, "name": "food"}, {"id": 2, "name": "cooking"},
+                           {"id": 3, "name": "food truck"}]  # fmt: skip
+    julie = {"id": 24803, "title": "Julie & Julia", "release_date": "2009-08-07"}
+    fakes.tmdb.tagged = {1: [MENU], 2: [julie, CHEF], 3: [CHEF]}
+    got = (await c.get("/discovery/about",
+                       params={"q": "food or cooking movies", "kind": "movie"})).json()  # fmt: skip
+    assert set(got["subjects"]) == {"food", "food truck", "cooking"}  # (food's own too)
+    assert {i["name"] for i in got["items"]} == {"The Menu", "Julie & Julia", "Chef"}
+    one = (await c.get("/discovery/about", params={"q": "food truck", "kind": "movie"})).json()
+    assert one["subjects"] == ["food truck"] and [i["name"] for i in one["items"]] == ["Chef"]
+
+
+async def test_several_music_subjects(c: httpx.AsyncClient, server: Running) -> None:
+    music = server.app.state.music
+    music.transport, music.interval = _tagged_mb([]), 0
+    got = (await c.get("/music/subject", params={"q": "christmas or winter"})).json()
+    assert got["subjects"] == ["christmas", "winter"]
+    assert [a["title"] for a in got["albums"]] == ["Christmas", "Snow"]
+
+
+async def test_a_genre_and_a_subject_both_first(c: httpx.AsyncClient, fakes: Fakes) -> None:
+    """ "romantic chocolate": Romance (a genre) tagged chocolate first (Chocolat), then any
+    chocolate film."""
+    fakes.tmdb.more_genres = [{"id": 10749, "name": "Romance"}, {"id": 18, "name": "Drama"}]
+    fakes.tmdb.keywords = [{"id": 10, "name": "chocolate"}]
+    chocolat = {"id": 392, "title": "Chocolat", "release_date": "2000-12-15",
+                "genre_ids": [18, 10749]}  # fmt: skip
+    wonka = {"id": 787699, "title": "Wonka", "release_date": "2023-12-06", "genre_ids": [35]}
+    fakes.tmdb.tagged = {10: [wonka, chocolat]}
+    got = (await c.get("/discovery/about",
+                       params={"q": "romantic chocolate", "kind": "movie"})).json()  # fmt: skip
+    assert got["subjects"] == ["Romance", "chocolate"]
+    assert [i["name"] for i in got["items"]] == ["Chocolat"]  # (both: only it, in Romance)
+
+
+def test_which_words_are_genres() -> None:
+    from fetchbox.modules.discovery.service import genre_of
+
+    g = {10749: "Romance", 878: "Science Fiction", 27: "Horror", 10752: "War"}
+    assert genre_of("romantic", g) == 10749 and genre_of("science", g) == 878
+    assert genre_of("horror", g) == 27 and genre_of("war", g) == 10752
+    assert genre_of("chocolate", g) is None and genre_of("wars", g) is None

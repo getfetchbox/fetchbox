@@ -100,7 +100,9 @@ def register(mcp: MCPServer, fb: Any) -> None:
         kind: Annotated[str, Field(description="movie, series, music or any")] = "any",
     ) -> dict[str, Any]:
         """Movies, shows or albums about a subject (what they're about, not their names):
-        "food" gives Chef and The Menu, "christmas" Christmas albums. From Fetchbox (TMDB's
+        "food" gives Chef and The Menu, "christmas" Christmas albums. Several words: those
+        matching all of them first ("romantic chocolate": Chocolat; a genre word counts as
+        its genre), then any ("food or cooking"). From Fetchbox (TMDB's
         subjects; MusicBrainz's tags for music), each with its status. Use it for "movies
         about ..." rather than guessing names."""
         out: dict[str, Any] = {}

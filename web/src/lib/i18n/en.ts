@@ -1383,6 +1383,7 @@ export const en = {
 	adding_ellipsis: 'Adding…',
 	add_plain: 'Add',
 	plugins_trust: 'Each plugin runs in a process of its own and gets only what it asks for (shown before it’s turned on). On Linux and in Docker the system holds it to that too; elsewhere a plugin could still reach past it, so only install plugins from people you trust.',
+	plugin_any_host: 'any site',
 	plugin_only_hosts: (hosts: string) => `only ${hosts}`,
 	plugin_kept_apart: 'Runs in its own process, shut in by the system: only what it asked for.',
 	plugin_own_process: 'Runs in its own process; this system can’t shut it in, so Fetchbox checks what it asks for.',

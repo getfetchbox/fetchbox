@@ -59,7 +59,9 @@
 	const uses = (p: P) =>
 		p.permissions.length
 			? p.permissions
-					.map((x) => (x.id === 'network' && p.hosts?.length ? `${srv(x.words)} (${tx.plugin_only_hosts(p.hosts.join(', '))})` : srv(x.words)))
+					.map((x) =>
+						x.id !== 'network' ? srv(x.words) : `${srv(x.words)} (${p.hosts?.length ? tx.plugin_only_hosts(p.hosts.join(', ')) : tx.plugin_any_host})`
+					)
 					.join(' · ')
 			: tx.nothing_beyond_fetchbox;
 

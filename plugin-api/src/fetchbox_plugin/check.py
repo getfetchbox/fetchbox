@@ -1,4 +1,4 @@
-"""``fetchbox plugin check <path>``: a plugin checked against API 2, with how to fix each problem.
+"""``fetchbox plugin check <path>``: a plugin checked against API 1, with how to fix each problem.
 
 It reads the project's pyproject.toml, imports the plugin (declaration mistakes surface
 then, with their own messages), checks the manifest and what it contributes (as Fetchbox
@@ -191,7 +191,7 @@ def _manifest(cls: type, key: str, report: Report) -> None:
         report.error(
             where,
             f"fetchbox_api = {api!r}: this API is {sorted(SUPPORTED_APIS)}",
-            "fetchbox_api = 2",
+            "fetchbox_api = 1",
         )
     perms: set[object] = set(getattr(cls, "permissions", set()) or set())
     bad = [p for p in perms if not isinstance(p, Permission)]
@@ -206,6 +206,13 @@ def _manifest(cls: type, key: str, report: Report) -> None:
             where,
             "contributes nothing",
             "contributes = [YourKind, YourAddon]  (media kinds, add-ons, providers)",
+        )
+    hosts = set(getattr(cls, "hosts", set()) or set())
+    if Permission.NETWORK in perms and not hosts:
+        report.warn(
+            where,
+            "uses the network but lists no hosts: it may reach any site",
+            'hosts = {"api.example.com"}  (each it talks to; then only those are allowed)',
         )
     if report.ok:  # the rest as Fetchbox reads it (hosts, assistant tools' permission)
         from fetchbox_plugin.describe import DescribeError, describe
@@ -320,7 +327,7 @@ def _source(root: Path, module: str, cls: type, report: Report) -> None:
                 if head in PROGRAMS:
                     report.error(
                         f"{rel}:{line}",
-                        f"imports {m}: a plugin can't run programs (API 2 has no such "
+                        f"imports {m}: a plugin can't run programs (the API has no such "
                         "permission; Linux and Docker refuse it)",
                         "do it in Python, or with a service reached through ctx.http",
                     )

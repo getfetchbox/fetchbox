@@ -1,8 +1,9 @@
-"""Plugin API 2: each plugin in its own process. Its permissions are enforced (the network
-only to its declared hosts, redirects too; library files, notifications and library changes
-only when declared); on Linux its process is shut in (no reading Fetchbox's database, no
-internet sockets, no programs); a process that ends, hangs or grows too large is started
-again; and its assistant tools are offered through the API."""
+"""Each plugin in its own process (Fetchbox 0.22.0, API 1.12). Its permissions are enforced
+(the network only to its listed hosts, redirects too, or any with none listed; library
+files, notifications and library changes only when declared); on Linux its process is shut
+in (no reading Fetchbox's database, no internet sockets, no programs); a process that ends,
+hangs or grows too large is started again; and its assistant tools are offered through the
+API."""
 
 from __future__ import annotations
 
@@ -115,10 +116,10 @@ class ProberPlugin(Plugin):
     contributes: ClassVar[list[type[Any]]] = [Prober]
 
 
-class NoHosts(Plugin):
+class NoHosts(Plugin):  # (as plugins before API 1.12: no hosts listed)
     id = "nohosts"
     name = "No hosts"
-    permissions: ClassVar[set[Permission]] = {Permission.NETWORK}
+    permissions: ClassVar[set[Permission]] = {Permission.NETWORK, Permission.ASSISTANT_TOOLS}
     contributes: ClassVar[list[type[Any]]] = [Prober]
 
 
@@ -161,13 +162,23 @@ async def test_what_it_didnt_declare_is_refused(fetchbox_app: Any) -> None:  # n
                           "store": "allowed"}  # fmt: skip
 
 
-async def test_the_network_needs_hosts_and_tools_need_asking(server: Running) -> None:
+async def test_no_hosts_listed_reaches_any(fetchbox_app: Any) -> None:  # noqa: F811
+    """A plugin that lists no hosts (as every plugin before API 1.12) reaches any, as before;
+    its card says so (no hosts)."""
+    app = await fetchbox_app(plugins=[NoHosts])
+    seen = app.fake_http("nohosts", _web)
+    ran = await app.run("nohosts", "web")
+    assert ran.result == {"https://api.example.com/ok": 200, "https://other.example.com/": 200,
+                          "https://api.example.com/redirect": 200}  # fmt: skip
+    assert "evil.example.net" in [r.url.host for r in seen]
+    assert app.host.loaded["nohosts"].bridge.refused_count == 0
+
+
+async def test_tools_need_asking(server: Running) -> None:
     host = server.app.state.plugins.host
-    with pytest.raises(PluginLoadError, match=r"Permission\.NETWORK needs the hosts it talks to"):
-        await host.load(NoHosts)
     with pytest.raises(PluginLoadError, match=r"assistant tools need Permission\.ASSISTANT_TOOLS"):
         await host.load(ToolsUnasked)
-    assert "nohosts" not in host.loaded and "unasked" not in host.loaded
+    assert "unasked" not in host.loaded
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="confinement is Linux's (and Docker's)")

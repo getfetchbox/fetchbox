@@ -675,10 +675,10 @@ async def music_subject(
     tagged with those words on MusicBrainz ("christmas", "sea shanty"), the most tagged
     first. None when nobody did."""
     music = _music(request)
-    found = await music.albums_about(q)
+    subjects, found = await music.albums_about(q)
     have = {t.mbid: t.id for t in await music.artists()}
     albums = [SubjectAlbum(**a, artist_in_library=have.get(a.get("artist_mbid"))) for a in found]
-    return MusicSubjectOut(subjects=[" ".join(q.split())] if albums else [], albums=albums)
+    return MusicSubjectOut(subjects=subjects if albums else [], albums=albums)
 
 
 class PickOut(BaseModel):

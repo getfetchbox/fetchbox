@@ -118,7 +118,7 @@ version = "0.1.0"
 description = "{what}"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["fetchbox-plugin-api>=2,<3"]
+dependencies = ["fetchbox-plugin-api>=1,<2"]
 
 [project.entry-points."fetchbox.plugins"]
 {id} = "{module}:{cls}Plugin"
@@ -169,7 +169,7 @@ class {cls}Plugin(Plugin):
     id = "{id}"
     name = "{title}"
     description = "{what}"
-    fetchbox_api = 2
+    fetchbox_api = 1
     permissions = {{Permission.LIBRARY_FILES}}
     contributes = [{cls}]
 '''
@@ -253,7 +253,7 @@ class {cls}Plugin(Plugin):
     id = "{id}"
     name = "{title}"
     description = "{what}"
-    fetchbox_api = 2
+    fetchbox_api = 1
     permissions = set()
     contributes = [{cls}]
 '''

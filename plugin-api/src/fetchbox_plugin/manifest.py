@@ -5,7 +5,7 @@ so ``fetchbox plugin check`` can read it without running the plugin.
         id = "comics"
         name = "Comics"
         description = "Comic series and issues from ComicVine, filed as CBZ."
-        fetchbox_api = 2
+        fetchbox_api = 1
         permissions = {Permission.NETWORK, Permission.LIBRARY_FILES}
         hosts = {"comicvine.gamespot.com"}
         contributes = [ComicsKind, Komga]
@@ -20,14 +20,14 @@ from typing import Any, ClassVar
 # A plugin id is permanent (its settings, data and URLs hang off it): 2 to 40 lowercase
 # letters, digits, - or _, starting with a letter.
 PLUGIN_ID = re.compile(r"^[a-z][a-z0-9_-]{1,39}$")
-SUPPORTED_APIS = frozenset({2})  # the plugin API versions this package describes
+SUPPORTED_APIS = frozenset({1})  # the plugin API versions this package describes
 
 
 class Permission(StrEnum):
     """What a plugin may do, shown in plain words before it's installed and enforced while it
     runs: each plugin runs in its own process, and Fetchbox checks every ``ctx`` call."""
 
-    NETWORK = "network"  # "Uses the network": only the hosts in ``hosts``
+    NETWORK = "network"  # "Uses the network": the hosts in ``hosts`` (none listed: any)
     LIBRARY_FILES = "library_files"  # "Reads and writes files in your library folders"
     LIBRARY = "library"  # "Changes what's wanted and searches for it"
     NOTIFY = "notify"  # "Sends messages through your notification targets"
@@ -50,13 +50,14 @@ class Plugin:
     id: ClassVar[str]  # permanent: settings, stored data and URLs hang off it
     name: ClassVar[str]
     description: ClassVar[str] = ""
-    fetchbox_api: ClassVar[int] = 2  # the plugin API version it was written for
-    min_fetchbox: ClassVar[str | None] = None  # when it needs an API 2 addition
+    fetchbox_api: ClassVar[int] = 1  # the plugin API version it was written for
+    min_fetchbox: ClassVar[str | None] = None  # when it needs an API 1 addition
     homepage: ClassVar[str | None] = None
     version: ClassVar[str | None] = None  # from the package's metadata when not set
     permissions: ClassVar[frozenset[Permission] | set[Permission]] = frozenset()
-    # With NETWORK: the hosts it talks to ("api.opensubtitles.com"); a request to any other
-    # is refused. Exact names, no wildcards: each one is shown before it's installed.
+    # With NETWORK: the hosts it talks to ("api.opensubtitles.com"); listed, a request to any
+    # other is refused (none listed: any host, as before API 1.12). Exact names, no
+    # wildcards: each one is shown before it's installed. (API 1.12, Fetchbox 0.22.0)
     hosts: ClassVar[frozenset[str] | set[str]] = frozenset()
     contributes: ClassVar[list[type[Any]]] = []  # media kinds, add-ons and providers
     # Its words in other languages, for people who read Fetchbox in one (API 1.4, Fetchbox

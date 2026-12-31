@@ -1,6 +1,6 @@
-"""Plugin API 2's channel: values cross intact (the API's own types by name, nothing else
-imported), and calls go both ways with answers, errors (the API's own errors as themselves),
-cancelling and the end of the channel."""
+"""The channel between Fetchbox and a plugin's own process: values cross intact (the API's own
+types by name, nothing else imported), and calls go both ways with answers, errors (the
+API's own errors as themselves), cancelling and the end of the channel."""
 
 from __future__ import annotations
 

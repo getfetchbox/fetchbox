@@ -1,8 +1,8 @@
-# Plugin API reference (API 2)
+# Plugin API reference (API 1)
 
 Everything a plugin can use, from `fetchbox_plugin`. Generated from the API itself by
 `plugin-api/scripts/reference.py`; for how the pieces fit together, see the guide,
-[Writing Fetchbox plugins](plugins.md). Within API 2 this only grows: nothing is
+[Writing Fetchbox plugins](plugins.md). Within API 1 this only grows: nothing is
 removed, renamed or changes meaning.
 
 ## The plugin
@@ -17,8 +17,8 @@ Subclass once per plugin package and point the ``fetchbox.plugins`` entry point 
 id: ClassVar[str]  # permanent: settings, stored data and URLs hang off it
 name: ClassVar[str]
 description: ClassVar[str] = ""
-fetchbox_api: ClassVar[int] = 2  # the plugin API version it was written for
-min_fetchbox: ClassVar[str | None] = None  # when it needs an API 2 addition
+fetchbox_api: ClassVar[int] = 1  # the plugin API version it was written for
+min_fetchbox: ClassVar[str | None] = None  # when it needs an API 1 addition
 homepage: ClassVar[str | None] = None
 version: ClassVar[str | None] = None  # from the package's metadata when not set
 permissions: ClassVar[frozenset[Permission] | set[Permission]] = frozenset()
@@ -35,7 +35,7 @@ What a plugin may do, shown in plain words before it's installed and enforced wh
 runs: each plugin runs in its own process, and Fetchbox checks every ``ctx`` call.
 
 ```python
-NETWORK = "network"  # "Uses the network": only the hosts in ``hosts``
+NETWORK = "network"  # "Uses the network": the hosts in ``hosts`` (none listed: any)
 LIBRARY_FILES = "library_files"  # "Reads and writes files in your library folders"
 LIBRARY = "library"  # "Changes what's wanted and searches for it"
 NOTIFY = "notify"  # "Sends messages through your notification targets"
@@ -54,7 +54,7 @@ ASSISTANT_TOOLS = "assistant_tools"  # "Offers tools to AI assistants"
 
 ### `API_VERSION`
 
-`API_VERSION = 2`
+`API_VERSION = 1`
 
 ## Add-ons
 
@@ -212,7 +212,8 @@ data: dict[str, Any] = Field(default_factory=dict)
 assistant_tool(name: str, description: str, *, harmless: bool = False) -> Callable[[F], F]
 ```
 
-A tool AI assistants can use (API 2, with ``Permission.ASSISTANT_TOOLS``): ``async
+A tool AI assistants can use (API 1.12, Fetchbox 0.22.0, with
+``Permission.ASSISTANT_TOOLS``): ``async
 def m(self, ctx, **inputs) -> dict``. Its inputs are the method's typed keyword
 arguments (they become the tool's input schema); its answer, plain data. Offered to the
 assistant as ``<plugin id>_<name>``. Unless ``harmless`` (it only looks, or only adds),
@@ -720,6 +721,6 @@ Something a plugin may not do, such as changing another plugin's sidecar.
 
 `class PermissionDenied(Refused)`
 
-A ``ctx`` call outside the plugin's permissions (or a host it didn't declare): API 2
-plugins run in their own process, and Fetchbox checks every call. Shown on the plugin's
-card and in Health.
+A ``ctx`` call outside the plugin's permissions (or a host it didn't list): from
+Fetchbox 0.22.0 plugins run in their own process, and Fetchbox checks every call. Shown
+on the plugin's card and in Health.

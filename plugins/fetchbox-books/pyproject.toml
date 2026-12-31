@@ -1,11 +1,11 @@
 [project]
 name = "fetchbox-books"
-version = "1.0.0"
+version = "0.7.0"
 description = "Books: ebooks found on Open Library, filed as EPUB, AZW3, MOBI or PDF."
 readme = "README.md"
 requires-python = ">=3.12"
 # Only the plugin API: Fetchbox includes it, so installing the wheel adds nothing else
-dependencies = ["fetchbox-plugin-api>=2,<3"]
+dependencies = ["fetchbox-plugin-api>=1,<2"]
 
 # How Fetchbox finds the plugin in an installed wheel: the "fetchbox.plugins" entry point,
 # naming the Plugin class

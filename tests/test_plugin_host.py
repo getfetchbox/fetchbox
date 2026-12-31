@@ -128,7 +128,7 @@ class Hello(Plugin):
 class Future(Plugin):
     id = "future"
     name = "Future"
-    fetchbox_api = 3
+    fetchbox_api = 2
 
 
 class BadId(Plugin):
@@ -292,7 +292,7 @@ async def _title_added(c: httpx.AsyncClient) -> bool:
 
 
 async def test_what_cant_be_loaded(server: Running, settings: Any, host: PluginHost) -> None:
-    with pytest.raises(PluginLoadError, match="plugin API 3; this Fetchbox supports API 2"):
+    with pytest.raises(PluginLoadError, match="plugin API 2; this Fetchbox supports API 1"):
         await host.load(Future)
     with pytest.raises(PluginLoadError, match="plugin id"):
         await host.load(BadId)

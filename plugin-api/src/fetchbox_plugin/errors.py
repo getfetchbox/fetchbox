@@ -12,6 +12,6 @@ class Refused(PermissionError):
 
 
 class PermissionDenied(Refused):
-    """A ``ctx`` call outside the plugin's permissions (or a host it didn't declare): API 2
-    plugins run in their own process, and Fetchbox checks every call. Shown on the plugin's
-    card and in Health."""
+    """A ``ctx`` call outside the plugin's permissions (or a host it didn't list): from
+    Fetchbox 0.22.0 plugins run in their own process, and Fetchbox checks every call. Shown
+    on the plugin's card and in Health."""

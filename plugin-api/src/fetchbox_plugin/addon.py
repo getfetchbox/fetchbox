@@ -106,7 +106,8 @@ TOOL_NAME = re.compile(r"^[a-z][a-z0-9_]{1,39}$")
 
 
 def assistant_tool(name: str, description: str, *, harmless: bool = False) -> Callable[[F], F]:
-    """A tool AI assistants can use (API 2, with ``Permission.ASSISTANT_TOOLS``): ``async
+    """A tool AI assistants can use (API 1.12, Fetchbox 0.22.0, with
+    ``Permission.ASSISTANT_TOOLS``): ``async
     def m(self, ctx, **inputs) -> dict``. Its inputs are the method's typed keyword
     arguments (they become the tool's input schema); its answer, plain data. Offered to the
     assistant as ``<plugin id>_<name>``. Unless ``harmless`` (it only looks, or only adds),
