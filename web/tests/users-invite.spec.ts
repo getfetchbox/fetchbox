@@ -176,3 +176,33 @@ test('with email set up, the invite can take an email to send the link to', asyn
 	expect(posted).toMatchObject([{ name: 'Bro', email: 'bro@example.com', can_save: true }]);
 	await expect(page.getByRole('button', { name: 'Send by email' })).toBeVisible();
 });
+
+test('sign out everywhere: on your own name too, asked first, then the sign-in page; someone else at once', async ({ page }) => {
+	const me = { ...USER, id: 'u1', name: 'admin', username: 'admin', role: 'admin' };
+	const other = { ...USER, id: 'u2', name: 'Sam', username: 'sam' };
+	await users(page, {}, [me, other]);
+	const out: string[] = [];
+	await page.route('**/api/v1/users/*/sign-out', (r) => {
+		out.push(new URL(r.request().url()).pathname.split('/')[4]);
+		return r.fulfill({ status: 204, body: '' });
+	});
+	// someone else: straight away, no question, still here
+	await page.getByRole('button', { name: /Sam/ }).click();
+	await page.getByRole('button', { name: 'Sign out everywhere' }).click();
+	await expect.poll(() => out).toEqual(['u2']);
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(page).toHaveURL(/\/settings\/users$/);
+	// yourself: the button is there; asked first (No: nothing), then signed out and to sign-in
+	await page.getByRole('button', { name: /admin/ }).first().click();
+	const mine = page.getByRole('button', { name: 'Sign out everywhere' });
+	await expect(mine).toHaveCount(1);
+	await mine.click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog).toContainText('this one too');
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	expect(out).toEqual(['u2']);
+	await mine.click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Sign out everywhere' }).click();
+	await expect.poll(() => out).toEqual(['u2', 'u1']);
+	await expect(page).toHaveURL(/\/login/);
+});

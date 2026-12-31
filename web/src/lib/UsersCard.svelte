@@ -7,6 +7,7 @@
 	import { ago, ApiError, del, get, patch, post, type S } from './api.ts';
 	import { ask as confirm, askText } from './dialogs.svelte.ts';
 	import { session } from './session.svelte.ts';
+	import { goto } from '$app/navigation';
 
 	type U = S['UserOut'];
 	type M = S['MediaUser'];
@@ -179,6 +180,23 @@
 		const got = await post<S['InviteOut']>(`/users/${u.id}/invite`, {});
 		openInvite(u, got.invite, got.invite_url);
 	}
+	// Someone else: their sessions end. You: every one of yours, this one too (asked first),
+	// then the sign-in page.
+	async function signOutEverywhere(u: U) {
+		const self = u.id === me;
+		if (self && !(await confirm(tx.sign_out_everywhere_confirm, tx.sign_out_everywhere, true))) return;
+		try {
+			await post(`/users/${u.id}/sign-out`, {});
+		} catch (err) {
+			error = err instanceof ApiError ? err.message : String(err);
+			return;
+		}
+		if (self) {
+			session.me = null;
+			await goto('/login');
+		}
+	}
+
 	async function remove(u: U) {
 		const msg = tx.delete_user_confirm(u.name);
 		if (!(await confirm(msg, tx.delete, true))) return;
@@ -639,8 +657,8 @@
 								</p>
 								<div class="actions">
 									<button class="small" onclick={() => newLink(u)}>{u.invite_pending ? tx.send_new_invite : tx.send_new_password_link}</button>
+									<button class="small" onclick={() => signOutEverywhere(u)}>{tx.sign_out_everywhere}</button>
 									{#if u.id !== me}
-										<button class="small" onclick={() => post(`/users/${u.id}/sign-out`, {})}>{tx.sign_out_everywhere}</button>
 										<button class="small" onclick={() => change(u, { role: u.role === 'admin' ? 'requester' : 'admin' })}>{u.role === 'admin' ? tx.make_requester : tx.make_admin}</button>
 										<button class="small danger" onclick={() => remove(u)}>{tx.delete}</button>
 									{/if}

@@ -266,6 +266,22 @@ async def test_login_logout(server: Running) -> None:
         assert (await c.get("/auth/me")).status_code == 401
 
 
+async def test_signing_yourself_out_everywhere(server: Running) -> None:
+    """An admin signed in on two computers signs themselves out everywhere from one: both
+    sessions end, this one too."""
+    await _setup_only(server)
+    async with server.client("") as one, server.client("") as two:
+        r = await one.post("/auth/login", json={"username": "admin", "password": "correct-horse"})
+        csrf = r.json()["csrf_token"]
+        await two.post("/auth/login", json={"username": "admin", "password": "correct-horse"})
+        me = (await one.get("/auth/me")).json()["id"]
+        assert (await two.get("/auth/me")).status_code == 200
+        r = await one.post(f"/users/{me}/sign-out", headers={"X-CSRF-Token": csrf})
+        assert r.status_code == 204, r.text
+        assert (await one.get("/auth/me")).status_code == 401
+        assert (await two.get("/auth/me")).status_code == 401
+
+
 async def test_login_rate_limited(server: Running) -> None:
     await _setup_only(server)
     async with server.client("") as c:
