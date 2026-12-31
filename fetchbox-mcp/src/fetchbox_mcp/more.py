@@ -302,6 +302,127 @@ def register(mcp: MCPServer, fb: Api) -> None:
         return clean({"episode": f"S{season}E{episode}", "name": e.get("name"),
                       "getting_it": get, "searching": searching or None})  # fmt: skip
 
+    # ---- an artist's albums -----------------------------------------------------------
+
+    def album_row(a: dict[str, Any], *, songs: bool = False) -> dict[str, Any]:
+        tracks = a.get("tracks") or []
+        here = sum(1 for t in tracks if t.get("here"))
+        chosen = a.get("songs")  # (only some of its songs wanted: their names)
+        words: list[str] = []
+        for w in [str(a.get("kind") or ""), *(a.get("secondary_types") or [])]:
+            if w and w.casefold() not in (x.casefold() for x in words):
+                words.append(w.casefold())
+        kind = " ".join(words)
+        row = clean(
+            {
+                "album_id": a.get("id"),
+                "name": a.get("name"),
+                "type": kind or None,
+                "year": int(a["release_date"][:4]) if a.get("release_date") else None,
+                "status": item_words(a.get("wanted"), a.get("release_date")),
+                "songs_here": f"{here} of {len(tracks)}" if tracks else None,
+                "only_these_songs": chosen,
+            }
+        )
+        if songs and not tracks:
+            row["songs"] = "not known yet (Fetchbox reads them from MusicBrainz in a while)"
+        elif songs:
+            row["songs"] = [
+                clean({"number": t.get("number"),
+                       "disc": t.get("disc") if t.get("disc", 1) > 1 else None,
+                       "name": t.get("name"), "here": t.get("here")})
+                for t in tracks
+            ]  # fmt: skip
+        return row
+
+    def shelved(albums: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """As the artist's page has them: albums, EPs, singles, then live, compilations and
+        the rest; newest first in each, undated last."""
+        order = {"album": 0, "ep": 1, "single": 2}
+
+        def group(a: dict[str, Any]) -> tuple[int, bool]:
+            kind = str(a.get("kind") or "")
+            extra = bool(a.get("secondary_types")) or kind not in order
+            return (3 if extra else order[kind], not a.get("release_date"))
+
+        newest = sorted(albums, key=lambda a: str(a.get("release_date") or ""), reverse=True)
+        return sorted(newest, key=group)  # (stable: newest first within each)
+
+    async def find_album(title_id: str, album: str) -> dict[str, Any]:
+        albums = await fb.get(f"/titles/{title_id}/albums")
+        want = album.casefold().strip()
+        hit = next((a for a in albums if a.get("id") == album), None) or next(
+            (a for a in albums if str(a.get("name", "")).casefold() == want), None
+        )
+        if hit is None:
+            close = [a for a in albums if want in str(a.get("name", "")).casefold()]
+            if len(close) == 1:
+                hit = close[0]
+            else:
+                pool = close or albums
+                studio = [
+                    a for a in pool if a.get("kind") == "album" and not a.get("secondary_types")
+                ]
+                rest = [a for a in pool if a not in studio]
+                names = ", ".join(a["name"] for a in (studio + rest)[:20])  # (studio albums first)
+                raise ToolError(f"No album {album!r} by this artist. Theirs: {names}")
+        return dict(hit)
+
+    @mcp.tool(annotations=READ)
+    async def albums(
+        title_id: Annotated[str, Field(description="An artist's library id")],
+        album: Annotated[
+            str | None,
+            Field(description="One album's name (or album_id): its songs, each here or not"),
+        ] = None,
+        only: Annotated[
+            Literal["all", "here", "missing", "wanted"],
+            Field(
+                description="here: those with files; missing: looked for, not here yet; "
+                "wanted: here or looked for"
+            ),
+        ] = "all",
+    ) -> dict[str, Any]:
+        """An artist's albums (newest first): each one's type, year and status in Fetchbox's
+        words (Have it, Looking for it, Not out yet, Not monitored), how many of its songs
+        are here, and which songs when only some are wanted. With an album: its songs."""
+        if album:
+            return album_row(await find_album(title_id, album), songs=True)
+        rows = [album_row(a) for a in shelved(await fb.get(f"/titles/{title_id}/albums"))]
+
+        def kept(r: dict[str, Any]) -> bool:
+            status = str(r["status"])
+            if only == "here":
+                return status == "Have it" or not str(r.get("songs_here", "0")).startswith("0 ")
+            if only == "missing":
+                return status == "Looking for it"
+            if only == "wanted":
+                return status in ("Have it", "Looking for it", "Not out yet")
+            return True
+
+        rows = [r for r in rows if kept(r)]
+        return {"albums": rows[:200] or "none", "count": len(rows)}
+
+    @mcp.tool(annotations=WRITE)
+    async def get_album(
+        title_id: Annotated[str, Field(description="An artist's library id")],
+        album: Annotated[str, Field(description="The album's name (or album_id), from `albums`")],
+        get: Annotated[bool, Field(description="true: get it; false: stop looking for it")] = True,
+        search_now: Annotated[bool, Field(description="Look for it straight away")] = True,
+    ) -> dict[str, Any]:
+        """Get one of an artist's albums (all of it), or stop looking for it. Files already
+        here stay."""
+        a = await find_album(title_id, album)
+        w = a.get("wanted") or {}
+        if not w.get("id"):
+            raise ToolError("This album can't be chosen")
+        await fb.call("PATCH", f"/wanted/{w['id']}", body={"monitored": get})
+        searching = False
+        if get and search_now and w.get("state") != "acquired":
+            await fb.post(f"/wanted/{w['id']}/search")
+            searching = True
+        return clean({"album": a.get("name"), "getting_it": get, "searching": searching or None})
+
     # ---- what's new -------------------------------------------------------------------
 
     @mcp.tool(annotations=READ)

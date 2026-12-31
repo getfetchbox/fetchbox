@@ -13,6 +13,7 @@ allows, browsing and their own requests. Nothing removes or deletes.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import datetime as dt
 import logging
 import os
@@ -56,6 +57,8 @@ TV shows and music into their library (watched in Plex, Jellyfin or Emby).
 - "What's it about? Who's in it?": `details` (any movie or show), `person` for someone's
   work. A show's seasons and episodes: `episodes`; `get_season` / `get_episode` to get or
   stop getting them (`add_movie_or_show` with `only_season` adds just one season).
+- An artist's albums, which are here and which songs: `albums`; `get_album` to get or
+  stop getting one. Older happenings: `activity` with `days` (it pages back that far).
 - "What's new?": `whats_new`. "Haven't I seen this?": `watched`; before suggesting, a look
   at `recently_watched` keeps you from offering what was just seen.
 - "Found but not taken" because the files were too big: `allow_bigger_files`. Another
@@ -234,6 +237,37 @@ def size_words(n: int | None) -> str | None:
         if n < 1024 or unit == "TB":
             return f"{n:.0f} {unit}" if unit in ("B", "KB") else f"{n:.1f} {unit}"
         n /= 1024  # type: ignore[assignment]
+    return None
+
+
+ADD_WAIT = 25.0  # seconds an add is waited for before it's said to be under way
+
+
+async def add_in_background(
+    fb: Api, path: str, body: dict[str, Any], name: str
+) -> dict[str, Any] | None:
+    """Add as Fetchbox's own Add dialog does: in the background, so a busy source (TMDB,
+    MusicBrainz) is asked again later rather than failing. Waits a little for it: the
+    title once added, None while it's still going (it appears in the library shortly);
+    what its source said when it couldn't be added."""
+    r = await fb.post(path, body, background=True, name=name)
+    if r and r.get("id"):
+        return dict(r)  # (added at once)
+    job_id = (r or {}).get("job_id")
+    if not job_id:
+        return None
+    deadline = asyncio.get_running_loop().time() + ADD_WAIT
+    while asyncio.get_running_loop().time() < deadline:
+        try:
+            job = await fb.get(f"/jobs/{job_id}")
+        except ToolError:
+            return None  # (a key that can't see jobs: under way, as far as it knows)
+        result = job.get("result") or {}
+        if job.get("status") == "succeeded":
+            if result.get("title_id"):
+                return dict(await fb.get(f"/titles/{result['title_id']}"))
+            raise ToolError(f"Couldn't add {name}: {result.get('why') or 'its source said no'}")
+        await asyncio.sleep(1.0)
     return None
 
 
@@ -469,22 +503,36 @@ def build(fb: Api, **server: Any) -> MCPServer:
         }
 
     @mcp.tool(annotations=READ)
-    async def activity(limit: Annotated[int, Field(ge=1, le=100)] = 20) -> dict[str, Any]:
-        """What Fetchbox did lately, newest first: grabbed, downloaded, imported, failed, added."""
-        page = await fb.get("/activity", limit=limit)
-        return {
-            "activity": [
-                clean(
-                    {
-                        "when": a.get("created_at"),
-                        "what": a.get("message"),
-                        "outcome": a.get("outcome"),
-                        "by": a.get("actor"),
-                    }
-                )
-                for a in page.get("items", [])
-            ]
-        }
+    async def activity(
+        limit: Annotated[int, Field(ge=1, le=500, description="At most this many")] = 30,
+        days: Annotated[
+            int | None, Field(ge=1, le=365, description="Only the last this many days")
+        ] = None,
+        title_id: Annotated[str | None, Field(description="Only about this title")] = None,
+    ) -> dict[str, Any]:
+        """What Fetchbox did, newest first: grabbed, downloaded, imported, failed, added. Goes
+        back as far as asked (days), a page at a time."""
+        since = (dt.datetime.now(dt.UTC) - dt.timedelta(days=days)).isoformat() if days else None
+        out: list[dict[str, Any]] = []
+        cursor, more = None, False
+        while len(out) < limit:
+            page = await fb.get("/activity", limit=min(500, limit - len(out)),
+                                cursor=cursor, **{"filter[subject_id]": title_id})  # fmt: skip
+            items = page.get("items", [])
+            for a in items:
+                if since and a.get("created_at", "") < since:
+                    cursor = None
+                    break
+                out.append(
+                    clean({"when": a.get("created_at"), "what": a.get("message"),
+                           "outcome": a.get("outcome"), "by": a.get("actor")})
+                )  # fmt: skip
+            else:
+                cursor = page.get("next_cursor")
+            if not cursor:
+                break
+            more = True
+        return {"activity": out[:limit], "more": bool(cursor) and (more or len(out) >= limit)}
 
     @mcp.tool(annotations=READ)
     async def requests(
@@ -802,6 +850,7 @@ def build(fb: Api, **server: Any) -> MCPServer:
     async def add_movie_or_show(
         kind: Annotated[Literal["movie", "series"], Field(description="movie or series (a show)")],
         tmdb_id: Annotated[int, Field(description="Its tmdb_id, from `search`")],
+        name: Annotated[str | None, Field(description="Its name, for Fetchbox's messages")] = None,
         quality_profile_id: Annotated[
             str | None, Field(description="From `quality_profiles`; empty: the default")
         ] = None,
@@ -826,7 +875,14 @@ def build(fb: Api, **server: Any) -> MCPServer:
                 "monitor_mode": "none" if one else episodes if kind == "series" else None,
             }
         )
-        t = await fb.post("/titles", body)
+        t = await add_in_background(fb, "/titles", body, name or f"{kind} {tmdb_id}")
+        if t is None:
+            return {
+                "adding": True,
+                "note": "Fetchbox is adding it in the background (its source is busy): it "
+                "shows in the library in a minute or so"
+                + (f"; then set season {only_season} with `get_season`" if one else ""),
+            }
         if one:
             t = await fb.call(
                 "PATCH", f"/titles/{t['id']}/seasons/{only_season}", body={"monitored": True}
@@ -839,6 +895,9 @@ def build(fb: Api, **server: Any) -> MCPServer:
     @mcp.tool(annotations=WRITE)
     async def add_artist(
         mbid: Annotated[str, Field(description="The artist's mbid, from `search`")],
+        name: Annotated[
+            str | None, Field(description="Their name, for Fetchbox's messages")
+        ] = None,
         albums: Annotated[
             Literal["all", "future", "latest", "none"],
             Field(description="all; future: from now on; latest: the newest and future ones; none"),
@@ -857,7 +916,13 @@ def build(fb: Api, **server: Any) -> MCPServer:
                 "search": search_now,
             }
         )
-        t = await fb.post("/music/artists", body)
+        t = await add_in_background(fb, "/music/artists", body, name or f"artist {mbid}")
+        if t is None:
+            return {
+                "adding": True,
+                "note": "Fetchbox is adding the artist in the background (MusicBrainz is "
+                "busy): they show in the library in a minute or so",
+            }
         return {"added": title_line(t)}
 
     @mcp.tool(annotations=WRITE)

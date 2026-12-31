@@ -264,3 +264,74 @@ async def test_watching_and_plugin_kinds_in_words() -> None:
     s = await _ask(fb, "search_other", kind_id="comics", query="saga")
     assert s["found"][0] == {"ref": "cv:1", "name": "Saga", "year": 2012,
                              "by": "Brian K. Vaughan", "overview": "Space opera."}  # fmt: skip
+
+
+async def test_an_artists_albums(server: Running, c: httpx.AsyncClient) -> None:
+    from tests.test_musicbrainz import ARTIST, fake_mb
+    from tests.torrents import until
+
+    music = server.app.state.music
+    music.transport, music.interval = fake_mb(), 0
+    async with _assistant(server, await _key(c, ["*"])) as a:
+        _, added = await _call(a, "add_artist", mbid=ARTIST, albums="none", search_now=False)
+        tid = added["added"]["id"]
+
+        async def catalogue() -> bool:
+            return len((await c.get(f"/titles/{tid}/albums")).json()) == 91
+
+        await until(catalogue)
+        err, out = await _call(a, "albums", title_id=tid)
+        assert not err and out["count"] == 91, out
+        dummy = next(x for x in out["albums"] if x["name"] == "Dummy")
+        assert dummy["status"] == "Not monitored" and dummy["year"] == 1994
+        err, out = await _call(a, "albums", title_id=tid, only="wanted")
+        assert out == {"albums": "none", "count": 0}
+        # get one: by its name, any case
+        err, got = await _call(a, "get_album", title_id=tid, album="dummy", search_now=False)
+        assert not err and got == {"album": "Dummy", "getting_it": True}
+        err, out = await _call(a, "albums", title_id=tid, only="missing")
+        assert [x["name"] for x in out["albums"]] == ["Dummy"]
+        err, one = await _call(a, "albums", title_id=tid, album="Dummy")
+        assert not err and one["name"] == "Dummy" and one["status"] == "Looking for it"
+        err, said = await _call(a, "get_album", title_id=tid, album="Nothing Like It")
+        assert err and "No album 'Nothing Like It'" in said and "Dummy" in said
+        err, got = await _call(a, "get_album", title_id=tid, album="Dummy", get=False)
+        assert not err and got["getting_it"] is False
+        # Activity: the artist's add among it, by title and by days
+        err, act = await _call(a, "activity", days=1, title_id=tid)
+        assert not err and act["activity"], act
+        err, act = await _call(a, "activity", limit=2)
+        assert not err and len(act["activity"]) == 2
+
+
+async def test_an_albums_songs_in_words() -> None:
+    fb = _fake({
+        "/titles/t1/albums": lambda r: [
+            {"id": "a1", "name": "OK Computer", "kind": "album", "secondary_types": [],
+             "release_date": "1997-05-21", "songs": ["Airbag", "Paranoid Android"],
+             "wanted": {"id": "w1", "state": "missing", "monitored": True},
+             "tracks": [{"number": 1, "disc": 1, "name": "Airbag", "here": True},
+                        {"number": 2, "disc": 1, "name": "Paranoid Android", "here": False},
+                        {"number": 3, "disc": 1, "name": "Subterranean Homesick Alien",
+                         "here": False}]},
+            {"id": "a2", "name": "Live at the Astoria", "kind": "album",
+             "secondary_types": ["live"], "release_date": "1995-05-27",
+             "wanted": {"id": "w2", "state": "acquired", "monitored": True}, "tracks": []},
+        ],
+    })  # fmt: skip
+    out = await _ask(fb, "albums", title_id="t1")
+    assert out["albums"] == [
+        {"album_id": "a1", "name": "OK Computer", "type": "album", "year": 1997,
+         "status": "Looking for it", "songs_here": "1 of 3",
+         "only_these_songs": ["Airbag", "Paranoid Android"]},
+        {"album_id": "a2", "name": "Live at the Astoria", "type": "album live", "year": 1995,
+         "status": "Have it"},
+    ]  # fmt: skip
+    here = await _ask(fb, "albums", title_id="t1", only="here")
+    assert [x["name"] for x in here["albums"]] == ["OK Computer", "Live at the Astoria"]
+    one = await _ask(fb, "albums", title_id="t1", album="ok comp")
+    assert one["songs"] == [
+        {"number": 1, "name": "Airbag", "here": True},
+        {"number": 2, "name": "Paranoid Android", "here": False},
+        {"number": 3, "name": "Subterranean Homesick Alien", "here": False},
+    ]

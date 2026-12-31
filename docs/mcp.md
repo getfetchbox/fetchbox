@@ -10,6 +10,7 @@ Ask your AI assistant about your library and have it get things for you, in plai
 - "More like Dune." "What's left in the Mission: Impossible films?"
 - "Who's in Arrival, and what's it about?" "What else did Denis Villeneuve direct?"
 - "Which episodes of The Bear am I missing? Just get season 2."
+- "Which Radiohead albums do I have? Get OK Computer."
 - "Haven't I seen Heat already?"
 - "What's downloading, and how long until it's done?" "Pause it."
 - "Why didn't Oppenheimer download?" "Allow bigger files for it."
@@ -95,8 +96,10 @@ already there), save, and quit and reopen Claude Desktop:
     "fetchbox": {
       "command": "uvx",
       "args": [
+        "--refresh-package",
+        "fetchbox-mcp",
         "--from",
-        "https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_mcp-0.2.0-py3-none-any.whl",
+        "https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox-mcp.tar.gz",
         "fetchbox-mcp"
       ],
       "env": {
@@ -113,7 +116,7 @@ already there), save, and quit and reopen Claude Desktop:
 ```sh
 claude mcp add fetchbox \
   -e FETCHBOX_URL=http://192.168.1.10:8787 -e FETCHBOX_API_KEY=fb_… \
-  -- uvx --from https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_mcp-0.2.0-py3-none-any.whl fetchbox-mcp
+  -- uvx --refresh-package fetchbox-mcp --from https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox-mcp.tar.gz fetchbox-mcp
 ```
 
 **Other assistants:** add a **stdio** (local command) MCP server with:
@@ -121,7 +124,7 @@ claude mcp add fetchbox \
 | | |
 |---|---|
 | Command | `uvx` |
-| Arguments | `--from` `https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_mcp-0.2.0-py3-none-any.whl` `fetchbox-mcp` |
+| Arguments | `--refresh-package` `fetchbox-mcp` `--from` `https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox-mcp.tar.gz` `fetchbox-mcp` |
 | Environment | `FETCHBOX_URL` = Fetchbox's address, `FETCHBOX_API_KEY` = the key |
 
 An assistant that only connects to an address (**Streamable HTTP**) can use one
@@ -129,7 +132,7 @@ fetchbox-mcp left running, then `http://127.0.0.1:8790/mcp`:
 
 ```sh
 FETCHBOX_URL=http://192.168.1.10:8787 FETCHBOX_API_KEY=fb_… \
-  uvx --from https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_mcp-0.2.0-py3-none-any.whl \
+  uvx --refresh-package fetchbox-mcp --from https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox-mcp.tar.gz \
   fetchbox-mcp --http --port 8790
 ```
 
@@ -187,7 +190,7 @@ that server.
 
    ```sh
    FETCHBOX_URL=http://127.0.0.1:8787 \
-     uvx --from https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_mcp-0.2.0-py3-none-any.whl \
+     uvx --refresh-package fetchbox-mcp --from https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox-mcp.tar.gz \
      fetchbox-mcp --public-url https://mcp.example.com --port 8790
    ```
 
@@ -227,16 +230,17 @@ Good to know:
 | `details` | Everything about any movie or show: the full description, tagline, cast and who they play, director and writers, runtime, rating, seasons, dates, trailer | Read |
 | `person` | Someone's biography and work (acted in, directed, wrote, created), what of it you have first. Needs Fetchbox's TMDB key | Read |
 | `episodes` | A show's seasons and episodes: here, being looked for, not out yet, or not wanted | Read |
+| `albums` | An artist's albums: each one's type, year and status, how many of its songs are here, and its songs one by one | Read |
 | `whats_new` | What arrived, was upgraded or failed lately, and your unread notifications | Read |
 | `leaving_soon` | What's on its way to being deleted (kept until watched, or for some days), and when | Read |
 | `fetchbox_status` | Version and anything that needs attention | Full |
-| `activity` | What happened lately | Full |
+| `activity` | What happened, as far back as asked ("in December"), for everything or one title | Full |
 | `requests` | Requests from friends and family | Full |
 | `add_movie_or_show`, `add_artist`, `add_album_or_song` | Add to the library, in a quality you choose | Full |
 | `search_for_title` | Search again for what a title is missing | Full |
 | `pause_download`, `resume_download` | Pause or resume a download | Full |
 | `approve_request`, `decline_request` | Answer a request, with a reason if you like | Full |
-| `get_season`, `get_episode` | Get a season or one episode, or stop looking for it (`add_movie_or_show` can add just one season) | Full |
+| `get_season`, `get_episode`, `get_album` | Get a season, an episode or an artist's album, or stop looking for it (`add_movie_or_show` can add just one season) | Full |
 | `allow_bigger_files` | Let a title take bigger files (just big enough for what was found, any size, or back to the usual): the fix for "found but not taken" | Full |
 | `set_quality`, `add_version` | Change a title's quality, or keep a second copy in another (a 2160p beside the 1080p) | Full |
 | `keep_forever` | Keep a title for good, so it stops leaving. Setting one to leave is done in Fetchbox | Full |
@@ -270,11 +274,10 @@ Everything it does shows in Fetchbox's **Activity**, under the key's name (or th
   anything you write in it does.
 - **Taking access back:** **Revoke** the key in Settings > Apps & API keys, and the
   assistant can't reach Fetchbox any more.
-- **Updating:** the address above is Fetchbox's latest release, and its file name carries
-  fetchbox-mcp's own version (`0.2.0`): when a release brings a new one, this page shows
-  the new address, and the old one stops working, so copy the new one into your
-  assistant's settings. uv keeps the copy it fetched first; `"--refresh",` before
-  `"--from"` (once, then taken out again) fetches it anew.
+- **Updating:** nothing to do. The address above is always Fetchbox's latest release, and
+  `--refresh-package fetchbox-mcp` has uv check it each time the assistant starts (about
+  a second), so a new fetchbox-mcp arrives with a new Fetchbox. (Set up before 0.21.103,
+  with an address ending in `…-py3-none-any.whl`? Change it to this one, once.)
 - **Away from home:** the assistant must be able to reach Fetchbox's address. Outside your
   network that means the same as for the web page: a VPN to home, or Fetchbox behind a
   reverse proxy with HTTPS (see the main README).
