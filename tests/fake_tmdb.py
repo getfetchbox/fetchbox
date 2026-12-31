@@ -107,6 +107,9 @@ class FakeTmdb:
         self.keywords: list[dict[str, Any]] = []
         self.tagged: dict[int, list[dict[str, Any]]] = {}
         self.more_genres: list[dict[str, Any]] = []  # beside Science Fiction
+        self.collections: dict[int, dict[str, Any]] = {}  # /collection/{id}: name, parts
+        # people: /person/{id} and its /combined_credits (cast, crew)
+        self.credits: dict[int, dict[str, Any]] = {}
         self.season_videos: dict[tuple[int, int], list[dict[str, Any]]] = {}
 
     @property
@@ -148,6 +151,12 @@ class FakeTmdb:
             if "year" in q:
                 hits = [m for m in hits if m["release_date"].startswith(q["year"])]
             return httpx.Response(200, json={"results": hits, "total_pages": 1})
+        if path.startswith("/collection/"):
+            c = self.collections.get(int(path.split("/")[2]))
+            return httpx.Response(200, json=c) if c else httpx.Response(404, json={})
+        if path.startswith("/person/") and path.endswith("/combined_credits"):
+            cr = self.credits.get(int(path.split("/")[2]))
+            return httpx.Response(200, json=cr) if cr else httpx.Response(404, json={})
         if path == "/search/keyword":
             term = q["query"].lower()
             hits = [k for k in self.keywords if term in k["name"].lower()]

@@ -706,6 +706,18 @@
       ],
       "title": "Last Used At"
      },
+     "last_used_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The program that last used it (its User-Agent: fetchbox-mcp/0.5.0)",
+      "title": "Last Used By"
+     },
      "last_used_ip": {
       "anyOf": [
        {
@@ -806,6 +818,18 @@
        }
       ],
       "title": "Last Used At"
+     },
+     "last_used_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The program that last used it (its User-Agent: fetchbox-mcp/0.5.0)",
+      "title": "Last Used By"
      },
      "last_used_ip": {
       "anyOf": [
@@ -2695,6 +2719,128 @@
     "title": "ClientPatch",
     "type": "object"
    },
+   "CollectionOut": {
+    "properties": {
+     "collection_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Movies: its TMDB collection",
+      "title": "Collection Id"
+     },
+     "have": {
+      "description": "How many of it are here (or wanted)",
+      "title": "Have",
+      "type": "integer"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "movie",
+       "series",
+       "music"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "missing": {
+      "items": {
+       "$ref": "#/components/schemas/MissingOut"
+      },
+      "title": "Missing",
+      "type": "array"
+     },
+     "name": {
+      "description": "\"Harry Potter Collection\", a show's or an artist's name",
+      "title": "Name",
+      "type": "string"
+     },
+     "poster_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Poster Url"
+     },
+     "title_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Shows and music: its library id",
+      "title": "Title Id"
+     },
+     "total": {
+      "description": "How many are out",
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "key",
+     "kind",
+     "name",
+     "have",
+     "total",
+     "missing"
+    ],
+    "title": "CollectionOut",
+    "type": "object"
+   },
+   "CollectionsOut": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/CollectionOut"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "kind": {
+      "enum": [
+       "movie",
+       "series",
+       "music"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "needs_key": {
+      "default": false,
+      "description": "Movies need a TMDB key",
+      "title": "Needs Key",
+      "type": "boolean"
+     },
+     "reading": {
+      "description": "Still finding which collections your films are in",
+      "title": "Reading",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "kind",
+     "reading",
+     "items"
+    ],
+    "title": "CollectionsOut",
+    "type": "object"
+   },
    "ConfigImportOut": {
     "properties": {
      "applied": {
@@ -3378,6 +3524,110 @@
      }
     },
     "title": "DestinationPatch",
+    "type": "object"
+   },
+   "DirectoryPluginOut": {
+    "properties": {
+     "applies_to": {
+      "description": "What it works on (movie, series), if it says",
+      "items": {
+       "type": "string"
+      },
+      "title": "Applies To",
+      "type": "array"
+     },
+     "description": {
+      "title": "Description",
+      "type": "string"
+     },
+     "homepage": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Homepage"
+     },
+     "hosts": {
+      "description": "The sites it reaches",
+      "items": {
+       "type": "string"
+      },
+      "title": "Hosts",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "installed": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The version installed here, if it is",
+      "title": "Installed"
+     },
+     "kinds": {
+      "description": "What it adds to collect (Comics, Books)",
+      "items": {
+       "type": "string"
+      },
+      "title": "Kinds",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "needs": {
+      "description": "What its settings ask for (an API key)",
+      "items": {
+       "type": "string"
+      },
+      "title": "Needs",
+      "type": "array"
+     },
+     "permissions": {
+      "items": {
+       "$ref": "#/components/schemas/PermissionOut"
+      },
+      "title": "Permissions",
+      "type": "array"
+     },
+     "url": {
+      "description": "Its wheel: POST /plugins/install-url with it installs it",
+      "title": "Url",
+      "type": "string"
+     },
+     "version": {
+      "description": "The version this Fetchbox lists",
+      "title": "Version",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "description",
+     "version",
+     "homepage",
+     "permissions",
+     "hosts",
+     "kinds",
+     "applies_to",
+     "needs",
+     "url",
+     "installed"
+    ],
+    "title": "DirectoryPluginOut",
     "type": "object"
    },
    "DiscoverOptions": {
@@ -8351,7 +8601,7 @@
       "type": "string"
      },
      "kind": {
-      "description": "imdb, letterboxd, tmdb_list, tmdb_collection",
+      "description": "imdb, letterboxd, tmdb_list, tmdb_collection, tmdb_person",
       "title": "Kind",
       "type": "string"
      },
@@ -8391,6 +8641,12 @@
      },
      "name": {
       "title": "Name",
+      "type": "string"
+     },
+     "ref": {
+      "default": "",
+      "description": "Its id there (a person: \"<TMDB id>:<role>\")",
+      "title": "Ref",
       "type": "string"
      },
      "url": {
@@ -9397,6 +9653,77 @@
      "here"
     ],
     "title": "MineOut",
+    "type": "object"
+   },
+   "MissingOut": {
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "poster_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Poster Url"
+     },
+     "season": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Shows: the season (PATCH its season)",
+      "title": "Season"
+     },
+     "tmdb_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Movies: to add it",
+      "title": "Tmdb Id"
+     },
+     "wanted_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Music: the album's (PATCH /wanted/<id>)",
+      "title": "Wanted Id"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "MissingOut",
     "type": "object"
    },
    "MonitoredIn": {
@@ -13910,6 +14237,18 @@
    },
    "RelatedOut": {
     "properties": {
+     "collection_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A movie series' TMDB collection (follow: themoviedb.org/collection/<id>)",
+      "title": "Collection Id"
+     },
      "items": {
       "default": [],
       "items": {
@@ -26044,6 +26383,66 @@
     ]
    }
   },
+  "/api/v1/discovery/collections": {
+   "get": {
+    "description": "Complete your collections: film series you have some of (TMDB collections, needs a\nkey), shows with seasons out you don't have, artists with studio albums you don't have;\neach with what's missing, nearest to complete first. Which collections your films are\nin is found in the background: ``reading`` says it's still at it (ask again).",
+    "operationId": "collections_api_v1_discovery_collections_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "default": "movie",
+       "enum": [
+        "movie",
+        "series",
+        "music"
+       ],
+       "title": "Kind",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CollectionsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Collections",
+    "tags": [
+     "discovery"
+    ]
+   }
+  },
   "/api/v1/discovery/episodes": {
    "get": {
     "description": "TV episodes by their name, for Add's search of shows (\"Ozymandias\": Breaking Bad's\nS5 E14), each with its show to add for just that episode; up to 5, an exact name first.\nFrom Wikidata (the episodes it has: most of the well-known shows'); none when it can't\nbe reached.",
@@ -35023,6 +35422,43 @@
      }
     ],
     "summary": "Assistant Tools",
+    "tags": [
+     "plugins"
+    ]
+   }
+  },
+  "/api/v1/plugins/directory": {
+   "get": {
+    "description": "The plugins Fetchbox's releases carry, to install from Settings > Plugins: what each\nadds, its permissions and the sites it reaches, what it needs, and whether it's here\n(its version) already.",
+    "operationId": "plugin_directory_api_v1_plugins_directory_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/DirectoryPluginOut"
+         },
+         "title": "Response Plugin Directory Api V1 Plugins Directory Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Plugin Directory",
     "tags": [
      "plugins"
     ]

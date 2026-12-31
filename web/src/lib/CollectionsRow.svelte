@@ -1,0 +1,170 @@
+<script lang="ts">
+	// The Add page, before a search: complete your collections. Each film series, show or
+	// artist you've started: how much is here ("5 of 7"); opened, what's missing, ticked, to
+	// get in one go (films added; seasons and albums looked for, searched now).
+	import { tx } from '#lib/i18n/index.svelte.ts';
+	import { ApiError, get, patch, post, type S } from './api.ts';
+	import Cover from './Cover.svelte';
+
+	let { kind }: { kind: 'movie' | 'series' | 'music' } = $props();
+	type C = S['CollectionOut'];
+	let data = $state<S['CollectionsOut'] | null>(null);
+	let open = $state<string | null>(null);
+	let picked = $state<Set<number>>(new Set());
+	let busy = $state(false);
+	let said = $state('');
+	let error = $state('');
+	let again: ReturnType<typeof setTimeout> | undefined;
+
+	async function load(k: typeof kind) {
+		clearTimeout(again);
+		const got = await get<S['CollectionsOut']>('/discovery/collections', { kind: k }).catch(() => null);
+		if (k !== kind) return;
+		data = got && Array.isArray(got.items) ? got : null; // (anything else: no row)
+		// films' series still being found: look again in a while (the row fills in place)
+		if (got?.reading) again = setTimeout(() => load(k), 4000);
+	}
+	$effect(() => {
+		const k = kind;
+		open = null;
+		said = '';
+		load(k);
+		return () => clearTimeout(again);
+	});
+	function toggle(c: C) {
+		open = open === c.key ? null : c.key;
+		picked = new Set(c.missing.map((_, i) => i));
+		said = '';
+		error = '';
+	}
+	function pick(i: number, on: boolean) {
+		const next = new Set(picked);
+		if (on) next.add(i);
+		else next.delete(i);
+		picked = next;
+	}
+	async function getPicked(c: C) {
+		busy = true;
+		error = '';
+		const chosen = c.missing.filter((_, i) => picked.has(i));
+		try {
+			for (const m of chosen) {
+				if (c.kind === 'movie' && m.tmdb_id) await post('/titles', { kind: 'movie', tmdb_id: m.tmdb_id });
+				else if (c.kind === 'series' && m.season != null && c.title_id) {
+					await patch(`/titles/${c.title_id}/seasons/${m.season}`, { monitored: true });
+					await post(`/titles/${c.title_id}/seasons/${m.season}/search`).catch(() => {});
+				} else if (c.kind === 'music' && m.wanted_id) {
+					await patch(`/wanted/${m.wanted_id}`, { monitored: true });
+					await post(`/wanted/${m.wanted_id}/search`).catch(() => {});
+				}
+			}
+			said = tx.collection_got(chosen.length, c.name);
+			open = null;
+			await load(kind);
+		} catch (e) {
+			error = e instanceof ApiError ? e.message : String(e);
+		} finally {
+			busy = false;
+		}
+	}
+	const opened = $derived(data?.items.find((c) => c.key === open) ?? null);
+</script>
+
+{#if data && (data.items.length || data.reading)}
+	<section class="collections" aria-labelledby="collections-title">
+		<h2 class="group" id="collections-title">{tx.complete_your_collections}</h2>
+		{#if said}<p class="small muted" role="status">{said}</p>{/if}
+		{#if !data.items.length && data.reading}
+			<p class="small muted">{tx.collections_reading}</p>
+		{:else}
+			<div class="row-scroll">
+				{#each data.items as c (c.key)}
+					<button type="button" class="col" class:on={open === c.key} aria-expanded={open === c.key} onclick={() => toggle(c)} aria-label={tx.collection_open(c.name, c.have, c.total)}>
+						<span class="pic"><Cover src={c.poster_url} name={c.name} fill ratio={kind === 'music' ? '1' : '2 / 3'} /></span>
+						<span class="name">{c.name}</span>
+						<span class="count small muted">{tx.collection_count(c.have, c.total)}</span>
+					</button>
+				{/each}
+			</div>
+		{/if}
+		{#if opened}
+			<div class="panel stack" role="region" aria-label={opened.name}>
+				<p class="small"><strong>{opened.name}</strong> · {tx.collection_missing(opened.missing.length)}</p>
+				<ul class="missing">
+					{#each opened.missing as m, i (i)}
+						<li>
+							<label class="check small">
+								<input type="checkbox" checked={picked.has(i)} onchange={(e) => pick(i, e.currentTarget.checked)} />
+								{m.year ? `${m.name} (${m.year})` : m.name}
+							</label>
+						</li>
+					{/each}
+				</ul>
+				<div class="row">
+					<button class="small primary" onclick={() => getPicked(opened)} disabled={busy || picked.size === 0}>{busy ? tx.getting_ellipsis : tx.collection_get(picked.size)}</button>
+					<button class="small" onclick={() => (open = null)} disabled={busy}>{tx.close}</button>
+				</div>
+				{#if error}<p class="notice error small">{error}</p>{/if}
+			</div>
+		{/if}
+	</section>
+{/if}
+
+<style>
+	.collections {
+		margin: 0 0 1.5rem;
+	}
+	.row-scroll {
+		display: flex;
+		gap: 0.75rem;
+		overflow-x: auto;
+		padding-bottom: 0.4rem;
+		max-width: 100%;
+	}
+	.col {
+		flex: 0 0 auto;
+		width: 120px;
+		display: grid;
+		gap: 0.25rem;
+		text-align: left;
+		background: none;
+		border: 0;
+		padding: 0;
+		color: inherit;
+		cursor: pointer;
+	}
+	.pic {
+		position: relative;
+		display: block;
+		border-radius: 8px;
+		overflow: hidden;
+		outline: 2px solid transparent;
+	}
+	.col.on .pic {
+		outline-color: var(--accent);
+	}
+	.name {
+		font-size: 0.85rem;
+		line-height: 1.2;
+		overflow-wrap: anywhere;
+	}
+	.panel {
+		margin-top: 0.75rem;
+		padding: 0.75rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius, 8px);
+		background: var(--surface);
+	}
+	.missing {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 0.3rem;
+	}
+	.check {
+		display: inline-flex;
+		gap: 0.4rem;
+		align-items: center;
+	}
+</style>

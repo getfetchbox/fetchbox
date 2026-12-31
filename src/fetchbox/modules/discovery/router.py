@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from fetchbox.core.errors import ProblemError
 from fetchbox.core.errors import problem_responses as pr
 from fetchbox.modules.auth.deps import require
+from fetchbox.modules.discovery.collections import Collections, CollectionsOut
 from fetchbox.modules.discovery.related import Related, RelatedArtist, RelatedOut
 from fetchbox.modules.discovery.service import DiscoveryService
 from fetchbox.providers.metadata import (
@@ -185,6 +186,18 @@ async def local(
     found = await _svc(request).local_summaries(language, wanted)
     return {k: LocalSummary(name=t.name, overview=t.overview, poster_url=t.poster_url)
             for k, t in found.items()}  # fmt: skip
+
+
+@router.get("/collections", response_model=CollectionsOut, dependencies=_read)
+async def collections(
+    request: Request, kind: Literal["movie", "series", "music"] = "movie"
+) -> CollectionsOut:
+    """Complete your collections: film series you have some of (TMDB collections, needs a
+    key), shows with seasons out you don't have, artists with studio albums you don't have;
+    each with what's missing, nearest to complete first. Which collections your films are
+    in is found in the background: ``reading`` says it's still at it (ask again)."""
+    c: Collections = request.app.state.collections
+    return await c.get(kind)
 
 
 @router.get("/related", response_model=RelatedOut, dependencies=_read)

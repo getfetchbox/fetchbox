@@ -102,6 +102,9 @@ EVENTS: dict[str, tuple[str, bool, Maker]] = {
     "media_server.refresh_failed": ("A media server couldn't rescan", False, lambda d: (
         f"{d.get('name', '')} couldn't rescan", d.get("error") or "", "warning")),
     "system.update_available": ("A new Fetchbox version is out", False, _update),
+    "digest.weekly": ("A weekly digest: what arrived, what's coming, what's stuck, what's "
+                      "leaving", False, lambda d: (d.get("title") or "Your week in Fetchbox",
+                                                   d.get("body") or "", "info")),
     "system.health_changed": ("Fetchbox's health changed", False, lambda d: (
         f"Fetchbox health: {d.get('status', '')}", "Details under Settings > This computer",
         _health_level(d.get("status", "")))),

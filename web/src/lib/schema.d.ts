@@ -680,6 +680,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/discovery/collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Collections
+         * @description Complete your collections: film series you have some of (TMDB collections, needs a
+         *     key), shows with seasons out you don't have, artists with studio albums you don't have;
+         *     each with what's missing, nearest to complete first. Which collections your films are
+         *     in is found in the background: ``reading`` says it's still at it (ask again).
+         */
+        get: operations["collections_api_v1_discovery_collections_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/discovery/episodes": {
         parameters: {
             query?: never;
@@ -2916,6 +2939,28 @@ export interface paths {
          * @description The tools running plugins offer AI assistants (Fetchbox's MCP server offers them).
          */
         get: operations["assistant_tools_api_v1_plugins_assistant_tools_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Plugin Directory
+         * @description The plugins Fetchbox's releases carry, to install from Settings > Plugins: what each
+         *     adds, its permissions and the sites it reaches, what it needs, and whether it's here
+         *     (its version) already.
+         */
+        get: operations["plugin_directory_api_v1_plugins_directory_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6782,6 +6827,11 @@ export interface components {
             key: string;
             /** Last Used At */
             last_used_at: string | null;
+            /**
+             * Last Used By
+             * @description The program that last used it (its User-Agent: fetchbox-mcp/0.5.0)
+             */
+            last_used_by?: string | null;
             /** Last Used Ip */
             last_used_ip: string | null;
             /** Name */
@@ -6808,6 +6858,11 @@ export interface components {
             id: string;
             /** Last Used At */
             last_used_at: string | null;
+            /**
+             * Last Used By
+             * @description The program that last used it (its User-Agent: fetchbox-mcp/0.5.0)
+             */
+            last_used_by?: string | null;
             /** Last Used Ip */
             last_used_ip: string | null;
             /** Name */
@@ -7558,6 +7613,66 @@ export interface components {
             /** Tags */
             tags?: string[] | null;
         };
+        /** CollectionOut */
+        CollectionOut: {
+            /**
+             * Collection Id
+             * @description Movies: its TMDB collection
+             */
+            collection_id?: number | null;
+            /**
+             * Have
+             * @description How many of it are here (or wanted)
+             */
+            have: number;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "movie" | "series" | "music";
+            /** Missing */
+            missing: components["schemas"]["MissingOut"][];
+            /**
+             * Name
+             * @description "Harry Potter Collection", a show's or an artist's name
+             */
+            name: string;
+            /** Poster Url */
+            poster_url?: string | null;
+            /**
+             * Title Id
+             * @description Shows and music: its library id
+             */
+            title_id?: string | null;
+            /**
+             * Total
+             * @description How many are out
+             */
+            total: number;
+        };
+        /** CollectionsOut */
+        CollectionsOut: {
+            /** Items */
+            items: components["schemas"]["CollectionOut"][];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "movie" | "series" | "music";
+            /**
+             * Needs Key
+             * @description Movies need a TMDB key
+             * @default false
+             */
+            needs_key: boolean;
+            /**
+             * Reading
+             * @description Still finding which collections your films are in
+             */
+            reading: boolean;
+        };
         /** ConfigImportOut */
         ConfigImportOut: {
             /** Applied */
@@ -7844,6 +7959,54 @@ export interface components {
             path?: string | null;
             /** Recycle */
             recycle?: boolean | null;
+        };
+        /** DirectoryPluginOut */
+        DirectoryPluginOut: {
+            /**
+             * Applies To
+             * @description What it works on (movie, series), if it says
+             */
+            applies_to: string[];
+            /** Description */
+            description: string;
+            /** Homepage */
+            homepage: string | null;
+            /**
+             * Hosts
+             * @description The sites it reaches
+             */
+            hosts: string[];
+            /** Id */
+            id: string;
+            /**
+             * Installed
+             * @description The version installed here, if it is
+             */
+            installed: string | null;
+            /**
+             * Kinds
+             * @description What it adds to collect (Comics, Books)
+             */
+            kinds: string[];
+            /** Name */
+            name: string;
+            /**
+             * Needs
+             * @description What its settings ask for (an API key)
+             */
+            needs: string[];
+            /** Permissions */
+            permissions: components["schemas"]["PermissionOut"][];
+            /**
+             * Url
+             * @description Its wheel: POST /plugins/install-url with it installs it
+             */
+            url: string;
+            /**
+             * Version
+             * @description The version this Fetchbox lists
+             */
+            version: string;
         };
         /** DiscoverOptions */
         DiscoverOptions: {
@@ -9910,7 +10073,7 @@ export interface components {
             id: string;
             /**
              * Kind
-             * @description imdb, letterboxd, tmdb_list, tmdb_collection
+             * @description imdb, letterboxd, tmdb_list, tmdb_collection, tmdb_person
              */
             kind: string;
             /** Last Count */
@@ -9921,6 +10084,12 @@ export interface components {
             last_sync_at: string | null;
             /** Name */
             name: string;
+            /**
+             * Ref
+             * @description Its id there (a person: "<TMDB id>:<role>")
+             * @default
+             */
+            ref: string;
             /** Url */
             url: string;
         };
@@ -10393,6 +10562,30 @@ export interface components {
              * @description All of it is wanted (monitored)
              */
             whole: boolean;
+        };
+        /** MissingOut */
+        MissingOut: {
+            /** Name */
+            name: string;
+            /** Poster Url */
+            poster_url?: string | null;
+            /**
+             * Season
+             * @description Shows: the season (PATCH its season)
+             */
+            season?: number | null;
+            /**
+             * Tmdb Id
+             * @description Movies: to add it
+             */
+            tmdb_id?: number | null;
+            /**
+             * Wanted Id
+             * @description Music: the album's (PATCH /wanted/<id>)
+             */
+            wanted_id?: string | null;
+            /** Year */
+            year?: number | null;
         };
         /** MonitoredIn */
         MonitoredIn: {
@@ -12311,6 +12504,11 @@ export interface components {
         };
         /** RelatedOut */
         RelatedOut: {
+            /**
+             * Collection Id
+             * @description A movie series' TMDB collection (follow: themoviedb.org/collection/<id>)
+             */
+            collection_id?: number | null;
             /**
              * Items
              * @default []
@@ -18028,6 +18226,37 @@ export interface operations {
             };
         };
     };
+    collections_api_v1_discovery_collections_get: {
+        parameters: {
+            query?: {
+                kind?: "movie" | "series" | "music";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     episodes_api_v1_discovery_episodes_get: {
         parameters: {
             query: {
@@ -23052,6 +23281,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssistantToolOut"][];
+                };
+            };
+        };
+    };
+    plugin_directory_api_v1_plugins_directory_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectoryPluginOut"][];
                 };
             };
         };

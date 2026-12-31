@@ -1,0 +1,68 @@
+[
+ {
+  "id": "books",
+  "name": "Books",
+  "description": "Ebooks found on Open Library, filed as EPUB, AZW3, MOBI or PDF.",
+  "version": "0.7.0",
+  "homepage": "https://github.com/getfetchbox/fetchbox/tree/main/plugins/fetchbox-books",
+  "wheel": "fetchbox_books-0.7.0-py3-none-any.whl",
+  "permissions": [
+   "network"
+  ],
+  "hosts": [
+   "openlibrary.org"
+  ],
+  "kinds": [
+   "Books"
+  ],
+  "applies_to": [],
+  "needs": []
+ },
+ {
+  "id": "comics",
+  "name": "Comics",
+  "description": "Comics from ComicVine and manga from AniList, filed as CBZ or CBR.",
+  "version": "0.12.0",
+  "homepage": "https://github.com/getfetchbox/fetchbox/tree/main/plugins/fetchbox-comics",
+  "wheel": "fetchbox_comics-0.12.0-py3-none-any.whl",
+  "permissions": [
+   "network"
+  ],
+  "hosts": [
+   "comicvine.gamespot.com",
+   "graphql.anilist.co"
+  ],
+  "kinds": [
+   "Comics"
+  ],
+  "applies_to": [],
+  "needs": [
+   "ComicVine API key"
+  ]
+ },
+ {
+  "id": "subtitles",
+  "name": "Subtitles",
+  "description": "Subtitles from OpenSubtitles for movies and episodes, filed beside them.",
+  "version": "0.8.0",
+  "homepage": "https://github.com/getfetchbox/fetchbox/tree/main/plugins/fetchbox-subtitles",
+  "wheel": "fetchbox_subtitles-0.8.0-py3-none-any.whl",
+  "permissions": [
+   "library_files",
+   "network"
+  ],
+  "hosts": [
+   "api.opensubtitles.com",
+   "dl.opensubtitles.com",
+   "www.opensubtitles.com"
+  ],
+  "kinds": [],
+  "applies_to": [
+   "movie",
+   "series"
+  ],
+  "needs": [
+   "OpenSubtitles API key"
+  ]
+ }
+]

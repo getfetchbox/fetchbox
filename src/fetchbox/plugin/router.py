@@ -758,6 +758,59 @@ async def panels(
     return [PanelOut.model_validate(p) for p in await _mgr(request).panels(on, id)]
 
 
+class DirectoryPluginOut(BaseModel):
+    id: str
+    name: str
+    description: str
+    version: str = Field(description="The version this Fetchbox lists")
+    homepage: str | None
+    permissions: list[PermissionOut]
+    hosts: list[str] = Field(description="The sites it reaches")
+    kinds: list[str] = Field(description="What it adds to collect (Comics, Books)")
+    applies_to: list[str] = Field(description="What it works on (movie, series), if it says")
+    needs: list[str] = Field(description="What its settings ask for (an API key)")
+    url: str = Field(description="Its wheel: POST /plugins/install-url with it installs it")
+    installed: str | None = Field(description="The version installed here, if it is")
+
+
+RELEASES = "https://github.com/getfetchbox/fetchbox/releases/latest/download/"
+
+
+@router.get("/directory", response_model=list[DirectoryPluginOut], dependencies=_read)
+async def plugin_directory(request: Request) -> list[DirectoryPluginOut]:
+    """The plugins Fetchbox's releases carry, to install from Settings > Plugins: what each
+    adds, its permissions and the sites it reaches, what it needs, and whether it's here
+    (its version) already."""
+    import json
+    from importlib import resources
+
+    from fetchbox.modules.system.updates import newer
+    from fetchbox_plugin.manifest import PERMISSION_WORDS, Permission
+
+    m = _mgr(request)
+    rows = json.loads(
+        resources.files("fetchbox.plugin").joinpath("directory.json").read_text("utf-8")
+    )
+    files = await _release_files(request)
+    out = []
+    for d in rows:
+        prefix = d["wheel"].split("-")[0].lower() + "-"
+        url, version = RELEASES + d["wheel"], d["version"]
+        for f in files:  # (the latest release's own file, when it's newer than listed here)
+            name = str(f.get("name") or "")
+            if name.lower().startswith(prefix) and name.endswith(".whl") and f.get("url"):
+                theirs = name.split("-")[1]
+                if newer(theirs, version):
+                    url, version = str(f["url"]), theirs
+        found = m.found.get(d["id"])
+        perms = [{"id": p, "words": PERMISSION_WORDS.get(Permission(p), p)}
+                 for p in d["permissions"] if p in Permission.__members__.values()]  # fmt: skip
+        rest = {k: v for k, v in d.items() if k not in ("wheel", "permissions", "version")}
+        out.append(DirectoryPluginOut(**rest, version=version, permissions=perms, url=url,
+                                      installed=found.version if found else None))  # fmt: skip
+    return out
+
+
 @router.get("/assistant-tools", response_model=list[AssistantToolOut], dependencies=_read)
 async def assistant_tools(request: Request) -> list[AssistantToolOut]:
     """The tools running plugins offer AI assistants (Fetchbox's MCP server offers them)."""

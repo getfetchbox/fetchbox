@@ -7,6 +7,10 @@ collection. Each is read as (its id there, kind, title, year, ids):
 - Letterboxd: the list's pages (each film's slug), then each film's page for its TMDB id
   (``data-tmdb-id``; Letterboxd is films only). Pages are read until one has no films.
 - TMDB: ``/list/{id}`` and ``/collection/{id}`` through the TMDB key (``tmdb_get``).
+- A person (followed from their page, or a TMDB person address, ``#directing`` for a role):
+  their new and upcoming work in that role (none said: what they're known for), from
+  ``/person/{id}/combined_credits``. Only what's out in the last few months or not yet: a
+  follow brings what's next, not everything they ever made.
 """
 
 from __future__ import annotations
@@ -16,6 +20,7 @@ import io
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import date, timedelta
 from html import unescape
 from typing import Any, Literal
 
@@ -25,7 +30,10 @@ TIMEOUT = httpx.Timeout(25.0, connect=10.0)
 AGENT = "Mozilla/5.0 (compatible; Fetchbox)"
 MAX_PAGES = 40
 
-ListKind = Literal["imdb", "letterboxd", "tmdb_list", "tmdb_collection"]
+ListKind = Literal["imdb", "letterboxd", "tmdb_list", "tmdb_collection", "tmdb_person"]
+ROLES = ("directing", "writing", "acting")
+NEW_DAYS = 180  # a person's work out this recently still counts as new when they're followed
+SERIES_EPISODES = 3  # acting: a show they're in this many episodes of (not a guest spot)
 
 
 class ListError(Exception):
@@ -66,12 +74,21 @@ def parse_url(url: str) -> ListRef:
     if m := re.search(r"themoviedb\.org/list/(\d+)", u):
         return ListRef("tmdb_list", m.group(1), f"https://www.themoviedb.org/list/{m.group(1)}",
                        f"TMDB list {m.group(1)}")  # fmt: skip
+    if m := re.search(r"themoviedb\.org/person/(\d+)[^#?]*(?:\?[^#]*)?(?:#(\w+))?", u):
+        role = (m.group(2) or "").lower()
+        if role and role not in ROLES:
+            raise ListError(f"#{role}: follow someone's {', '.join(ROLES)} (or none: what "
+                            "they're known for)")  # fmt: skip
+        return ListRef("tmdb_person", f"{m.group(1)}:{role}",
+                       f"https://www.themoviedb.org/person/{m.group(1)}",
+                       f"TMDB person {m.group(1)}")  # fmt: skip
     if m := re.search(r"themoviedb\.org/collection/(\d+)", u):
         return ListRef("tmdb_collection", m.group(1),
                        f"https://www.themoviedb.org/collection/{m.group(1)}",
                        f"TMDB collection {m.group(1)}")  # fmt: skip
-    raise ListError("Paste a Letterboxd list or watchlist (letterboxd.com/you/list/…), or a "
-                    "TMDB list or collection (themoviedb.org/list/…)")  # fmt: skip
+    raise ListError("Paste a Letterboxd list or watchlist (letterboxd.com/you/list/…), a "
+                    "TMDB list or collection (themoviedb.org/list/…), or a TMDB person "
+                    "(themoviedb.org/person/…)")  # fmt: skip
 
 
 class Lists:
@@ -179,6 +196,8 @@ class Lists:
     async def _tmdb(
         self, ref: ListRef, tmdb_get: Callable[[str], Awaitable[dict[str, Any]]]
     ) -> tuple[str | None, list[ListItem]]:
+        if ref.kind == "tmdb_person":
+            return await _person(ref, tmdb_get)
         path = f"/collection/{ref.ref}" if ref.kind == "tmdb_collection" else f"/list/{ref.ref}"
         try:
             d = await tmdb_get(path)
@@ -211,3 +230,48 @@ def _imdb_row(r: dict[str, str]) -> ListItem | None:
     year = (r.get("Year") or "").strip()
     return ListItem(key=tt, kind=kind, title=(r.get("Title") or tt).strip(),  # type: ignore[arg-type]
                     year=int(year) if year.isdigit() else None, imdb_id=tt)  # fmt: skip
+
+
+async def _person(
+    ref: ListRef, tmdb_get: Callable[[str], Awaitable[dict[str, Any]]], today: date | None = None
+) -> tuple[str | None, list[ListItem]]:
+    """A followed person's new and upcoming work in their role."""
+    pid, _, role = ref.ref.partition(":")
+    try:
+        who = await tmdb_get(f"/person/{pid}")
+        credits = await tmdb_get(f"/person/{pid}/combined_credits")
+    except Exception as exc:  # (TMDB's own errors: not found, refused key)
+        msg = getattr(exc, "message", None) or str(exc) or type(exc).__name__
+        raise ListError(f"TMDB: {msg}") from None
+    if not role:
+        role = {"Directing": "directing", "Writing": "writing"}.get(
+            str(who.get("known_for_department") or ""), "acting"
+        )
+    if role == "acting":
+        rows = [c for c in credits.get("cast") or []
+                if "self" not in str(c.get("character") or "").casefold()
+                and (c.get("media_type") != "tv"
+                     or int(c.get("episode_count") or 0) >= SERIES_EPISODES)]  # fmt: skip
+    else:
+        dept = {"directing": "Directing", "writing": "Writing"}[role]
+        rows = [c for c in credits.get("crew") or [] if c.get("department") == dept]
+    since = (today or date.today()) - timedelta(days=NEW_DAYS)
+    out: list[ListItem] = []
+    seen: set[str] = set()
+    for r in rows:
+        kind = {"movie": "movie", "tv": "series"}.get(str(r.get("media_type")))
+        if kind is None or not r.get("id"):
+            continue
+        day = str(r.get("release_date") or r.get("first_air_date") or "")
+        if day and day < since.isoformat():
+            continue  # (out a while ago: not new)
+        key = f"tmdb:{kind}:{r['id']}"
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(ListItem(key=key, kind=kind,  # type: ignore[arg-type]
+                            title=str(r.get("title") or r.get("name") or ""),
+                            year=int(day[:4]) if day[:4].isdigit() else None,
+                            tmdb_id=int(r["id"])))  # fmt: skip
+    name = str(who.get("name") or f"TMDB person {pid}")
+    return f"{name} ({role})", out

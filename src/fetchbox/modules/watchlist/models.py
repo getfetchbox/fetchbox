@@ -52,7 +52,8 @@ class FollowedList(IdMixin, Base):
 
     __tablename__ = "followed_list"
 
-    kind: Mapped[str] = mapped_column(String(20))  # imdb, letterboxd, tmdb_list, tmdb_collection
+    # imdb, letterboxd, tmdb_list, tmdb_collection, tmdb_person
+    kind: Mapped[str] = mapped_column(String(20))
     ref: Mapped[str] = mapped_column(String(200))  # its id there
     url: Mapped[str] = mapped_column(Text)
     name: Mapped[str] = mapped_column(String(300))

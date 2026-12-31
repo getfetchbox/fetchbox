@@ -279,6 +279,9 @@ def create_app(
         from fetchbox.modules.discovery.related import Related
 
         app.state.related = Related(discovery, media)  # (a title's series, sequels, spin-offs)
+        from fetchbox.modules.discovery.collections import Collections
+
+        app.state.collections = Collections(db, discovery, settings.data_dir)  # (complete them)
         app.state.related.music = music
         from fetchbox.modules.trending.shelves import Shelves
 
@@ -579,6 +582,26 @@ def create_app(
             )
         )
 
+        from fetchbox.modules.notifications.digest import DIGEST_EVERY, DIGEST_JOB, compose
+
+        @state.jobs.handler(DIGEST_JOB, queue="io", max_attempts=1)
+        async def _weekly_digest(ctx: Any) -> dict[str, Any]:
+            said = await compose(db, downloads=app.state.downloads, keeping=keeping)
+            if said is None:
+                return {"sent": False, "why": "nothing to say this week"}
+            await bus.emit("digest.weekly", title=said[0], body=said[1])
+            return {"sent": True}
+
+        state.scheduler.define(
+            ScheduleDef(
+                name=DIGEST_JOB,
+                job_type=DIGEST_JOB,
+                every=DIGEST_EVERY,
+                description="The weekly digest to the notification targets that chose it: "
+                "what arrived, what's coming, what's stuck, what's leaving",
+            )
+        )
+
         @state.jobs.handler(TICK_JOB, queue="net", max_attempts=1)
         async def _tick_requests(ctx: Any) -> dict[str, Any]:
             return await requests.tick()
@@ -628,6 +651,7 @@ def create_app(
             await app.state.explore.stop()
             await app.state.shelves.stop()
             await app.state.ready.stop()
+            await app.state.collections.stop()
             if (stop := getattr(app.state, "watchdog_stop", None)) is not None:
                 stop.set()
             await app.state.plugins.stop()

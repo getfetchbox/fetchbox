@@ -219,7 +219,8 @@ async def sync_now(state: State) -> dict[str, Any]:
 
 class ListOut(BaseModel):
     id: str
-    kind: str = Field(description="imdb, letterboxd, tmdb_list, tmdb_collection")
+    kind: str = Field(description="imdb, letterboxd, tmdb_list, tmdb_collection, tmdb_person")
+    ref: str = Field("", description='Its id there (a person: "<TMDB id>:<role>")')
     url: str
     name: str
     enabled: bool
@@ -236,7 +237,7 @@ class ListIn(BaseModel):
 
 
 def _list(x: Any) -> ListOut:
-    return ListOut(id=x.id, kind=x.kind, url=x.url, name=x.name, enabled=x.enabled,
+    return ListOut(id=x.id, kind=x.kind, ref=x.ref, url=x.url, name=x.name, enabled=x.enabled,
                    last_sync_at=x.last_sync_at, last_error=x.last_error,
                    last_count=x.last_count)  # fmt: skip
 

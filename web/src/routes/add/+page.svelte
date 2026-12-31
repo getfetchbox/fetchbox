@@ -57,6 +57,7 @@
 	import { artistPhoto, loadArtistPhotos, takeArtistPhotos } from '#lib/artistPhotos.svelte.ts';
 	import { sameSearch } from '#lib/sameSearch.ts';
 	import ExploreRows from '#lib/ExploreRows.svelte';
+	import CollectionsRow from '#lib/CollectionsRow.svelte';
 	import ReleaseDates from '#lib/ReleaseDates.svelte';
 	import { CORE_KINDS, defaultProfileId, kindOf, ownProfiles, type CoreKind } from '#lib/kinds.ts';
 
@@ -1743,6 +1744,8 @@
 	{#if results === null && artists === null && busy && q.trim()}
 		<p class="muted searching">{tx.searching_ellipsis}</p>
 	{:else if results === null && artists === null}
+		<!-- before a search: your collections to complete, then what's popular -->
+		<CollectionsRow {kind} />
 		<!-- before a search: what's popular, what's downloaded most; a card opens the same dialog -->
 		<Trending
 			{kind}

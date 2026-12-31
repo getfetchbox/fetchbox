@@ -63,6 +63,9 @@ class ApiKeyOut(BaseModel):
     expires_at: datetime | None
     last_used_at: datetime | None
     last_used_ip: str | None
+    last_used_by: str | None = Field(
+        None, description="The program that last used it (its User-Agent: fetchbox-mcp/0.5.0)"
+    )
     revoked_at: datetime | None
 
 

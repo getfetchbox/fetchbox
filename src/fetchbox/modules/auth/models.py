@@ -83,6 +83,8 @@ class ApiKey(IdMixin, VersionMixin, Base):
     expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     last_used_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     last_used_ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # the program that last used it, as it names itself (its User-Agent: "fetchbox-mcp/0.5.0")
+    last_used_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 

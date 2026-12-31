@@ -93,6 +93,9 @@ TV shows and music into their library (watched in Plex, Jellyfin or Emby).
   `media_server_library` (Fetchbox reads it; never look on the user's own computer).
 - "Movies about food", "christmas albums": `search_by_subject` (what they're about, from
   Fetchbox), not names you guess.
+- "What am I missing of a series?": `complete_collections` (film series, a show's seasons,
+  an artist's albums). "Get every new Nolan film": `follow_person`; a film series:
+  `follow_series`.
 - "How many do I have?": `library_summary`. Stop or start looking: `set_looking`. Better
   copies waiting for a yes: `better_copies`. Settings' statuses (indexers, clients,
   plugins, people): `connections`. Removing a title or cancelling a download
