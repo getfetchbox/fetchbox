@@ -175,6 +175,7 @@ async def test_assistant_tools_through_the_api(server: Running, c: httpx.AsyncCl
     assert (await c.get("/plugins/assistant-tools")).json() == []
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="confinement is Linux's (and Docker's)")
 def test_a_windows_drive_under_wsl_leaves_files_unconfined() -> None:
     """Landlock can't be relied on on WSL's Windows drives (9p): a plugin with anything there
     isn't shut in by it (so it can still read its own code), and it says which path."""
