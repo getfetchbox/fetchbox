@@ -53,7 +53,8 @@ async def test_the_tools_and_what_they_say(server: Running, c: httpx.AsyncClient
             "details", "person", "episodes", "get_season", "get_episode", "whats_new",
             "allow_bigger_files", "set_quality", "add_version", "keep_forever", "leaving_soon",
             "find_releases", "grab_release", "other_kinds", "search_other", "add_other",
-            "watched", "recently_watched", "albums", "get_album",
+            "watched", "recently_watched", "albums", "get_album", "people_in_library",
+            "listened_lately", "artist_connections",
         }  # fmt: skip
         # what only looks says so; nothing removes or deletes
         does = {"add_movie_or_show", "add_artist", "add_album_or_song", "search_for_title",

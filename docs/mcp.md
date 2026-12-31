@@ -11,6 +11,9 @@ Ask your AI assistant about your library and have it get things for you, in plai
 - "Who's in Arrival, and what's it about?" "What else did Denis Villeneuve direct?"
 - "Which episodes of The Bear am I missing? Just get season 2."
 - "Which Radiohead albums do I have? Get OK Computer."
+- "Which actors turn up most in my films, and what of theirs am I missing?"
+- "Albums by artists I've been playing that I don't have yet." "Who's in Portishead?"
+- "Is anything stuck downloading?"
 - "Haven't I seen Heat already?"
 - "What's downloading, and how long until it's done?" "Pause it."
 - "Why didn't Oppenheimer download?" "Allow bigger files for it."
@@ -224,13 +227,15 @@ Good to know:
 | `recommend` | Explore's rows (trending, more like what you watched lately, popular on each streaming service, …), or more like one title, and the rest of its series | Read |
 | `browse` | By mood (cozy, funny, thrilling, spooky, mind-bending, epic, …; music: chill, party, focus, …) or genre, for movies, shows and music | Read |
 | `trending` | Popular (most watched, most listened) or most downloaded on your indexers, today or this week; anime on its own or left out | Read |
-| `downloads` | The queue: progress, speed, time left, and why something waits | Read |
+| `downloads` | The queue: progress, speed, time left, seeders and peers, and whether one looks stuck (and why) | Read |
 | `calendar` | What's coming out in the days ahead | Read |
 | `quality_profiles` | The qualities to add with (1080p, 2160p, …) | Read |
 | `details` | Everything about any movie or show: the full description, tagline, cast and who they play, director and writers, runtime, rating, seasons, dates, trailer | Read |
 | `person` | Someone's biography and work (acted in, directed, wrote, created), what of it you have first. Needs Fetchbox's TMDB key | Read |
 | `episodes` | A show's seasons and episodes: here, being looked for, not out yet, or not wanted | Read |
 | `albums` | An artist's albums: each one's type, year and status, how many of its songs are here, and its songs one by one | Read |
+| `people_in_library` | The actors, directors or writers who turn up most across your movies or shows, and what of their work you don't have yet | Read |
+| `artist_connections` | A band's members (with their years) or the bands a solo artist is in, and who they've made music with | Read |
 | `whats_new` | What arrived, was upgraded or failed lately, and your unread notifications | Read |
 | `leaving_soon` | What's on its way to being deleted (kept until watched, or for some days), and when | Read |
 | `fetchbox_status` | Version and anything that needs attention | Full |
@@ -247,6 +252,7 @@ Good to know:
 | `find_releases`, `grab_release` | Search the indexers now and list what's there (quality, size, seeders, and why Fetchbox would turn one down), then download the one you choose | Full |
 | `other_kinds`, `search_other`, `add_other` | Plugins' kinds: comics, books and others | Full |
 | `watched`, `recently_watched` | Whether something was watched on your media server, and what was watched lately (by anyone there), so suggestions skip what you've seen | Full |
+| `listened_lately` | The artists played lately on your media server, each saying if they're in your library | Full |
 | `request`, `my_requests` | Ask for a title, and see your requests (someone signed in) | Requester |
 
 Everything it does shows in Fetchbox's **Activity**, under the key's name (or the person's).

@@ -59,8 +59,12 @@ TV shows and music into their library (watched in Plex, Jellyfin or Emby).
   stop getting them (`add_movie_or_show` with `only_season` adds just one season).
 - An artist's albums, which are here and which songs: `albums`; `get_album` to get or
   stop getting one. Older happenings: `activity` with `days` (it pages back that far).
-- "What's new?": `whats_new`. "Haven't I seen this?": `watched`; before suggesting, a look
-  at `recently_watched` keeps you from offering what was just seen.
+- "What's new?": `whats_new`. "Is anything stuck?": `downloads` (its `looks_stuck`).
+- Across the library: `people_in_library` (the actors, directors or writers who turn up
+  most, and what of theirs is missing). Music played lately: `listened_lately`. A band's
+  members and who an artist worked with: `artist_connections`.
+- "Haven't I seen this?": `watched`; before suggesting, a look at `recently_watched`
+  keeps you from offering what was just seen.
 - "Found but not taken" because the files were too big: `allow_bigger_files`. Another
   quality: `set_quality`, or `add_version` for a second copy. `leaving_soon` lists what's
   about to be deleted; `keep_forever` stops one from leaving.
@@ -271,6 +275,33 @@ async def add_in_background(
     return None
 
 
+def stuck_words(d: dict[str, Any]) -> str | None:
+    """Why a download looks stuck, in Fetchbox's own terms (it gives one up after 3 stalls
+    of 2 hours with no one to download from); None: it doesn't."""
+    status, live = d.get("status"), d.get("live") or {}
+    if status == "failed":
+        return f"Failed: {d.get('error')}" if d.get("error") else "Failed"
+    if status == "queued" and d.get("waiting"):
+        return f"Waiting: {d['waiting']}"
+    if status != "downloading":
+        return None
+    stalls = int(d.get("stalls") or 0)
+    nobody = live and not live.get("seeds") and not live.get("peers")
+    slow = live and not live.get("download_rate")
+    if nobody:
+        return (
+            f"No one to download from right now (stalled {stalls} time{'s' * (stalls != 1)} "
+            "already; Fetchbox gives up after 3)"
+            if stalls
+            else "No one to download from right now: Fetchbox waits, then tries again"
+        )
+    if stalls:
+        return f"Stalled {stalls} time{'s' * (stalls != 1)} before; going again now"
+    if slow:
+        return "Connected, but nothing coming in at the moment"
+    return None
+
+
 READ = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
 Kind = Literal["movie", "series", "music"]
@@ -439,7 +470,8 @@ def build(fb: Api, **server: Any) -> MCPServer:
             bool, Field(description="Also recent finished and failed ones")
         ] = False,
     ) -> dict[str, Any]:
-        """The download queue: what's downloading, waiting or paused, how far along, how fast."""
+        """The download queue: what's downloading, waiting or paused, how far along, how fast,
+        who it's downloading from (seeders, peers), and whether one looks stuck (and why)."""
         states = ["queued", "downloading", "paused"] + (
             ["completed", "failed"] if include_finished else []
         )
@@ -461,6 +493,11 @@ def build(fb: Api, **server: Any) -> MCPServer:
                         "minutes_left": round(live["eta_seconds"] / 60)
                         if live.get("eta_seconds")
                         else None,
+                        "seeders": live.get("seeds") if live else None,
+                        "seeders_in_swarm": live.get("seeds_total") if live else None,
+                        "peers": live.get("peers") if live else None,
+                        "stalled_times": d.get("stalls") or None,
+                        "looks_stuck": stuck_words(d),
                         "waiting": d.get("waiting"),
                         "error": d.get("error"),
                         "title_id": d.get("title_id"),
