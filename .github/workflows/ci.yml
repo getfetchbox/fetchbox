@@ -151,8 +151,10 @@ jobs:
           done
           curl -sf -b /tmp/ck http://127.0.0.1:8787/api/v1/plugins/smoke \
             | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['running'], d; print('isolation:', d['isolation'])"
+          CSRF=$(awk '$6 == "fb_csrf" {print $7}' /tmp/ck)          # (a cookie POST echoes it)
           curl -sf -b /tmp/ck -X POST http://127.0.0.1:8787/api/v1/plugins/smoke/assistant-tools/echo \
-            -H 'Content-Type: application/json' -d '{"inputs":{"text":"hello"}}' \
+            -H 'Content-Type: application/json' -H "X-CSRF-Token: $CSRF" \
+            -d '{"inputs":{"text":"hello"}}' \
             | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['result']['echo'] == 'hello', d; print('plugin answered:', d)"
       - if: failure()
         run: docker logs fb
