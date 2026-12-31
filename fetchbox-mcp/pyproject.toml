@@ -3,7 +3,7 @@
 # the key's scopes allow is all it can do. Not installed with Fetchbox.
 [project]
 name = "fetchbox-mcp"
-version = "0.2.2"
+version = "0.2.3"
 description = "Fetchbox for AI assistants: an MCP server over Fetchbox's API"
 readme = "README.md"
 license = "MIT"

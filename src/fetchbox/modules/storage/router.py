@@ -64,6 +64,12 @@ class DestinationOut(_Versioned):
     )
     status_message: str | None
     checked_at: datetime | None
+    free_bytes: int | None = Field(
+        default=None, description="Free space on its drive at the last check; null: not known"
+    )
+    total_bytes: int | None = Field(
+        default=None, description="Its drive's size at the last check; null: not known"
+    )
 
 
 class DestinationIn(BaseModel):
@@ -138,8 +144,16 @@ async def get_node(node_id: str, request: Request) -> NodeOut:
 async def list_destinations(
     request: Request, media_kind: Kind | None = None
 ) -> list[DestinationOut]:
-    """Default first. Status is from the last check (every minute, and on change)."""
-    return [_dest(d) for d in await _svc(request).destinations(media_kind)]
+    """Default first. Status (and free space) is from the last check (every minute, and on
+    change)."""
+    svc = _svc(request)
+    out = []
+    for d in await svc.destinations(media_kind):
+        row = _dest(d)
+        if d.status in ("online", "low_space", "degraded") and d.id in svc.usage:
+            row.free_bytes, row.total_bytes = svc.usage[d.id]
+        out.append(row)
+    return out
 
 
 @router.post(

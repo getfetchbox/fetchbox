@@ -376,7 +376,7 @@ wheels = [
 
 [[package]]
 name = "fetchbox"
-version = "0.21.104"
+version = "0.21.105"
 source = { editable = "." }
 dependencies = [
     { name = "aiosqlite" },
@@ -490,7 +490,7 @@ dev = [
 
 [[package]]
 name = "fetchbox-mcp"
-version = "0.2.2"
+version = "0.2.3"
 source = { editable = "fetchbox-mcp" }
 dependencies = [
     { name = "httpx" },

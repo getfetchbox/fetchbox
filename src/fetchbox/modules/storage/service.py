@@ -250,6 +250,7 @@ class StorageService:
         self._told: dict[str, datetime] = {}  # folder -> when its being offline was last told
         self._back: dict[str, datetime] = {}  # folder -> back online since
         self._wrote: dict[str, datetime] = {}  # folder -> when a file was last written in it
+        self.usage: dict[str, tuple[int, int]] = {}  # folder -> (free, total) bytes, last check
         # the media types there are now (movies, shows, music and the running plugins'):
         # set by the app; None: every folder
         self.kinds_in_use: Callable[[], set[str]] | None = None
@@ -699,6 +700,7 @@ class StorageService:
                 passing = r.errno in PASSING_ERRORS
             else:
                 usage = await self.local.usage(str(path))
+                self.usage[d.id] = (usage.free, usage.total)
                 floor = (
                     d.free_space_min if d.free_space_min is not None else default_floor(usage.total)
                 )

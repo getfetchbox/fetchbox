@@ -28,7 +28,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from fetchbox_mcp import more
+from fetchbox_mcp import extra, more
+from fetchbox_mcp.more import size_words
 
 try:
     VERSION = version("fetchbox-mcp")
@@ -71,6 +72,14 @@ TV shows and music into their library (watched in Plex, Jellyfin or Emby).
 - "Find a smaller copy / one with more seeders": `find_releases`, then `grab_release`
   (ask first before one Fetchbox turned down).
 - Comics, books and other plugin kinds: `other_kinds`, `search_other`, `add_other`.
+- "What quality is my copy?": `files`. "How much room is left?": `disk_space`. "This copy is
+  bad": `get_another_copy` (the file stays until replaced); `block_release` never takes a
+  release again. "Open it in Plex": `where_to_watch`.
+- Watchlists: `watchlist` (what's waiting), `answer_watchlist`, `sync_watchlists`,
+  `follow_list`. Some of an album's songs: `choose_album_songs`. Plugins' actions
+  (find missing subtitles): `plugin_actions`, `run_plugin_action`.
+- Someone who requests can also ask for an album or song (`request_music`) or a plugin's
+  kind (`request_other`), and save what's ready (`savable`, then `save_link`).
 - Nothing here removes titles or deletes files: that's done in Fetchbox itself.
 - If a tool says the API key isn't allowed something, tell the user which permission it
   needs; don't retry.
@@ -137,6 +146,11 @@ class Fetchbox:
             headers["X-CSRF-Token"] = csrf  # (signed in: what changes something echoes it)
         try:
             return await self.http.request(method, path, params=params, json=body, headers=headers)
+        except httpx.TimeoutException as e:
+            raise ToolError(
+                "Fetchbox took too long to answer (it may be waiting on MusicBrainz or TMDB): "
+                "try again in a minute"
+            ) from e
         except httpx.HTTPError as e:
             raise ToolError(f"Couldn't reach Fetchbox at {self.url} ({e}). Is it running?") from e
 
@@ -232,16 +246,6 @@ def named(x: Any) -> Any:
     if isinstance(x, dict):
         return x.get("name") or x.get("title") or None
     return x or None
-
-
-def size_words(n: int | None) -> str | None:
-    if not n:
-        return None
-    for unit in ("B", "KB", "MB", "GB", "TB"):
-        if n < 1024 or unit == "TB":
-            return f"{n:.0f} {unit}" if unit in ("B", "KB") else f"{n:.1f} {unit}"
-        n /= 1024  # type: ignore[assignment]
-    return None
 
 
 ADD_WAIT = 25.0  # seconds an add is waited for before it's said to be under way
@@ -386,7 +390,10 @@ def build(fb: Api, **server: Any) -> MCPServer:
                 for h in hits[:10]
             ]
         if kind in ("any", "music"):
-            found = await fb.get("/music/find", q=query)
+            try:
+                found = await fb.get("/music/find", q=query)
+            except ToolError:  # (someone who requests: Discover's search)
+                found = await fb.get("/requests/music-find", q=query)
             out["artists"] = [
                 clean(
                     {
@@ -1056,6 +1063,7 @@ def build(fb: Api, **server: Any) -> MCPServer:
         }
 
     more.register(mcp, fb)
+    extra.register(mcp, fb)
     return mcp
 
 
