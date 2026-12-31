@@ -1744,10 +1744,11 @@
 	{#if results === null && artists === null && busy && q.trim()}
 		<p class="muted searching">{tx.searching_ellipsis}</p>
 	{:else if results === null && artists === null}
-		<!-- before a search: your collections to complete, then what's popular -->
-		<CollectionsRow {kind} />
-		<!-- before a search: what's popular, what's downloaded most; a card opens the same dialog -->
+		<!-- before a search: what's popular, what's downloaded most (your collections to
+		     complete right after "In your library"); a card opens the same dialog -->
+		{#snippet collections()}<CollectionsRow {kind} />{/snippet}
 		<Trending
+			afterLibrary={collections}
 			{kind}
 			plural={info.plural}
 			statusOf={statusHere}

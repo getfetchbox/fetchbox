@@ -20,6 +20,7 @@
 
 <script lang="ts">
 	import { loads } from './loads.ts';
+	import type { Snippet } from 'svelte';
 	import { afterNavigate, beforeNavigate, goto, pushState, replaceState } from '$app/navigation';
 	import { page as nav } from '$app/state';
 	// Titles to browse, like a streaming app (Add's and Explore's Popular), for every media
@@ -68,6 +69,7 @@
 		inServer = () => false,
 		serverApp = '',
 		library = [],
+		afterLibrary = undefined,
 		onpick,
 		onunavailable
 	}: {
@@ -85,6 +87,9 @@
 		// what's in the library of this type, as the Library page shows it (its order): the
 		// first row, "In your library" (Add's; none elsewhere)
 		library?: Title[];
+		// shown right after "In your library" (where it would be when there's none): Add's
+		// Complete your collections
+		afterLibrary?: Snippet;
 		onpick: (p: Pick) => void;
 		onunavailable: () => void;
 	} = $props();
@@ -1368,6 +1373,7 @@
 
 	<!-- what's in the library of this type (as the Library page shows it), first -->
 	{#if libraryRow.length}{@render row({ key: 'library', name: tx.person_in_library, logo: null, items: libraryRow })}{/if}
+	{@render afterLibrary?.()}
 	{#each shownRows as r, n (`${r.key}:${r.name}:${n}`)}
 		{@render row(r)}
 		<!-- genres after the first row; moods after the second (or the genres, with one row) -->

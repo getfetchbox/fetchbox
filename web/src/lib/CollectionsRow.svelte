@@ -77,10 +77,10 @@
 		{#if !data.items.length && data.reading}
 			<p class="small muted">{tx.collections_reading}</p>
 		{:else}
-			<div class="row-scroll">
+			<div class="row-scroll" class:square={kind === 'music'}>
 				{#each data.items as c (c.key)}
 					<button type="button" class="col" class:on={open === c.key} aria-expanded={open === c.key} onclick={() => toggle(c)} aria-label={tx.collection_open(c.name, c.have, c.total)}>
-						<span class="pic"><Cover src={c.poster_url} name={c.name} fill ratio={kind === 'music' ? '1' : '2 / 3'} /></span>
+						<span class="pic"><Cover src={c.poster_url} name={c.name} width="100%" ratio={kind === 'music' ? '1' : '2 / 3'} /></span>
 						<span class="name">{c.name}</span>
 						<span class="count small muted">{tx.collection_count(c.have, c.total)}</span>
 					</button>
@@ -114,6 +114,11 @@
 	.collections {
 		margin: 0 0 1.5rem;
 	}
+	.collections h2 {
+		margin: 0 0 0.85rem;
+		font-size: 1.1rem;
+		line-height: 1.3;
+	}
 	.row-scroll {
 		display: flex;
 		gap: 0.75rem;
@@ -121,9 +126,14 @@
 		padding-bottom: 0.4rem;
 		max-width: 100%;
 	}
+	/* (sized and named as the rows around it: In your library, New releases) */
 	.col {
 		flex: 0 0 auto;
-		width: 120px;
+		width: clamp(7.25rem, 22vw, 9.75rem);
+		min-width: 0;
+		white-space: normal; /* (buttons keep to one line: a long name ran into the next) */
+		align-content: start;
+		align-items: start;
 		display: grid;
 		gap: 0.25rem;
 		text-align: left;
@@ -143,10 +153,28 @@
 	.col.on .pic {
 		outline-color: var(--accent);
 	}
+	/* (the outline says which is open: no button background behind it) */
+	.col:hover,
+	.col:focus,
+	.col:active,
+	.col.on {
+		background: none;
+	}
+	.panel p {
+		margin: 0;
+	}
+	.square .col {
+		width: clamp(8rem, 26vw, 10.5rem);
+	}
 	.name {
+		margin-top: 0.2rem;
 		font-size: 0.85rem;
-		line-height: 1.2;
+		line-height: 1.3;
+		font-weight: 600;
 		overflow-wrap: anywhere;
+	}
+	.count {
+		font-size: 0.75rem;
 	}
 	.panel {
 		margin-top: 0.75rem;
