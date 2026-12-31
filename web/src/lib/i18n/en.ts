@@ -811,6 +811,7 @@ export const en = {
 	sign_in_whoever_the_proxy_says: 'Sign in whoever the proxy says (Authelia, Authentik, …)',
 	sign_out: 'Sign out',
 	sign_out_everywhere: 'Sign out everywhere',
+	sign_out_everywhere_confirm: 'Sign out on every computer and phone you’re signed in on, this one too? You’ll sign in again here.',
 	signing_in: 'Signing in…',
 	signs_in_with: (or: unknown, email: unknown) => `Signs in with ${sv(or)}${sv(email)}`,
 	size: 'Size',

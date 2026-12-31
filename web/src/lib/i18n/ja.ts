@@ -825,6 +825,7 @@ export const messages: Messages = {
 	sign_in_whoever_the_proxy_says: 'プロキシが示す人をサインインさせる（Authelia、Authentik など）',
 	sign_out: 'サインアウト',
 	sign_out_everywhere: 'すべての端末でサインアウト',
+	sign_out_everywhere_confirm: 'サインインしているすべてのパソコンとスマホで、この端末も含めてサインアウトしますか？ここでもう一度サインインします。',
 	signing_in: 'サインインしています…',
 	signs_in_with: (or: unknown, email: unknown) => `サインイン方法：${sv(or)}${sv(email)}`,
 	size: 'サイズ',

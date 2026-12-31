@@ -823,6 +823,7 @@ export const messages: Messages = {
 	sign_in_whoever_the_proxy_says: 'Входит тот, кого назовёт прокси (Authelia, Authentik, …)',
 	sign_out: 'Выйти',
 	sign_out_everywhere: 'Выйти везде',
+	sign_out_everywhere_confirm: 'Выйти на всех компьютерах и телефонах, где вы вошли, включая этот? Здесь нужно будет войти снова.',
 	signing_in: 'Вход…',
 	signs_in_with: (or: unknown, email: unknown) => `Входит через ${sv(or)}${sv(email)}`,
 	size: 'Размер',
