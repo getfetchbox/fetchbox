@@ -1275,7 +1275,7 @@
 	<div hidden={tab !== 'apps'}>
 	<section id="api-keys">
 		<h2>{tx.tab_apps}</h2>
-		{#if tab === 'apps'}<AssistantCard /><KeysCard /><ApiWebsitesCard />{/if}
+		{#if tab === 'apps'}<div class="stack"><AssistantCard /><KeysCard /><ApiWebsitesCard /></div>{/if}
 	</section>
 	</div>
 

@@ -104,7 +104,7 @@ test('following someone from their page: by role, then shown as followed', async
 });
 
 const COLLECTIONS = {
-	movie: { kind: 'movie', reading: false, needs_key: false, items: [{ key: 'movie:726871', kind: 'movie', name: 'Dune Collection', poster_url: null, have: 1, total: 2, collection_id: 726871, title_id: null, missing: [{ name: 'Dune: Part Two', year: 2024, poster_url: null, tmdb_id: 693134, season: null, wanted_id: null }] }] },
+	movie: { kind: 'movie', reading: false, needs_key: false, server: 'Plex', items: [{ key: 'movie:726871', kind: 'movie', name: 'Dune Collection', poster_url: null, have: 1, on_server: 1, total: 2, collection_id: 726871, title_id: null, missing: [{ name: 'Dune: Part Two', year: 2024, poster_url: null, tmdb_id: 693134, season: null, wanted_id: null }] }] },
 	series: { kind: 'series', reading: false, needs_key: false, items: [{ key: 'series:t1', kind: 'series', name: 'Severance', poster_url: null, have: 1, total: 3, collection_id: null, title_id: 't1', missing: [{ name: 'Season 2', year: null, poster_url: null, tmdb_id: null, season: 2, wanted_id: null }, { name: 'Season 3', year: null, poster_url: null, tmdb_id: null, season: 3, wanted_id: null }] }] },
 	music: { kind: 'music', reading: false, needs_key: false, items: [{ key: 'music:a1', kind: 'music', name: 'Radiohead', poster_url: null, have: 1, total: 2, collection_id: null, title_id: 'a1', missing: [{ name: 'Kid A', year: 2000, poster_url: null, tmdb_id: null, season: null, wanted_id: 'w9' }] }] }
 };
@@ -120,6 +120,7 @@ test('complete your collections: films, a show’s seasons, an artist’s albums
 	await page.goto('/add');
 	await expect(page.getByRole('heading', { name: 'Complete your collections' })).toBeVisible();
 	await page.getByRole('button', { name: /Dune Collection: 1 of 2/ }).click();
+	await expect(page.getByRole('region', { name: 'Dune Collection' })).toContainText('Dune Collection · 1 missing · 1 in Plex');
 	await expect(page.getByLabel('Dune: Part Two (2024)')).toBeChecked();
 	await page.getByRole('button', { name: 'Get 1' }).click();
 	await expect.poll(() => added.length).toBe(1);

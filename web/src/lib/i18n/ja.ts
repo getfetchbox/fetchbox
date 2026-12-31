@@ -1437,6 +1437,7 @@ export const messages: Messages = {
 	collection_open: (name: string, have: number, total: number) => `${name}: ${total} 中 ${have}、足りないものを表示`,
 	collection_count: (have: number, total: number) => `${total} 中 ${have}`,
 	collection_missing: (n: number) => `${n} 件足りない`,
+	collection_on_server: (n: number, app: string) => `${app} に ${n} 件`,
 	collection_get: (n: number) => `${n} 件を入手`,
 	collection_got: (n: number, name: string) => `${name} の ${n} 件を入手します。`,
 	getting_ellipsis: '入手中…',

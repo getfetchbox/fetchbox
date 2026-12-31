@@ -1435,6 +1435,7 @@ export const messages: Messages = {
 	collection_open: (name: string, have: number, total: number) => `${name}: ${have} из ${total}, показать недостающее`,
 	collection_count: (have: number, total: number) => `${have} из ${total}`,
 	collection_missing: (n: number) => `не хватает: ${n}`,
+	collection_on_server: (n: number, app: string) => `в ${app}: ${n}`,
 	collection_get: (n: number) => `Получить ${n}`,
 	collection_got: (n: number, name: string) => `Получаем ${n} из «${name}».`,
 	getting_ellipsis: 'Получаем…',

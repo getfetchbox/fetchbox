@@ -7622,7 +7622,7 @@ export interface components {
             collection_id?: number | null;
             /**
              * Have
-             * @description How many of it are here (or wanted)
+             * @description How many of it are here (or wanted), or on a media server
              */
             have: number;
             /** Key */
@@ -7639,6 +7639,12 @@ export interface components {
              * @description "Harry Potter Collection", a show's or an artist's name
              */
             name: string;
+            /**
+             * On Server
+             * @description Of those, how many only a media server has (Plex, Jellyfin, Emby): not in Fetchbox
+             * @default 0
+             */
+            on_server: number;
             /** Poster Url */
             poster_url?: string | null;
             /**
@@ -7672,6 +7678,11 @@ export interface components {
              * @description Still finding which collections your films are in
              */
             reading: boolean;
+            /**
+             * Server
+             * @description The media server's name ("Plex") when one counted: what it has is had, never missing
+             */
+            server?: string | null;
         };
         /** ConfigImportOut */
         ConfigImportOut: {

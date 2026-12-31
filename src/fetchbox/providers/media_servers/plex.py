@@ -448,6 +448,8 @@ class PlexProvider(MediaServerProvider):
         return by
 
     async def catalog_titles(self, kind: str) -> list[CatalogTitle]:
+        if kind == "album":
+            return await self._albums()
         want = {"movie": "movie", "series": "show"}.get(kind)
         if want is None:
             return []
@@ -467,6 +469,28 @@ class PlexProvider(MediaServerProvider):
                 ids.discard("")
                 year = m.get("year")
                 out.append(CatalogTitle(name=str(m.get("title") or ""), library=lib.name,
+                                        year=int(year) if isinstance(year, int) else None,
+                                        ids=sorted(ids)))  # fmt: skip
+        return out
+
+    async def _albums(self) -> list[CatalogTitle]:
+        """Every album in its music libraries (type 9), with its artist and any MusicBrainz
+        id its agent gives."""
+        out: list[CatalogTitle] = []
+        for lib in [x for x in await self.libraries() if x.kind == "music"]:
+            r = await self._get(f"/library/sections/{lib.id}/all", type=9, includeGuids=1)
+            try:
+                items = r.json()["MediaContainer"].get("Metadata") or []
+            except (ValueError, KeyError, TypeError):
+                continue
+            for m in items:
+                if m.get("type") != "album" or m.get("deletedAt"):
+                    continue
+                ids = {str(g.get("id", "")).lower() for g in m.get("Guid") or []}
+                ids.discard("")
+                year = m.get("year")
+                out.append(CatalogTitle(name=str(m.get("title") or ""), library=lib.name,
+                                        artist=str(m.get("parentTitle") or ""),
                                         year=int(year) if isinstance(year, int) else None,
                                         ids=sorted(ids)))  # fmt: skip
         return out

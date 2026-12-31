@@ -1423,6 +1423,7 @@ export const en = {
 	collection_open: (name: string, have: number, total: number) => `${name}: ${have} of ${total}, show what’s missing`,
 	collection_count: (have: number, total: number) => `${have} of ${total}`,
 	collection_missing: (n: number) => `${n} missing`,
+	collection_on_server: (n: number, app: string) => `${n} in ${app}`,
 	collection_get: (n: number) => `Get ${n}`,
 	collection_got: (n: number, name: string) => `Getting ${n} of ${name}.`,
 	getting_ellipsis: 'Getting…',
