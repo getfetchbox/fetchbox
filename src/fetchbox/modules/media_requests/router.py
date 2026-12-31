@@ -12,7 +12,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -40,6 +40,8 @@ from fetchbox.modules.media.music_router import (
     find_song,
     search_artists,
 )
+from fetchbox.modules.media.state import TitleState
+from fetchbox.modules.media.state import stage as _stage
 from fetchbox.modules.media_requests.models import MediaRequest, UserNotice
 from fetchbox.modules.media_requests.service import DAY_CHOICES, RequestsService
 
@@ -821,19 +823,6 @@ async def media_sign_in(body: MediaSignIn, request: Request, response: Response)
 # ---- requests -----------------------------------------------------------------------------
 
 
-class TitleState(BaseModel):
-    label: str = Field(description="Have it, Downloading, Looking for it, Not out yet…")
-    tone: str = Field(
-        description="acquired, downloading, missing (looking for it), waiting (still to get: "
-        "searched for only when asked), upcoming, unmonitored"
-    )
-    held: bool = Field(
-        default=False,
-        description="What's missing of it was added while a media server had it: shown as on "
-        "the media server while it still has it",
-    )
-
-
 class RequestOptions(BaseModel):
     profile_id: str | None = None
     monitor_mode: str | None = Field(default=None, description="Shows: which episodes")
@@ -934,52 +923,6 @@ class Summary(BaseModel):
     requesters: int
     pending: int
     server: str = Field(description="The media server's app (Plex), or empty: none connected")
-
-
-def _stage(t: Any, automatic: bool = True) -> TitleState:
-    """As the web app's statusOf: what a card says about a title in the library.
-    ``automatic``: Search automatically is on (off: what's missing is Still to get)."""
-    c = t.episodes or t.albums or getattr(t, "items", None)
-    held = False
-    if c is not None:
-        noun = "episodes" if t.episodes else "albums" if t.albums else "items"
-        total = c.episodes if t.episodes else c.albums if t.albums else c.items
-        if total == 0:
-            tone = "upcoming"  # (a show announced, nothing listed yet: not out yet)
-        elif c.monitored == 0:
-            tone = "acquired" if c.acquired > 0 else "unmonitored"
-        elif c.missing > 0:
-            looked_for = automatic and not t.gone and getattr(c, "asked_only", 0) < c.missing
-            tone = "missing" if looked_for else "waiting"
-            held = getattr(c, "held", 0) >= c.missing
-        else:
-            tone = "upcoming" if c.acquired == 0 else "acquired"
-    else:
-        noun = ""
-        w = t.wanted[0] if t.wanted else None
-        if w is None:
-            tone = "missing"
-        elif not w.monitored and w.state != "acquired":
-            tone = "unmonitored"
-        elif w.state in ("grabbed", "downloading", "importing"):
-            tone = "downloading"
-        elif w.state == "acquired":
-            tone = "acquired"
-        else:
-            later = t.no_release_date or (
-                t.available_from is not None and t.available_from > date.today()
-            )
-            looked_for = automatic and not t.gone and not getattr(w, "asked_only", False)
-            tone = "upcoming" if later else "missing" if looked_for else "waiting"
-            held = tone == "waiting" and bool(getattr(w, "held", False))
-    label = {"acquired": "✓ Have it", "downloading": "Downloading",
-             "unmonitored": "Not monitored", "upcoming": "Not out yet"}.get(tone)  # fmt: skip
-    some = c is not None and c.acquired > 0
-    if label is None and tone == "waiting":
-        label = f"Some {noun} still to get" if some else "Still to get"
-    elif label is None:
-        label = f"Looking for {noun}" if some else "Looking for it"
-    return TitleState(label=label, tone=tone, held=held)
 
 
 def _automatic(request: Request) -> bool:

@@ -12,6 +12,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
+from fetchbox_mcp.spec import has, openapi
+
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
 
@@ -56,6 +58,12 @@ def item_words(w: dict[str, Any] | None, aired: str | None = None) -> str:
     if aired and aired > dt.date.today().isoformat():
         return "Not out yet"
     return "Looking for it"
+
+
+def told(x: dict[str, Any]) -> str | None:
+    """Fetchbox's own words for an episode's or album's state (a newer Fetchbox says them)."""
+    label = (x.get("state") or {}).get("label")
+    return str(label).removeprefix("✓ ") if label else None
 
 
 async def library_index(fb: Api, kind: str) -> dict[Any, str]:
@@ -244,9 +252,8 @@ def register(mcp: MCPServer, fb: Api) -> None:
         for s in seasons:
             if season is not None and s.get("number") != season:
                 continue
-            eps = [
-                (e, item_words(e.get("wanted"), e.get("air_date"))) for e in s.get("episodes", [])
-            ]
+            eps = [(e, told(e) or item_words(e.get("wanted"), e.get("air_date")))
+                   for e in s.get("episodes", [])]  # fmt: skip
             row: dict[str, Any] = {
                 "season": s.get("number"),
                 "getting_it": s.get("monitored"),
@@ -323,7 +330,7 @@ def register(mcp: MCPServer, fb: Api) -> None:
                 "name": a.get("name"),
                 "type": kind or None,
                 "year": int(a["release_date"][:4]) if a.get("release_date") else None,
-                "status": item_words(a.get("wanted"), a.get("release_date")),
+                "status": told(a) or item_words(a.get("wanted"), a.get("release_date")),
                 "songs_here": f"{here} of {len(tracks)}" if tracks else None,
                 "only_these_songs": chosen,
             }
@@ -456,6 +463,20 @@ def register(mcp: MCPServer, fb: Api) -> None:
         and crews), each with the titles they're in; and, for the first few, what else of
         theirs there is that the library hasn't (to add). Reads each title's credits, so a
         big library takes a while; Fetchbox keeps them, so asking again is quick."""
+        doc = await openapi(fb)
+        if has(doc, "GET", "/titles/people"):  # (a newer Fetchbox works it out itself)
+            got = await fb.get("/titles/people", job=job, kind=kind, top=top,
+                               max_titles=max_titles, missing_for_top=missing_for_top)  # fmt: skip
+            people = [
+                clean({"name": p["name"], "person_id": p.get("person_id"), "in": p["count"],
+                       "titles": p.get("titles"),
+                       "missing": [clean(m) for m in p["missing"]] if p.get("missing") is not None
+                       else None})
+                for p in got.get("people", [])
+            ]  # fmt: skip
+            for p in people[:missing_for_top]:
+                p.setdefault("missing", "nothing: the library has it all")
+            return {"read": f"{got.get('read')} of {got.get('of')} titles", "people": people}
         kinds = ["movie", "series"] if kind == "both" else [kind]
         titles: list[dict[str, Any]] = []
         for k in kinds:

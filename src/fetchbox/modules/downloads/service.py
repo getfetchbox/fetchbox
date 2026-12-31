@@ -681,6 +681,31 @@ class DownloadsService:
     def policy(self, row: DownloadClient) -> Policy:
         return Policy.model_validate(row.policy or {})
 
+    def stuck(self, d: Download, policy: Policy | None = None) -> str | None:
+        """Why a download looks stuck, by the rule polling acts on (no one to download from
+        for ``stall_minutes``: back to the queue; ``stall_limit`` times: failed), or None."""
+        p = policy or Policy()
+        if d.status == "failed":
+            return f"Failed: {d.error}" if d.error else "Failed"
+        if d.status == "queued" and (room := self.waiting_room.get(d.id)):
+            return f"Waiting: {room}"
+        if d.status != "downloading":
+            return None
+        t = self.live.get(d.id)
+        stalls = d.attempts
+        times = f"{stalls} time{'s' * (stalls != 1)}"
+        if t is not None and t.seeds + t.peers == 0:
+            if stalls:
+                return (f"No one to download from right now (stalled {times} already; it "
+                        f"fails after {p.stall_limit})")  # fmt: skip
+            return (f"No one to download from right now: after {p.stall_minutes} minutes it "
+                    "goes back to the queue and is tried again")  # fmt: skip
+        if stalls:
+            return f"Stalled {times} before; going again now"
+        if t is not None and not t.download_rate:
+            return "Connected, but nothing coming in at the moment"
+        return None
+
     def saves_to(self, row: DownloadClient) -> str | None:
         """Where a client's downloads go (Fetchbox's view): the built-in and direct clients'
         download folder, or the folder set for an external one; None: the client decides."""

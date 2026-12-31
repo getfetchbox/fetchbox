@@ -451,6 +451,17 @@
       "description": "Only these songs of it are wanted (added on their own)",
       "title": "Songs"
      },
+     "state": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TitleState"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Have it, Downloading, Looking for it, Not out yet, ..."
+     },
      "tracks": {
       "items": {
        "$ref": "#/components/schemas/TrackOut"
@@ -480,6 +491,12 @@
    },
    "AlbumSongsIn": {
     "properties": {
+     "add": {
+      "default": false,
+      "description": "These songs as well as the ones wanted already (the album all wanted: unchanged); not given: just these",
+      "title": "Add",
+      "type": "boolean"
+     },
      "delete_files": {
       "default": false,
       "description": "The files of songs no longer wanted go too: each to its library folder's recycle folder (at once where it has none). Not given: they stay",
@@ -3807,6 +3824,18 @@
       "title": "Status",
       "type": "string"
      },
+     "stuck": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Why it looks stuck (no one to download from, stalled before, failed, waiting for room), by the rule Fetchbox acts on; null: it doesn't",
+      "title": "Stuck"
+     },
      "title_id": {
       "anyOf": [
        {
@@ -4133,6 +4162,17 @@
       ],
       "description": "Minutes, by TMDB (or TVmaze)",
       "title": "Runtime"
+     },
+     "state": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TitleState"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Have it, Downloading, Looking for it, Not out yet, ..."
      },
      "still_url": {
       "anyOf": [
@@ -8010,6 +8050,136 @@
      "state"
     ],
     "title": "LibraryFact",
+    "type": "object"
+   },
+   "LibraryPeopleOut": {
+    "properties": {
+     "of": {
+      "description": "Titles of that kind in the library",
+      "title": "Of",
+      "type": "integer"
+     },
+     "people": {
+      "items": {
+       "$ref": "#/components/schemas/LibraryPerson"
+      },
+      "title": "People",
+      "type": "array"
+     },
+     "read": {
+      "description": "Titles whose credits were read",
+      "title": "Read",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "read",
+     "of",
+     "people"
+    ],
+    "title": "LibraryPeopleOut",
+    "type": "object"
+   },
+   "LibraryPerson": {
+    "properties": {
+     "count": {
+      "description": "How many of the library's titles they're in",
+      "title": "Count",
+      "type": "integer"
+     },
+     "missing": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/LibraryWork"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What of their work the library hasn't (when asked for)",
+      "title": "Missing"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "person_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Their TMDB id (null without a TMDB key)",
+      "title": "Person Id"
+     },
+     "titles": {
+      "description": "Those titles (Name (year)), the newest added first",
+      "items": {
+       "type": "string"
+      },
+      "title": "Titles",
+      "type": "array"
+     }
+    },
+    "required": [
+     "name",
+     "person_id",
+     "count",
+     "titles"
+    ],
+    "title": "LibraryPerson",
+    "type": "object"
+   },
+   "LibraryWork": {
+    "properties": {
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "part": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Their character, or their job",
+      "title": "Part"
+     },
+     "tmdb_id": {
+      "title": "Tmdb Id",
+      "type": "integer"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     }
+    },
+    "required": [
+     "tmdb_id",
+     "kind",
+     "name"
+    ],
+    "title": "LibraryWork",
     "type": "object"
    },
    "LimitsIO": {
@@ -15693,6 +15863,139 @@
     "title": "ScoringPresetOut",
     "type": "object"
    },
+   "SearchHit": {
+    "properties": {
+     "animation": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Animation"
+     },
+     "in_library": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Already in the library: its title's id",
+      "title": "In Library"
+     },
+     "kind": {
+      "enum": [
+       "movie",
+       "series"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "original_language": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Original Language"
+     },
+     "original_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Original Name"
+     },
+     "overview": {
+      "default": "",
+      "title": "Overview",
+      "type": "string"
+     },
+     "poster_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Poster Url"
+     },
+     "rating": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rating"
+     },
+     "released": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Released"
+     },
+     "tmdb_id": {
+      "title": "Tmdb Id",
+      "type": "integer"
+     },
+     "votes": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Votes"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     }
+    },
+    "required": [
+     "kind",
+     "tmdb_id",
+     "name"
+    ],
+    "title": "SearchHit",
+    "type": "object"
+   },
    "SeasonDetail": {
     "properties": {
      "air_date": {
@@ -18305,6 +18608,17 @@
      "sort_name": {
       "title": "Sort Name",
       "type": "string"
+     },
+     "state": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TitleState"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What of it is here, in the words used everywhere: Have it, Downloading, Looking for it (or episodes), Still to get, Not out yet, Not monitored"
      },
      "status": {
       "anyOf": [
@@ -22160,7 +22474,8 @@
     "summary": "Choose Edition",
     "tags": [
      "music"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/albums/{album_id}/editions": {
@@ -23087,7 +23402,8 @@
     "summary": "Update Me",
     "tags": [
      "auth"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/auth/scopes": {
@@ -24013,7 +24329,8 @@
     "summary": "Add Blocklist",
     "tags": [
      "releases"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/blocklist/{entry_id}": {
@@ -25192,7 +25509,8 @@
     "summary": "Check Destination",
     "tags": [
      "storage"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/discovery/episodes": {
@@ -25701,7 +26019,7 @@
   },
   "/api/v1/discovery/search": {
    "get": {
-    "description": "Search for movies or shows: TMDB with a key, else TVmaze (shows) and Wikidata\n(movies), no key needed.",
+    "description": "Search for movies or shows: TMDB with a key, else TVmaze (shows) and Wikidata\n(movies), no key needed. Each says if it's in the library already.",
     "operationId": "search_api_v1_discovery_search_get",
     "parameters": [
      {
@@ -25754,7 +26072,7 @@
        "application/json": {
         "schema": {
          "items": {
-          "$ref": "#/components/schemas/TitleSummary"
+          "$ref": "#/components/schemas/SearchHit"
          },
          "title": "Response Search Api V1 Discovery Search Get",
          "type": "array"
@@ -26401,7 +26719,8 @@
     "summary": "Ip Check",
     "tags": [
      "downloads"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/download-clients/{client_id}/test": {
@@ -26465,7 +26784,8 @@
     "summary": "Test Client",
     "tags": [
      "downloads"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/download-rules/preview": {
@@ -26522,7 +26842,8 @@
     "summary": "Preview Rules",
     "tags": [
      "releases"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/downloads": {
@@ -26880,7 +27201,8 @@
     "summary": "Download Other",
     "tags": [
      "downloads"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/downloads/pause-all": {
@@ -26912,7 +27234,8 @@
     "summary": "Pause All",
     "tags": [
      "downloads"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/downloads/reorder": {
@@ -26969,7 +27292,8 @@
     "summary": "Reorder",
     "tags": [
      "downloads"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/downloads/resume-all": {
@@ -27001,7 +27325,8 @@
     "summary": "Resume All",
     "tags": [
      "downloads"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/downloads/unlinked": {
@@ -27342,7 +27667,8 @@
     "summary": "Patch Download",
     "tags": [
      "downloads"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/downloads/{download_id}/delete-files": {
@@ -27483,7 +27809,8 @@
     "summary": "Download Again",
     "tags": [
      "downloads"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/downloads/{download_id}/files": {
@@ -27627,7 +27954,8 @@
     "summary": "Pause",
     "tags": [
      "downloads"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/downloads/{download_id}/recheck": {
@@ -27701,7 +28029,8 @@
     "summary": "Recheck",
     "tags": [
      "downloads"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/downloads/{download_id}/resume": {
@@ -27777,7 +28106,8 @@
     "summary": "Resume",
     "tags": [
      "downloads"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/events/stream": {
@@ -28312,7 +28642,8 @@
     "summary": "Create Grab",
     "tags": [
      "releases"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/grabs/{grab_id}": {
@@ -28616,7 +28947,8 @@
     "summary": "Retry Import",
     "tags": [
      "library"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/indexer-definitions": {
@@ -29380,7 +29712,8 @@
     "summary": "Test Indexer",
     "tags": [
      "sources"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/invites/{token}": {
@@ -29960,7 +30293,8 @@
     "summary": "Cancel Job",
     "tags": [
      "jobs"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/jobs/{job_id}/retry": {
@@ -30035,7 +30369,8 @@
     "summary": "Retry Job",
     "tags": [
      "jobs"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/keep/leaving": {
@@ -30186,7 +30521,8 @@
     "summary": "Check Library",
     "tags": [
      "library"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/library/check/forget": {
@@ -30478,7 +30814,8 @@
     "summary": "Import Existing",
     "tags": [
      "library"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/library/migrate/apply": {
@@ -30543,7 +30880,8 @@
     "summary": "Migrate Apply",
     "tags": [
      "library"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/library/migrate/scan": {
@@ -30608,7 +30946,8 @@
     "summary": "Migrate Scan",
     "tags": [
      "library"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/library/naming-options": {
@@ -30868,7 +31207,8 @@
     "summary": "Preview Naming",
     "tags": [
      "library"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/library/rename/{kind}": {
@@ -31082,7 +31422,8 @@
     "summary": "Scan Library",
     "tags": [
      "library"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/media-servers": {
@@ -31921,7 +32262,8 @@
     "summary": "Test Server",
     "tags": [
      "integrations"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/music/about": {
@@ -32543,7 +32885,8 @@
     "summary": "Add Artist",
     "tags": [
      "music"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/music/backgrounds": {
@@ -33003,7 +33346,8 @@
     "summary": "Want Music",
     "tags": [
      "music"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/music/want-later": {
@@ -33057,7 +33401,8 @@
     "summary": "Want Music Later",
     "tags": [
      "music"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/music/youtube": {
@@ -33344,7 +33689,8 @@
     "summary": "Preview",
     "tags": [
      "library"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/naming-templates/{template_id}": {
@@ -33505,7 +33851,8 @@
     "summary": "Read Notices",
     "tags": [
      "requests"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/notifications/events": {
@@ -33940,7 +34287,8 @@
     "summary": "Test Target",
     "tags": [
      "notifications"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/plugins": {
@@ -34356,7 +34704,8 @@
     "summary": "Preview Kind Naming",
     "tags": [
      "plugins"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/plugins/kinds/{kind}/pictures": {
@@ -34915,7 +35264,8 @@
     "summary": "Add Title",
     "tags": [
      "plugins"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/plugins/panels": {
@@ -35122,7 +35472,8 @@
     "summary": "Set Title Monitored",
     "tags": [
      "plugins"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/plugins/titles/{title_id}/qualities": {
@@ -35260,7 +35611,8 @@
     "summary": "Set Title Qualities",
     "tags": [
      "plugins"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/plugins/titles/{title_id}/refresh": {
@@ -35379,7 +35731,8 @@
     "summary": "Refresh Title",
     "tags": [
      "plugins"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/plugins/titles/{title_id}/related": {
@@ -35605,7 +35958,8 @@
     "summary": "Search Title",
     "tags": [
      "plugins"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/plugins/translations": {
@@ -35976,7 +36330,8 @@
     "summary": "Run Action",
     "tags": [
      "plugins"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/plugins/{plugin_id}/choosers/{addon}/{method}": {
@@ -36192,7 +36547,8 @@
     "summary": "Chooser Choose",
     "tags": [
      "plugins"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/plugins/{plugin_id}/settings/{part}": {
@@ -36381,7 +36737,8 @@
     "summary": "Test Settings",
     "tags": [
      "plugins"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/plugins/{plugin_id}/update": {
@@ -37027,7 +37384,8 @@
     "summary": "Evaluate Releases",
     "tags": [
      "profiles"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/release-scoring/update": {
@@ -37219,7 +37577,8 @@
     "summary": "Paste",
     "tags": [
      "release scoring"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/release-scoring/{kind}/resolve": {
@@ -37298,7 +37657,8 @@
     "summary": "Resolve Scoring",
     "tags": [
      "release scoring"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/release-scoring/{kind}/try": {
@@ -37381,7 +37741,8 @@
     "summary": "Try Names",
     "tags": [
      "release scoring"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/releases": {
@@ -37848,7 +38209,8 @@
     "summary": "Make Request",
     "tags": [
      "requests"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/requests/artist-photo": {
@@ -38148,7 +38510,8 @@
     "summary": "Save Link",
     "tags": [
      "requests"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/requests/have": {
@@ -38924,7 +39287,8 @@
     "summary": "Approve",
     "tags": [
      "requests"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/requests/{request_id}/ask-keep": {
@@ -39000,7 +39364,8 @@
     "summary": "Ask Keep",
     "tags": [
      "requests"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/requests/{request_id}/cancel": {
@@ -39075,7 +39440,8 @@
     "summary": "Cancel",
     "tags": [
      "requests"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/requests/{request_id}/decline": {
@@ -39160,7 +39526,8 @@
     "summary": "Decline",
     "tags": [
      "requests"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/requests/{request_id}/done": {
@@ -39399,7 +39766,8 @@
     "summary": "Restore",
     "tags": [
      "requests"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/save/{token}": {
@@ -39900,7 +40268,8 @@
     "summary": "Test Folder Path",
     "tags": [
      "storage"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/system/config": {
@@ -40501,7 +40870,8 @@
     "summary": "Selftest",
     "tags": [
      "system"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/system/setup": {
@@ -41227,6 +41597,25 @@
        ],
        "title": "Cursor"
       }
+     },
+     {
+      "description": "Only titles whose name (or original or other name) has these words, any case: up to `limit` of them, in one page",
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 200,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only titles whose name (or original or other name) has these words, any case: up to `limit` of them, in one page",
+       "title": "Q"
+      }
      }
     ],
     "responses": {
@@ -41405,7 +41794,8 @@
     "summary": "Add Title",
     "tags": [
      "media"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/titles/local": {
@@ -41464,6 +41854,122 @@
      }
     ],
     "summary": "Titles Local",
+    "tags": [
+     "media"
+    ]
+   }
+  },
+  "/api/v1/titles/people": {
+   "get": {
+    "description": "The people who turn up most in the library's movies or shows (their casts and crews,\nas TMDB has them), each with the titles they're in; for the first few, what of their\nwork the library hasn't. Credits are kept, so asking again is quick.",
+    "operationId": "library_people_api_v1_titles_people_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "job",
+      "required": false,
+      "schema": {
+       "default": "acting",
+       "enum": [
+        "acting",
+        "directing",
+        "writing",
+        "any"
+       ],
+       "title": "Job",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "default": "movie",
+       "enum": [
+        "movie",
+        "series",
+        "both"
+       ],
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "top",
+      "required": false,
+      "schema": {
+       "default": 15,
+       "maximum": 50,
+       "minimum": 1,
+       "title": "Top",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Titles read, newest added first",
+      "in": "query",
+      "name": "max_titles",
+      "required": false,
+      "schema": {
+       "default": 200,
+       "description": "Titles read, newest added first",
+       "maximum": 500,
+       "minimum": 10,
+       "title": "Max Titles",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "For the first this many: their work not in the library",
+      "in": "query",
+      "name": "missing_for_top",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "description": "For the first this many: their work not in the library",
+       "maximum": 5,
+       "minimum": 0,
+       "title": "Missing For Top",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LibraryPeopleOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Library People",
     "tags": [
      "media"
     ]
@@ -41806,7 +42312,8 @@
     "summary": "Update Title",
     "tags": [
      "media"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/titles/{title_id}/albums": {
@@ -42054,7 +42561,8 @@
     "summary": "Set Album Songs",
     "tags": [
      "music"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/titles/{title_id}/background": {
@@ -42189,7 +42697,8 @@
     "summary": "Set Title Background",
     "tags": [
      "media"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/titles/{title_id}/backgrounds": {
@@ -42784,7 +43293,8 @@
     "summary": "Set Keep",
     "tags": [
      "keeping"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/titles/{title_id}/keep/delete": {
@@ -42946,7 +43456,8 @@
     "summary": "Extend Keep",
     "tags": [
      "keeping"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/titles/{title_id}/picture": {
@@ -43081,7 +43592,8 @@
     "summary": "Set Title Picture",
     "tags": [
      "media"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/titles/{title_id}/pictures": {
@@ -43266,7 +43778,8 @@
     "summary": "Refresh Title",
     "tags": [
      "media"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/titles/{title_id}/rescan": {
@@ -43331,7 +43844,8 @@
     "summary": "Rescan Title",
     "tags": [
      "library"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/titles/{title_id}/search": {
@@ -43427,7 +43941,8 @@
     "summary": "Search Title",
     "tags": [
      "releases"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/titles/{title_id}/seasons/{number}": {
@@ -43511,7 +44026,8 @@
     "summary": "Update Season",
     "tags": [
      "media"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/titles/{title_id}/seasons/{number}/redownload": {
@@ -43633,7 +44149,8 @@
     "summary": "Redownload Season",
     "tags": [
      "releases"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/titles/{title_id}/seasons/{number}/search": {
@@ -43738,7 +44255,8 @@
     "summary": "Search Season",
     "tags": [
      "releases"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/titles/{title_id}/text": {
@@ -44033,7 +44551,8 @@
     "summary": "Add Version",
     "tags": [
      "versions"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/titles/{title_id}/versions/estimate": {
@@ -45062,7 +45581,8 @@
     "summary": "Choose Title",
     "tags": [
      "trending"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/trending/popular": {
@@ -45187,7 +45707,8 @@
     "summary": "Read Now",
     "tags": [
      "trending"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/trending/releases": {
@@ -45513,7 +46034,8 @@
     "summary": "Confirm Upgrade Offers",
     "tags": [
      "releases"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/upgrades/dismiss": {
@@ -45567,7 +46089,8 @@
     "summary": "Dismiss Upgrade Offers",
     "tags": [
      "releases"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/users": {
@@ -46143,7 +46666,8 @@
     "summary": "Notify Test",
     "tags": [
      "requests"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/users/{user_id}/sign-out": {
@@ -46323,7 +46847,8 @@
     "summary": "Check Watchlist",
     "tags": [
      "requests"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/wanted": {
@@ -46557,7 +47082,8 @@
     "summary": "Update Wanted",
     "tags": [
      "media"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/wanted/{wanted_id}/redownload": {
@@ -46670,7 +47196,8 @@
     "summary": "Redownload Wanted",
     "tags": [
      "releases"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/wanted/{wanted_id}/search": {
@@ -46766,7 +47293,8 @@
     "summary": "Search Wanted",
     "tags": [
      "releases"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/wanted/{wanted_id}/unlock": {
@@ -46879,7 +47407,8 @@
     "summary": "Unlock Wanted",
     "tags": [
      "releases"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/watchlist/accounts": {
@@ -47002,7 +47531,8 @@
     "summary": "From Server",
     "tags": [
      "watchlist"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/watchlist/accounts/{account_id}": {
@@ -47328,7 +47858,8 @@
     "summary": "Approve",
     "tags": [
      "watchlist"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/watchlist/items/{item_id}/dismiss": {
@@ -47386,7 +47917,8 @@
     "summary": "Dismiss",
     "tags": [
      "watchlist"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/watchlist/lists": {
@@ -47486,7 +48018,8 @@
     "summary": "Add List",
     "tags": [
      "watchlist"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/watchlist/lists/{list_id}": {
@@ -47760,7 +48293,8 @@
     "summary": "Sync Now",
     "tags": [
      "watchlist"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/watchlist/trakt": {
@@ -47870,7 +48404,8 @@
     "summary": "Add Trakt",
     "tags": [
      "watchlist"
-    ]
+    ],
+    "x-fetchbox-harmless": true
    }
   },
   "/api/v1/watchlist/trakt/{user_id}": {

@@ -11,6 +11,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from fetchbox_mcp.more import clean, find_episode, size_words
+from fetchbox_mcp.spec import body_has, openapi
 
 if TYPE_CHECKING:
     from mcp.server.mcpserver import MCPServer
@@ -490,6 +491,15 @@ def register(mcp: MCPServer, fb: Api) -> None:
             return hit
 
         chosen = {t["recording"]: t for t in map(pick, songs)}
+        if how == "add" and body_has(await openapi(fb), "AlbumSongsIn", "add"):
+            # (a newer Fetchbox adds them to those wanted itself)
+            body = {"songs": [{"recording": r, "title": t["title"]} for r, t in chosen.items()],
+                    "search": search_now, "delete_files": False, "add": True}  # fmt: skip
+            await fb.call("PUT", f"/titles/{title_id}/albums/{a['id']}/songs", body=body)
+            after = await fb.get(f"/titles/{title_id}/albums")
+            now: dict[str, Any] = next((x for x in after if x.get("id") == a["id"]), {})
+            names = now.get("songs") or [t["title"] for t in tracks]
+            return {"album": a.get("name"), "songs_wanted": names}
         if how == "add":
             already = {str(n).casefold() for n in a.get("songs") or []}
             whole = not a.get("songs") and (a.get("wanted") or {}).get("monitored")

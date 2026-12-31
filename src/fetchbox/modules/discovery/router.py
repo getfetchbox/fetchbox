@@ -30,16 +30,24 @@ def _svc(request: Request) -> DiscoveryService:
     return svc
 
 
-@router.get("/search", response_model=list[TitleSummary], dependencies=_read, responses=_errors)
+class SearchHit(TitleSummary):
+    in_library: str | None = Field(
+        default=None, description="Already in the library: its title's id"
+    )
+
+
+@router.get("/search", response_model=list[SearchHit], dependencies=_read, responses=_errors)
 async def search(
     request: Request,
     q: str = Query(min_length=1, max_length=200),
     kind: MediaKind = "movie",
     year: int | None = Query(None, ge=1870, le=2200),
-) -> list[TitleSummary]:
+) -> list[SearchHit]:
     """Search for movies or shows: TMDB with a key, else TVmaze (shows) and Wikidata
-    (movies), no key needed."""
-    return await _svc(request).search(q, kind, year)
+    (movies), no key needed. Each says if it's in the library already."""
+    hits = await _svc(request).search(q, kind, year)
+    mine = await request.app.state.media.ids_by_tmdb(kind, [h.tmdb_id for h in hits])
+    return [SearchHit(**h.model_dump(), in_library=mine.get(h.tmdb_id)) for h in hits]
 
 
 class EpisodeHitOut(BaseModel):

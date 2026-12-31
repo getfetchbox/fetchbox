@@ -29,7 +29,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from fetchbox_mcp import extra, general, more
+from fetchbox_mcp import extra, follow, general, more
 from fetchbox_mcp.more import size_words
 
 try:
@@ -240,9 +240,15 @@ def title_line(t: dict[str, Any]) -> dict[str, Any]:
             "kind": t.get("kind"),
             "name": t.get("name"),
             "year": t.get("year"),
-            "status": have_words(t),
+            "status": said_state(t) or have_words(t),
         }
     )
+
+
+def said_state(t: dict[str, Any]) -> str | None:
+    """Fetchbox's own words for what of it is here (a newer Fetchbox says them)."""
+    label = (t.get("state") or {}).get("label")
+    return str(label).removeprefix("✓ ") if label else None
 
 
 def named(x: Any) -> Any:
@@ -380,7 +386,9 @@ def build(fb: Api, **server: Any) -> MCPServer:
             if kind not in ("any", k):
                 continue
             hits = await fb.get("/discovery/search", q=query, kind=k, year=year)
-            mine = await library_index(k) if hits else {}
+            # (a newer Fetchbox says which are here itself)
+            told = all("in_library" in h for h in hits)
+            mine = {} if told or not hits else await library_index(k)
             out["movies" if k == "movie" else "shows"] = [
                 clean(
                     {
@@ -388,7 +396,7 @@ def build(fb: Api, **server: Any) -> MCPServer:
                         "name": h.get("name"),
                         "year": h.get("year"),
                         "overview": (h.get("overview") or "")[:240],
-                        "in_library": mine.get(h.get("tmdb_id")),
+                        "in_library": h.get("in_library") if told else mine.get(h.get("tmdb_id")),
                     }
                 )
                 for h in hits[:10]
@@ -436,8 +444,9 @@ def build(fb: Api, **server: Any) -> MCPServer:
         for _ in range(40):
             page = await fb.get(
                 "/titles",
-                **{"filter[kind]": kind, "limit": 500, "cursor": cursor, "sort": "-added_at"},
-            )
+                **{"filter[kind]": kind, "limit": 500, "cursor": cursor, "sort": "-added_at",
+                   "q": name or None},
+            )  # fmt: skip
             for t in page["items"]:
                 names = " ".join(
                     str(x)
@@ -508,7 +517,7 @@ def build(fb: Api, **server: Any) -> MCPServer:
                         "seeders_in_swarm": live.get("seeds_total") if live else None,
                         "peers": live.get("peers") if live else None,
                         "stalled_times": d.get("stalls") or None,
-                        "looks_stuck": stuck_words(d),
+                        "looks_stuck": d.get("stuck") if "stuck" in d else stuck_words(d),
                         "waiting": d.get("waiting"),
                         "error": d.get("error"),
                         "title_id": d.get("title_id"),
@@ -1069,6 +1078,7 @@ def build(fb: Api, **server: Any) -> MCPServer:
     more.register(mcp, fb)
     extra.register(mcp, fb)
     general.register(mcp, fb)
+    follow.register(mcp, fb)
     return mcp
 
 

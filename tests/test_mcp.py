@@ -59,7 +59,7 @@ async def test_the_tools_and_what_they_say(server: Running, c: httpx.AsyncClient
             "answer_watchlist", "sync_watchlists", "follow_list", "request_music",
             "request_other", "savable", "save_link", "choose_album_songs", "plugin_actions",
             "run_plugin_action", "mark_notifications_read", "api_endpoints", "api_call",
-            "api_call_destructive",
+            "api_call_destructive", "add_many", "follow_acquisition", "acquisition_status",
         }  # fmt: skip
         # what only looks says so; nothing removes or deletes
         does = {"add_movie_or_show", "add_artist", "add_album_or_song", "search_for_title",
@@ -69,7 +69,8 @@ async def test_the_tools_and_what_they_say(server: Running, c: httpx.AsyncClient
                 "get_album", "get_another_copy", "block_release", "unblock_release",
                 "answer_watchlist", "sync_watchlists", "follow_list", "request_music",
                 "request_other", "save_link", "choose_album_songs", "run_plugin_action",
-                "mark_notifications_read", "api_call", "api_call_destructive"}  # fmt: skip
+                "mark_notifications_read", "api_call", "api_call_destructive",
+                "add_many"}  # fmt: skip
         for name, t in tools.items():
             looks = name not in does
             assert t.annotations is not None and t.annotations.read_only_hint is looks, name

@@ -243,6 +243,9 @@ class MediaService:
         self.bus = bus
         self.discovery = discovery
         self.profiles = profiles
+        # Search automatically is on (what's missing is looked for): set by the app, for the
+        # states titles, episodes and albums are said in
+        self.automatic: Callable[[], bool] = lambda: True
 
     def register_jobs(self, jobs: JobRunner, scheduler: Scheduler) -> None:
         self._jobs = jobs
@@ -302,6 +305,26 @@ class MediaService:
         except ValueError as exc:
             raise _invalid("body.profile_id", str(exc)) from None
         return p.id
+
+    async def newest_with_tmdb(self, kinds: list[str]) -> list[Title]:
+        """The library's titles of these kinds that TMDB knows (a TMDB id), newest added
+        first."""
+        async with self.db.sessionmaker() as s:
+            q = (select(Title).where(Title.kind.in_(kinds), Title.tmdb_id.is_not(None))
+                 .order_by(Title.added_at.desc()))  # fmt: skip
+            return list((await s.execute(q)).scalars())
+
+    async def ids_by_tmdb(self, kind: str, tmdb_ids: list[int]) -> dict[int, str]:
+        """The library's titles of these TMDB ids (and kind): TMDB id -> title id."""
+        if not tmdb_ids:
+            return {}
+        async with self.db.sessionmaker() as s:
+            rows = await s.execute(
+                select(Title.tmdb_id, Title.id).where(
+                    Title.kind == kind, Title.tmdb_id.in_(set(tmdb_ids))
+                )
+            )
+            return {int(t): str(i) for t, i in rows if t is not None}
 
     async def _existing(self, s: AsyncSession, kind: str, tmdb_id: int) -> Title | None:
         q = select(Title).where(Title.kind == kind, Title.tmdb_id == tmdb_id)

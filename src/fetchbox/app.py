@@ -220,6 +220,7 @@ def create_app(
         media = MediaService(db, bus, discovery, profiles)
         media.register_jobs(jobs, state.scheduler)
         app.state.media = media
+        media.automatic = lambda: bool(config.current.search.automatic)
         from fetchbox.modules.media.localized import Localizer
 
         localizer = Localizer(db, discovery)  # titles in people's languages (not English)
@@ -659,6 +660,17 @@ def create_app(
 
     app.add_middleware(ApiCors)  # (outermost: a browser's "may I?" answered first)
     app.include_router(build_api_router())
+    # (each harmless change marked in the API description: apps and assistants read it)
+    from fetchbox.modules.auth.harmless import mark
+
+    plain_openapi = app.openapi
+
+    def marked_openapi() -> dict[str, Any]:
+        if app.openapi_schema is None:
+            app.openapi_schema = mark(plain_openapi())
+        return app.openapi_schema
+
+    app.openapi = marked_openapi  # type: ignore[method-assign]
     # Sonarr- and Radarr-compatible APIs (Bazarr, nzb360, LunaSea): before the web app's pages
     from fetchbox.modules.compat import router as compat_router
 
