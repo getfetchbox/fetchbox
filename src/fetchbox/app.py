@@ -360,6 +360,8 @@ def create_app(
         app.state.notifications = notifications
         await notifications.desktop_once(settings.data_dir)  # (the desktop app: new versions)
         app.state.integrations = integrations
+        app.state.collections.on_server = integrations.have  # (what Plex has: had)
+        app.state.collections.albums_on_server = integrations.albums
 
         # (a title an older Plex agent matched, an IMDb or TVDB id only: its TMDB id)
         async def find_title(source: str, value: str) -> Any:

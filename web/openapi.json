@@ -2734,7 +2734,7 @@
       "title": "Collection Id"
      },
      "have": {
-      "description": "How many of it are here (or wanted)",
+      "description": "How many of it are here (or wanted), or on a media server",
       "title": "Have",
       "type": "integer"
      },
@@ -2762,6 +2762,12 @@
       "description": "\"Harry Potter Collection\", a show's or an artist's name",
       "title": "Name",
       "type": "string"
+     },
+     "on_server": {
+      "default": 0,
+      "description": "Of those, how many only a media server has (Plex, Jellyfin, Emby): not in Fetchbox",
+      "title": "On Server",
+      "type": "integer"
      },
      "poster_url": {
       "anyOf": [
@@ -2831,6 +2837,18 @@
       "description": "Still finding which collections your films are in",
       "title": "Reading",
       "type": "boolean"
+     },
+     "server": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The media server's name (\"Plex\") when one counted: what it has is had, never missing",
+      "title": "Server"
      }
     },
     "required": [

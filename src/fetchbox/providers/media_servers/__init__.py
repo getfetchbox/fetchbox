@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from datetime import datetime
 from typing import ClassVar, Literal
 from urllib.parse import urlsplit
@@ -27,13 +29,28 @@ class Library(BaseModel):
     paths: list[str]  # as the server sees them
 
 
+def _plain(text: str) -> str:
+    t = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode() or text
+    t = re.sub(r"[\(\[][^)\]]*[\)\]]", " ", t.casefold())  # ("(Deluxe Edition)", "[Remastered]")
+    t = re.sub(r"\s*&\s*", " and ", t)
+    t = re.sub(r"^the\s+", "", re.sub(r"[^\w\s]", "", t).strip())
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def album_key(artist: str, album: str) -> str:
+    """An album by its artist and name, written the same whoever wrote them: "The Beatles",
+    "Abbey Road (Remastered)" and "beatles", "Abbey Road" are one."""
+    return f"name://{_plain(artist)}|{_plain(album)}"
+
+
 class CatalogTitle(BaseModel):
     """One title a media server has, as it names it."""
 
     name: str
     year: int | None = None
-    ids: list[str] = []  # "tmdb://603", "imdb://tt0133093"
+    ids: list[str] = []  # "tmdb://603", "imdb://tt0133093"; an album: "mbid://<MusicBrainz>"
     library: str = ""  # the library it's in, by its name
+    artist: str = ""  # an album's artist ("album": the albums in its music libraries)
 
 
 def check_url(v: str) -> str:

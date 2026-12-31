@@ -27,7 +27,8 @@ What it does:
   titles called that (with a TMDB key); "christmas" in music, Christmas albums.
 - **Complete your collections:** the Add page shows what you've started and not finished:
   film series ("Harry Potter: 5 of 7"), shows with seasons you don't have, artists with
-  albums you don't have. Tick what's missing and get it in one go.
+  albums you don't have. Tick what's missing and get it in one go. What's already on Plex,
+  Jellyfin or Emby counts as yours: never called missing.
 - **Follow people and series:** follow a director, writer or actor from their page (or an
   artist's new albums), or a film series from its row: what's new and coming arrives like a
   followed list's.

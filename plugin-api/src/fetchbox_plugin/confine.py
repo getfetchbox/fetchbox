@@ -8,6 +8,10 @@ code is imported: from then on it can't be undone, by the plugin or anything it 
   requests go through ``ctx.http``, which Fetchbox makes to the plugin's declared hosts.
 - Programs (seccomp): no execve; there's no permission for running programs.
 
+Files on a Windows drive under WSL (its 9p mounts, /mnt/c): Landlock can't be relied on
+there (what it allows isn't always recognised), so the files part is left off, and said;
+the network and programs parts still apply.
+
 Elsewhere (macOS, Windows, an old kernel) the process runs unconfined and Fetchbox still
 checks every ``ctx`` call; ``apply`` says what it managed, shown on the plugin's card.
 """
@@ -70,6 +74,38 @@ def _read_paths(extra: list[str]) -> list[str]:
             if os.path.exists(q):
                 out.add(q)
     return sorted(out)
+
+
+UNSTEADY = frozenset({"9p", "v9fs", "drvfs"})  # (WSL's Windows drives)
+
+
+def _mounts() -> list[tuple[str, str]]:
+    """(mount point, filesystem type), longest point first."""
+    out = []
+    try:
+        with open("/proc/self/mounts", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) >= 3:
+                    point = parts[1].replace("\\040", " ").replace("\\011", "\t")
+                    out.append((point, parts[2]))
+    except OSError:
+        return []
+    return sorted(out, key=lambda m: len(m[0]), reverse=True)
+
+
+def unsteady(paths: list[str], mounts: list[tuple[str, str]] | None = None) -> str | None:
+    """The first of ``paths`` on a filesystem Landlock can't be relied on (a Windows drive
+    under WSL), or None."""
+    mounts = _mounts() if mounts is None else mounts
+    for p in paths:
+        real = os.path.realpath(p)
+        for point, kind in mounts:
+            if real == point or real.startswith(point.rstrip("/") + "/"):
+                if kind in UNSTEADY:
+                    return p
+                break
+    return None
 
 
 def landlock(read: list[str], write: list[str]) -> tuple[bool, str]:
@@ -182,7 +218,14 @@ def apply(p: dict[str, Any]) -> dict[str, Any]:
         read += [str(r) for r in p.get("library_roots") or [] if os.path.exists(r)]
     write = [str(data), "/dev/null"]
     done: list[str] = []
-    ok_fs, said_fs = landlock(read, write)
+    on_windows = unsteady(read + write)
+    if on_windows is not None:
+        ok_fs, said_fs = (
+            False,
+            f"files: {on_windows} is on a Windows drive (WSL), where Landlock can't be relied on",
+        )
+    else:
+        ok_fs, said_fs = landlock(read, write)
     ok_sc, said_sc = seccomp()
     for ok, said in ((ok_fs, said_fs), (ok_sc, said_sc)):
         if ok:

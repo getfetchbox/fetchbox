@@ -89,7 +89,7 @@
 		{/if}
 		{#if opened}
 			<div class="panel stack" role="region" aria-label={opened.name}>
-				<p class="small"><strong>{opened.name}</strong> · {tx.collection_missing(opened.missing.length)}</p>
+				<p class="small"><strong>{opened.name}</strong> · {tx.collection_missing(opened.missing.length)}{opened.on_server && data?.server ? ` · ${tx.collection_on_server(opened.on_server, data.server)}` : ''}</p>
 				<ul class="missing">
 					{#each opened.missing as m, i (i)}
 						<li>

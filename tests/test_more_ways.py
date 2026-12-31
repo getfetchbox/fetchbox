@@ -97,6 +97,53 @@ async def test_complete_a_film_series(c: httpx.AsyncClient, fakes: Fakes, server
     assert got["items"] == [] or all(i["collection_id"] != 726871 for i in got["items"])
 
 
+async def test_what_plex_has_is_had(c: httpx.AsyncClient, fakes: Fakes, server: Running) -> None:
+    """Films on the media server count as had: never offered as missing, and a series you've
+    started only on Plex shows too; a show on it isn't offered (it can't say which seasons)."""
+    _dune_series(fakes)
+    on_server: dict[str, set[str]] = {"movie": {f"tmdb://{DUNE}", "imdb://tt1160419"},
+                                      "series": set()}  # fmt: skip
+
+    async def plex(kind: str) -> tuple[str, set[str]]:
+        return "Plex", on_server[kind]
+
+    server.app.state.collections.on_server = plex
+
+    async def found() -> list[dict[str, Any]]:
+        got = (await c.get("/discovery/collections", params={"kind": "movie"})).json()
+        return [] if got["reading"] else got["items"]
+
+    # nothing in Fetchbox, Dune on Plex: the series shows, Dune not missing
+    await until(found, within=15)
+    got = (await c.get("/discovery/collections", params={"kind": "movie"})).json()
+    [col] = got["items"]
+    assert (col["have"], col["on_server"], col["total"], got["server"]) == (1, 1, 2, "Plex")
+    assert [m["name"] for m in col["missing"]] == ["Dune: Part Two"]
+    # Part Two on Plex too: all of it had, not offered
+    on_server["movie"].add("tmdb://693134")
+    assert (await c.get("/discovery/collections", params={"kind": "movie"})).json()["items"] == []
+    # a show: offered until Plex has it
+    r = await c.post("/titles", json={"kind": "series", "tmdb_id": SEVERANCE, "search": False,
+                                      "monitor_mode": "first_season"})  # fmt: skip
+    assert r.status_code == 201, r.text
+    assert (
+        len((await c.get("/discovery/collections", params={"kind": "series"})).json()["items"]) == 1
+    )
+    on_server["series"].add(f"tmdb://{SEVERANCE}")
+    assert (await c.get("/discovery/collections", params={"kind": "series"})).json()["items"] == []
+
+    # a media server that doesn't answer: counted as nothing, the row still there
+    async def down(kind: str) -> tuple[str, set[str]]:
+        raise httpx.ConnectError("down")
+
+    server.app.state.collections.on_server = down
+    r = await c.post("/titles", json={"kind": "movie", "tmdb_id": DUNE, "search": False})
+    assert r.status_code == 201, r.text
+    got = (await c.get("/discovery/collections", params={"kind": "movie"})).json()
+    assert [(i["have"], i["on_server"]) for i in got["items"]] == [(1, 0)]
+    assert got["server"] is None
+
+
 async def test_complete_a_show(c: httpx.AsyncClient, fakes: Fakes, server: Running) -> None:
     """A show's seasons out that you don't have."""
     r = await c.post("/titles", json={"kind": "series", "tmdb_id": SEVERANCE, "search": False,
@@ -130,9 +177,10 @@ async def test_complete_an_artist(c: httpx.AsyncClient, server: Running) -> None
         await s.flush()
         rows = [("OK Computer", date(1997, 5, 21), [], True),
                 ("Kid A", date(2000, 10, 2), [], False),
+                ("Amnesiac", date(2001, 6, 4), [], False),
                 ("I Might Be Wrong", date(2001, 11, 12), ["Live"], False),
                 ("Next One", date(2099, 1, 1), [], False)]  # fmt: skip
-        ids = {}
+        ids, mbids = {}, {}
         for name, day, secondary, wanted in rows:
             a = Album(id=new_id(), title_id=t.id, mbid=new_id().ljust(36, "0")[:36],
                       name=name, kind="album", secondary_types=secondary, release_date=day,
@@ -142,12 +190,29 @@ async def test_complete_an_artist(c: httpx.AsyncClient, server: Running) -> None
             w = WantedItem(id=new_id(), title_id=t.id, album_id=a.id, monitored=wanted,
                            state="missing")  # fmt: skip
             s.add(w)
-            ids[name] = w.id
+            ids[name], mbids[name] = w.id, a.mbid
         await s.commit()
     [col] = (await c.get("/discovery/collections", params={"kind": "music"})).json()["items"]
-    assert (col["name"], col["have"], col["total"]) == ("Radiohead", 1, 2)
+    assert (col["name"], col["have"], col["total"]) == ("Radiohead", 1, 3)
     assert [(m["name"], m["year"], m["wanted_id"]) for m in col["missing"]] == [
-        ("Kid A", 2000, ids["Kid A"])]  # fmt: skip
+        ("Kid A", 2000, ids["Kid A"]), ("Amnesiac", 2001, ids["Amnesiac"])]  # fmt: skip
+
+    # what Plex has is had: Kid A by its artist and name (however written), then Amnesiac by
+    # its MusicBrainz id; all had: not offered
+    from fetchbox.providers.media_servers import album_key
+
+    on_plex = {album_key("radiohead", "Kid A [Collector's Edition]")}
+
+    async def plex() -> tuple[str, set[str]]:
+        return "Plex", on_plex
+
+    server.app.state.collections.albums_on_server = plex
+    got = (await c.get("/discovery/collections", params={"kind": "music"})).json()
+    [col] = got["items"]
+    assert (col["have"], col["on_server"], got["server"]) == (2, 1, "Plex")
+    assert [m["name"] for m in col["missing"]] == ["Amnesiac"]
+    on_plex.add(f"mbid://{mbids['Amnesiac']}")
+    assert (await c.get("/discovery/collections", params={"kind": "music"})).json()["items"] == []
 
 
 async def test_the_weekly_digest(c: httpx.AsyncClient, fakes: Fakes, server: Running) -> None:
@@ -236,3 +301,89 @@ async def test_an_assistant_completes_and_follows(
         assert not err and f["following"] == "Christopher Nolan (directing)", f
         err, f = await _call(a, "follow_series", collection_id=726871)
         assert not err and f["following"] == "Dune Collection", f
+
+
+async def test_media_servers_list_their_albums() -> None:
+    """Plex's and Jellyfin's albums, as their APIs give them: artist, name, MusicBrainz ids."""
+    from fetchbox.providers.media_servers.jellyfin import JellyfinProvider, JellyfinSettings
+    from fetchbox.providers.media_servers.plex import PlexProvider, PlexSettings
+
+    def plex(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/library/sections":
+            return httpx.Response(200, json={"MediaContainer": {"Directory": [
+                {"key": "1", "title": "Films", "type": "movie"},
+                {"key": "3", "title": "Music", "type": "artist"}]}})  # fmt: skip
+        assert req.url.path == "/library/sections/3/all" and req.url.params["type"] == "9"
+        return httpx.Response(200, json={"MediaContainer": {"Metadata": [
+            {"type": "album", "title": "Kid A", "parentTitle": "Radiohead", "year": 2000,
+             "Guid": [{"id": "mbid://0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29"}]},
+            {"type": "album", "title": "Gone", "parentTitle": "X", "deletedAt": 1}]}})  # fmt: skip
+
+    p = PlexProvider(PlexSettings(url="http://plex:32400", token="t"),
+                     transport=httpx.MockTransport(plex))  # fmt: skip
+    try:
+        [a] = await p.catalog_titles("album")
+    finally:
+        await p.aclose()
+    assert (a.artist, a.name, a.year, a.library) == ("Radiohead", "Kid A", 2000, "Music")
+    assert a.ids == ["mbid://0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29"]
+
+    def jf(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/Library/VirtualFolders":
+            return httpx.Response(200, json=[
+                {"Name": "Music", "ItemId": "m1", "CollectionType": "music"},
+                {"Name": "Films", "ItemId": "f1", "CollectionType": "movies"}])  # fmt: skip
+        assert req.url.params["IncludeItemTypes"] == "MusicAlbum"
+        assert req.url.params["ParentId"] == "m1"
+        return httpx.Response(200, json={"Items": [
+            {"Name": "OK Computer", "AlbumArtist": "Radiohead", "ProductionYear": 1997,
+             "ProviderIds": {"MusicBrainzReleaseGroup": "B1A9C0E9-D987-4042-AE91-78D6A3267D69",
+                             "MusicBrainzAlbumArtist": "a74b1b7f"}},
+            {"Name": "Untagged", "AlbumArtists": [{"Name": "Someone"}]}]})  # fmt: skip
+
+    j = JellyfinProvider(JellyfinSettings(url="http://jellyfin:8096", api_key="k"),
+                         transport=httpx.MockTransport(jf))  # fmt: skip
+    try:
+        got = await j.catalog_titles("album")
+    finally:
+        await j.aclose()
+    assert [(x.artist, x.name, x.ids) for x in got] == [
+        ("Radiohead", "OK Computer", ["mbid://b1a9c0e9-d987-4042-ae91-78d6a3267d69"]),
+        ("Someone", "Untagged", [])]  # fmt: skip
+
+
+async def test_albums_of_every_media_server(server: Running) -> None:
+    """Every enabled server's albums, as keys (MusicBrainz ids and artist|name); one that
+    fails adds nothing, a turned-off one isn't asked."""
+    from types import SimpleNamespace
+
+    from fetchbox.providers.media_servers import CatalogTitle, album_key
+
+    svc = server.app.state.integrations
+    kid_a = CatalogTitle(name="Kid A", artist="Radiohead", ids=["mbid://abc"])
+
+    class Server:
+        def __init__(self, albums: list[CatalogTitle] | None) -> None:
+            self.albums = albums
+
+        async def catalog_titles(self, kind: str) -> list[CatalogTitle]:
+            assert kind == "album"
+            if self.albums is None:
+                raise httpx.ConnectError("down")
+            return self.albums
+
+        async def aclose(self) -> None:
+            pass
+
+    rows = [SimpleNamespace(enabled=True, kind="plex", name="Den", albums=[kid_a]),
+            SimpleNamespace(enabled=True, kind="jellyfin", name="Box", albums=None),
+            SimpleNamespace(enabled=False, kind="emby", name="Off", albums=[
+                CatalogTitle(name="Nope", artist="X")])]  # fmt: skip
+
+    async def every() -> list[Any]:
+        return rows
+
+    svc.all, svc._provider = every, lambda row: Server(row.albums)
+    app, keys = await svc.albums()
+    assert app == "Plex"
+    assert keys == {"mbid://abc", album_key("Radiohead", "Kid A")}

@@ -185,6 +185,8 @@ class JellyfinProvider(MediaServerProvider):
         return by
 
     async def catalog_titles(self, kind: str) -> list[CatalogTitle]:
+        if kind == "album":
+            return await self._albums()
         kind_type = {"movie": "Movie", "series": "Series"}.get(kind)
         if kind_type is None:
             return []
@@ -204,6 +206,30 @@ class JellyfinProvider(MediaServerProvider):
                        if v and (scheme := back.get(str(k).lower()))}  # fmt: skip
                 year = i.get("ProductionYear")
                 out.append(CatalogTitle(name=str(i.get("Name") or ""), library=lib.name,
+                                        year=int(year) if isinstance(year, int) else None,
+                                        ids=sorted(ids)))  # fmt: skip
+        return out
+
+    async def _albums(self) -> list[CatalogTitle]:
+        """Every album in its music libraries, with its artist and its MusicBrainz release
+        group and release where it has them."""
+        out: list[CatalogTitle] = []
+        for lib in [x for x in await self.libraries() if x.kind == "music"]:
+            params = {"IncludeItemTypes": "MusicAlbum", "Recursive": "true", "ParentId": lib.id,
+                      "Fields": "ProviderIds,ProductionYear"}  # fmt: skip
+            r = await self._call("GET", "/Items", params=params)
+            try:
+                items = r.json().get("Items") or []
+            except ValueError:
+                continue
+            for i in items:
+                ids = {f"mbid://{str(v).lower()}" for k, v in (i.get("ProviderIds") or {}).items()
+                       if v and k in ("MusicBrainzReleaseGroup", "MusicBrainzAlbum")}  # fmt: skip
+                artists = i.get("AlbumArtists") or []
+                artist = i.get("AlbumArtist") or (artists[0].get("Name") if artists else "")
+                year = i.get("ProductionYear")
+                out.append(CatalogTitle(name=str(i.get("Name") or ""), library=lib.name,
+                                        artist=str(artist or ""),
                                         year=int(year) if isinstance(year, int) else None,
                                         ids=sorted(ids)))  # fmt: skip
         return out

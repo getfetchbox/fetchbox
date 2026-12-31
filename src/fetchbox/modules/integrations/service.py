@@ -44,6 +44,7 @@ from fetchbox.providers.media_servers import (
     MediaServerError,
     MediaServerProvider,
     Watched,
+    album_key,
     covering,
     place,
     same_path,
@@ -196,6 +197,7 @@ class IntegrationsService:
         self._links: dict[tuple[Any, ...], tuple[float, tuple[str, MediaLink] | None]] = {}
         self._have: dict[str, tuple[float, str, dict[str, set[str]]]] = {}
         self._titles: dict[str, tuple[float, str, list[dict[str, Any]]]] = {}
+        self._albums: tuple[float, str, set[str]] | None = None
         self._fresh_until = 0.0  # what they have isn't kept until then (something was removed)
         # an IMDb or TVDB id -> the title it is (its kind and TMDB id): set by the app
         self.find_title: Callable[[str, str], Awaitable[Any]] | None = None
@@ -389,6 +391,41 @@ class IntegrationsService:
                     self._look_up(kind, sorted(unknown)), name="media-server-ids"
                 )
         return app, by
+
+    async def albums(self) -> tuple[str, set[str]]:
+        """(the app's name, a key for every album the enabled media servers have): its
+        MusicBrainz ids ("mbid://<id>") where the server knows them, and always its artist
+        and name ("name://<artist>|<album>", as ``album_key`` makes them). Kept as long as
+        ``have``; a server that doesn't answer adds nothing."""
+        now = time.monotonic()
+        if (got := self._albums) and now - got[0] < HAVE_TTL and now >= self._fresh_until:
+            return got[1], got[2]
+        app, keys = "", set[str]()
+        for row in await self.all():
+            if not row.enabled:
+                continue
+            p = self._provider(row)
+            try:
+                found = await p.catalog_titles("album")
+            except NotImplementedError:
+                continue
+            except Exception as exc:  # unreachable, refused: say nothing rather than fail
+                log.info("media_servers.albums_failed", server=row.name, error=str(exc))
+                continue
+            finally:
+                await p.aclose()
+            if not found:
+                continue
+            app = app or {"plex": "Plex", "jellyfin": "Jellyfin", "emby": "Emby"}.get(
+                row.kind, row.name
+            )
+            for a in found:
+                keys.update(i for i in a.ids if i.startswith("mbid://"))
+                if a.artist and a.name:
+                    keys.add(album_key(a.artist, a.name))
+        if keys:
+            self._albums = (now, app, keys)
+        return app, keys
 
     async def titles(self, kind: str) -> tuple[str, list[dict[str, Any]]]:
         """(the app's name, every movie or show the enabled media servers have, named): one
