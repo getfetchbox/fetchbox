@@ -53,13 +53,14 @@ async def test_the_tools_and_what_they_say(server: Running, c: httpx.AsyncClient
             "details", "person", "episodes", "get_season", "get_episode", "whats_new",
             "allow_bigger_files", "set_quality", "add_version", "keep_forever", "leaving_soon",
             "find_releases", "grab_release", "other_kinds", "search_other", "add_other",
-            "watched", "recently_watched",
+            "watched", "recently_watched", "albums", "get_album",
         }  # fmt: skip
         # what only looks says so; nothing removes or deletes
         does = {"add_movie_or_show", "add_artist", "add_album_or_song", "search_for_title",
                 "pause_download", "resume_download", "approve_request", "decline_request",
                 "request", "get_season", "get_episode", "allow_bigger_files", "set_quality",
-                "add_version", "keep_forever", "grab_release", "add_other"}  # fmt: skip
+                "add_version", "keep_forever", "grab_release", "add_other",
+                "get_album"}  # fmt: skip
         for name, t in tools.items():
             looks = name not in does
             assert t.annotations is not None and t.annotations.read_only_hint is looks, name
@@ -277,3 +278,23 @@ async def test_browsing_in_words() -> None:
         assert out["titles"] == [{"tmdb_id": 9, "name": "Alien", "year": 1979}]
         _, out = await _call(a, "browse", kind="music", genre="Jazz")
         assert out["titles"] == [{"album": "Kind of Blue", "artist": "Miles Davis"}]
+
+
+async def test_adding_while_its_source_is_busy_or_doesnt_know_it(
+    server: Running, c: httpx.AsyncClient, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import fetchbox_mcp.server as srv
+
+    monkeypatch.setattr(srv, "ADD_WAIT", 2.0)
+    async with _assistant(server, await _key(c, ["*"])) as a:
+        # TMDB down: added in the background (as the Add dialog does), said to be under way
+        fakes.tmdb.fail_next = [503] * 50
+        err, out = await _call(a, "add_movie_or_show", kind="movie", tmdb_id=DUNE,
+                               name="Dune", search_now=False)  # fmt: skip
+        assert not err and out["adding"] is True and "background" in out["note"], out
+        fakes.tmdb.fail_next = []
+        # a title its source doesn't know: its words
+        monkeypatch.setattr(srv, "ADD_WAIT", 20.0)
+        err, said = await _call(a, "add_movie_or_show", kind="movie", tmdb_id=999999,
+                                name="Nothing", search_now=False)  # fmt: skip
+        assert err and "Couldn't add Nothing" in said, said

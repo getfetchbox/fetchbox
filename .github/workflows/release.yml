@@ -83,7 +83,10 @@ jobs:
         run: |
           uv build --python 3.12 --out-dir release
           uv build --python 3.12 --package fetchbox-plugin-api --out-dir release  # Fetchbox needs it
-          uv build --python 3.12 --wheel --package fetchbox-mcp --out-dir release  # docs/mcp.md
+          uv build --python 3.12 --wheel --package fetchbox-mcp --out-dir release
+          # and at one address for every release (docs/mcp.md: uvx --from .../fetchbox-mcp.tar.gz)
+          uv build --python 3.12 --sdist --package fetchbox-mcp --out-dir mcp-sdist
+          cp mcp-sdist/fetchbox_mcp-*.tar.gz release/fetchbox-mcp.tar.gz
           rm -f release/.gitignore   # uv writes one; it isn't a release file
       - name: Both packages contain the web interface
         run: |

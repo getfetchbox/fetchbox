@@ -10,7 +10,7 @@ key (or the person signed in) may do. It never removes titles or deletes files.
 
 ```sh
 FETCHBOX_URL=http://192.168.1.10:8787 FETCHBOX_API_KEY=fb_… \
-  uvx --from https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox_mcp-0.2.0-py3-none-any.whl fetchbox-mcp
+  uvx --refresh-package fetchbox-mcp --from https://github.com/getfetchbox/fetchbox/releases/latest/download/fetchbox-mcp.tar.gz fetchbox-mcp
 ```
 
 Setting it up in each assistant: [docs/mcp.md](https://github.com/getfetchbox/fetchbox/blob/main/docs/mcp.md).

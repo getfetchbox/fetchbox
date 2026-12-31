@@ -212,7 +212,8 @@ test('a poster opened with Enter keeps its highlight once Esc closes the dialog;
 	await page.keyboard.press('Escape');
 	await expect(page.getByRole('dialog')).toBeHidden();
 	await expect.poll(() => focusedName(page)).toBe('Alpha 2');
-	expect(await page.evaluate(() => document.activeElement?.matches(':focus-visible'))).toBe(true);
+	// (its highlight back once the dialog's history step is done: a moment after it closes)
+	await expect.poll(() => page.evaluate(() => document.activeElement?.matches(':focus-visible'))).toBe(true);
 	await page.keyboard.press('ArrowRight');
 	expect(await focusedName(page)).toBe('Alpha 3');
 	// and stays there once the dialog's history step is done (never handed back to Alpha 2)
