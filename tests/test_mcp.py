@@ -54,14 +54,21 @@ async def test_the_tools_and_what_they_say(server: Running, c: httpx.AsyncClient
             "allow_bigger_files", "set_quality", "add_version", "keep_forever", "leaving_soon",
             "find_releases", "grab_release", "other_kinds", "search_other", "add_other",
             "watched", "recently_watched", "albums", "get_album", "people_in_library",
-            "listened_lately", "artist_connections",
+            "listened_lately", "artist_connections", "files", "disk_space", "get_another_copy",
+            "block_release", "blocked_releases", "unblock_release", "where_to_watch", "watchlist",
+            "answer_watchlist", "sync_watchlists", "follow_list", "request_music",
+            "request_other", "savable", "save_link", "choose_album_songs", "plugin_actions",
+            "run_plugin_action", "mark_notifications_read",
         }  # fmt: skip
         # what only looks says so; nothing removes or deletes
         does = {"add_movie_or_show", "add_artist", "add_album_or_song", "search_for_title",
                 "pause_download", "resume_download", "approve_request", "decline_request",
                 "request", "get_season", "get_episode", "allow_bigger_files", "set_quality",
                 "add_version", "keep_forever", "grab_release", "add_other",
-                "get_album"}  # fmt: skip
+                "get_album", "get_another_copy", "block_release", "unblock_release",
+                "answer_watchlist", "sync_watchlists", "follow_list", "request_music",
+                "request_other", "save_link", "choose_album_songs", "run_plugin_action",
+                "mark_notifications_read"}  # fmt: skip
         for name, t in tools.items():
             looks = name not in does
             assert t.annotations is not None and t.annotations.read_only_hint is looks, name

@@ -14,6 +14,10 @@ Ask your AI assistant about your library and have it get things for you, in plai
 - "Which actors turn up most in my films, and what of theirs am I missing?"
 - "Albums by artists I've been playing that I don't have yet." "Who's in Portishead?"
 - "Is anything stuck downloading?"
+- "What quality is my copy of Dune? Is it HDR?" "How much space is left?"
+- "That copy of Heat is bad: get another, and never that release again."
+- "Open Severance season 2 in Plex." "Anything waiting from my watchlist?"
+- "Just get Sour Times and Glory Box from Dummy." "Find missing subtitles for Dune."
 - "Haven't I seen Heat already?"
 - "What's downloading, and how long until it's done?" "Pause it."
 - "Why didn't Oppenheimer download?" "Allow bigger files for it."
@@ -251,11 +255,27 @@ Good to know:
 | `keep_forever` | Keep a title for good, so it stops leaving. Setting one to leave is done in Fetchbox | Full |
 | `find_releases`, `grab_release` | Search the indexers now and list what's there (quality, size, seeders, and why Fetchbox would turn one down), then download the one you choose | Full |
 | `other_kinds`, `search_other`, `add_other` | Plugins' kinds: comics, books and others | Full |
-| `watched`, `recently_watched` | Whether something was watched on your media server, and what was watched lately (by anyone there), so suggestions skip what you've seen | Full |
+| `watched`, `recently_watched` | Whether something was watched on your media server, and what was watched lately (by anyone there), so suggestions skip what you've seen. `watched` can ask about just you, when you're signed in as yourself with your media server account linked | Full |
 | `listened_lately` | The artists played lately on your media server, each saying if they're in your library | Full |
+| `files` | What you have of a title, file by file: size, quality, resolution, HDR, audio (codecs, channels, languages), subtitles, length | Read |
+| `disk_space` | Each library folder's free and total space, and whether it's online or low | Read |
+| `get_another_copy` | "This copy is bad": searches again and (by default) never takes that release again. Your file stays until the new one replaces it | Full |
+| `block_release`, `blocked_releases`, `unblock_release` | Never take a release again, see which are blocked, or let one back | Full |
+| `where_to_watch` | A link that opens a title, season or episode in Plex, Jellyfin or Emby | Full |
+| `watchlist`, `answer_watchlist`, `sync_watchlists`, `follow_list` | What's come in from Plex and Trakt watchlists and lists, add or skip what's waiting, read them now, follow a new list | Full |
+| `choose_album_songs` | Just some of an album's songs ("tracks 3 and 7"), as well as or instead of those wanted | Full |
+| `plugin_actions`, `run_plugin_action` | Plugins' actions, like Subtitles' "Find missing subtitles" for a title or the whole library | Full |
+| `mark_notifications_read` | Mark the bell's notifications read (or `whats_new` with `mark_read`) | Full |
+| `request_music`, `request_other` | Ask for an album or a song, or a comic or book (a plugin's kind) | Requester |
+| `savable`, `save_link` | What of a ready title you can save, and a link to save it (yours, for a day) | Requester with *Can save files* |
 | `request`, `my_requests` | Ask for a title, and see your requests (someone signed in) | Requester |
 
 Everything it does shows in Fetchbox's **Activity**, under the key's name (or the person's).
+
+**Ready-made prompts:** assistants that list an MCP server's prompts offer three under
+Fetchbox: *Weekly roundup* (what arrived, failed and is
+coming, and what's waiting), *What to watch tonight* (three picks you haven't seen, in a
+mood if you like) and *Tidy-up check* (problems, stuck downloads, gaps, space).
 
 ## When something's wrong
 

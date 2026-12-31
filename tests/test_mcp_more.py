@@ -178,11 +178,11 @@ async def test_releases_in_words_and_grabbing_one() -> None:
         "/releases": lambda r: {"indexers_searched": 2, "failures": [
             {"indexer_name": "Slow one", "error": "timed out"}], "releases": [
             {"release_id": "r1", "quality": "WEB 2160p", "accepted": True, "rejections": [],
-             "candidate": {"title": "Dune.2021.2160p.WEB", "size": 8 * 1024**3, "seeders": 120,
+             "candidate": {"title": "Dune.2021.2160p.WEB", "size": 8 * 10**9, "seeders": 120,
                            "source_name": "Indexer A", "protocol": "torrent"}},
             {"release_id": "r2", "quality": "Remux 2160p", "accepted": False,
              "rejections": [{"code": "size", "message": "Too large (60 GB)"}],
-             "candidate": {"title": "Dune.2021.Remux", "size": 60 * 1024**3, "seeders": 30,
+             "candidate": {"title": "Dune.2021.Remux", "size": 60 * 10**9, "seeders": 30,
                            "source_name": "Indexer B", "protocol": "torrent"}},
         ]} if r.url.params.get("wanted_item_id") == "w1" else {"releases": []},
         "/grabs": grab,
@@ -256,7 +256,8 @@ async def test_watching_and_plugin_kinds_in_words() -> None:
     })  # fmt: skip
     w = await _ask(fb, "watched", title_id="t1")
     assert w == {"name": "Severance", "watched": True, "last_watched": "2026-12-01T20:00:00Z",
-                 "episodes_watched": 2, "latest_episode_watched": "S2E3"}  # fmt: skip
+                 "episodes_watched": 2, "latest_episode_watched": "S2E3",
+                 "by": "anyone on the server"}  # fmt: skip
     r = await _ask(fb, "recently_watched", kind="series")
     assert r["watched"][0]["in_library"] == "t1"
     k = await _ask(fb, "other_kinds")
@@ -344,7 +345,7 @@ async def test_stuck_downloads_in_words() -> None:
              "stalls": 2, "live": {"seeds": 0, "peers": 0, "download_rate": 0}},
             {"id": "d2", "name": "Arrival.2016", "status": "downloading", "progress": 0.9,
              "stalls": 0, "live": {"seeds": 12, "seeds_total": 80, "peers": 3,
-                                   "download_rate": 2 * 1024**2, "eta_seconds": 120}},
+                                   "download_rate": 2 * 10**6, "eta_seconds": 120}},
             {"id": "d3", "name": "Heat.1995", "status": "queued", "progress": 0,
              "waiting": "Not enough room on its drive"},
         ],

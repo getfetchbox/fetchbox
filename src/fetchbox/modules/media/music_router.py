@@ -928,11 +928,14 @@ async def set_album_songs(
     search = cfg.rules.music.search_on_add if body.search is None else body.search
     later = None if search else utcnow() + timedelta(hours=cfg.search.missing_every_hours)
     here = await library.tracks_here(title_id)
-    gone = await music.set_songs(
-        title_id, album_id,
-        None if body.songs is None else [x.model_dump() for x in body.songs],
-        here=here, search_after=later, actor=p.actor(),
-    )  # fmt: skip
+    try:
+        gone = await music.set_songs(
+            title_id, album_id,
+            None if body.songs is None else [x.model_dump() for x in body.songs],
+            here=here, search_after=later, actor=p.actor(),
+        )  # fmt: skip
+    except MusicBrainzError as exc:  # (its editions asked for: busy, or not answering)
+        raise ProblemError(409, "Conflict", exc.message, slug="musicbrainz-busy") from exc
     if body.delete_files and gone:
         drop = set(gone)
         for f, items in await library.files(title_id):

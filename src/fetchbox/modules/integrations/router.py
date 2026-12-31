@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from pydantic import BaseModel, Field, computed_field
 
 from fetchbox.core.concurrency import etag
+from fetchbox.core.errors import ProblemError
 from fetchbox.core.errors import problem_responses as pr
 from fetchbox.modules.auth.deps import CurrentPrincipal, require
 from fetchbox.modules.integrations.models import MediaServer
@@ -151,27 +152,51 @@ class WatchedOut(BaseModel):
     episodes: dict[str, datetime] = Field(
         default_factory=dict, description='A show\'s episodes watched: "season:episode" -> when'
     )
+    whose: Literal["anyone", "you"] = Field(
+        "anyone", description="you: the signed-in person's own watching (``mine``)"
+    )
 
 
-@router.get("/watched", response_model=WatchedOut, dependencies=_read)
+@router.get("/watched", response_model=WatchedOut, dependencies=_read, responses=pr(409))
 async def media_watched(
     request: Request,
+    p: CurrentPrincipal,
     kind: Literal["movie", "series"],
     name: str,
     year: int | None = None,
     tmdb_id: int | None = None,
     imdb_id: str | None = None,
     tvdb_id: int | None = None,
+    mine: bool = Query(
+        False,
+        description="Only the signed-in person's own watching, on their own media "
+        "server account (409: not signed in as a person, or their account isn't linked)",
+    ),
 ) -> WatchedOut:
     """Whether a movie or show was watched on the media servers (Plex, Jellyfin, Emby), by
-    anyone, and when: a show's episodes too. Nothing is changed."""
+    anyone (or, ``mine``, by you), and when: a show's episodes too. Nothing is changed."""
     guids = [g for g in (
         tmdb_id and f"tmdb://{tmdb_id}", imdb_id and f"imdb://{imdb_id}",
         tvdb_id and f"tvdb://{tvdb_id}") if g]  # fmt: skip
     svc = _svc(request)
-    when = await svc.last_watched(kind, guids, name, year)
-    eps = await svc.watched_episodes(guids, name, year) if kind == "series" else {}
-    return WatchedOut(watched_at=when, episodes=eps)
+    if not mine:
+        when = await svc.last_watched(kind, guids, name, year)
+        eps = await svc.watched_episodes(guids, name, year) if kind == "series" else {}
+        return WatchedOut(watched_at=when, episodes=eps)
+    if p.type != "user":
+        why = "Only someone signed in has watching of their own (an API key has none)"
+        raise ProblemError(409, "Conflict", why, slug="not-a-person")
+    user = await request.app.state.auth.user(p.id)
+    if not (user.media_kind and user.media_user_id):
+        why = "Your account isn't linked to a media server account (Settings > Users & requests)"
+        raise ProblemError(409, "Conflict", why, slug="no-media-user")
+    who: dict[str, Any] = {"media_kind": user.media_kind, "user_id": user.media_user_id,
+                           "user_name": user.media_user_name or user.username}  # fmt: skip
+    when = await svc.watched(kind, guids, name, year, **who) if kind == "movie" else None
+    eps = await svc.watched_episodes(guids, name, year, **who) if kind == "series" else {}
+    if kind == "series" and eps:
+        when = max(eps.values())
+    return WatchedOut(watched_at=when, episodes=eps, whose="you")
 
 
 class RecentlyWatchedOut(BaseModel):

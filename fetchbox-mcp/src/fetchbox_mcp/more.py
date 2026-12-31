@@ -7,6 +7,7 @@ import asyncio
 import datetime as dt
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
+from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
@@ -33,13 +34,15 @@ def clean(d: dict[str, Any]) -> dict[str, Any]:
 
 
 def size_words(n: float | None) -> str | None:
+    """Bytes as Fetchbox's pages say them (1 GB = 1,000,000,000 bytes): the same numbers."""
     if not n:
         return None
-    for unit in ("B", "KB", "MB", "GB", "TB"):
-        if n < 1024 or unit == "TB":
-            return f"{n:.0f} {unit}" if unit in ("B", "KB") else f"{n:.1f} {unit}"
-        n /= 1024
-    return None
+    units = ("B", "KB", "MB", "GB", "TB")
+    i = 0
+    while n >= 1000 and i < len(units) - 1:
+        n /= 1000
+        i += 1
+    return f"{n:.0f} {units[i]}" if n >= 100 or i == 0 else f"{n:.1f} {units[i]}"
 
 
 def item_words(w: dict[str, Any] | None, aired: str | None = None) -> str:
@@ -447,6 +450,7 @@ def register(mcp: MCPServer, fb: Api) -> None:
         max_titles: Annotated[
             int, Field(ge=10, le=500, description="Titles read, newest added first")
         ] = 200,
+        ctx: Context | None = None,
     ) -> dict[str, Any]:
         """The people who turn up most across the library (in its movies' or shows' casts
         and crews), each with the titles they're in; and, for the first few, what else of
@@ -468,7 +472,18 @@ def register(mcp: MCPServer, fb: Api) -> None:
         titles = titles[:max_titles]
         gate = asyncio.Semaphore(6)
 
+        done = 0
+
         async def credits(t: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+            nonlocal done
+            try:
+                return await read(t)
+            finally:
+                done += 1
+                if ctx is not None and (done % 10 == 0 or done == len(titles)):
+                    await ctx.report_progress(done, len(titles), f"Read {done} of {len(titles)}")
+
+        async def read(t: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
             async with gate:
                 path = f"/discovery/{'movies' if t['kind'] == 'movie' else 'series'}/{t['tmdb_id']}"
                 try:
@@ -602,6 +617,7 @@ def register(mcp: MCPServer, fb: Api) -> None:
     @mcp.tool(annotations=READ)
     async def whats_new(
         days: Annotated[int, Field(ge=1, le=60, description="How far back")] = 7,
+        mark_read: Annotated[bool, Field(description="Then mark the notifications read")] = False,
     ) -> dict[str, Any]:
         """What arrived lately (downloaded and filed), what was upgraded, what failed, and
         the unread notifications ("Dune is ready", "Couldn't find X")."""
@@ -640,6 +656,9 @@ def register(mcp: MCPServer, fb: Api) -> None:
                 result["notifications"] = [
                     clean({"when": n.get("created_at"), "what": n.get("text")}) for n in unread[:20]
                 ]
+                if mark_read:
+                    await fb.post("/notices/read")
+                    result["marked_read"] = True
         except ToolError:
             pass  # (an API key has no bell of its own)
         return result or {"new": f"nothing in the last {days} days"}
@@ -828,7 +847,10 @@ def register(mcp: MCPServer, fb: Api) -> None:
     ) -> dict[str, Any]:
         """Search one of the plugins' kinds (comics, books, ...): each result with its ref to
         add it with, and whether it's in the library."""
-        hits = await fb.get(f"/plugins/kinds/{kind_id}/search", q=query)
+        try:
+            hits = await fb.get(f"/plugins/kinds/{kind_id}/search", q=query)
+        except ToolError:  # (someone who requests: Discover's search)
+            hits = await fb.get("/requests/plugin-search", kind=kind_id, q=query)
         return {
             "found": [
                 clean({"ref": h.get("ref"), "name": h.get("name"), "year": h.get("year"),
@@ -862,9 +884,17 @@ def register(mcp: MCPServer, fb: Api) -> None:
         title_id: Annotated[str | None, Field(description="Its library id")] = None,
         kind: Annotated[Video, Field(description="Or: movie or series")] = "movie",
         tmdb_id: Annotated[int | None, Field(description="And its tmdb_id")] = None,
+        whose: Annotated[
+            Literal["anyone", "me"],
+            Field(
+                description="me: only the signed-in person's own watching (their linked "
+                "media server account); anyone: anyone on the server"
+            ),
+        ] = "anyone",
     ) -> dict[str, Any]:
         """ "Haven't I seen this?": whether a movie or show was watched on the media server
-        (Plex, Jellyfin or Emby), by anyone there, and when; a show's episodes watched."""
+        (Plex, Jellyfin or Emby), and when; a show's episodes watched. By anyone there, or
+        (signed in as yourself, with your media server account linked) by you."""
         if title_id:
             t = await fb.get(f"/titles/{title_id}")
             kind = t.get("kind")
@@ -876,7 +906,7 @@ def register(mcp: MCPServer, fb: Api) -> None:
             raise ToolError("Give its library id, or its kind and tmdb_id")
         q = {"kind": kind, "name": t["name"], "year": t.get("year"), "tmdb_id": t.get("tmdb_id"),
              "imdb_id": t.get("imdb_id"), "tvdb_id": t.get("tvdb_id")}  # fmt: skip
-        w = await fb.get("/media-servers/watched", **q)
+        w = await fb.get("/media-servers/watched", **q, mine=True if whose == "me" else None)
         eps = w.get("episodes") or {}
         last = max(eps.items(), key=lambda kv: kv[1])[0] if eps else None
         seen = bool(w.get("watched_at") or eps)
@@ -887,6 +917,7 @@ def register(mcp: MCPServer, fb: Api) -> None:
                 "last_watched": w.get("watched_at"),
                 "episodes_watched": len(eps) or None,
                 "latest_episode_watched": f"S{last.replace(':', 'E')}" if last else None,
+                "by": "you" if w.get("whose") == "you" else "anyone on the server",
             }
         ) | {"watched": seen}
 

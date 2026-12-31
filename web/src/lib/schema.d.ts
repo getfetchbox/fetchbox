@@ -602,7 +602,8 @@ export interface paths {
         };
         /**
          * List Destinations
-         * @description Default first. Status is from the last check (every minute, and on change).
+         * @description Default first. Status (and free space) is from the last check (every minute, and on
+         *     change).
          */
         get: operations["list_destinations_api_v1_destinations_get"];
         put?: never;
@@ -2245,7 +2246,7 @@ export interface paths {
         /**
          * Media Watched
          * @description Whether a movie or show was watched on the media servers (Plex, Jellyfin, Emby), by
-         *     anyone, and when: a show's episodes too. Nothing is changed.
+         *     anyone (or, ``mine``, by you), and when: a show's episodes too. Nothing is changed.
          */
         get: operations["media_watched_api_v1_media_servers_watched_get"];
         put?: never;
@@ -7593,6 +7594,11 @@ export interface components {
             /** Etag */
             readonly etag: string;
             /**
+             * Free Bytes
+             * @description Free space on its drive at the last check; null: not known
+             */
+            free_bytes?: number | null;
+            /**
              * Free Space Min
              * @description Bytes; null = 5% / 20 GB default
              */
@@ -7633,6 +7639,11 @@ export interface components {
             status: string;
             /** Status Message */
             status_message: string | null;
+            /**
+             * Total Bytes
+             * @description Its drive's size at the last check; null: not known
+             */
+            total_bytes?: number | null;
         };
         /** DestinationPatch */
         DestinationPatch: {
@@ -15324,6 +15335,13 @@ export interface components {
              * @description When anyone last watched it on a media server; null: never, or none can say
              */
             watched_at: string | null;
+            /**
+             * Whose
+             * @description you: the signed-in person's own watching (``mine``)
+             * @default anyone
+             * @enum {string}
+             */
+            whose: "anyone" | "you";
         };
         /** WatchingOut */
         WatchingOut: {
@@ -21118,6 +21136,8 @@ export interface operations {
                 tmdb_id?: number | null;
                 imdb_id?: string | null;
                 tvdb_id?: number | null;
+                /** @description Only the signed-in person's own watching, on their own media server account (409: not signed in as a person, or their account isn't linked) */
+                mine?: boolean;
             };
             header?: never;
             path?: never;
@@ -21132,6 +21152,16 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WatchedOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
                 };
             };
             /** @description Validation Error */

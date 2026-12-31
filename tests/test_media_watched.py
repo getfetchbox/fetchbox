@@ -33,10 +33,10 @@ async def test_a_titles_watching(server: Running, client: httpx.AsyncClient) -> 
                          params={"kind": "movie", "name": "The Matrix", "tmdb_id": 603,
                                  "imdb_id": "tt0133093"})  # fmt: skip
     assert r.status_code == 200, r.text
-    assert r.json() == {"watched_at": "2026-12-01T20:30:00Z", "episodes": {}}
+    assert r.json() == {"watched_at": "2026-12-01T20:30:00Z", "episodes": {}, "whose": "anyone"}
     assert asked[-1] == ("movie", ["tmdb://603", "imdb://tt0133093"])
     r = await client.get("/media-servers/watched", params={"kind": "movie", "name": "Dune"})
-    assert r.json() == {"watched_at": None, "episodes": {}}
+    assert r.json() == {"watched_at": None, "episodes": {}, "whose": "anyone"}
     show = {"kind": "series", "name": "Severance", "tvdb_id": 371980}
     r = await client.get("/media-servers/watched", params=show)
     assert r.json()["episodes"] == {"1:1": "2026-12-01T20:30:00Z", "1:2": "2026-12-01T20:30:00Z"}
@@ -78,3 +78,34 @@ async def test_played_lately(server: Running, client: httpx.AsyncClient) -> None
     r = await client.get("/media-servers/recently-watched", params={"kind": "music"})
     assert r.status_code == 200, r.text
     assert asked == ["music"] and r.json()[0]["name"] == "Portishead"
+
+
+async def test_watched_by_you(server: Running, client: httpx.AsyncClient) -> None:
+    from sqlalchemy import update
+
+    from fetchbox.modules.auth.models import AppUser
+    from tests.test_auth import ui_session
+
+    integrations = server.app.state.integrations
+    asked: list[dict[str, Any]] = []
+
+    async def watched(kind: str, guids: list[str], *_a: Any, **who: Any) -> datetime | None:
+        asked.append(who)
+        return WHEN
+
+    integrations.watched = watched
+    q = {"kind": "movie", "name": "The Matrix", "tmdb_id": 603, "mine": "true"}
+    # an API key has no watching of its own
+    r = await client.get("/media-servers/watched", params=q)
+    assert r.status_code == 409 and "API key" in r.text
+    async with ui_session(server) as me:
+        r = await me.get("/media-servers/watched", params=q)
+        assert r.status_code == 409 and "isn't linked" in r.text
+        async with server.app.state.fb.db.sessionmaker() as s:
+            await s.execute(update(AppUser).values(media_kind="plex", media_user_id="42",
+                                                   media_user_name="sam"))  # fmt: skip
+            await s.commit()
+        r = await me.get("/media-servers/watched", params=q)
+        assert r.status_code == 200, r.text
+        assert r.json() == {"watched_at": "2026-12-01T20:30:00Z", "episodes": {}, "whose": "you"}
+        assert asked == [{"media_kind": "plex", "user_id": "42", "user_name": "sam"}]
