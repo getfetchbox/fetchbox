@@ -160,8 +160,13 @@
 		overflow: hidden;
 		outline: 2px solid transparent;
 	}
-	.col.on .pic {
+	.col.on .pic,
+	.col:focus-visible .pic {
 		outline-color: var(--accent);
+	}
+	/* (focus shown on the poster, as which is open is: not a box round poster and name) */
+	.col:focus-visible {
+		outline: none;
 	}
 	/* (the outline says which is open: no button background behind it) */
 	.col:hover,
