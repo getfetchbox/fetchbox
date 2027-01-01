@@ -595,10 +595,15 @@ class PluginManager:
             return []
         out = []
         for pid, got in list(self.host.loaded.items()):
+            checked = False
             for addon_id, addon in got.addons.items():
                 if addon.applies_to and kind not in addon.applies_to:
                     continue
                 for method, spec in type(addon).handlers()["panel"]:
+                    if not checked:  # (a library folder there since it started: readable, as
+                        # before its jobs; else its panel says a file it can't read has nothing)
+                        await self.host.check_roots(got)
+                        checked = True
                     if spec.level != on:
                         continue
                     row: dict[str, Any] = {

@@ -86,9 +86,12 @@ async def test_a_track_inside_counts_unless_turned_off(fetchbox_app: Any) -> Non
     app, _seen = await _app(fetchbox_app, FakeOpenSubtitles())  # English found, French not
     f = await app.add_file("Dune", 2021, tmdb_id=438631, imported=False)
     f.path.write_bytes(mkv([(1, None, False), (17, "eng", False)]))
+    # its panel, as the title's page shows it: the library folder (made just now by
+    # add_file) readable to its process first, as Fetchbox checks before a panel or a job
+    await app.host.check_roots()
     addon = app.host.loaded["subtitles"].addons["subtitles"]  # (it runs in its own process)
     p = await addon.status(app.ctx("subtitles"), f.title_id)
-    assert p.table and p.table[0]["English"] == "✓ (in the video)"
+    assert p.table and p.table[0]["English"] == "✓ (in the video)", p
     await app.run("subtitles", "find_everywhere")
     assert not f.path.with_suffix(".en.srt").exists()  # the track counts
 
