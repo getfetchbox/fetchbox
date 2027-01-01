@@ -203,6 +203,13 @@ test('at phone width: the collections row and the assistant card stay inside the
 	await page.goto('/add');
 	await page.getByRole('button', { name: /Dune Collection: 1 of 2/ }).click();
 	expect(await wide()).toBeLessThanOrEqual(0);
+	// the open one's outline (2px out, 2px wide) shows on every side: the row doesn't cut it off
+	const room = await page.evaluate(() => {
+		const row = document.querySelector('section.collections .row-scroll')!.getBoundingClientRect();
+		const pic = document.querySelector('section.collections .col.on .pic')!.getBoundingClientRect();
+		return Math.min(pic.left - 4 - row.left, row.right - pic.right - 4, pic.top - 4 - row.top);
+	});
+	expect(room).toBeGreaterThanOrEqual(0);
 	await page.goto('/settings/apps');
 	await expect(page.locator('#assistant')).toBeVisible();
 	expect(await wide()).toBeLessThanOrEqual(0);
