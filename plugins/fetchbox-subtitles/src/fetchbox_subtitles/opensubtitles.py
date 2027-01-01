@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Any
 
@@ -34,6 +36,53 @@ class Found:
     hash_match: bool
     hearing_impaired: bool
     machine_made: bool
+
+
+# what a search asks by, and what OpenSubtitles says each result is for (feature_details)
+WHICH = ("tmdb_id", "imdb_id", "parent_tmdb_id", "parent_imdb_id", "season_number",
+         "episode_number")  # fmt: skip
+IDS = ("tmdb_id", "imdb_id", "parent_tmdb_id", "parent_imdb_id")
+EPISODE = re.compile(
+    r"(?i)(?<![a-z0-9])s(\d{1,3})[ ._-]?e(\d{1,4})|(?<!\d)(\d{1,2})x(\d{1,3})(?!\d)"
+)
+
+
+def _id(v: Any) -> str:
+    return str(v).removeprefix("tt").lstrip("0")
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", unicodedata.normalize("NFKD", text).casefold())
+
+
+def same_title(feature: dict[str, Any], known: dict[str, Any], release: str = "") -> bool:
+    """Whether a result is for what was asked. OpenSubtitles sends other films' subtitles
+    along when their (wrongly recorded) hash is this file's, marked "timed to this file" (a
+    search for Dragon Ball Super: Broly got Crazy Rich Asians' first). So a result must be
+    said to be this film or episode: an id of it the same, none different (season and
+    number too). One it says nothing about counts only when its release name has the
+    title's name in it (``known["title"]``), and for an episode its season and number
+    (S01E05, 1x05); else it's left out."""
+    said_any = False
+    for k in WHICH:
+        asked, said = known.get(k), feature.get(k)
+        if asked in (None, "") or said in (None, "", 0):
+            continue
+        if _id(said) != _id(asked):
+            return False
+        said_any = said_any or k in IDS
+    if said_any:
+        return True
+    name = _words(str(known.get("title") or ""))
+    have = _words(release)
+    if not name or not any(have[i : i + len(name)] == name for i in range(len(have))):
+        return False
+    season, number = known.get("season_number"), known.get("episode_number")
+    if season is None or number is None:
+        return True
+    # an episode: its season and number in the name too (S01E05, 1x05), else not this one
+    marks = EPISODE.findall(release)
+    return any(int(a or c) == int(season) and int(b or d) == int(number) for a, b, c, d in marks)
 
 
 def _said(r: Any) -> str:
@@ -95,6 +144,10 @@ class OpenSubtitles:
         return "The API key works"
 
     async def search(self, params: dict[str, Any]) -> list[Found]:
+        """``params``: what to search by; its "known" (not sent): every id of what it's for,
+        to leave out results OpenSubtitles says are another's."""
+        params = dict(params)
+        known = {**params, **(params.pop("known", None) or {})}
         r = await self.ctx.http.get(f"{API}/subtitles", headers=self._headers(), params=params)
         if r.status_code in (401, 403):
             raise OpenSubtitlesError("OpenSubtitles refused the API key")
@@ -102,6 +155,9 @@ class OpenSubtitles:
         out = []
         for d in r.json().get("data") or []:
             a = d.get("attributes") or {}
+            release = str(a.get("release") or "")
+            if not same_title(a.get("feature_details") or {}, known, release):
+                continue  # (another film's or episode's, sent along with a hash match)
             for f in a.get("files") or []:
                 if isinstance(f.get("file_id"), int):
                     out.append(

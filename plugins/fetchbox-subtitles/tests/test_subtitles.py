@@ -48,9 +48,13 @@ class FakeOpenSubtitles:
         if path == "/infos/languages":
             return httpx.Response(200, json={"data": []})
         if path == "/subtitles":
-            return httpx.Response(
-                200, json={"data": self.subtitles.get(req.url.params["languages"], [])}
-            )
+            # (as the real one: each says what it's for; unless told, what was asked for)
+            asked = {k: int(v) if v.isdigit() else v for k, v in req.url.params.items()
+                     if k in ("tmdb_id", "imdb_id", "parent_tmdb_id", "parent_imdb_id",
+                              "season_number", "episode_number")}  # fmt: skip
+            data = [{"attributes": {"feature_details": asked, **h["attributes"]}}
+                    for h in self.subtitles.get(req.url.params["languages"], [])]  # fmt: skip
+            return httpx.Response(200, json={"data": data})
         if path == "/download":
             if self.remaining <= 0:
                 return httpx.Response(406, json={"reset_time": "2099-01-01T00:00:00Z"})
@@ -141,6 +145,68 @@ async def test_the_settings_test_button(fetchbox_app: Any) -> None:
 
     s = SubtitleSettings.model_validate({"api_key": "k3y"})
     assert await s.test(app.ctx("subtitles")) == "The API key works"
+
+
+async def test_another_films_subtitles_are_left_out(fetchbox_app: Any) -> None:
+    """OpenSubtitles sends other films' subtitles along with this one's when their hash
+    matches (wrongly recorded there), marked timed to this file: never chosen, nor offered."""
+    fake = FakeOpenSubtitles()
+    broly = {"tmdb_id": 503314, "imdb_id": 7961060, "title": "Dragon Ball Super: Broly"}
+    fake.subtitles["en"] = [
+        fake.hit(1, "en", release="Crazy.Rich.Asians.2018.720p.BluRay.x264.DTS-HDC",
+                 download_count=715146, moviehash_match=True,
+                 feature_details={"tmdb_id": 455207, "imdb_id": 3104988}),
+        fake.hit(2, "en", release="IT.2017.HC.HDRip-x264", download_count=265064,
+                 moviehash_match=True, feature_details={"imdb_id": 1396484}),
+        fake.hit(3, "en", release="Dragon.Ball.Super.Broly.2018.720p.BluRay.x264-aLD3N-[MSTeam]",
+                 download_count=247799, moviehash_match=True, feature_details=broly),
+        fake.hit(4, "en", release="Dragon.Ball.Super.Broly.2018.1080p.BluRay.x264-HAiKU",
+                 download_count=32282, moviehash_match=True, feature_details=broly),
+        # (said to be nothing in particular: its name decides)
+        fake.hit(5, "en", release="JAPANESE.1080p.AMZN.WEBRip.DDP5.1.x264-U3Web",
+                 download_count=900000, moviehash_match=True, feature_details={}),
+        fake.hit(6, "en", release="Dragon Ball Super: Broly (2018) 1080p", download_count=11500,
+                 feature_details={}),
+    ]  # fmt: skip
+    app, _seen = await _app(fetchbox_app, fake, ["en"])
+    f = await app.add_file("Dragon Ball Super: Broly", 2018, tmdb_id=503314, imdb_id="tt7961060")
+    [sc] = [s for s in await app.ctx("subtitles").files.sidecars(f.id)]
+    assert sc.meta["file_id"] == 3
+    choices = (
+        await app.host.loaded["subtitles"]
+        .addons["subtitles"]
+        .choose(app.ctx("subtitles"), f.item_ids[0])
+    )
+    assert "Crazy" not in str(choices) and "IT.2017" not in str(choices)
+    assert "JAPANESE" not in str(choices)
+    assert "aLD3N" in str(choices) and "Broly (2018) 1080p" in str(choices)
+
+
+def test_same_title() -> None:
+    from fetchbox_subtitles.opensubtitles import same_title
+
+    broly = {"tmdb_id": 503314, "imdb_id": "7961060", "title": "Dragon Ball Super: Broly"}
+    assert same_title({"tmdb_id": 503314}, broly)
+    assert same_title({"imdb_id": 7961060}, broly)  # (only IMDb's number: still checked)
+    assert not same_title({"tmdb_id": 455207, "imdb_id": 3104988}, broly)
+    assert not same_title({"imdb_id": 1396484}, broly, "Dragon.Ball.Super.Broly")  # (ids win)
+    # said to be nothing: the name in its release name, whole words in order
+    assert same_title({}, broly, "Dragon.Ball.Super.Broly.2018.720p")
+    assert same_title({}, broly, "DownSub.com. Dragon Ball Super_ Broly full movie")
+    assert not same_title({}, broly, "JAPANESE.1080p.AMZN.WEBRip")
+    assert not same_title({}, broly, "Dragon.Ball.Z.Broly.1993")
+    ep = {"parent_tmdb_id": 1, "season_number": 2, "episode_number": 5, "title": "Show"}
+    assert same_title({"parent_tmdb_id": 1, "season_number": 2, "episode_number": 5}, ep)
+    assert not same_title({"parent_tmdb_id": 1, "season_number": 3, "episode_number": 5}, ep)
+    # an episode said to be nothing: the show's name and this season and number
+    sev = {"parent_tmdb_id": 95396, "season_number": 1, "episode_number": 5, "title": "Severance"}
+    assert same_title({}, sev, "Severance.S01E05.1080p.WEB.H264-GLHF")
+    assert same_title({}, sev, "Severance - 1x05 - The Grim Barbarity")
+    assert same_title({}, sev, "severance s1e5")
+    assert not same_title({}, sev, "Severance.S01E03.1080p.WEB.H264-GLHF")
+    assert not same_title({}, sev, "Severance.S02E05.1080p")
+    assert not same_title({}, sev, "Severance.Season.1.1080p")  # (no episode named)
+    assert not same_title({}, sev, "Other.Show.S01E05")
 
 
 def test_the_best_subtitle() -> None:
