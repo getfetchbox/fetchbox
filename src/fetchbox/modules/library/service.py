@@ -1066,6 +1066,7 @@ class LibraryService:
             tier is not None
             and tier >= profile.cutoff_index
             and (profile.cutoff_format_score is None or score >= profile.cutoff_format_score)
+            and not _dub(original, title)  # (a dub: the original audio still looked for)
         )
         replaced: list[str] = []
         doomed: list[tuple[Destination, str, list[str] | None]] = []  # folder, path, sidecars
@@ -2550,6 +2551,7 @@ class LibraryService:
             profile = to_spec(await self.profiles.get_profile(profile_id))
             tier = profile.tier_index(quality)
             cutoff_met = tier is not None and tier >= profile.cutoff_index
+            cutoff_met = cutoff_met and not _dub(PurePosixPath(rel).name, title)
         st = await asyncio.to_thread(path.stat)
         async with self.db.sessionmaker() as s:
             taken = set(
@@ -2712,3 +2714,13 @@ def _move(src: Path, dst: Path, root: Path) -> None:
         except OSError:
             break
         parent = parent.parent
+
+
+def _dub(name: str | None, title: Any) -> bool:
+    """A movie's or episode's file that's a dub (not the original audio): it isn't at the top
+    of its list, so the original audio is still looked for (when upgrades are)."""
+    from fetchbox.modules.releases.decision import is_dubbed
+
+    if not name or title.kind not in ("movie", "series"):
+        return False
+    return is_dubbed(parse_release(name), (title.meta or {}).get("original_language"))

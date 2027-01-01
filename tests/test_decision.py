@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from datetime import date
 from typing import Any
 
@@ -220,6 +221,69 @@ def test_rank_order() -> None:
         "Dune.2021.720p.HDTV.x264-A",
         "Dune.2021.1080p.BluRay.x264-REJ",
     ]
+
+
+BROLY = Target("movie", ("Dragon Ball Super: Broly",), 2018, "ja", runtime_minutes=100)
+
+
+def test_the_original_audio_before_a_dub_of_the_same_quality() -> None:
+    """A dub (DUBBED, DUB, or only a language other than the original's) comes after the
+    original audio of the same quality, however many seeders; MULTi and DUAL carry the
+    original: as good. Quality still comes first: a better dub beats a worse original."""
+    order = _ranked([
+        c("Dragon.Ball.Super.Broly.2018.DUBBED.1080p.BluRay.x264-A", seeders=900),
+        c("Dragon.Ball.Super.Broly.2018.1080p.BluRay.x264-C", seeders=5),
+        c("Dragon.Ball.Super.Broly.2018.MULTi.1080p.BluRay.x264-D", seeders=6),
+        c("Dragon.Ball.Super.Broly.2018.720p.BluRay.x264-E", seeders=900, size=3 * GB),
+    ], BROLY)  # fmt: skip
+    assert order == [
+        "Dragon.Ball.Super.Broly.2018.MULTi.1080p.BluRay.x264-D",
+        "Dragon.Ball.Super.Broly.2018.1080p.BluRay.x264-C",
+        "Dragon.Ball.Super.Broly.2018.DUBBED.1080p.BluRay.x264-A",
+        "Dragon.Ball.Super.Broly.2018.720p.BluRay.x264-E",  # (quality first)
+    ]
+    # only another language named: a dub too (this profile refuses it anyway, as before)
+    eng = c("Dragon.Ball.Super.Broly.2018.ENGLISH.1080p.BluRay.x264-B")
+    assert decide(eng, BROLY, ctx()).dubbed
+    d = decide(c("Dragon.Ball.Super.Broly.2018.DUBBED.1080p.BluRay.x264-A"), BROLY, ctx())
+    assert d.dubbed and d.accepted  # (only a preference: taken when there's nothing else)
+    # an English film in English, a French one in French: not dubs
+    assert not decide(c("Dune.2021.1080p.WEB-DL-B"), DUNE, ctx()).dubbed
+    amelie = Target("movie", ("Amélie",), 2001, "fr", runtime_minutes=122)
+    assert not decide(c("Amelie.2001.FRENCH.1080p.BluRay.x264-A"), amelie, ctx()).dubbed
+
+
+def test_a_dub_you_have_is_replaced_by_the_original_audio() -> None:
+    """Looked for by itself: a file that's a dub is replaced by the original audio of the
+    same quality (even at the top of the list), said so (``replaces_dub``: Activity); the
+    original is never replaced by a dub of the same quality."""
+
+    def has(name: str, q: str = "Bluray-1080p") -> Target:
+        return replace(BROLY, existing=Existing(q, name=name))
+
+    dub = has("Dragon.Ball.Super.Broly.2018.DUBBED.1080p.BluRay.x264-A")
+    d = decide(c("Dragon.Ball.Super.Broly.2018.1080p.BluRay.x264-C"), dub, ctx())
+    assert d.accepted and d.replaces_dub
+    top = has("Dragon.Ball.Super.Broly.2018.DUBBED.1080p.WEB-DL-A", "WEBDL-1080p")
+    d = decide(c("Dragon.Ball.Super.Broly.2018.1080p.WEB-DL-C"), top, ctx())
+    assert d.accepted and d.replaces_dub  # (at the top of the list: still)
+    # another dub, or a worse original: not
+    assert not decide(c("Dragon.Ball.Super.Broly.2018.DUBBED.1080p.BluRay.x264-Z"), dub,
+                      ctx()).accepted  # fmt: skip
+    assert not decide(c("Dragon.Ball.Super.Broly.2018.720p.BluRay.x264-E", size=3 * GB), dub,
+                      ctx()).accepted  # fmt: skip
+    # the original you have: a dub as good never replaces it, even a PROPER one
+    orig = has("Dragon.Ball.Super.Broly.2018.1080p.BluRay.x264-C")
+    d = decide(c("Dragon.Ball.Super.Broly.2018.PROPER.DUBBED.1080p.BluRay.x264-A"), orig, ctx())
+    assert [r.message for r in d.rejections] == [
+        "it's dubbed, and the existing Bluray-1080p file has the original audio"
+    ]
+    assert not decide(c("Dragon.Ball.Super.Broly.2018.1080p.BluRay.x264-C"), orig,
+                      ctx()).replaces_dub  # fmt: skip
+    # upgrades off: off
+    off = ctx(profile=hd(upgrade_allowed=False))
+    assert [r.code for r in decide(c("Dragon.Ball.Super.Broly.2018.1080p.BluRay.x264-C"), dub,
+                                   off).rejections] == ["upgrades_disabled"]  # fmt: skip
 
 
 def test_rank_seeders_bucket_then_priority_then_preferred_size() -> None:

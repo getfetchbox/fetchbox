@@ -10,8 +10,9 @@ const movie = {
 	about: {}, any_size: false, byline: '', facts: [], genres: [], overview: 'A big film.', minimum_availability: 'released', available_from: '2020-01-01', theatrical_date: '2020-01-01', physical_date: null,
 	digital_date: '2020-01-01', episodes: null, albums: null, items: null, meta: {}, etag: '"1"'
 };
-const release = (id: string, title: string) => ({
+const release = (id: string, title: string, dubbed = false) => ({
 	release_id: id,
+	dubbed,
 	candidate: { title, source_id: 'i1', source_name: 'One', priority: 25, size: 8e9, seeders: 143, protocol: 'torrent', categories: [], indexer_flags: [] },
 	parsed: {}, quality: 'Bluray-1080p', tier: 'Bluray 1080p', format_score: 0, matched_formats: [], cutoff_met: true, episodes: [], season_pack: false, rejections: [], accepted: true
 });
@@ -30,7 +31,7 @@ async function open(page: Page, answer: { status: number; body: object }) {
 		'plugins/actions': [],
 		'discovery/related': { name: '', items: [] },
 		'quality-profiles': [{ id: 'p1', name: '1080p', kind: 'movie', media: 'video', ladder: [{ name: 'Bluray 1080p', qualities: ['Bluray-1080p'] }], cutoff: 'Bluray 1080p' }],
-		releases: { wanted_item_id: 'w1', title_id: 't-1', season: null, indexers_searched: 1, releases: [release('r1', 'Big.Film.2020.1080p.BluRay-ONE'), release('r2', 'Big.Film.2020.1080p.BluRay-TWO')], picks: ['r1'], failures: [] }
+		releases: { wanted_item_id: 'w1', title_id: 't-1', season: null, indexers_searched: 1, releases: [release('r1', 'Big.Film.2020.1080p.BluRay-ONE'), release('r2', 'Big.Film.2020.1080p.BluRay-TWO'), release('r3', 'Big.Film.2020.DUBBED.1080p.BluRay-THREE', true)], picks: ['r1'], failures: [] }
 	});
 	await page.route('**/api/v1/grabs', (r) =>
 		r.request().method() === 'POST' ? r.fulfill({ status: answer.status, contentType: 'application/problem+json', body: JSON.stringify(answer.body) }) : r.fallback()
@@ -55,4 +56,12 @@ test('one that starts closes the window', async ({ page }) => {
 	await win.locator('li', { hasText: 'BluRay-TWO' }).getByRole('button', { name: 'Download' }).click();
 	await expect(page.locator('dialog[open]')).toHaveCount(0);
 	await expect(page.getByText(/Big\.Film\.2020\.1080p\.BluRay-TWO/).first()).toBeVisible();
+});
+
+test('a dub is marked Dubbed, with why in its hover text', async ({ page }) => {
+	const win = await open(page, { status: 201, body: {} });
+	const dub = win.locator('li', { hasText: 'BluRay-THREE' }).locator('.badge.dubbed');
+	await expect(dub).toHaveText('Dubbed');
+	await expect(dub).toHaveAttribute('title', /original audio is chosen first/);
+	await expect(win.locator('li', { hasText: 'BluRay-ONE' }).locator('.badge.dubbed')).toHaveCount(0);
 });

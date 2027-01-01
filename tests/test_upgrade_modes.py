@@ -210,3 +210,45 @@ async def test_removing_the_title_removes_what_was_waiting(
     r = await c.delete(f"/titles/{o['title_id']}")
     assert r.status_code in (200, 204), r.text
     assert (await c.get("/upgrades")).json() == []
+
+
+async def test_automatic_replaces_a_dub_with_the_original_audio_and_says_so(
+    c: httpx.AsyncClient, fakes: Fakes, items: list[Item], server: Running
+) -> None:
+    """A dub you have (here German, of an English film) at the top of the list: looked for
+    all the same, the original audio of the same quality downloaded, and Activity says why."""
+    movie = await _movie(c, search=False)
+    wid: str = movie["wanted"][0]["id"]
+    db = server.app.state.fb.db
+    node = (await c.get("/storage/nodes")).json()[0]["id"]
+    async with db.sessionmaker() as s:
+        f = MediaFile(
+            storage_node_id=node, relative_path="Dune (2021)/Dune.mkv", size=GB,
+            quality={"name": "WEBDL-1080p", "revision": 1},
+            original_name="Dune.2021.GERMAN.1080p.WEB-DL.x264-GER",
+        )  # fmt: skip
+        s.add(f)
+        await s.flush()
+        s.add(MediaFileItem(media_file_id=f.id, wanted_item_id=wid))
+        await s.execute(
+            update(WantedItem)
+            .where(WantedItem.id == wid)
+            .values(state="acquired", lock="acquired", cutoff_met=False, next_search_at=None)
+        )
+        await s.commit()
+    await _mode(c, "auto")
+    await _indexer(c, fakes, "one", items)
+    out = await server.app.state.autosearch.search(wid, reason="automatic")
+    assert out.get("grabbed"), out
+    [g] = await _grabs(c, wid)
+    assert g["release_title"] == BEST and g["reason"] == "upgrade"
+
+    async def logged() -> bool:
+        rows = (await c.get("/activity", params={"limit": 50})).json()["items"]
+        return any(
+            r["message"] == "Replacing the dubbed copy of Dune with the original audio: "
+            f"{BEST} (WEBDL-1080p)"
+            for r in rows
+        )
+
+    await until(logged, within=10)

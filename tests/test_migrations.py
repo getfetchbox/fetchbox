@@ -584,3 +584,36 @@ def test_reused_downloads_that_finished_seeding_before_they_began_are_stopped_ag
         assert "content" not in {c["name"] for c in sa_inspect(engine).get_columns("download")}
     finally:
         engine.dispose()
+
+
+def test_dubs_at_the_top_of_their_list_are_looked_for_again(tmp_path: Path) -> None:
+    """0056: a file marked at the top of its list that's a dub isn't any more (the original
+    audio of the same quality replaces it when upgrades are looked for); others stay."""
+    import json
+
+    url = f"sqlite+aiosqlite:///{(tmp_path / 'dubs.db').as_posix()}"
+    migrations.upgrade(url, "0055_key_used_by")
+    engine = create_engine(url.replace("+aiosqlite", ""))
+    try:
+        with engine.begin() as conn:
+            profile = _insert(conn, "quality_profile", name="Any", kind="movie")
+            node = _insert(conn, "storage_node", kind="local", name="This computer")
+            meta = json.dumps({"original_language": "ja"})
+            broly = _insert(conn, "title", id="t-broly", kind="movie", name="Broly",
+                            profile_id=profile, metadata=meta)  # fmt: skip
+            ids = {}
+            for key, name in (("dub", "Dragon.Ball.Super.Broly.2018.DUBBED.1080p.BluRay-A"),
+                              ("orig", "Dragon.Ball.Super.Broly.2018.1080p.BluRay-C")):  # fmt: skip
+                w = _insert(conn, "wanted_item", id=f"w-{key}", title_id=broly, cutoff_met=True,
+                            state="acquired")  # fmt: skip
+                f = _insert(conn, "media_file", id=f"f-{key}", storage_node_id=node,
+                            relative_path=f"{key}.mkv", original_name=name)  # fmt: skip
+                _insert(conn, "media_file_item", media_file_id=f, wanted_item_id=w)
+                ids[key] = w
+        engine.dispose()
+        migrations.upgrade(url, "0056_dubs_looked_for")
+        with engine.connect() as conn:
+            got = dict(conn.exec_driver_sql("SELECT id, cutoff_met FROM wanted_item").all())
+        assert got == {ids["dub"]: 0, ids["orig"]: 1}
+    finally:
+        engine.dispose()

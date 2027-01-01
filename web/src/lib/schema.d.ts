@@ -12808,6 +12808,11 @@ export interface components {
             /** Cutoff Met */
             cutoff_met: boolean;
             /**
+             * Dubbed
+             * @default false
+             */
+            dubbed: boolean;
+            /**
              * Episodes
              * @default []
              */
@@ -12832,6 +12837,11 @@ export interface components {
              * @description Refer to this release when grabbing it (1 hour)
              */
             release_id: string;
+            /**
+             * Replaces Dub
+             * @default false
+             */
+            replaces_dub: boolean;
             /**
              * Season Pack
              * @default false

@@ -103,6 +103,8 @@ MESSAGES: dict[str, str] = {
     "upgrade.offered": "Found a better copy of {name}: {release_title} ({quality}), "
     "waiting to be confirmed in the Queue",
     "upgrade.dismissed": "Dismissed the better copy of {name}: {release_title}",
+    "upgrade.original_audio": "Replacing the dubbed copy of {name} with the original audio: "
+    "{release_title} ({quality})",
     "file.deleted": "Deleted file {path}",
     "storage.offline": "Destination {name} is offline: {message}",
     "storage.online": "Destination {name} is online",
