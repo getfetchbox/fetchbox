@@ -6,7 +6,9 @@
 	import { ApiError, get, patch, post, type S } from './api.ts';
 	import Cover from './Cover.svelte';
 
-	let { kind }: { kind: 'movie' | 'series' | 'music' } = $props();
+	// onpick: a missing one's name clicked (Add opens its dialog: a film or album; a show's
+	// season, its page); without it, the name ticks its box
+	let { kind, onpick }: { kind: 'movie' | 'series' | 'music'; onpick?: (c: S['CollectionOut'], m: S['MissingOut']) => void } = $props();
 	type C = S['CollectionOut'];
 	let data = $state<S['CollectionsOut'] | null>(null);
 	let open = $state<string | null>(null);
@@ -92,11 +94,19 @@
 				<p class="small"><strong>{opened.name}</strong> · {tx.collection_missing(opened.missing.length)}{opened.on_server && data?.server ? ` · ${tx.collection_on_server(opened.on_server, data.server)}` : ''}</p>
 				<ul class="missing">
 					{#each opened.missing as m, i (i)}
+						{@const label = m.year ? `${m.name} (${m.year})` : m.name}
 						<li>
-							<label class="check small">
-								<input type="checkbox" checked={picked.has(i)} onchange={(e) => pick(i, e.currentTarget.checked)} />
-								{m.year ? `${m.name} (${m.year})` : m.name}
-							</label>
+							{#if onpick}
+								<span class="check small">
+									<input type="checkbox" aria-label={label} checked={picked.has(i)} onchange={(e) => pick(i, e.currentTarget.checked)} />
+									<button type="button" class="open-one" onclick={() => onpick(opened, m)}>{label}</button>
+								</span>
+							{:else}
+								<label class="check small">
+									<input type="checkbox" checked={picked.has(i)} onchange={(e) => pick(i, e.currentTarget.checked)} />
+									{label}
+								</label>
+							{/if}
 						</li>
 					{/each}
 				</ul>
@@ -194,5 +204,20 @@
 		display: inline-flex;
 		gap: 0.4rem;
 		align-items: center;
+	}
+	.open-one {
+		background: none;
+		border: 0;
+		padding: 0;
+		font: inherit;
+		color: inherit;
+		text-align: left;
+		cursor: pointer;
+		text-decoration: underline dotted;
+		text-underline-offset: 0.2em;
+	}
+	.open-one:hover {
+		color: var(--accent);
+		text-decoration-style: solid;
 	}
 </style>

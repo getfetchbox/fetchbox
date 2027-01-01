@@ -10576,6 +10576,11 @@ export interface components {
         };
         /** MissingOut */
         MissingOut: {
+            /**
+             * Mbid
+             * @description Music: the album's MusicBrainz release group
+             */
+            mbid?: string | null;
             /** Name */
             name: string;
             /** Poster Url */

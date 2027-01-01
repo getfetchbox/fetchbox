@@ -1042,6 +1042,35 @@
 		if (page.url.pathname === `/title/${id}`) return close();
 		void mh.leave(`/title/${id}`);
 	}
+	// Complete your collections: a missing one's name opens its dialog (a film; an album, as
+	// Explore's does); a show's season: the show's page (the show is yours already)
+	function pickMissing(c: S['CollectionOut'], m: S['MissingOut']) {
+		if (c.kind === 'movie' && m.tmdb_id) {
+			const id = m.tmdb_id;
+			ask({ kind: 'movie', r: { kind: 'movie', tmdb_id: id, name: m.name, year: m.year ?? null, poster_url: m.poster_url ?? null, overview: '' } });
+			// (its blurb and rating: filled in as they come, the dialog open meanwhile)
+			get<S['MovieDetail']>(`/discovery/movies/${id}`)
+				.then((d) => {
+					const p = pending;
+					if (p?.kind !== 'movie' || p.r.tmdb_id !== id) return;
+					p.r.overview = d.overview;
+					p.r.rating = d.rating ?? null;
+					p.r.votes = d.votes ?? null;
+					p.r.poster_url ??= d.poster_url ?? null;
+				})
+				.catch(() => {});
+			return;
+		}
+		if (c.kind === 'music')
+			return askRelease({
+				what: 'album',
+				name: m.name,
+				artist: c.name,
+				cover: m.poster_url ?? (m.mbid ? `https://coverartarchive.org/release-group/${m.mbid}/front-250` : null),
+				find: m.mbid ? { mbid: m.mbid } : { title: m.name, artist: c.name }
+			});
+		if (c.title_id) goTitle(c.title_id);
+	}
 	function pickRelated(p: RelatedPick) {
 		if (p.artist) {
 			// an artist like it: in the library, its page; else its dialog
@@ -1746,7 +1775,7 @@
 	{:else if results === null && artists === null}
 		<!-- before a search: what's popular, what's downloaded most (your collections to
 		     complete right after "In your library"); a card opens the same dialog -->
-		{#snippet collections()}<CollectionsRow {kind} />{/snippet}
+		{#snippet collections()}<CollectionsRow {kind} onpick={pickMissing} />{/snippet}
 		<Trending
 			afterLibrary={collections}
 			{kind}

@@ -9675,6 +9675,18 @@
    },
    "MissingOut": {
     "properties": {
+     "mbid": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Music: the album's MusicBrainz release group",
+      "title": "Mbid"
+     },
      "name": {
       "title": "Name",
       "type": "string"
