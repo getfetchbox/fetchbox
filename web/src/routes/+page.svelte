@@ -8,6 +8,9 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import PosterCard, { stageOf } from '#lib/PosterCard.svelte';
+	import OutsideCard from '#lib/OutsideCard.svelte';
+	import AddPage, { type AddEmbed } from './add/+page.svelte';
+	import PluginKindAdd, { type PluginAddEmbed } from '#lib/PluginKindAdd.svelte';
 	import { ApiError, bytes, get, post, type Download, type S, type Title } from '#lib/api.ts';
 	import { ask, askChoice } from '#lib/dialogs.svelte.ts';
 	import { libraryKept } from '#lib/libraryKept.ts';
@@ -20,7 +23,7 @@
 	let coming = $state<S['CalendarEntry'][]>(libraryKept.coming);
 	let error = $state('');
 	let filter = $state('');
-	let show = $state<'all' | 'missing' | 'waiting' | 'inplex' | 'acquired' | 'active' | 'upcoming' | 'unmonitored' | 'requested' | 'leaving'>('all');
+	let show = $state<'all' | 'missing' | 'waiting' | 'inplex' | 'acquired' | 'active' | 'upcoming' | 'unmonitored' | 'requested' | 'leaving' | 'outside'>('all');
 	// A tab per media kind in the library, with how many: Movies, TV, Music, and a plugin's
 	// (Comics). The one chosen is in the address (?kind=), so going back keeps it.
 	let pluginKinds = $state<S['MediaKindOut'][]>([]);
@@ -33,9 +36,12 @@
 	}
 	const tabs = $derived.by(() => {
 		const all = [['movie', tx.tab_movies], ['series', tx.tab_tv], ['music', tx.tab_music], ...pluginKinds.map((k) => [k.id, k.plural])];
-		const count = (k: string) => (titles ?? []).filter((t) => t.kind === k).length;
+		// (Not in Fetchbox: its own, how many of each it lists)
+		const outside_ = show === 'outside';
+		const count = (k: string) => (outside_ ? (outside[k]?.items.length ?? 0) : (titles ?? []).filter((t) => t.kind === k).length);
 		const present = all.filter(([k]) => count(k) > 0 || k === tab).map(([k, label]) => [k, label, count(k)] as const);
-		return present.length ? [['', tx.all, titles?.length ?? 0] as const, ...present] : [];
+		const total = outside_ ? present.reduce((n, [, , c]) => n + c, 0) : (titles?.length ?? 0);
+		return present.length ? [['', tx.all, total] as const, ...present] : [];
 	});
 
 	// Sort and poster size: remembered on this device
@@ -181,6 +187,72 @@
 			}), sort, timeLeft)
 	);
 
+	// Not in Fetchbox: what you still have that Fetchbox doesn't follow (in your library
+	// folders, or only on the media server), read in the background: asked again while it's
+	// still reading. Add back: on disk, its files where they are; on the server, held (as
+	// Add does for one Plex has: nothing downloaded)
+	type OutKind = string; // movie, series, music, or a plugin's (book, comic)
+	let outside = $state<Partial<Record<OutKind, S['OutsideOut']>>>({});
+	let outSaid = $state<{ text: string; id: string | null } | null>(null);
+	// the one chosen: Add's dialog for it (as on the Add page), in the library folder it's in
+	let addEmbed = $state<AddEmbed | null>(null);
+	let pluginEmbed = $state<{ kind: S['MediaKindOut']; embed: PluginAddEmbed } | null>(null);
+	// (every kind read, for the tabs' counts; the tab chosen shows its own)
+	const outKinds = $derived(['movie', 'series', 'music', ...pluginKinds.map((k) => k.id)]);
+	const outShown = $derived(tab ? [tab] : outKinds);
+	$effect(() => {
+		if (show !== 'outside') return;
+		const kinds = outKinds;
+		let again: ReturnType<typeof setTimeout> | undefined;
+		let live = true;
+		async function read() {
+			const got = await Promise.all(kinds.map((k) => get<S['OutsideOut']>('/library/not-in-fetchbox', { kind: k }).catch(() => null)));
+			if (!live) return;
+			const next = { ...outside };
+			kinds.forEach((k, i) => {
+				const g = got[i];
+				if (g && Array.isArray(g.items)) next[k] = g;
+			});
+			outside = next;
+			if (got.some((g) => g?.reading)) again = setTimeout(read, 4000);
+		}
+		read();
+		return () => {
+			live = false;
+			clearTimeout(again);
+		};
+	});
+	const outItems = $derived(
+		outShown
+			.flatMap((k) => outside[k]?.items ?? [])
+			.filter((i) => !filter || `${i.name} ${i.year ?? ''}`.toLowerCase().includes(filter.toLowerCase()))
+	);
+	const outReading = $derived(outShown.some((k) => !outside[k] || outside[k]?.reading));
+	const outServer = $derived(outKinds.map((k) => outside[k]?.server).find(Boolean) ?? null);
+	const outSub = (i: S['OutsideItem']) => (i.kind === 'music' ? tx.n_albums_on_disk(i.albums) : [i.hit?.byline || KIND[i.kind] || i.kind, i.year].filter(Boolean).join(' · '));
+	function pickOutside(i: S['OutsideItem']) {
+		outSaid = null;
+		const folder = i.library_path ?? null;
+		const onadded = (id: string | null, name: string) => {
+			addEmbed = null;
+			pluginEmbed = null;
+			const k = i.kind as OutKind;
+			const o = outside[k];
+			if (o) outside = { ...outside, [k]: { ...o, items: o.items.filter((x) => x.key !== i.key) } };
+			outSaid = { text: tx.added_name(name), id };
+		};
+		const onclose = () => ((addEmbed = null), (pluginEmbed = null));
+		if (i.hit) {
+			const pk = pluginKinds.find((k) => k.id === i.kind);
+			if (pk) pluginEmbed = { kind: pk, embed: { open: i.hit as S['HitOut'], folder, titleFolder: i.folder ?? null, onclose, onadded } };
+			return;
+		}
+		addEmbed =
+			i.kind === 'music'
+				? { open: { kind: 'music', artist: i.name, mbid: i.artist_mbid, folder }, onclose, onadded }
+				: { open: { kind: i.kind as 'movie' | 'series', tmdbId: i.tmdb_id!, folder }, onclose, onadded };
+	}
+
 	// Shelves above the grid (when nothing is filtered): what's new, what's coming down,
 	// and what's coming out this week
 	const shelves = $derived(!filter && show === 'all');
@@ -295,6 +367,7 @@
 				<option value="unmonitored">{tx.not_monitored}</option>
 				{#if asked.size}<option value="requested">{tx.requested}</option>{/if}
 				{#if asked.size || mine.size}<option value="leaving">{tx.leaving_soon}</option>{/if}
+				<option value="outside">{tx.not_in_fetchbox_show}</option>
 			</select>
 			<a class="button primary" href="/add">{tx.add_4}</a>
 		</div>
@@ -312,6 +385,24 @@
 		<p class="notice error">{error}</p>
 	{:else if titles === null}
 		<p class="muted">{tx.loading}</p>
+	{:else if show === 'outside'}
+		<div class="spread grid-head">
+			<h2>{tx.not_in_fetchbox_show} <span class="muted small">{outItems.length}</span></h2>
+			<div class="sizes" role="group" aria-label={tx.poster_size}>
+				{#each [['s', tx.size_small], ['m', tx.size_medium], ['l', tx.size_large]] as [v, l] (v)}
+					<button class:active={size === v} aria-pressed={size === v} title={tx.posters(l)} onclick={() => (size = v as Size)}>{v.toUpperCase()}</button>
+				{/each}
+			</div>
+		</div>
+		<p class="muted small about">{tx.not_in_fetchbox_about(outServer)}</p>
+		{#if outSaid}<p class="notice small" role="status">{#if outSaid.id}<a href="/title/{outSaid.id}">{outSaid.text}</a>{:else}{outSaid.text}{/if}</p>{/if}
+		{#if outItems.length}
+			<div data-poster-grid class="grid size-{size}">
+				{#each outItems as i (i.key)}<OutsideCard item={i} subtitle={outSub(i)} onpick={() => pickOutside(i)} />{/each}
+			</div>
+		{/if}
+		{#if outReading}<p class="muted small" role="status">{tx.not_in_fetchbox_reading}</p>
+		{:else if !outItems.length}<p class="empty">{filter ? tx.no_titles_match : tx.not_in_fetchbox_none}</p>{/if}
 	{:else if titles.length === 0}
 		<div class="empty card">
 			<p>{tx.nothing_here_yet}</p>
@@ -404,6 +495,8 @@
 		</div>
 	{/if}
 </main>
+{#if addEmbed}<AddPage embedded={addEmbed} />{/if}
+{#if pluginEmbed}<PluginKindAdd kind={pluginEmbed.kind} embedded={pluginEmbed.embed} />{/if}
 
 <style>
 	/* Select: a tick over each poster, the whole poster its button */

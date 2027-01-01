@@ -74,6 +74,8 @@ class Adds:
         self.media = media
         self.music = music
         self.plugins: Any = None  # plugin kinds' titles (set when plugins are on)
+        # a title's folder looked in (files already there counted): existing.rescan
+        self.rescan: Any = None
         self.watchlist: Any = None  # a watchlist item approved (set at startup)
         self.notify: Notify | None = None  # a line in someone's bell (set at startup)
         self.keeping: Any = None  # how long a title is kept, as chosen adding it (set at startup)
@@ -166,6 +168,7 @@ class Adds:
                 t = await self.media.refresh_title(a["title_id"], actor=actor)
             elif op == "plugin_refresh":
                 t = await self.plugins.refresh(a["title_id"], actor=actor)
+                await self._look(t, actor)  # (its items now known: its folder's files)
             elif op == "edition":  # an album's edition chosen: its track list fetched
                 await self.music.choose_edition(a["album_id"], a["edition_mbid"])
                 return {"added": True, "album_id": a["album_id"]}
@@ -176,11 +179,13 @@ class Adds:
                 return {"added": True, "title_id": item["title_id"]}
             elif op == "plugin":
                 t = await self.plugins.add(a["kind_id"], a["ref"], monitor=a.get("monitor", "all"),
-                                           actor=actor, items_later=True,
-                                           destination_id=a.get("destination_id"))  # fmt: skip
+                                           actor=actor, items_later=True, destination_id=dest,
+                                           title_folder=a.get("title_folder"))  # fmt: skip
                 if (t.meta or {}).get("items_pending"):  # its page now; its items next
                     await self.queue("plugin_refresh", {"title_id": t.id}, name=name,
                                      actor=actor, user=user)  # fmt: skip
+                else:
+                    await self._look(t, actor)
             else:
                 raise ValueError(f"no such add: {op}")
         except Exception as exc:
@@ -196,6 +201,14 @@ class Adds:
         if keep:
             await self._keep(t.id, keep, user, actor)
         return {"added": True, "title_id": t.id}
+
+    async def _look(self, t: Any, actor: Actor) -> None:
+        """A plugin title added with its folder already there: the files in it counted."""
+        if t.folder and self.rescan is not None:
+            try:
+                await self.rescan(t.id, actor=actor)
+            except Exception:  # (the scheduled look gets it later)
+                log.exception("add.rescan_failed", title_id=t.id)
 
     async def _keep(self, title_id: str, keep: dict[str, Any], user: Any, actor: Actor) -> None:
         """How long it's kept, as chosen when adding it (a failure: kept for good, said)."""

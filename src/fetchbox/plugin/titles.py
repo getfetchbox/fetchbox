@@ -206,8 +206,10 @@ class PluginTitles:
         actor: Actor,
         items_later: bool = False,
         destination_id: str | None = None,
+        title_folder: str | None = None,
     ) -> Title:
-        """The title and its items, wanted per ``monitor``. ``items_later``: from the kind's
+        """The title and its items, wanted per ``monitor``. ``title_folder``: its own
+        folder already in the library folder, used. ``items_later``: from the kind's
         summary() when it has one (its page opens at once), marked ``items_pending`` in
         its details, for its items to be read next (refresh)."""
         if monitor not in MONITOR:
@@ -229,7 +231,7 @@ class PluginTitles:
             title = Title(
                 kind=kind_id, name=details.name or ref, sort_name=(details.name or ref).lower(),
                 year=details.year, profile_id=profile, monitor_mode=monitor,
-                destination_id=destination_id,
+                destination_id=destination_id, folder=title_folder,
                 meta={"ref": ref, "plugin": got.ctx.plugin_id, "overview": details.overview,
                       "poster_url": details.poster_url, "extra": details.extra,
                       "groups": _groups(details), "pictures": _pictures(details),

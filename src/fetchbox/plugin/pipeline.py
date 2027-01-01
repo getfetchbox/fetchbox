@@ -215,9 +215,15 @@ class PluginPipeline:
         self, title: Title, kind: RunningKind, details: TitleDetails, item: Item, suffix: str
     ) -> str:
         """Where an item's file goes in its library folder: the kind's naming (its pattern
-        filled in by its name_tokens), each part made safe, with the file's own suffix."""
+        filled in by its name_tokens), each part made safe, with the file's own suffix. A
+        title with its own folder (one already there, used when it was added; another
+        named): its files go in there, named as the naming names them."""
         rel = (await self.pattern(title, kind)).format(**await kind.name_tokens(details, item))
         parts = [safe_component(x) for x in PurePosixPath(rel).parts if x not in ("", ".", "..")]
+        if title.folder and parts:
+            own = [safe_component(x) for x in PurePosixPath(title.folder).parts
+                   if x not in ("", ".", "..")]  # fmt: skip
+            parts = [*own, parts[-1]]
         return "/".join(parts) + suffix.lower()
 
     async def pattern(self, title: Title, kind: RunningKind) -> str:

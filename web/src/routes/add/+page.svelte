@@ -5,7 +5,7 @@
 	let lastFound: Found | null = null;
 	// the Add dialog on another page (a title's page, its related row): just the dialog
 	export type AddEmbed = {
-		open: { kind: 'movie' | 'series'; tmdbId: number } | { kind: 'music'; artist: string; mbid?: string | null };
+		open: ({ kind: 'movie' | 'series'; tmdbId: number } | { kind: 'music'; artist: string; mbid?: string | null }) & { folder?: string | null }; // (folder: the library folder to add it to: where it is already)
 		onclose: () => void;
 		onadded: (titleId: string | null, name: string) => void; // (null: still being added)
 	};
@@ -604,7 +604,8 @@
 				ownPick = r.choices.length ? `use:${r.choices[0].name}` : 'new';
 				// the second check (the media server didn't say it has it): its folder is already
 				// there with files in it: not searched for now either
-				if (p.kind !== 'music' && !inServer(p.kind, p.r.tmdb_id) && r.choices.some((c) => c.files > 0)) searchNow = false;
+				// (music too: an artist's folder with their albums in it)
+				if ((p.kind === 'music' || !inServer(p.kind, p.r.tmdb_id)) && r.choices.some((c) => c.files > 0)) searchNow = false;
 			} catch {
 				if (pending === p) own = null;
 			}
@@ -659,6 +660,7 @@
 		profile = defaultProfileId(p.kind, profiles, rules);
 		versionsPicked = [];
 		folder = followed = defaultFolder(p.kind)?.path ?? '';
+		if (embedded?.open.folder) folder = embedded.open.folder; // (where it is already: its folder there is found)
 		own = null;
 		ownPick = 'new';
 		ownOther = '';

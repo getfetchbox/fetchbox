@@ -2304,6 +2304,12 @@ export const messages: Messages = {
 	add_or_invite_hint: 'Уже делитесь с ними Plex? «Добавить из Plex». Остальных: «Пригласить».',
 	saves_files_no_account: (server: unknown) => `Сохраняет файлы (без аккаунта ${sv(server)})`,
 	optional_to_watch: (server: unknown) => `Необязательно: они сохраняют файлы. Свяжите, чтобы смотреть и в ${sv(server)}.`,
+	kind_folder: (name: string) => `Папка: ${name}`,
+	not_in_fetchbox_show: 'Нет в Fetchbox',
+	not_in_fetchbox_about: (server: string | null) => (server ? `То, что у вас ещё есть, но Fetchbox не отслеживает: в папках библиотеки или только в ${server}. Выберите, чтобы добавить; используется то, что уже есть.` : 'То, что у вас ещё есть, но Fetchbox не отслеживает: в папках библиотеки. Выберите, чтобы добавить; используется то, что уже есть.'),
+	n_albums_on_disk: (n: number) => `Альбомов на диске: ${n}`,
+	not_in_fetchbox_reading: 'Просматриваем папки библиотеки…',
+	not_in_fetchbox_none: 'Ничего: всё, что у вас есть, уже в Fetchbox.',
 };
 
 // ---- the server's text ----
