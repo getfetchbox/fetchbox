@@ -198,6 +198,15 @@ def test_same_title() -> None:
     ep = {"parent_tmdb_id": 1, "season_number": 2, "episode_number": 5, "title": "Show"}
     assert same_title({"parent_tmdb_id": 1, "season_number": 2, "episode_number": 5}, ep)
     assert not same_title({"parent_tmdb_id": 1, "season_number": 3, "episode_number": 5}, ep)
+    # an episode said to be nothing: the show's name and this season and number
+    sev = {"parent_tmdb_id": 95396, "season_number": 1, "episode_number": 5, "title": "Severance"}
+    assert same_title({}, sev, "Severance.S01E05.1080p.WEB.H264-GLHF")
+    assert same_title({}, sev, "Severance - 1x05 - The Grim Barbarity")
+    assert same_title({}, sev, "severance s1e5")
+    assert not same_title({}, sev, "Severance.S01E03.1080p.WEB.H264-GLHF")
+    assert not same_title({}, sev, "Severance.S02E05.1080p")
+    assert not same_title({}, sev, "Severance.Season.1.1080p")  # (no episode named)
+    assert not same_title({}, sev, "Other.Show.S01E05")
 
 
 def test_the_best_subtitle() -> None:

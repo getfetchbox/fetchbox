@@ -42,6 +42,9 @@ class Found:
 WHICH = ("tmdb_id", "imdb_id", "parent_tmdb_id", "parent_imdb_id", "season_number",
          "episode_number")  # fmt: skip
 IDS = ("tmdb_id", "imdb_id", "parent_tmdb_id", "parent_imdb_id")
+EPISODE = re.compile(
+    r"(?i)(?<![a-z0-9])s(\d{1,3})[ ._-]?e(\d{1,4})|(?<!\d)(\d{1,2})x(\d{1,3})(?!\d)"
+)
 
 
 def _id(v: Any) -> str:
@@ -58,7 +61,8 @@ def same_title(feature: dict[str, Any], known: dict[str, Any], release: str = ""
     search for Dragon Ball Super: Broly got Crazy Rich Asians' first). So a result must be
     said to be this film or episode: an id of it the same, none different (season and
     number too). One it says nothing about counts only when its release name has the
-    title's name in it (``known["title"]``); else it's left out."""
+    title's name in it (``known["title"]``), and for an episode its season and number
+    (S01E05, 1x05); else it's left out."""
     said_any = False
     for k in WHICH:
         asked, said = known.get(k), feature.get(k)
@@ -71,7 +75,14 @@ def same_title(feature: dict[str, Any], known: dict[str, Any], release: str = ""
         return True
     name = _words(str(known.get("title") or ""))
     have = _words(release)
-    return bool(name) and any(have[i : i + len(name)] == name for i in range(len(have)))
+    if not name or not any(have[i : i + len(name)] == name for i in range(len(have))):
+        return False
+    season, number = known.get("season_number"), known.get("episode_number")
+    if season is None or number is None:
+        return True
+    # an episode: its season and number in the name too (S01E05, 1x05), else not this one
+    marks = EPISODE.findall(release)
+    return any(int(a or c) == int(season) and int(b or d) == int(number) for a, b, c, d in marks)
 
 
 def _said(r: Any) -> str:
