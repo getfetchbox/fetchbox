@@ -136,8 +136,8 @@ async def test_delete_files_recycled_and_gone(
     assert (by["Dune"]["paths"], by["Dune"]["files"]) == (["Dune (2021) {tmdb-438631}"], 1)
     assert by["Dune"]["size"] == 300 * KB and by["Amélie"]["paths"] == ["Amélie (2001) 720p.mkv"]
 
-    r = await c.post("/library/not-in-fetchbox/delete", json={"kind": "movie", "keys": [
-        by["Dune"]["key"], by["Amélie"]["key"], by["Heat"]["key"], "disk:x:../../etc"]})  # fmt: skip
+    keys = [by["Dune"]["key"], by["Amélie"]["key"], by["Heat"]["key"], "disk:x:../../etc"]
+    r = await c.post("/library/not-in-fetchbox/delete", json={"kind": "movie", "keys": keys})
     assert r.status_code == 200, r.text
     out = r.json()
     assert out["deleted"] == 2
