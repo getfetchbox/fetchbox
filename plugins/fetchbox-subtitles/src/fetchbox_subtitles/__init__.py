@@ -463,6 +463,12 @@ class Subtitles(Addon):
             ids["imdb_id"] = str(imdb).removeprefix("tt")
         if not ({"tmdb_id", "imdb_id", "parent_tmdb_id", "parent_imdb_id"} & set(ids)):
             return None
+        # (every id it has, to check what comes back is for it: not sent)
+        imdb_n = str(imdb).removeprefix("tt") if imdb else None
+        both = {"tmdb_id": tmdb, "imdb_id": imdb_n}
+        if "season_number" in ids:
+            both = {f"parent_{k}": v for k, v in both.items()}
+        ids["known"] = {k: v for k, v in both.items() if v} | {"title": title.name}
         if digest := await asyncio.to_thread(moviehash, f.path):
             ids["moviehash"] = digest
         return ids

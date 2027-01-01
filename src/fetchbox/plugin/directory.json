@@ -44,9 +44,9 @@
   "id": "subtitles",
   "name": "Subtitles",
   "description": "Subtitles from OpenSubtitles for movies and episodes, filed beside them.",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "homepage": "https://github.com/getfetchbox/fetchbox/tree/main/plugins/fetchbox-subtitles",
-  "wheel": "fetchbox_subtitles-0.8.0-py3-none-any.whl",
+  "wheel": "fetchbox_subtitles-0.8.1-py3-none-any.whl",
   "permissions": [
    "library_files",
    "network"
