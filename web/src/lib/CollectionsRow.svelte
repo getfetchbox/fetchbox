@@ -5,6 +5,8 @@
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import { ApiError, get, patch, post, type S } from './api.ts';
 	import Cover from './Cover.svelte';
+	import RowArrows from './RowArrows.svelte';
+	import { dragScroll, ends } from './sideRows.ts';
 
 	// onpick: a missing one's name clicked (Add opens its dialog: a film or album; a show's
 	// season, its page); without it, the name ticks its box
@@ -79,7 +81,8 @@
 		{#if !data.items.length && data.reading}
 			<p class="small muted">{tx.collections_reading}</p>
 		{:else}
-			<div class="row-scroll" class:square={kind === 'music'}>
+			<div class="track" use:ends>
+			<div class="row-scroll scroller" class:square={kind === 'music'} use:dragScroll>
 				{#each data.items as c (c.key)}
 					<button type="button" class="col" class:on={open === c.key} aria-expanded={open === c.key} onclick={() => toggle(c)} aria-label={tx.collection_open(c.name, c.have, c.total)}>
 						<span class="pic"><Cover src={c.poster_url} name={c.name} width="100%" ratio={kind === 'music' ? '1' : '2 / 3'} radius="0" /></span>
@@ -87,6 +90,8 @@
 						<span class="count small muted">{tx.collection_count(c.have, c.total)}</span>
 					</button>
 				{/each}
+			</div>
+			<RowArrows />
 			</div>
 		{/if}
 		{#if opened}
@@ -138,6 +143,21 @@
 		padding: 5px 5px 0.4rem;
 		margin: -5px -5px 0;
 		scroll-padding-inline: 5px;
+		/* as the rows around it: no scrollbar (‹ › instead: RowArrows), dragged with a mouse,
+		   lining up on a poster */
+		scroll-snap-type: x proximity;
+		scrollbar-width: none;
+	}
+	.row-scroll::-webkit-scrollbar {
+		display: none;
+	}
+	.row-scroll:global(.dragging) {
+		scroll-snap-type: none;
+		cursor: grabbing;
+		user-select: none;
+	}
+	.track {
+		position: relative;
 	}
 	/* (sized and named as the rows around it: In your library, New releases) */
 	.col {
@@ -155,6 +175,7 @@
 		padding: 0;
 		color: inherit;
 		cursor: pointer;
+		scroll-snap-align: start;
 	}
 	.pic {
 		position: relative;

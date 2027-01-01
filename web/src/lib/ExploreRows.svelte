@@ -48,6 +48,8 @@
 	import { albumStatus } from './albumStatus.svelte.ts';
 	import type { Pick } from './Trending.svelte';
 	import { tick, untrack } from 'svelte';
+	import RowArrows from './RowArrows.svelte';
+	import { dragScroll, ends } from './sideRows.ts';
 	import { moviePosterWhen, wantMovieDates } from './movieDates.svelte.ts';
 	import { direction, type Direction } from './keys.svelte.ts';
 
@@ -1001,11 +1003,6 @@
 		}
 	}
 
-	// ---- the rows' ‹ › (a mouse; fingers and trackpads scroll them)
-	function slide(e: MouseEvent, dir: -1 | 1) {
-		const row = (e.currentTarget as HTMLElement).closest('.track')?.querySelector('.scroller');
-		row?.scrollBy({ left: dir * row.clientWidth * 0.85, behavior: 'smooth' });
-	}
 	// The banner: a swipe (a finger, or a mouse dragged) to the next or previous title; up
 	// and down still scroll the page, and a drag isn't a click on its buttons
 	// the banner or a poster's card tapped: one in the library opens its page (for a
@@ -1061,72 +1058,6 @@
 			}
 		};
 	}
-	// a row dragged with a mouse scrolls it (fingers and trackpads scroll it already); a drag
-	// isn't a click on the poster it started on
-	function dragScroll(row: HTMLElement) {
-		let x0 = 0;
-		let left0 = 0;
-		let down = false;
-		let moved = false;
-		const start = (e: PointerEvent) => {
-			if (e.pointerType !== 'mouse' || e.button !== 0) return;
-			down = true;
-			moved = false;
-			x0 = e.clientX;
-			left0 = row.scrollLeft;
-		};
-		const move = (e: PointerEvent) => {
-			if (!down) return;
-			const dx = e.clientX - x0;
-			if (!moved && Math.abs(dx) > 6) {
-				moved = true;
-				row.classList.add('dragging');
-				closePreview();
-			}
-			if (moved) row.scrollLeft = left0 - dx;
-		};
-		const end = () => {
-			down = false;
-			row.classList.remove('dragging');
-		};
-		const click = (e: MouseEvent) => {
-			if (moved) {
-				e.preventDefault();
-				e.stopPropagation();
-				moved = false;
-			}
-		};
-		const drag = (e: DragEvent) => e.preventDefault();
-		row.addEventListener('pointerdown', start);
-		window.addEventListener('pointermove', move);
-		window.addEventListener('pointerup', end);
-		row.addEventListener('click', click, true);
-		row.addEventListener('dragstart', drag);
-		return {
-			destroy: () => {
-				row.removeEventListener('pointerdown', start);
-				window.removeEventListener('pointermove', move);
-				window.removeEventListener('pointerup', end);
-				row.removeEventListener('click', click, true);
-				row.removeEventListener('dragstart', drag);
-			}
-		};
-	}
-	// a row at its start or end: that way's button hidden (data-start, data-end)
-	function ends(track: HTMLElement) {
-		const row = track.querySelector('.scroller') as HTMLElement | null;
-		if (!row) return;
-		const mark = () => {
-			track.toggleAttribute('data-start', row.scrollLeft <= 4);
-			track.toggleAttribute('data-end', row.scrollLeft + row.clientWidth >= row.scrollWidth - 4);
-		};
-		mark();
-		row.addEventListener('scroll', mark, { passive: true });
-		const seen = new ResizeObserver(mark);
-		seen.observe(row);
-		return { destroy: () => (row.removeEventListener('scroll', mark), seen.disconnect()) };
-	}
-
 	// ---- the keyboard (keys.svelte.ts: the arrow keys, W A S D as well): ← → (A D) turn the
 	// banner while it's on the screen; a poster or tile with the focus (Tab, or clicked) moves
 	// along its row with ← → (every sideways row's, keys.svelte.ts's rowKey), to the row above or below with ↑ ↓ (from the first row up: the
@@ -1224,16 +1155,6 @@
 
 <svelte:window onmessage={heard} onscroll={onScroll} onresize={onScroll} onkeydown={keyed} />
 
-{#snippet arrows()}
-	<!-- as the slideshow's: round, see-through, a thin chevron -->
-	<button type="button" class="nav prev" aria-label={tx.explore_left} onpointerenter={closePreview} onclick={(e) => slide(e, -1)}>
-		<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
-	</button>
-	<button type="button" class="nav next" aria-label={tx.explore_right} onpointerenter={closePreview} onclick={(e) => slide(e, 1)}>
-		<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-	</button>
-{/snippet}
-
 {#snippet trailerButton(i: Item, cls: string)}
 	{#if offYouTube[trailerKey(i)]}
 		<a class="button {cls}" href="https://www.youtube.com/watch?v={offYouTube[trailerKey(i)]}" target="_blank" rel="noopener noreferrer">▶ {tx.watch_on_youtube} ↗</a>
@@ -1274,8 +1195,8 @@
 			{:else if r.action?.run}<button type="button" class="link row-action small" onclick={r.action.run}>{r.action.label}</button>{/if}
 		</h3>
 		<div class="track" use:ends>
-			<div class="scroller" use:dragScroll data-place="row:{r.key}:{r.name}" use:placed={`row:${r.key}:${r.name}`}>{#each r.items as i (i.key)}{@render card(i)}{/each}</div>
-			{@render arrows()}
+			<div class="scroller" use:dragScroll={closePreview} data-place="row:{r.key}:{r.name}" use:placed={`row:${r.key}:${r.name}`}>{#each r.items as i (i.key)}{@render card(i)}{/each}</div>
+			<RowArrows onenter={closePreview} />
 		</div>
 	</section>
 {/snippet}
@@ -1284,7 +1205,7 @@
 	<section class="row-wrap" aria-label={label}>
 		<h3 class="row-name">{label}</h3>
 		<div class="track tiles-track" use:ends>
-			<div class="scroller tiles" use:dragScroll data-place="tiles:{moods ? 'moods' : 'genres'}" use:placed={`tiles:${moods ? 'moods' : 'genres'}`}>
+			<div class="scroller tiles" use:dragScroll={closePreview} data-place="tiles:{moods ? 'moods' : 'genres'}" use:placed={`tiles:${moods ? 'moods' : 'genres'}`}>
 				{#each list as g (g.key)}
 					<button type="button" class="tile" class:mood={moods} data-mood={g.mood || null} onclick={() => openTile(g)}>
 						{#if g.picture}<img use:loads src={g.picture} alt="" loading="lazy" />{/if}
@@ -1292,7 +1213,7 @@
 					</button>
 				{/each}
 			</div>
-			{@render arrows()}
+			<RowArrows onenter={closePreview} />
 		</div>
 	</section>
 {/snippet}
@@ -1640,38 +1561,9 @@
 		touch-action: pan-y; /* (a sideways swipe is the banner's; up and down scroll the page) */
 		user-select: none;
 	}
-	/* ‹ ›: the slideshow's buttons (round, see-through, a thin chevron), on the middle of
-	   the posters; a mouse's only, and not the way the row can't go */
+	/* a row and its ‹ › (RowArrows) */
 	.track {
 		position: relative;
-	}
-	.nav {
-		position: absolute;
-		top: calc(50% - 1.3rem); /* (the middle of the posters, above their names) */
-		transform: translateY(-50%);
-		z-index: 45; /* (above a poster's preview: always there to click) */
-		width: 44px;
-		height: 44px;
-		min-height: 0;
-		padding: 0;
-		border: none;
-		border-radius: 50%;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		background: rgb(0 0 0 / 0.4);
-		color: #fff;
-		cursor: pointer;
-		opacity: 0;
-		transition:
-			opacity 0.15s,
-			background 0.15s;
-	}
-	.tiles-track .nav {
-		top: 50%;
-	}
-	.nav:hover:not(:disabled) {
-		background: rgb(0 0 0 / 0.6);
 	}
 	/* (the app's button hover, a grey background, isn't for posters, tiles or the dots) */
 	.card:hover:not(:disabled),
@@ -1680,32 +1572,6 @@
 	}
 	.dots button:hover:not(:disabled) {
 		background: rgb(255 255 255 / 0.7);
-	}
-	.nav:focus-visible {
-		outline: 2px solid var(--accent);
-		outline-offset: 2px;
-		opacity: 1;
-	}
-	.prev {
-		left: 0.6rem;
-	}
-	.next {
-		right: 0.6rem;
-	}
-	@media (hover: hover) and (pointer: fine) {
-		.track:hover .nav,
-		.track:global([data-previewing]) .nav {
-			opacity: 1;
-		}
-	}
-	.track:global([data-start]) .prev,
-	.track:global([data-end]) .next {
-		display: none;
-	}
-	@media not ((hover: hover) and (pointer: fine)) {
-		.nav {
-			display: none;
-		}
 	}
 	.card {
 		all: unset;
