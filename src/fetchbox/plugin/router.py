@@ -288,6 +288,12 @@ class PluginTitleIn(BaseModel):
         description="Its own library folder. Empty, or the kind's: the one set in Settings "
         "(and it follows that). Another path becomes a new library folder for the kind",
     )  # fmt: skip
+    title_folder: str | None = Field(
+        default=None, max_length=500,
+        description="Its own folder already in the library folder (the Library's Not in "
+        "Fetchbox): used, and the files there that its plugin reads as its items count as in "
+        "the library",
+    )  # fmt: skip
 
 
 class PluginTitleOut(BaseModel):
@@ -447,14 +453,19 @@ async def add_title(
             args["keep"] = body.keep.model_dump()
         if body.folder and body.folder.strip():
             args["destination_id"] = await _own_folder(request, kind, body.folder, who)
+        if body.title_folder and body.title_folder.strip():
+            args["title_folder"] = body.title_folder.strip()
         if body.monitor not in ("all", "future", "none"):
             raise ProblemError(422, "Validation Failed", "monitor is one of all, future, none")
         return queued(await request.app.state.adds.queue(
             "plugin", args, name=name or body.ref, actor=who.actor(),
             user=str(who.id) if who.type == "user" else None))  # fmt: skip
     dest = await _own_folder(request, kind, body.folder, who) if body.folder else None
+    own = (body.title_folder or "").strip() or None
     title = await _titles(request).add(kind, body.ref, monitor=body.monitor, actor=who.actor(),
-                                       destination_id=dest)  # fmt: skip
+                                       destination_id=dest, title_folder=own)  # fmt: skip
+    if title.folder:  # (its folder already there: what's in it, counted)
+        await request.app.state.existing.rescan(title.id, actor=who.actor())
     return PluginTitleOut(id=title.id)
 
 

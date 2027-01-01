@@ -3,6 +3,8 @@
 	const lastHits = new Map<string, { q: string; hits: import('./api.ts').S['HitOut'][] }>();
 	export type PluginAddEmbed = {
 		open: import('./api.ts').S['HitOut']; // its dialog, on another page (a title's)
+		folder?: string | null; // (the Library's Not in Fetchbox) the library folder it's in
+		titleFolder?: string | null; // and its folder there: used, the files in it counted
 		onclose: () => void;
 		onadded: (titleId: string | null, name: string) => void; // (null: still being added)
 	};
@@ -49,7 +51,12 @@
 	const mh = modalHistory('plugin-add');
 	$effect(() => {
 		const e = embedded;
-		if (e) untrack(() => (pending = { ...e.open, byline: e.open.byline ?? '', facts: e.open.facts ?? [] }));
+		if (e)
+			untrack(() => {
+				pending = { ...e.open, byline: e.open.byline ?? '', facts: e.open.facts ?? [] };
+				if (e.folder) folder = e.folder;
+				ownPick = e.titleFolder ? 'use' : 'new';
+			});
 	});
 
 
@@ -102,6 +109,12 @@
 			followed = d;
 		});
 	});
+	// its own folder, as movies' and shows': one already there (the Library's Not in
+	// Fetchbox), a new one by the naming, or another named; new files go in it
+	let ownPick = $state<'use' | 'new' | 'other'>('new');
+	let ownOther = $state('');
+	const ownChoice = () =>
+		ownPick === 'use' && embedded?.titleFolder ? { title_folder: embedded.titleFolder } : ownPick === 'other' && ownOther.trim() ? { title_folder: ownOther.trim() } : {};
 	const folderChoice = () => {
 		const f = folder.trim();
 		return f && f !== kindFolder?.path ? { folder: f } : {};
@@ -222,7 +235,7 @@
 		error = '';
 		try {
 			const name = `${pending.name}${pending.year ? ` (${pending.year})` : ''}`;
-			const done = await addInBackground(`/plugins/kinds/${kind.id}/titles`, { ref: pending.ref, monitor, ...keepBody(keepFor), ...folderChoice() }, name, () => !!dialog?.open);
+			const done = await addInBackground(`/plugins/kinds/${kind.id}/titles`, { ref: pending.ref, monitor, ...keepBody(keepFor), ...folderChoice(), ...ownChoice() }, name, () => !!dialog?.open);
 			if ('failed' in done) {
 				error = done.failed || tx.couldnt_add(name);
 				return;
@@ -427,6 +440,25 @@
 					{/if}
 				</span>
 			</label>
+			<fieldset class="own">
+				<legend>{tx.kind_folder(kind.name)}</legend>
+				{#if embedded?.titleFolder}
+					<label class="check">
+						<input type="radio" name="own" value="use" bind:group={ownPick} />
+						<span>{tx.use_existing} <strong>{embedded.titleFolder}</strong></span>
+					</label>
+				{/if}
+				<label class="check">
+					<input type="radio" name="own" value="new" bind:group={ownPick} />
+					<span>{tx.new_folder} <span class="muted small">{tx.created_when_the_first_file_arrives}</span></span>
+				</label>
+				<label class="check">
+					<input type="radio" name="own" value="other" bind:group={ownPick} />
+					<span class="grow-row">{tx.other}
+						<input class="grow" bind:value={ownOther} onfocus={() => (ownPick = 'other')} placeholder={tx.a_folder_name_in_there} spellcheck="false" aria-label={tx.other_folder_name} /></span>
+				</label>
+				<span class="muted small">{tx.new_files_go_into_this_folder}</span>
+			</fieldset>
 			<KeepField kind={kind.id} bind:value={keepFor} />
 			</div>
 			<Related kind={kind.id} noun={kind.name} pluginRef={pending.ref} statusOf={(id) => status(id)} onpick={pickRelated} />
@@ -546,5 +578,35 @@
 	.field {
 		display: grid;
 		gap: 0.3rem;
+	}
+	/* its own folder: as movies' and shows' (Add's dialog) */
+	.own {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.4rem;
+		border: 0;
+		padding: 0;
+		margin: 0;
+		min-width: 0;
+	}
+	.own legend {
+		padding: 0;
+		margin-bottom: 0.3rem;
+	}
+	.own strong {
+		overflow-wrap: anywhere;
+	}
+	.own .check {
+		cursor: pointer;
+	}
+	.grow-row {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex: 1;
+		min-width: 0;
+	}
+	.grow-row .grow {
+		min-width: 0;
 	}
 </style>

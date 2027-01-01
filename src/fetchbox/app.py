@@ -398,6 +398,12 @@ def create_app(
         migrator.register_jobs()
         app.state.migrator = migrator
         app.state.existing = existing
+        adds.rescan = existing.rescan  # (a plugin title added with its folder there)
+        from fetchbox.modules.library.outside import NotInFetchbox
+
+        # (the Library's Not in Fetchbox: in your folders, or only on the media server)
+        app.state.outside = NotInFetchbox(db, bus, existing, storage, discovery)
+        app.state.outside.server_titles = integrations.titles
         library.register_jobs()
         app.state.library = library
         app.state.unlock = UnlockService(
@@ -470,6 +476,7 @@ def create_app(
             app.state.plugin_titles, sources=sources, grabs=grabs, library=library
         )
         app.state.plugin_pipeline = pipeline
+        app.state.outside.plugins = app.state.plugin_titles  # (books, comics)
         pipeline.rules = lambda: config.current.rules
         pipeline.upgrades = lambda: config.current.search.upgrades
         library.plugin_import = pipeline.import_download

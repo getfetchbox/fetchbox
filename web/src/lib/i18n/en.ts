@@ -2296,6 +2296,12 @@ export const en = {
 	add_or_invite_hint: 'Already share Plex with them? Add from Plex. Anyone else: Invite someone.',
 	saves_files_no_account: (server: unknown) => `Saves files (no ${sv(server)} account)`,
 	optional_to_watch: (server: unknown) => `Optional: they save files. Link them to watch in ${sv(server)} too.`,
+	kind_folder: (name: string) => `${name} folder`,
+	not_in_fetchbox_show: 'Not in Fetchbox',
+	not_in_fetchbox_about: (server: string | null) => (server ? `What you still have that Fetchbox doesn't follow: in your library folders, or only in ${server}. Choose one to add it; what's already there is used.` : "What you still have that Fetchbox doesn't follow: in your library folders. Choose one to add it; what's already there is used."),
+	n_albums_on_disk: (n: number) => (n === 1 ? '1 album on disk' : `${n} albums on disk`),
+	not_in_fetchbox_reading: 'Looking through your library folders…',
+	not_in_fetchbox_none: 'Nothing: everything you have is in Fetchbox.',
 };
 
 /** Every language has every message, with the same parameters. */

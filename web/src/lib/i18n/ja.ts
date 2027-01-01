@@ -2306,6 +2306,12 @@ export const messages: Messages = {
 	add_or_invite_hint: 'すでに Plex を共有している人は「Plex から追加」、それ以外は「誰かを招待」。',
 	saves_files_no_account: (server: unknown) => `ファイルを保存（${sv(server)} アカウントなし）`,
 	optional_to_watch: (server: unknown) => `任意：ファイルを保存できます。連携すると ${sv(server)} でも見られます。`,
+	kind_folder: (name: string) => `${name}のフォルダー`,
+	not_in_fetchbox_show: 'Fetchbox にないもの',
+	not_in_fetchbox_about: (server: string | null) => (server ? `まだ持っているのに Fetchbox が追っていないもの：ライブラリのフォルダー内、または ${server} にだけあるもの。選ぶと追加できます。すでにあるファイルが使われます。` : 'まだ持っているのに Fetchbox が追っていないもの：ライブラリのフォルダー内にあるもの。選ぶと追加できます。すでにあるファイルが使われます。'),
+	n_albums_on_disk: (n: number) => `ディスク上のアルバム ${n} 枚`,
+	not_in_fetchbox_reading: 'ライブラリのフォルダーを確認しています…',
+	not_in_fetchbox_none: 'ありません。持っているものはすべて Fetchbox にあります。',
 };
 
 // ---- the server's text ----

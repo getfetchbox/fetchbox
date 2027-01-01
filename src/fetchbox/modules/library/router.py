@@ -27,6 +27,7 @@ from fetchbox.modules.library.naming import (
     render,
     safe_component,
 )
+from fetchbox.modules.library.outside import NotInFetchbox, OutsideOut
 from fetchbox.modules.library.service import LibraryService
 from fetchbox.modules.library.sidecars import sidecar_rel
 from fetchbox.modules.media.series import SeriesMode
@@ -628,7 +629,9 @@ class ImportItemIn(BaseModel):
     tmdb_id: int | None = Field(default=None, description="Movies and series")
     artist_mbid: str | None = Field(default=None, description="Music: the MusicBrainz artist")
     album_mbid: str | None = Field(default=None, description="Music: the release group")
-    profile_id: str
+    profile_id: str | None = Field(
+        default=None, description="Empty: the default quality in Settings > Download rules"
+    )
     monitored: bool = Field(default=True, description="Movies")
     monitor_mode: SeriesMode = Field(default="all", description="Series")
 
@@ -700,6 +703,16 @@ async def import_existing(body: ImportIn, request: Request, p: CurrentPrincipal)
     """Add the chosen titles (no search yet) and record their files where they are."""
     dest = await request.app.state.storage.destination(body.destination_id)
     for item in body.items:
+        if item.profile_id is None:  # (Settings > Download rules' default, as adding one)
+            from fetchbox.modules.releases.rules import default_profile_id
+
+            rules = request.app.state.config.current.rules
+            item.profile_id = await default_profile_id(
+                request.app.state.profiles, rules, dest.media_kind
+            )
+            if item.profile_id is None:
+                raise ProblemError(422, "Validation Failed", "no quality profile for this type",
+                                   slug="validation")  # fmt: skip
         await request.app.state.profiles.get_profile(item.profile_id)  # 404 if unknown
         if dest.media_kind == "music" and not (item.artist_mbid and item.album_mbid):
             raise ProblemError(422, "Validation Failed", "music needs artist_mbid and album_mbid",
@@ -710,6 +723,23 @@ async def import_existing(body: ImportIn, request: Request, p: CurrentPrincipal)
         body.destination_id, [i.model_dump() for i in body.items], actor=p.actor()
     )
     return accepted(job)
+
+
+# ---- not in Fetchbox: what you still have that Fetchbox doesn't follow ----------------------
+
+
+@router.get("/library/not-in-fetchbox", response_model=OutsideOut, dependencies=_read)
+async def not_in_fetchbox(
+    request: Request,
+    kind: str = Query("movie", min_length=2, max_length=10, description="A plugin's too"),
+) -> OutsideOut:
+    """Movies, shows or albums you still have that aren't in Fetchbox: in your library
+    folders (removed from Fetchbox with the files kept, or never added), or only on the
+    media server. Read in the background (``reading`` while it is): ask again. Add one back
+    with ``POST /library/import`` (on disk: its files, where they are) or ``POST /titles``
+    with ``hold`` (on the media server: nothing downloaded)."""
+    svc: NotInFetchbox = request.app.state.outside
+    return await svc.get(kind)
 
 
 # ---- library check: missing files, duplicates, unknown files ------------------------------

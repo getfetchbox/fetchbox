@@ -2134,6 +2134,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/not-in-fetchbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Not In Fetchbox
+         * @description Movies, shows or albums you still have that aren't in Fetchbox: in your library
+         *     folders (removed from Fetchbox with the files kept, or never added), or only on the
+         *     media server. Read in the background (``reading`` while it is): ask again. Add one back
+         *     with ``POST /library/import`` (on disk: its files, where they are) or ``POST /titles``
+         *     with ``hold`` (on the media server: nothing downloaded).
+         */
+        get: operations["not_in_fetchbox_api_v1_library_not_in_fetchbox_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/rename/{kind}": {
         parameters: {
             query?: never;
@@ -9259,8 +9283,11 @@ export interface components {
              * @default true
              */
             monitored: boolean;
-            /** Profile Id */
-            profile_id: string;
+            /**
+             * Profile Id
+             * @description Empty: the default quality in Settings > Download rules
+             */
+            profile_id?: string | null;
             /**
              * Tmdb Id
              * @description Movies and series
@@ -10999,6 +11026,84 @@ export interface components {
             /** Grab Id */
             grab_id: string;
         };
+        /** OutsideItem */
+        OutsideItem: {
+            /** Album Mbid */
+            album_mbid?: string | null;
+            /**
+             * Albums
+             * @description Music: how many of the artist's albums are there
+             * @default 0
+             */
+            albums: number;
+            /** Artist Mbid */
+            artist_mbid?: string | null;
+            /**
+             * Destination Id
+             * @description disk: its library folder
+             */
+            destination_id?: string | null;
+            /**
+             * Folder
+             * @description disk: its folder, as the import names it
+             */
+            folder?: string | null;
+            /**
+             * Hit
+             * @description A plugin's kind: its search result (Add's dialog opens with it)
+             */
+            hit?: {
+                [key: string]: unknown;
+            } | null;
+            /** Key */
+            key: string;
+            /** Kind */
+            kind: string;
+            /**
+             * Library Folder
+             * @description disk: its library folder's name
+             */
+            library_folder?: string | null;
+            /**
+             * Library Path
+             * @description disk: its library folder's path (Add's dialog: added there, the folder already there used)
+             */
+            library_path?: string | null;
+            /**
+             * Name
+             * @description The movie's, show's or artist's name
+             */
+            name: string;
+            /** Poster Url */
+            poster_url?: string | null;
+            /** Tmdb Id */
+            tmdb_id?: number | null;
+            /**
+             * Where
+             * @description disk: in one of your library folders; server: only on the media server
+             * @enum {string}
+             */
+            where: "disk" | "server";
+            /** Year */
+            year?: number | null;
+        };
+        /** OutsideOut */
+        OutsideOut: {
+            /** Items */
+            items: components["schemas"]["OutsideItem"][];
+            /** Kind */
+            kind: string;
+            /**
+             * Reading
+             * @description Still reading your folders (the list fills in)
+             */
+            reading: boolean;
+            /**
+             * Server
+             * @description The media server's name ("Plex"), if one
+             */
+            server?: string | null;
+        };
         /** OwnFolderOut */
         OwnFolderOut: {
             /**
@@ -11857,6 +11962,11 @@ export interface components {
              * @description The kind's id for it, from search
              */
             ref: string;
+            /**
+             * Title Folder
+             * @description Its own folder already in the library folder (the Library's Not in Fetchbox): used, and the files there that its plugin reads as its items count as in the library
+             */
+            title_folder?: string | null;
         };
         /** PluginTitleOut */
         PluginTitleOut: {
@@ -21577,6 +21687,38 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    not_in_fetchbox_api_v1_library_not_in_fetchbox_get: {
+        parameters: {
+            query?: {
+                /** @description A plugin's too */
+                kind?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutsideOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

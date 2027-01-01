@@ -1,0 +1,176 @@
+"""The Library's Not in Fetchbox: what you still have that Fetchbox doesn't follow. In your
+library folders (sure matches only), or only on the media server; an artist's albums by
+artist; a plugin kind's by its own file names and search. Added (the folder already there
+used), it's gone from the list; removed from Fetchbox with its files kept, it's back."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import httpx
+from sqlalchemy import select
+
+from tests.conftest import Running
+from tests.pipeline import Fakes
+from tests.test_existing_library import _dest, _job, _write
+from tests.torrents import until
+
+KB = 1024
+
+
+async def _list(c: httpx.AsyncClient, kind: str) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+
+    async def read() -> bool:
+        nonlocal out
+        r = await c.get("/library/not-in-fetchbox", params={"kind": kind})
+        assert r.status_code == 200, r.text
+        out = r.json()
+        return not out["reading"]
+
+    await until(read, within=30)
+    return out
+
+
+async def test_in_your_folders_then_added_then_removed(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    dest = await _dest(c, "movie")
+    root = Path(dest["path"])
+    _write(root, "Dune (2021) {tmdb-438631}/Dune (2021) Bluray-1080p.mkv", 300 * KB)
+    _write(root, "Amélie (2001) 720p.mkv")
+    _write(root, "Totally Unknown Film (1999)/film.avi")  # (no sure match: not listed)
+    got = await _list(c, "movie")
+    assert [(i["name"], i["where"], i["tmdb_id"]) for i in got["items"]] == [
+        ("Amélie", "disk", 194), ("Dune", "disk", 438631)]  # fmt: skip
+    dune = got["items"][1]
+    assert dune["library_path"] == dest["path"] and dune["folder"] == "Dune (2021) {tmdb-438631}"
+    assert dune["library_folder"] == dest["name"] and got["server"] is None
+
+    # added (Add's dialog: the folder already there), it's no longer listed
+    r = await c.post("/titles", json={"kind": "movie", "tmdb_id": 438631, "search": False,
+                                      "title_folder": dune["folder"]})  # fmt: skip
+    assert r.status_code in (200, 201, 202), r.text
+    assert [i["name"] for i in (await _list(c, "movie"))["items"]] == ["Amélie"]
+    # the import too, with no quality given (Download rules' default)
+    r = await c.post("/library/import", json={"destination_id": dest["id"], "items": [
+        {"folder": "Amélie (2001) 720p.mkv", "files": ["Amélie (2001) 720p.mkv"],
+         "tmdb_id": 194}]})  # fmt: skip
+    assert r.status_code == 202, r.text
+    res = (await _job(c, r.json()["id"]))["result"]
+    assert [a["name"] for a in res["added"]] == ["Amélie"] and res["files"] == 1
+    assert (await _list(c, "movie"))["items"] == []
+
+    # removed from Fetchbox, its files kept: back in the list
+    amelie = res["added"][0]["title_id"]
+    assert (await c.delete(f"/titles/{amelie}")).status_code == 204
+    assert [i["name"] for i in (await _list(c, "movie"))["items"]] == ["Amélie"]
+
+
+async def test_only_on_the_media_server(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    """A movie the media server has that's neither in Fetchbox nor in your folders; one in
+    your folders is listed once (as there)."""
+    root = Path((await _dest(c, "movie"))["path"])
+    _write(root, "Dune (2021) {tmdb-438631}/Dune.mkv", 300 * KB)
+    outside = server.app.state.outside
+
+    async def plex(kind: str) -> tuple[str, list[dict[str, Any]]]:
+        return "Plex", [{"name": "Dune", "year": 2021, "tmdb_id": 438631},
+                        {"name": "Amélie", "year": 2001, "tmdb_id": 194},
+                        {"name": "No id", "year": 1990, "tmdb_id": None}]  # fmt: skip
+
+    outside.server_titles = plex
+    outside.stale()
+    got = await _list(c, "movie")
+    assert [(i["name"], i["where"]) for i in got["items"]] == [("Amélie", "server"),
+                                                               ("Dune", "disk")]  # fmt: skip
+    assert got["server"] == "Plex"
+
+    async def down(kind: str) -> tuple[str, list[dict[str, Any]]]:
+        raise OSError("unreachable")
+
+    outside.server_titles = down  # (a server down: what's on disk is still listed)
+    outside.stale()
+    assert [i["name"] for i in (await _list(c, "movie"))["items"]] == ["Dune"]
+
+
+async def test_a_plugin_kinds_folder_used_when_added(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    """Books, comics: a folder its plugin reads as a title (its search finding that very
+    name) is listed; added with that folder, the files in it count."""
+    from tests.test_plugin_pipeline import ZinesPlugin
+
+    await server.app.state.plugins.host.load(ZinesPlugin)
+    try:
+        dest = await server.app.state.plugin_titles.folder("zines")
+        root = Path(dest.path)
+        (root / "Saga Collection").mkdir()
+        (root / "Saga Collection" / "Saga 001 (2012) (Digital).cbz").write_bytes(b"x" * 10)
+        (root / "Saga Collection" / "notes.txt").write_bytes(b"z")
+        (root / "Nothing Here").mkdir()  # (none of the kind's files)
+        got = await _list(c, "zines")
+        [item] = got["items"]
+        assert (item["name"], item["where"], item["folder"]) == ("Saga", "disk", "Saga Collection")
+        assert item["hit"]["ref"] == "saga" and item["library_path"] == dest.path
+
+        r = await c.post("/plugins/kinds/zines/titles",
+                         json={"ref": "saga", "title_folder": "Saga Collection"})  # fmt: skip
+        assert r.status_code == 201, r.text
+        tid = r.json()["id"]
+        items = (await c.get(f"/plugins/titles/{tid}/items")).json()
+        assert [(i["number"], i["state"]) for i in items] == [(1.0, "acquired"), (2.0, "missing")]
+        assert (await _list(c, "zines"))["items"] == []
+        # new issues go in that folder too, named as the naming names them
+        from fetchbox.modules.media.models import Title, WantedItem
+
+        async with server.app.state.fb.db.sessionmaker() as s:
+            t = await s.get(Title, tid)
+            ws = list((await s.execute(
+                select(WantedItem).where(WantedItem.title_id == tid))).scalars())  # fmt: skip
+        assert t is not None and t.folder == "Saga Collection"
+        name = await server.app.state.plugin_pipeline.name_for(t, ws[1:], ".cbz")
+        assert name is not None and name.startswith("Saga Collection/") and "/" not in name[16:]
+    finally:
+        await server.app.state.plugins.host.unload("zines")
+
+
+async def test_music_by_artist(c: httpx.AsyncClient, server: Running) -> None:
+    """An artist's albums in your music folder: one card, the artist's, with how many albums
+    are there; once the artist is in Fetchbox, not listed (its own look finds the rest)."""
+    import json
+
+    from fetchbox.modules.library.music_files import TagValues, write_tags
+    from tests.test_music_files import AUDIO
+    from tests.test_musicbrainz import ARTIST, FIX, fake_mb
+
+    music = server.app.state.music
+    music.transport, music.interval = fake_mb(), 0
+    dest = await _dest(c, "music")
+    root = Path(dest["path"])
+    tracks = [t["title"] for t in json.loads((FIX / "rels.json").read_text())["releases"][0][
+        "media"][0]["tracks"]]  # fmt: skip
+    for i, name in enumerate(tracks, 1):
+        p = root / "Portishead" / "Dummy (1994)" / f"{i:02d} - {name}.flac"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes((AUDIO / "flac16_1s.flac").read_bytes())
+        write_tags(p, TagValues(artist="Portishead", album="Dummy", year=1994, title=name,
+                                track=i, tracks=len(tracks), disc=1, discs=1, artist_mbid=ARTIST,
+                                album_mbid="48140466-cff6-3222-bd55-63c27e43190d"))  # fmt: skip
+    third = root / "Portishead" / "Third (2008)" / "01 - Silence.mp3"
+    third.parent.mkdir(parents=True)
+    third.write_bytes((AUDIO / "mp3_320_1s.mp3").read_bytes())
+
+    [artist] = (await _list(c, "music"))["items"]
+    assert (artist["name"], artist["albums"], artist["artist_mbid"]) == ("Portishead", 2, ARTIST)
+    assert artist["where"] == "disk" and artist["library_path"] == dest["path"]
+
+    r = await c.post("/library/import", json={"destination_id": dest["id"], "items": [{
+        "folder": "Portishead/Dummy (1994)", "files": [
+            f"Portishead/Dummy (1994)/{i:02d} - {n}.flac" for i, n in enumerate(tracks, 1)],
+        "artist_mbid": ARTIST, "album_mbid": "48140466-cff6-3222-bd55-63c27e43190d"}]})  # fmt: skip
+    assert not (await _job(c, r.json()["id"]))["result"]["skipped"]
+    assert (await _list(c, "music"))["items"] == []

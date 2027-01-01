@@ -6742,8 +6742,16 @@
       "type": "boolean"
      },
      "profile_id": {
-      "title": "Profile Id",
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Empty: the default quality in Settings > Download rules",
+      "title": "Profile Id"
      },
      "tmdb_id": {
       "anyOf": [
@@ -6760,8 +6768,7 @@
     },
     "required": [
      "folder",
-     "files",
-     "profile_id"
+     "files"
     ],
     "title": "ImportItemIn",
     "type": "object"
@@ -10767,6 +10774,201 @@
     "title": "OtherOut",
     "type": "object"
    },
+   "OutsideItem": {
+    "properties": {
+     "album_mbid": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Album Mbid"
+     },
+     "albums": {
+      "default": 0,
+      "description": "Music: how many of the artist's albums are there",
+      "title": "Albums",
+      "type": "integer"
+     },
+     "artist_mbid": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Artist Mbid"
+     },
+     "destination_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "disk: its library folder",
+      "title": "Destination Id"
+     },
+     "folder": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "disk: its folder, as the import names it",
+      "title": "Folder"
+     },
+     "hit": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A plugin's kind: its search result (Add's dialog opens with it)",
+      "title": "Hit"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "library_folder": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "disk: its library folder's name",
+      "title": "Library Folder"
+     },
+     "library_path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "disk: its library folder's path (Add's dialog: added there, the folder already there used)",
+      "title": "Library Path"
+     },
+     "name": {
+      "description": "The movie's, show's or artist's name",
+      "title": "Name",
+      "type": "string"
+     },
+     "poster_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Poster Url"
+     },
+     "tmdb_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tmdb Id"
+     },
+     "where": {
+      "description": "disk: in one of your library folders; server: only on the media server",
+      "enum": [
+       "disk",
+       "server"
+      ],
+      "title": "Where",
+      "type": "string"
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Year"
+     }
+    },
+    "required": [
+     "key",
+     "kind",
+     "name",
+     "where"
+    ],
+    "title": "OutsideItem",
+    "type": "object"
+   },
+   "OutsideOut": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/OutsideItem"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "reading": {
+      "description": "Still reading your folders (the list fills in)",
+      "title": "Reading",
+      "type": "boolean"
+     },
+     "server": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The media server's name (\"Plex\"), if one",
+      "title": "Server"
+     }
+    },
+    "required": [
+     "kind",
+     "reading",
+     "items"
+    ],
+    "title": "OutsideOut",
+    "type": "object"
+   },
    "OwnFolderOut": {
     "properties": {
      "files": {
@@ -12780,6 +12982,19 @@
       "description": "The kind's id for it, from search",
       "title": "Ref",
       "type": "string"
+     },
+     "title_folder": {
+      "anyOf": [
+       {
+        "maxLength": 500,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Its own folder already in the library folder (the Library's Not in Fetchbox): used, and the files there that its plugin reads as its items count as in the library",
+      "title": "Title Folder"
      }
     },
     "required": [
@@ -32169,6 +32384,65 @@
      "library"
     ],
     "x-fetchbox-harmless": true
+   }
+  },
+  "/api/v1/library/not-in-fetchbox": {
+   "get": {
+    "description": "Movies, shows or albums you still have that aren't in Fetchbox: in your library\nfolders (removed from Fetchbox with the files kept, or never added), or only on the\nmedia server. Read in the background (``reading`` while it is): ask again. Add one back\nwith ``POST /library/import`` (on disk: its files, where they are) or ``POST /titles``\nwith ``hold`` (on the media server: nothing downloaded).",
+    "operationId": "not_in_fetchbox_api_v1_library_not_in_fetchbox_get",
+    "parameters": [
+     {
+      "description": "A plugin's too",
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "default": "movie",
+       "description": "A plugin's too",
+       "maxLength": 10,
+       "minLength": 2,
+       "title": "Kind",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OutsideOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Not In Fetchbox",
+    "tags": [
+     "library"
+    ]
    }
   },
   "/api/v1/library/rename/{kind}": {
