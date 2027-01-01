@@ -1,5 +1,6 @@
 <script lang="ts" module>
 	import { get as getOnce, type S as T } from './api.ts';
+	import type { Snippet } from 'svelte';
 	// the media types Most downloaded reads (a plugin's kind without indexer categories
 	// isn't one): asked once per page load, and again for a kind it didn't have (a plugin
 	// installed or turned on since)
@@ -97,7 +98,8 @@
 		inServer = () => false,
 		statusOf = () => undefined,
 		requesting = false,
-		library = []
+		library = [],
+		afterLibrary = undefined
 	}: {
 		kind: string;
 		plural?: string;
@@ -116,6 +118,9 @@
 		requesting?: boolean;
 		// Add's: what's in the library of this type, as the Library page lists it (its first row)
 		library?: Title[];
+		// Add's Complete your collections: right after "In your library" (above the list
+		// when the rows aren't shown)
+		afterLibrary?: Snippet;
 	} = $props();
 
 	const SHOWN = 12;
@@ -377,7 +382,13 @@
 		</p>{/if}
 
 		{#if exploring}
-			<ExploreRows {kind} {requesting} {statusOf} {inServer} {serverApp} {library} onpick={(p) => onpick(p)} onunavailable={() => (explorable = false)} />
+			<ExploreRows {kind} {requesting} {statusOf} {inServer} {serverApp} {library} {afterLibrary} onpick={(p) => onpick(p)} onunavailable={() => (explorable = false)} />
+		{:else}
+			<!-- (no rows, as under Most downloaded: Add's collections above the list) -->
+			{@render afterLibrary?.()}
+		{/if}
+		{#if exploring}
+			<!-- (the rows above) -->
 		{:else if error}
 			<p class="notice error small">{error}</p>
 		{:else if cards === null}
