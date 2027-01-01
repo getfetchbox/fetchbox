@@ -8,14 +8,14 @@ import { serve } from './app.ts';
 const COMIC = { id: 'comics', levels: ['issue'], name: 'Comic', plugin: 'comics', plural: 'Comics', qualities: ['CBZ'], sized: false, sizes: {} };
 const base = { overview: '', picture_copy: null, mbid: null, items: null, available_from: null, episodes: null, albums: null, poster_url: null };
 const LIB = [{ ...base, id: 't1', kind: 'movie', name: 'Ghostbusters', sort_name: 'ghostbusters', year: 1984, added_at: '2026-12-20T00:00:00Z', tmdb_id: 620, wanted: [{ id: 'w1', state: 'acquired', monitored: true }] }];
-const item = (o: Record<string, unknown>) => ({ year: null, poster_url: null, tmdb_id: null, hit: null, artist_mbid: null, album_mbid: null, albums: 0, destination_id: 'd1', library_folder: 'Movies', library_path: '/data/Movies', folder: null, ...o });
+const item = (o: Record<string, unknown>) => ({ year: null, poster_url: null, tmdb_id: null, hit: null, artist_mbid: null, album_mbid: null, albums: 0, destination_id: 'd1', library_folder: 'Movies', library_path: '/data/Movies', folder: null, paths: [], files: 0, size: 0, ...o });
 const OUT: Record<string, unknown> = {
 	movie: { kind: 'movie', reading: false, server: 'Plex', items: [
 		item({ key: 'm1', kind: 'movie', name: 'Jurassic Park', year: 1993, where: 'disk', tmdb_id: 329, folder: 'Jurassic Park (1993)' }),
-		item({ key: 'm2', kind: 'movie', name: 'The Bourne Identity', year: 2002, where: 'disk', tmdb_id: 2501, library_folder: 'Movies 2160p', library_path: '/data/Movies 2160p', folder: 'The Bourne Identity (2002)' }),
+		item({ key: 'm2', kind: 'movie', name: 'The Bourne Identity', year: 2002, where: 'disk', tmdb_id: 2501, library_folder: 'Movies 2160p', library_path: '/data/Movies 2160p', folder: 'The Bourne Identity (2002)', paths: ['The Bourne Identity (2002)'], files: 2, size: 4_000_000_000 }),
 		item({ key: 'm3', kind: 'movie', name: 'TRON: Legacy', year: 2010, where: 'server', tmdb_id: 20526, destination_id: null, library_folder: null, library_path: null })] },
 	series: { kind: 'series', reading: false, server: null, items: [] },
-	music: { kind: 'music', reading: false, server: null, items: [item({ key: 'a1', kind: 'music', name: 'Radiohead', where: 'disk', artist_mbid: 'a74b1b7f-71a5-4011-9441-d0b5e4122711', albums: 3 })] },
+	music: { kind: 'music', reading: false, server: null, items: [item({ key: 'a1', kind: 'music', name: 'Radiohead', where: 'disk', artist_mbid: 'a74b1b7f-71a5-4011-9441-d0b5e4122711', albums: 3, destination_id: 'd4', library_folder: 'Music', library_path: '/data/Music' })] },
 	comics: { kind: 'comics', reading: false, server: null, items: [item({ key: 'c1', kind: 'comics', name: 'Paper Girls', year: 2015, where: 'disk', hit: { ref: 'pg', name: 'Paper Girls', year: 2015, overview: 'Four girls delivering papers in 1988.', poster_url: null, byline: 'Image', facts: [], rating: null, title_id: null }, library_folder: 'Comics', library_path: '/data/Comics', folder: 'Paper Girls' })] }
 };
 
@@ -44,7 +44,7 @@ async function open(page: Page, reading = false) {
 		'trending/downloadable/check': null,
 		'keep/watching': [],
 		'quality-profiles': [{ id: 'p1', name: '1080p', kind: 'movie', media: 'video', ladder: [{ name: 'WEB 1080p', qualities: ['WEBDL-1080p'] }], cutoff: 'WEB 1080p' }, { id: 'p2', name: 'Comics', kind: 'comics', media: 'comics', ladder: [{ name: 'CBZ', qualities: ['CBZ'] }], cutoff: 'CBZ' }],
-		destinations: [{ id: 'd1', name: 'Movies', path: '/data/Movies', media_kind: 'movie', is_default: true, recycle: true }, { id: 'd2', name: 'Movies 2160p', path: '/data/Movies 2160p', media_kind: 'movie', is_default: false, recycle: true }, { id: 'd3', name: 'Comics', path: '/data/Comics', media_kind: 'comics', is_default: true, recycle: true }],
+		destinations: [{ id: 'd1', name: 'Movies', path: '/data/Movies', media_kind: 'movie', is_default: true, recycle: true }, { id: 'd2', name: 'Movies 2160p', path: '/data/Movies 2160p', media_kind: 'movie', is_default: false, recycle: true }, { id: 'd3', name: 'Comics', path: '/data/Comics', media_kind: 'comics', is_default: true, recycle: true }, { id: 'd4', name: 'Music', path: '/data/Music', media_kind: 'music', is_default: true, recycle: true }],
 		'plugins/kinds/comics/pictures': [], 'plugins/kinds/comics/related': []
 	});
 	await page.goto('/');
@@ -112,4 +112,78 @@ test('an artist whose folder has their albums: not searched for straight away (a
 	const dialog = page.getByRole('dialog');
 	await expect(dialog.getByRole('radio', { name: /Use existing: Radiohead/ })).toBeChecked();
 	await expect(dialog.getByRole('checkbox', { name: 'Search for it straight away' })).not.toBeChecked();
+});
+
+/** Requests of a method to a path, answered with `answer`; their bodies and query strings. */
+async function capture(page: Page, method: string, path: RegExp, answer: unknown = {}) {
+	const seen: { body: unknown; query: URLSearchParams }[] = [];
+	await page.route(path, (r) => {
+		if (r.request().method() !== method) return r.fallback();
+		seen.push({ body: r.request().postDataJSON(), query: new URL(r.request().url()).searchParams });
+		return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(answer) });
+	});
+	return seen;
+}
+
+test('Select: the ticked ones added as their Add dialogs add them, left as they open', async ({ page }) => {
+	await open(page);
+	const titles = await capture(page, 'POST', /\/api\/v1\/titles(\?|$)/, { job_id: 'j1' });
+	const artists = await capture(page, 'POST', /\/api\/v1\/music\/artists(\?|$)/, { job_id: 'j2' });
+	const comics = await capture(page, 'POST', /\/api\/v1\/plugins\/kinds\/comics\/titles(\?|$)/, { job_id: 'j3' });
+	await page.getByRole('button', { name: 'Select', exact: true }).click();
+	for (const n of ['Jurassic Park', 'The Bourne Identity', 'TRON: Legacy', 'Radiohead', 'Paper Girls']) await page.getByRole('button', { name: `Select ${n}` }).click();
+	await expect(page.getByRole('toolbar')).toContainText('5 selected');
+	await page.getByRole('button', { name: 'Add to Fetchbox' }).click();
+	await expect(page.getByText('Added 5 to Fetchbox.')).toBeVisible();
+	expect(titles.map((t) => t.body)).toEqual([
+		{ kind: 'movie', tmdb_id: 329, search: false, hold: true, title_folder: 'Jurassic Park (1993)' }, // (its kind's folder: not sent, as the dialog)
+		{ kind: 'movie', tmdb_id: 2501, search: false, hold: true, folder: '/data/Movies 2160p', title_folder: 'The Bourne Identity (2002)' },
+		{ kind: 'movie', tmdb_id: 20526, search: false, hold: true } // (only in Plex: nothing downloaded)
+	]);
+	expect(titles.every((t) => t.query.get('background') === 'true')).toBe(true);
+	expect(artists[0].body).toEqual({ mbid: 'a74b1b7f-71a5-4011-9441-d0b5e4122711', monitor_mode: 'future', search: false });
+	expect(comics[0].body).toEqual({ ref: 'pg', monitor: 'all', title_folder: 'Paper Girls' });
+	await expect(page.locator('.poster-box')).toHaveCount(0); // (added: gone from the list)
+	await expect(page.getByRole('toolbar')).toHaveCount(0);
+});
+
+test('Select: Delete files asks first (how many, how big, recycled), leaves what only Plex has', async ({ page }) => {
+	await open(page);
+	const deleted = await capture(page, 'POST', /\/api\/v1\/library\/not-in-fetchbox\/delete$/, { deleted: 1, failed: [] });
+	await page.getByRole('button', { name: 'Select', exact: true }).click();
+	await page.getByRole('button', { name: 'Select The Bourne Identity' }).click();
+	await page.getByRole('button', { name: 'Select TRON: Legacy' }).click();
+	await page.getByRole('button', { name: 'Delete files…' }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog).toContainText('Delete the files of 1 title?');
+	await expect(dialog).toContainText("Their 2 files (4.0 GB) go to the library folders' recycle folders");
+	await expect(dialog).toContainText('1 only in Plex');
+	await dialog.getByRole('button', { name: 'Delete files' }).click();
+	await expect.poll(() => deleted.length).toBe(1);
+	expect(deleted[0].body).toEqual({ kind: 'movie', keys: ['m2'] });
+	await expect(page.getByText('Deleted the files of 1.')).toBeVisible();
+	await expect(page.locator('.poster-box', { hasText: 'The Bourne Identity' })).toHaveCount(0);
+	await expect(page.locator('.poster-box', { hasText: 'TRON: Legacy' })).toHaveCount(1);
+});
+
+test('a long list: some at first, more as you scroll to its end (every filter)', async ({ page }) => {
+	const many = Array.from({ length: 150 }, (_, n) => item({ key: `k${n}`, kind: 'movie', name: `Film ${String(n).padStart(3, '0')}`, where: 'disk', tmdb_id: 1000 + n }));
+	const was = OUT.movie;
+	OUT.movie = { kind: 'movie', reading: false, server: null, items: many };
+	try {
+		await open(page);
+		await page.getByRole('tab', { name: /Movies/ }).click();
+		await expect(page.getByRole('heading', { name: /Not in Fetchbox/ })).toContainText('150');
+		await expect(page.locator('.poster-box')).toHaveCount(60);
+		await page.locator('.poster-box').last().scrollIntoViewIfNeeded();
+		await expect(page.locator('.poster-box')).toHaveCount(120);
+		await page.locator('.poster-box').last().scrollIntoViewIfNeeded();
+		await expect(page.locator('.poster-box')).toHaveCount(150);
+		// Select all: every one, not only those shown
+		await page.getByRole('button', { name: 'Select', exact: true }).click();
+		await page.getByRole('button', { name: 'Select all 150' }).click();
+		await expect(page.getByRole('toolbar')).toContainText('150 selected');
+	} finally {
+		OUT.movie = was;
+	}
 });

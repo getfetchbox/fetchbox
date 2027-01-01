@@ -48,6 +48,8 @@ test('the Library shows every title, past the first 500, with its status', async
 		titles: (u: URL) => (u.searchParams.get('cursor') === 'c2' ? { items: [t(501), t(502)], next_cursor: null } : { items: Array.from({ length: 500 }, (_, n) => t(n + 1)), next_cursor: 'c2' })
 	});
 	await page.goto('/');
+	// (the grid shows more as you scroll: found with the filter, as you would)
+	await page.getByRole('textbox', { name: 'Filter titles' }).fill('Film 50');
 	await expect(page.locator('a.card-poster[href="/title/t-501"] .chip.acquired').first()).toBeAttached();
 	await expect(page.locator('a.card-poster[href="/title/t-502"] .chip.missing').first()).toBeAttached();
 });

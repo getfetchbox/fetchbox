@@ -2158,6 +2158,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/not-in-fetchbox/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Not In Fetchbox Delete
+         * @description Delete the files of these (Not in Fetchbox, in your library folders): to their
+         *     library folder's recycle folder when it has one (deleted for good after the days set
+         *     in Settings > Library), else for good. One only on the media server isn't touched.
+         */
+        post: operations["not_in_fetchbox_delete_api_v1_library_not_in_fetchbox_delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/rename/{kind}": {
         parameters: {
             query?: never;
@@ -7883,6 +7905,21 @@ export interface components {
              */
             wanted_item_ids?: string[] | null;
         };
+        /** DeletedOut */
+        DeletedOut: {
+            /**
+             * Deleted
+             * @description How many were deleted (recycled when the folder has one)
+             */
+            deleted: number;
+            /**
+             * Failed
+             * @description Ones that couldn't be: key, name, error
+             */
+            failed?: {
+                [key: string]: string;
+            }[];
+        };
         /** DestinationIn */
         DestinationIn: {
             /** Free Space Min */
@@ -11026,6 +11063,16 @@ export interface components {
             /** Grab Id */
             grab_id: string;
         };
+        /** OutsideDeleteIn */
+        OutsideDeleteIn: {
+            /**
+             * Keys
+             * @description Their keys, as listed
+             */
+            keys: string[];
+            /** Kind */
+            kind: string;
+        };
         /** OutsideItem */
         OutsideItem: {
             /** Album Mbid */
@@ -11044,8 +11091,14 @@ export interface components {
              */
             destination_id?: string | null;
             /**
+             * Files
+             * @description disk: how many files
+             * @default 0
+             */
+            files: number;
+            /**
              * Folder
-             * @description disk: its folder, as the import names it
+             * @description disk: its own folder, as the import names it (an artist's: theirs; a loose file: none)
              */
             folder?: string | null;
             /**
@@ -11074,8 +11127,19 @@ export interface components {
              * @description The movie's, show's or artist's name
              */
             name: string;
+            /**
+             * Paths
+             * @description disk: what's there, in its library folder (its folder or file; an artist's album folders): what Delete files deletes
+             */
+            paths?: string[];
             /** Poster Url */
             poster_url?: string | null;
+            /**
+             * Size
+             * @description disk: their size, in bytes
+             * @default 0
+             */
+            size: number;
             /** Tmdb Id */
             tmdb_id?: number | null;
             /**
@@ -21719,6 +21783,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    not_in_fetchbox_delete_api_v1_library_not_in_fetchbox_delete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutsideDeleteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletedOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
                 };
             };
         };

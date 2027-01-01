@@ -214,3 +214,28 @@ test('at phone width: the collections row and the assistant card stay inside the
 	await expect(page.locator('#assistant')).toBeVisible();
 	expect(await wide()).toBeLessThanOrEqual(0);
 });
+
+test('complete your collections scrolls as the rows around it: no scrollbar, ‹ › with a mouse on it, none the way it can’t go', async ({ page }) => {
+	const one = COLLECTIONS.movie.items[0];
+	const many = { ...COLLECTIONS.movie, items: Array.from({ length: 12 }, (_, n) => ({ ...one, key: `movie:${n}`, name: `Collection ${n}` })) };
+	await page.setViewportSize({ width: 1024, height: 900 });
+	await serve(page, { 'trending/kinds': [{ id: 'movie', name: 'Movies', popular: '', popular_windows: true }], 'discovery/collections': many });
+	await page.goto('/add');
+	const section = page.locator('section.collections');
+	const row = section.locator('.scroller');
+	await expect(section.getByRole('button', { name: /Collection 0:/ })).toBeVisible();
+	// no scrollbar (headless browsers hide them anyway: the row's own style says so)
+	expect(await row.evaluate((r) => getComputedStyle(r).scrollbarWidth)).toBe('none');
+	const left = section.getByRole('button', { name: 'Scroll left' });
+	const right = section.getByRole('button', { name: 'Scroll right' });
+	await expect(left).toBeHidden(); // (at its start)
+	await section.getByRole('button', { name: /Collection 1:/ }).hover();
+	await expect(right).toHaveCSS('opacity', '1');
+	await right.click();
+	await expect.poll(() => row.evaluate((r) => r.scrollLeft)).toBeGreaterThan(300);
+	await expect(left).toBeVisible();
+	await row.evaluate((r) => r.scrollTo({ left: r.scrollWidth }));
+	await expect(right).toBeHidden(); // (at its end)
+	await left.click();
+	await expect.poll(() => row.evaluate((r) => r.scrollLeft + r.clientWidth < r.scrollWidth - 4)).toBe(true);
+});

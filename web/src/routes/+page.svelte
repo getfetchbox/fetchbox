@@ -6,6 +6,7 @@
 	import { localKind } from '#lib/i18n/serverText.ts';
 	import { i18n, tx  } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '$app/navigation';
+	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import PosterCard, { stageOf } from '#lib/PosterCard.svelte';
 	import OutsideCard from '#lib/OutsideCard.svelte';
@@ -186,6 +187,32 @@
 				return true;
 			}), sort, timeLeft)
 	);
+	// A long list: a screenful or two at first, more as you scroll near its end (every
+	// filter, Not in Fetchbox too). How far it went is kept while Fetchbox is open, so Back
+	// from a title's page lands where you were; another filter, tab or order starts again
+	const PAGE = 60;
+	let limit = $state(libraryKept.limit ?? PAGE);
+	let listKey: string | null = null;
+	let wasOutside = false;
+	$effect(() => {
+		const key = `${show}|${tab}|${filter}|${sort}`;
+		if (listKey !== null && key !== listKey) limit = PAGE;
+		listKey = key;
+		// (Select: titles or Not in Fetchbox's ones, not both at once)
+		if ((show === 'outside') !== wasOutside) untrack(() => stopSelecting());
+		wasOutside = show === 'outside';
+	});
+	$effect(() => {
+		libraryKept.limit = limit;
+	});
+	function more(el: HTMLElement, _shown: number) {
+		const seen = new IntersectionObserver((es) => {
+			if (es.some((e) => e.isIntersecting)) limit += PAGE;
+		}, { rootMargin: '0px 0px 1200px 0px' });
+		seen.observe(el);
+		// (more shown and still near the end: looked at again, more again)
+		return { update: () => (seen.unobserve(el), seen.observe(el)), destroy: () => seen.disconnect() };
+	}
 
 	// Not in Fetchbox: what you still have that Fetchbox doesn't follow (in your library
 	// folders, or only on the media server), read in the background: asked again while it's
@@ -252,6 +279,89 @@
 				? { open: { kind: 'music', artist: i.name, mbid: i.artist_mbid, folder }, onclose, onadded }
 				: { open: { kind: i.kind as 'movie' | 'series', tmdbId: i.tmdb_id!, folder }, onclose, onadded };
 	}
+	// Select in Not in Fetchbox: the ticked ones added (each as its Add dialog adds it left as
+	// it opens: the folder it's in, used; the Download rules' quality; not searched for, as
+	// Add does for what you have already), or their files deleted (recycled)
+	let working = $state<string | null>(null); // (what's under way, in words)
+	const outPicked = () => outItems.filter((i) => picked.has(i.key));
+	function outGone(keys: Set<string>) {
+		const next = { ...outside };
+		for (const [k, o] of Object.entries(next)) if (o) next[k] = { ...o, items: o.items.filter((x) => !keys.has(x.key)) };
+		outside = next;
+	}
+	function afterPicked(done: Set<string>, failed: { key: string; text: string }[], said: string, notDone: (what: string) => string) {
+		outGone(done);
+		outSaid = done.size ? { text: said, id: null } : null;
+		removeError = failed.length ? notDone(failed.map((f) => f.text).join(' · ')) : '';
+		picked = new Set(failed.map((f) => f.key));
+		if (!picked.size) stopSelecting();
+	}
+	async function addPicked() {
+		const list = outPicked();
+		if (!list.length) return;
+		removeError = '';
+		outSaid = null;
+		const dests = await get<S['DestinationOut'][]>('/destinations').catch(() => [] as S['DestinationOut'][]);
+		// (its kind's default folder isn't sent: as Add's dialog, the title follows Settings)
+		const kindFolder = (k: string) => {
+			const mine = dests.filter((d) => d.media_kind === k);
+			return (mine.find((d) => d.is_default) ?? mine[0])?.path;
+		};
+		const done = new Set<string>();
+		const failed: { key: string; text: string }[] = [];
+		for (const [n, i] of list.entries()) {
+			working = tx.adding_n_of(n + 1, list.length);
+			const where = i.library_path && i.library_path !== kindFolder(i.kind) ? { folder: i.library_path } : {};
+			const own = i.folder ? { title_folder: i.folder } : {};
+			const bg = { background: 'true', name: i.name };
+			try {
+				if (i.hit) await post(`/plugins/kinds/${i.kind}/titles`, { ref: (i.hit as { ref: string }).ref, monitor: 'all', ...where, ...own }, bg);
+				else if (i.kind === 'music') await post('/music/artists', { mbid: i.artist_mbid, monitor_mode: 'future', search: false, ...where, ...own }, bg);
+				else await post('/titles', { kind: i.kind, tmdb_id: i.tmdb_id, search: false, hold: true, ...where, ...own }, bg);
+				done.add(i.key);
+			} catch (e) {
+				failed.push({ key: i.key, text: `${i.name}: ${e instanceof ApiError ? e.message : String(e)}` });
+			}
+		}
+		working = null;
+		afterPicked(done, failed, tx.added_n(done.size), tx.not_added);
+	}
+	async function deletePicked() {
+		const list = outPicked();
+		const disk = list.filter((i) => i.where === 'disk');
+		const app = outServer ?? mediaHave.app ?? '';
+		const serverOnly = list.length - disk.length;
+		removeError = '';
+		outSaid = null;
+		if (!disk.length) {
+			removeError = tx.only_on_server_left_alone(serverOnly, app);
+			return;
+		}
+		const files = disk.reduce((n, i) => n + i.files, 0);
+		const size = bytes(disk.reduce((n, i) => n + i.size, 0));
+		const dests = await get<S['DestinationOut'][]>('/destinations').catch(() => [] as S['DestinationOut'][]);
+		const recycled = disk.every((i) => dests.find((d) => d.id === i.destination_id)?.recycle ?? true);
+		const words = [tx.delete_files_of_question(disk.length), recycled ? tx.delete_their_files_detail(files, size) : tx.delete_their_files_detail_for_good(files, size), serverOnly ? tx.only_on_server_left_alone(serverOnly, app) : ''];
+		if (!(await ask(words.filter(Boolean).join('\n\n'), tx.delete_files_ok, true))) return;
+		working = tx.deleting_files;
+		const done = new Set<string>();
+		const failed: { key: string; text: string }[] = [];
+		const byKind = new Map<string, string[]>();
+		for (const i of disk) byKind.set(i.kind, [...(byKind.get(i.kind) ?? []), i.key]);
+		for (const [kind, keys] of byKind) {
+			try {
+				const r = await post<S['DeletedOut']>('/library/not-in-fetchbox/delete', { kind, keys });
+				const no = r.failed ?? [];
+				const bad = new Set(no.map((f) => f.key));
+				for (const k of keys) if (!bad.has(k)) done.add(k);
+				for (const f of no) failed.push({ key: f.key, text: `${f.name}: ${f.error}` });
+			} catch (e) {
+				for (const k of keys) failed.push({ key: k, text: `${disk.find((i) => i.key === k)?.name}: ${e instanceof ApiError ? e.message : String(e)}` });
+			}
+		}
+		working = null;
+		afterPicked(done, failed, tx.deleted_files_of_n(done.size), tx.not_deleted);
+	}
 
 	// Shelves above the grid (when nothing is filtered): what's new, what's coming down,
 	// and what's coming out this week
@@ -300,7 +410,8 @@
 		picked = new Set();
 		removeError = '';
 	}
-	const allPicked = $derived(shown.length > 0 && shown.every((t) => picked.has(t.id)));
+	const pickable = $derived(show === 'outside' ? outItems.map((i) => i.key) : shown.map((t) => t.id));
+	const allPicked = $derived(pickable.length > 0 && pickable.every((k) => picked.has(k)));
 	async function removePicked() {
 		const ids = [...picked];
 		if (!ids.length) return;
@@ -388,18 +499,29 @@
 	{:else if show === 'outside'}
 		<div class="spread grid-head">
 			<h2>{tx.not_in_fetchbox_show} <span class="muted small">{outItems.length}</span></h2>
-			<div class="sizes" role="group" aria-label={tx.poster_size}>
-				{#each [['s', tx.size_small], ['m', tx.size_medium], ['l', tx.size_large]] as [v, l] (v)}
-					<button class:active={size === v} aria-pressed={size === v} title={tx.posters(l)} onclick={() => (size = v as Size)}>{v.toUpperCase()}</button>
-				{/each}
+			<div class="row">
+				<button type="button" aria-pressed={selecting} onclick={() => (selecting ? stopSelecting() : (selecting = true))}>{selecting ? tx.cancel : tx.select_titles}</button>
+				<div class="sizes" role="group" aria-label={tx.poster_size}>
+					{#each [['s', tx.size_small], ['m', tx.size_medium], ['l', tx.size_large]] as [v, l] (v)}
+						<button class:active={size === v} aria-pressed={size === v} title={tx.posters(l)} onclick={() => (size = v as Size)}>{v.toUpperCase()}</button>
+					{/each}
+				</div>
 			</div>
 		</div>
 		<p class="muted small about">{tx.not_in_fetchbox_about(outServer)}</p>
 		{#if outSaid}<p class="notice small" role="status">{#if outSaid.id}<a href="/title/{outSaid.id}">{outSaid.text}</a>{:else}{outSaid.text}{/if}</p>{/if}
 		{#if outItems.length}
 			<div data-poster-grid class="grid size-{size}">
-				{#each outItems as i (i.key)}<OutsideCard item={i} subtitle={outSub(i)} onpick={() => pickOutside(i)} />{/each}
+				{#each outItems.slice(0, limit) as i (i.key)}
+					{#if selecting}
+						<div class="cell" class:on={picked.has(i.key)}>
+							<div class="under" inert><OutsideCard item={i} subtitle={outSub(i)} onpick={() => {}} /></div>
+							<button type="button" class="pick" aria-pressed={picked.has(i.key)} aria-label={tx.select(i.name)} onclick={() => toggle(i.key)}><span class="tick" aria-hidden="true"></span></button>
+						</div>
+					{:else}<OutsideCard item={i} subtitle={outSub(i)} onpick={() => pickOutside(i)} />{/if}
+				{/each}
 			</div>
+			{#if outItems.length > limit}<div class="more" use:more={limit}></div>{/if}
 		{/if}
 		{#if outReading}<p class="muted small" role="status">{tx.not_in_fetchbox_reading}</p>
 		{:else if !outItems.length}<p class="empty">{filter ? tx.no_titles_match : tx.not_in_fetchbox_none}</p>{/if}
@@ -471,7 +593,7 @@
 			<p class="empty">{tx.no_titles_match}</p>
 		{:else}
 			<div data-poster-grid class="grid size-{size}">
-				{#each shown as t (t.id)}
+				{#each shown.slice(0, limit) as t (t.id)}
 					{#if selecting}
 						<div class="cell" class:on={picked.has(t.id)}>
 							<!-- (its link out of reach while selecting: keys and clicks land on the tick) -->
@@ -481,6 +603,7 @@
 					{:else}<PosterCard title={t} note={goneNote(t)} progress={progress.get(t.id) ?? null} caption={progress.has(t.id) ? '' : askedLine(t)} subtitle={sub(t)} />{/if}
 				{/each}
 			</div>
+			{#if shown.length > limit}<div class="more" use:more={limit}></div>{/if}
 		{/if}
 	{/if}
 	{#if selecting}
@@ -488,9 +611,13 @@
 		{#if removeError}<p class="notice error">{removeError}</p>{/if}
 		<div class="select-bar" role="toolbar" aria-label={tx.selected_titles}>
 			<span class="count">{tx.n_selected(picked.size)}</span>
-			<button type="button" class="link" onclick={() => (picked = allPicked ? new Set() : new Set(shown.map((t) => t.id)))}>{allPicked ? tx.select_none : tx.select_all_n(shown.length)}</button>
+			<button type="button" class="link" onclick={() => (picked = allPicked ? new Set() : new Set(pickable))}>{allPicked ? tx.select_none : tx.select_all_n(pickable.length)}</button>
 			<span class="grow"></span>
 			{#if removing !== null}<span class="muted small">{tx.removing_pct(Math.round(removing * 100))}</span>
+			{:else if working}<span class="muted small" role="status">{working}</span>
+			{:else if picked.size && show === 'outside'}
+				<button type="button" class="primary" onclick={addPicked}>{tx.add_to_fetchbox}</button>
+				<button type="button" class="danger" onclick={deletePicked}>{tx.delete_files_dots}</button>
 			{:else if picked.size}<button type="button" class="danger" onclick={removePicked}>{tx.remove_from_fetchbox}</button>{/if}
 		</div>
 	{/if}
@@ -499,6 +626,10 @@
 {#if pluginEmbed}<PluginKindAdd kind={pluginEmbed.kind} embedded={pluginEmbed.embed} />{/if}
 
 <style>
+	/* (where the grid's end is near: more posters) */
+	.more {
+		height: 1px;
+	}
 	/* Select: a tick over each poster, the whole poster its button */
 	.cell {
 		position: relative;

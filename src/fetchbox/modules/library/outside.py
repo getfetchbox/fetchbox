@@ -66,7 +66,25 @@ class OutsideItem(BaseModel):
         description="disk: its library folder's path (Add's dialog: added there, the "
         "folder already there used)",
     )
-    folder: str | None = Field(None, description="disk: its folder, as the import names it")
+    folder: str | None = Field(
+        None,
+        description="disk: its own folder, as the import names it (an artist's: theirs; a "
+        "loose file: none)",
+    )
+    paths: list[str] = Field(
+        default_factory=list,
+        description="disk: what's there, in its library folder (its folder or file; an "
+        "artist's album folders): what Delete files deletes",
+    )
+    files: int = Field(0, description="disk: how many files")
+    size: int = Field(0, description="disk: their size, in bytes")
+
+
+class DeletedOut(BaseModel):
+    deleted: int = Field(description="How many were deleted (recycled when the folder has one)")
+    failed: list[dict[str, str]] = Field(
+        default_factory=list, description="Ones that couldn't be: key, name, error"
+    )
 
 
 class OutsideOut(BaseModel):
@@ -80,6 +98,7 @@ class NotInFetchbox:
     def __init__(self, db: Database, bus: EventBus, existing: Any, storage: Any,
                  discovery: Any) -> None:  # fmt: skip
         self.db = db
+        self.bus = bus
         self.existing = existing
         self.storage = storage
         self.discovery = discovery
@@ -134,6 +153,47 @@ class NotInFetchbox:
         items.sort(key=lambda i: (i.name.casefold(), i.year or 0))
         return OutsideOut(kind=kind, reading=False, server=server or None, items=items)
 
+    async def delete(self, kind: Kind, keys: list[str], *, actor: Any) -> DeletedOut:
+        """These (as listed now; in your library folders) deleted: to their library folder's
+        recycle folder when it has one, as removing a title with its files does. Only what the
+        list names, and only inside its library folder; the media servers told."""
+        from fetchbox.core.events import Subject
+        from fetchbox.modules.storage.service import RECYCLE_DIR
+
+        kept = self._kept.get(kind)
+        listed = {i.key: i for i in (kept[2].items if kept else [])}
+        out = DeletedOut(deleted=0)
+        for key in dict.fromkeys(keys):
+            item = listed.get(key)
+            if item is None or item.where != "disk" or not item.destination_id:
+                out.failed.append({"key": key, "name": item.name if item else key,
+                                   "error": "not in your library folders"})  # fmt: skip
+                continue
+            dest = await self.storage.destination(item.destination_id)
+            recycle = str(Path(dest.path) / RECYCLE_DIR) if dest.recycle else None
+            error = ""
+            for rel in item.paths:
+                parts = PurePosixPath(rel).parts
+                if not parts or PurePosixPath(rel).is_absolute() or ".." in parts:
+                    error = f"{rel} isn't inside {dest.path}"
+                    break
+                full = Path(dest.path, *parts)
+                try:
+                    await self.storage.local.delete(str(full), recycle_dir=recycle)
+                except Exception as exc:  # (busy, no permission: said, the rest go on)
+                    error = getattr(exc, "message", None) or str(exc)
+                    break
+                # (as a title's file deleted: the media servers rescan its folder)
+                await self.bus.emit("file.deleted", subject=Subject(type="path", id=str(full)),
+                                    actor=actor, path=rel, title_id=None, from_disk=True,
+                                    folders=[str(full.parent)])  # fmt: skip
+            if error:
+                out.failed.append({"key": key, "name": item.name, "error": error})
+            else:
+                out.deleted += 1
+        self.stale()
+        return out
+
     async def _on_disk(self, kind: Kind) -> list[OutsideItem]:
         from fetchbox.modules.media.models import Title
 
@@ -158,14 +218,20 @@ class NotInFetchbox:
                         continue
                     a = artists.setdefault(m["artist_mbid"], {
                         "name": m.get("artist") or "", "albums": 0, "dest": d,
-                        "year": None})  # fmt: skip
+                        "year": None, "paths": [], "files": 0, "size": 0})  # fmt: skip
                     a["albums"] += 1
+                    a["paths"].append(i["folder"])
+                    a["files"] += len(i["files"])
+                    a["size"] += sum(f["size"] for f in i["files"])
                     continue
                 out.append(OutsideItem(
                     key=f"disk:{d.id}:{i['folder']}", kind=kind, name=m["name"],
                     year=m.get("year"), poster_url=m.get("poster_url"), where="disk",
                     tmdb_id=m["tmdb_id"], destination_id=d.id, library_folder=d.name,
-                    library_path=d.path, folder=i["folder"],
+                    library_path=d.path, paths=[i["folder"]],
+                    # (its own folder, used when it's added; a loose file has none)
+                    folder=i["folder"] if any("/" in f["path"] for f in i["files"]) else None,
+                    files=len(i["files"]), size=sum(f["size"] for f in i["files"]),
                 ))  # fmt: skip
         if artists:
             # (an artist in Fetchbox already: their albums there are found by its own look)
@@ -181,6 +247,8 @@ class NotInFetchbox:
                     key=f"disk:{d.id}:artist:{mbid}", kind="music", name=a["name"],
                     where="disk", artist_mbid=mbid, albums=a["albums"],
                     destination_id=d.id, library_folder=d.name, library_path=d.path,
+                    folder=_common(a["paths"]), paths=a["paths"], files=a["files"],
+                    size=a["size"],
                 ))  # fmt: skip
         return out
 
@@ -217,7 +285,7 @@ class NotInFetchbox:
             except OSError as exc:
                 log.info("outside.scan_failed", folder=d.path, error=str(exc))
                 continue
-            for name, is_dir, files in entries:
+            for name, is_dir, files, size in entries:
                 if all(f in recorded for f in files):
                     continue
                 try:
@@ -236,7 +304,7 @@ class NotInFetchbox:
                     key=f"disk:{d.id}:{name}", kind=kind, name=hit["name"], year=hit.get("year"),
                     poster_url=hit.get("poster_url"), where="disk", hit=hit,
                     destination_id=d.id, library_folder=d.name, library_path=d.path,
-                    folder=name if is_dir else None,
+                    folder=name if is_dir else None, paths=[name], files=len(files), size=size,
                 ))  # fmt: skip
         return out
 
@@ -296,24 +364,34 @@ class NotInFetchbox:
         ]  # fmt: skip
 
 
-def _entries(root: Path, types: set[str]) -> list[tuple[str, bool, list[str]]]:
+def _entries(root: Path, types: set[str]) -> list[tuple[str, bool, list[str], int]]:
     """A library folder's top-level folders and loose files of these file types: (name, is a
-    folder, its files relative to the library folder)."""
-    out: list[tuple[str, bool, list[str]]] = []
+    folder, its files relative to the library folder, their size)."""
+    out: list[tuple[str, bool, list[str], int]] = []
     for e in sorted(root.iterdir(), key=lambda e: e.name.lower()):
         if e.name.startswith(".") or e.name == ".fetchbox-recycle":
             continue
         if e.is_file():
             if e.suffix.lower() in types:
-                out.append((e.name, False, [e.name]))
+                out.append((e.name, False, [e.name], e.stat().st_size))
             continue
         if not e.is_dir():
             continue
-        files = []
+        files: list[str] = []
+        size = 0
         for dirpath, dirnames, names in os.walk(e):
             dirnames[:] = [x for x in dirnames if not x.startswith(".")]
-            files += [Path(dirpath, n).relative_to(root).as_posix() for n in names
-                      if Path(n).suffix.lower() in types]  # fmt: skip
+            for n in names:
+                if Path(n).suffix.lower() in types:
+                    files.append(Path(dirpath, n).relative_to(root).as_posix())
+                    size += Path(dirpath, n).stat().st_size
         if files:
-            out.append((e.name, True, sorted(files)))
+            out.append((e.name, True, sorted(files), size))
     return out
+
+
+def _common(paths: list[str]) -> str | None:
+    """An artist's folder: the one their album folders are all in (Portishead/Dummy (1994),
+    Portishead/Third (2008): Portishead), or None."""
+    tops = {PurePosixPath(p).parts[0] for p in paths if len(PurePosixPath(p).parts) > 1}
+    return tops.pop() if len(tops) == 1 and all("/" in p for p in paths) else None
