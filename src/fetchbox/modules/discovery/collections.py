@@ -49,6 +49,7 @@ class MissingOut(BaseModel):
     tmdb_id: int | None = Field(None, description="Movies: to add it")
     season: int | None = Field(None, description="Shows: the season (PATCH its season)")
     wanted_id: str | None = Field(None, description="Music: the album's (PATCH /wanted/<id>)")
+    mbid: str | None = Field(None, description="Music: the album's MusicBrainz release group")
 
 
 class CollectionOut(BaseModel):
@@ -281,7 +282,8 @@ class Collections:
                 total=len(a["have"]) + len(a["missing"]),
                 missing=[MissingOut(name=al.name, year=al.release_date.year if al.release_date
                                     else None, poster_url=(al.meta or {}).get("cover"),
-                                    wanted_id=w.id if w is not None else None)
+                                    wanted_id=w.id if w is not None else None,
+                                    mbid=al.mbid or None)
                          for al, w in missing],
             ))  # fmt: skip
         counted = any(i.on_server for i in items)

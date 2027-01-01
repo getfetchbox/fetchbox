@@ -140,6 +140,58 @@ test('complete your collections: films, a show’s seasons, an artist’s albums
 	expect(wanted[0]).toEqual({ monitored: true });
 });
 
+test('complete your collections: a missing one’s name opens Add’s dialog for it (a season: its show’s page)', async ({ page }) => {
+	const albums: string[] = [];
+	await serve(page, {
+		'trending/kinds': [{ id: 'movie', name: 'Movies', popular: '', popular_windows: true }],
+		'discovery/collections': (u: URL) => {
+			const k = (u.searchParams.get('kind') ?? 'movie') as keyof typeof COLLECTIONS;
+			if (k !== 'music') return COLLECTIONS[k];
+			const m = structuredClone(COLLECTIONS.music);
+			m.items[0].missing[0] = { ...m.items[0].missing[0], mbid: 'rg-kid-a' } as (typeof m.items)[0]['missing'][0];
+			return m;
+		},
+		'discovery/related': { name: '', items: [] },
+		'music/related': [],
+		'music/album-tracks': [],
+		'trending/downloadable': { movie: {}, series: {}, music: {} },
+		'trending/downloadable/check': null,
+		'keep/watching': [],
+		'quality-profiles': [{ id: 'p1', name: '1080p', kind: 'movie', media: 'video', ladder: [{ name: 'WEB 1080p', qualities: ['WEBDL-1080p'] }], cutoff: 'WEB 1080p' }],
+		destinations: [{ id: 'd1', name: 'Movies', path: '/movies', kind: 'movie', recycle: true }],
+		'discovery/movies/693134': { kind: 'movie', tmdb_id: 693134, name: 'Dune: Part Two', year: 2024, overview: 'Paul Atreides unites with the Fremen.', poster_url: null, rating: 8.2, votes: 5000 },
+		'music/album': (u: URL) => {
+			albums.push(u.searchParams.toString());
+			return { album: 'Kid A', album_kind: 'album', album_mbid: 'rg-kid-a', artist: 'Radiohead', artist_mbid: 'a-rh', cover: '', have: null, recording: null, title: null, year: 2000, links: [] };
+		}
+	});
+	const added = await capture(page, 'POST', /\/api\/v1\/titles$/, { id: 'new' });
+	await page.goto('/add');
+	await page.getByRole('button', { name: /Dune Collection: 1 of 2/ }).click();
+	await page.getByRole('button', { name: 'Dune: Part Two (2024)' }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog).toContainText('Dune: Part Two');
+	await expect(dialog).toContainText('Paul Atreides unites with the Fremen.'); // (its blurb, filled in)
+	expect(added).toEqual([]); // (opened, not added: the dialog adds)
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await expect(dialog).toBeHidden();
+	// the box beside it still just ticks
+	await page.getByLabel('Dune: Part Two (2024)').uncheck();
+	await expect(page.getByRole('button', { name: 'Get 0' })).toBeDisabled();
+
+	await page.getByRole('tab', { name: 'Music' }).click();
+	await page.getByRole('button', { name: /Radiohead: 1 of 2/ }).click();
+	await page.getByRole('button', { name: 'Kid A (2000)' }).click();
+	await expect(dialog).toContainText('Kid A');
+	expect(albums).toContain('mbid=rg-kid-a'); // (that very album, by its id)
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+	await page.getByRole('tab', { name: 'TV' }).click();
+	await page.getByRole('button', { name: /Severance: 1 of 3/ }).click();
+	await page.getByRole('button', { name: 'Season 2' }).click();
+	await expect(page).toHaveURL(/\/title\/t1$/);
+});
+
 test('at phone width: the collections row and the assistant card stay inside the screen', async ({ page }) => {
 	await page.setViewportSize({ width: 320, height: 700 });
 	await serve(page, {

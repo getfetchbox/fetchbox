@@ -196,6 +196,8 @@ async def test_complete_an_artist(c: httpx.AsyncClient, server: Running) -> None
     assert (col["name"], col["have"], col["total"]) == ("Radiohead", 1, 3)
     assert [(m["name"], m["year"], m["wanted_id"]) for m in col["missing"]] == [
         ("Kid A", 2000, ids["Kid A"]), ("Amnesiac", 2001, ids["Amnesiac"])]  # fmt: skip
+    # (each with its MusicBrainz id: Add's dialog opens that very album)
+    assert [m["mbid"] for m in col["missing"]] == [mbids["Kid A"], mbids["Amnesiac"]]
 
     # what Plex has is had: Kid A by its artist and name (however written), then Amnesiac by
     # its MusicBrainz id; all had: not offered

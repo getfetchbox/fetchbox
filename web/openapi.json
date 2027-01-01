@@ -9675,6 +9675,18 @@
    },
    "MissingOut": {
     "properties": {
+     "mbid": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Music: the album's MusicBrainz release group",
+      "title": "Mbid"
+     },
      "name": {
       "title": "Name",
       "type": "string"
@@ -23030,7 +23042,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.23.4"
+  "version": "0.23.5"
  },
  "openapi": "3.1.0",
  "paths": {
