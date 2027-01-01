@@ -82,7 +82,7 @@
 			<div class="row-scroll" class:square={kind === 'music'}>
 				{#each data.items as c (c.key)}
 					<button type="button" class="col" class:on={open === c.key} aria-expanded={open === c.key} onclick={() => toggle(c)} aria-label={tx.collection_open(c.name, c.have, c.total)}>
-						<span class="pic"><Cover src={c.poster_url} name={c.name} width="100%" ratio={kind === 'music' ? '1' : '2 / 3'} /></span>
+						<span class="pic"><Cover src={c.poster_url} name={c.name} width="100%" ratio={kind === 'music' ? '1' : '2 / 3'} radius="0" /></span>
 						<span class="name">{c.name}</span>
 						<span class="count small muted">{tx.collection_count(c.have, c.total)}</span>
 					</button>
@@ -133,8 +133,11 @@
 		display: flex;
 		gap: 0.75rem;
 		overflow-x: auto;
-		padding-bottom: 0.4rem;
-		max-width: 100%;
+		/* room for the open one's outline (a scrolling row cuts off what's past its
+		   edges), taken back outside so the posters stay lined up (as Explore's rows) */
+		padding: 5px 5px 0.4rem;
+		margin: -5px -5px 0;
+		scroll-padding-inline: 5px;
 	}
 	/* (sized and named as the rows around it: In your library, New releases) */
 	.col {
@@ -158,11 +161,12 @@
 		display: block;
 		border-radius: 8px;
 		overflow: hidden;
-		outline: 2px solid transparent;
 	}
+	/* (as Explore's posters: 2px out from the poster, round its corners) */
 	.col.on .pic,
 	.col:focus-visible .pic {
-		outline-color: var(--accent);
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
 	}
 	/* (focus shown on the poster, as which is open is: not a box round poster and name) */
 	.col:focus-visible {
