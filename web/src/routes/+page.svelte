@@ -463,7 +463,7 @@
 <svelte:window onkeydown={selectKey} />
 
 <main>
-	<div class="spread">
+	<div class="spread head">
 		<h1>{tx.library}</h1>
 		<div class="row tools">
 			<input placeholder={tx.filter} bind:value={filter} aria-label={tx.filter_titles} />
@@ -480,7 +480,6 @@
 				{#if asked.size || mine.size}<option value="leaving">{tx.leaving_soon}</option>{/if}
 				<option value="outside">{tx.not_in_fetchbox_show}</option>
 			</select>
-			<a class="button primary" href="/add">{tx.add_4}</a>
 		</div>
 	</div>
 
@@ -778,12 +777,20 @@
 		min-width: 0;
 	}
 	.grid-head {
-		margin-top: 0.5rem;
+		margin-top: 1rem;
+	}
+	/* (on a phone the filter wraps under the heading: room between it and the tabs) */
+	.head {
+		row-gap: 0.75rem;
+		margin-bottom: 1rem;
+	}
+	.head h1 {
+		margin: 0;
 	}
 	.grid {
 		display: grid;
 		gap: 1.1rem 1rem;
-		margin-top: 0.4rem;
+		margin-top: 1rem; /* (clear of Select, the order and the sizes above) */
 	}
 	.grid.size-s {
 		grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
