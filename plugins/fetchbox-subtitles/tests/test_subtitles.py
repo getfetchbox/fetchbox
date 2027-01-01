@@ -169,7 +169,8 @@ async def test_another_films_subtitles_are_left_out(fetchbox_app: Any) -> None:
                  feature_details={}),
     ]  # fmt: skip
     app, _seen = await _app(fetchbox_app, fake, ["en"])
-    f = await app.add_file("Dragon Ball Super: Broly", 2018, tmdb_id=503314, imdb_id="tt7961060")
+    # (its folder named as the naming would: no ":", which Windows doesn't allow)
+    f = await app.add_file("Dragon Ball Super Broly", 2018, tmdb_id=503314, imdb_id="tt7961060")
     [sc] = [s for s in await app.ctx("subtitles").files.sidecars(f.id)]
     assert sc.meta["file_id"] == 3
     choices = (

@@ -172,6 +172,15 @@ class GrabsService:
             reason=reason,
             wanted_item_ids=ids,
         )
+        if decision.replaces_dub:  # (said in Activity: an automatic change, and why)
+            await self.bus.emit(
+                "upgrade.original_audio",
+                subject=Subject(type="grab", id=grab.id),
+                actor=actor,
+                name=title.name if title else c.title,
+                release_title=c.title,
+                quality=decision.quality,
+            )
         return grab, True
 
     # ---- upgrades waiting to be confirmed (Look for upgrades: Ask first) ---------------------

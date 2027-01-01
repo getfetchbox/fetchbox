@@ -160,6 +160,7 @@
 		<div class="what">
 			<div class="name" title={r.candidate.title}>
 				{#if r.candidate.protocol === 'usenet'}<span class="badge usenet" title={tx.an_nzb_for_sabnzbd_or_nzbget}>{tx.usenet}</span>{/if}
+				{#if r.dubbed}<span class="badge usenet dubbed" title={tx.dubbed_hint}>{tx.dubbed}</span>{/if}
 				{r.candidate.title}
 			</div>
 			<div class="facts">{facts(r)}</div>
@@ -397,6 +398,10 @@
 	.usenet {
 		margin-right: 0.25rem;
 		vertical-align: 1px;
+	}
+	/* (a dub: not the original audio; ranked after copies as good that have it) */
+	.dubbed {
+		color: var(--muted);
 	}
 	.rel button {
 		white-space: nowrap;

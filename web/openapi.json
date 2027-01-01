@@ -14861,6 +14861,11 @@
       "title": "Cutoff Met",
       "type": "boolean"
      },
+     "dubbed": {
+      "default": false,
+      "title": "Dubbed",
+      "type": "boolean"
+     },
      "episodes": {
       "default": [],
       "items": {
@@ -14909,6 +14914,11 @@
       "description": "Refer to this release when grabbing it (1 hour)",
       "title": "Release Id",
       "type": "string"
+     },
+     "replaces_dub": {
+      "default": false,
+      "title": "Replaces Dub",
+      "type": "boolean"
      },
      "season_pack": {
       "default": false,
@@ -23328,7 +23338,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.24.3"
+  "version": "0.24.4"
  },
  "openapi": "3.1.0",
  "paths": {

@@ -8,9 +8,10 @@ search shows each reason, not just the first). The checks, in the spec's order:
 5. too few seeders, 6. quality not in the profile, 7. format score below the minimum,
 8. language mismatch, then not an upgrade of the existing file, then user rules.
 
-``rank`` orders decisions best first: accepted before rejected, then ladder tier,
-revision (PROPER/REPACK), custom-format score, seeders (order of magnitude), indexer
-priority (lower wins), closeness to the preferred size, exact seeders.
+``rank`` orders decisions best first: accepted before rejected, then ladder tier, the
+original audio before a dub (``dubbed``: same quality only), revision (PROPER/REPACK),
+custom-format score, seeders (order of magnitude), indexer priority (lower wins),
+closeness to the preferred size, exact seeders.
 
 ``select`` is what an automatic search grabs: the top movie release, or for series the
 best season packs first ("a pack wins") and then the best single releases for the
@@ -226,6 +227,8 @@ class Decision(BaseModel):
     episodes: list[EpisodeKey] = []  # wanted episodes this release covers
     season_pack: bool = False
     rejections: list[Rejection] = []
+    dubbed: bool = False  # its audio dubbed (not the original language): ranked after
+    replaces_dub: bool = False  # an upgrade putting the original audio in place of a dub
 
     _key: tuple[object, ...] = PrivateAttr(default=())
 
@@ -298,6 +301,17 @@ def _coverage(p: ParsedRelease, t: Target) -> _Coverage:
     return _Coverage(set(), [], None)
 
 
+def is_dubbed(p: ParsedRelease, original_language: str | None) -> bool:
+    """Its audio is a dub: it says DUBBED (or DUB), or names only languages other than the
+    original's. MULTi and DUAL ones carry the original soundtrack too: not dubbed. One that
+    names no language is taken to be the original."""
+    if p.multi_language:
+        return False
+    if p.dubbed:
+        return True
+    return bool(original_language and p.languages and original_language not in p.languages)
+
+
 def _cutoff_met(profile: ProfileSpec, quality: str, score: int) -> bool:
     idx = profile.tier_index(quality)
     return (
@@ -308,10 +322,21 @@ def _cutoff_met(profile: ProfileSpec, quality: str, score: int) -> bool:
 
 
 def _upgrade_rejection(
-    profile: ProfileSpec, ex: Existing, tier: int, revision: int, score: int
-) -> Rejection | None:
+    profile: ProfileSpec, ex: Existing, tier: int, revision: int, score: int,
+    *, dubbed: bool = False, ex_dubbed: bool = False,
+) -> Rejection | None:  # fmt: skip
     if not profile.upgrade_allowed:
         return Rejection(code="upgrades_disabled", message=f"upgrades are off for {profile.name}")
+    current_tier = profile.tier_index(ex.quality)
+    # the original audio in place of a dub, at least as good: always an upgrade (however far
+    # the list goes); a dub in place of the original, as good: never
+    if ex_dubbed and not dubbed and current_tier is not None and tier >= current_tier:
+        return None
+    if dubbed and not ex_dubbed and current_tier is not None and tier == current_tier:
+        return Rejection(
+            code="not_an_upgrade",
+            message=f"it's dubbed, and the existing {ex.quality} file has the original audio",
+        )
     if _cutoff_met(profile, ex.quality, ex.format_score):
         # (a list stops at its top kind; one set through the API may stop lower)
         top = profile.cutoff_index == len(profile.ladder) - 1
@@ -548,6 +573,8 @@ def decide(candidate: Candidate, target: Target, ctx: DecisionContext) -> Decisi
         reject("language", f"language {langs} isn't allowed for {profile.name}")
 
     # upgrades: the release must beat every existing file it would replace
+    dub = is_dubbed(parsed, target.original_language)
+    replaces_dub = False
     if ev.tier_index is not None:
         existing = (
             [target.existing]
@@ -557,17 +584,21 @@ def decide(candidate: Candidate, target: Target, ctx: DecisionContext) -> Decisi
         for ex in existing:
             if ex is None:
                 continue
+            ex_dub = False
             if ex.name:
                 was = parse_release(ex.name)
                 info = ReleaseInfo(parsed=was, original_language=target.original_language)
                 now = score_release(info, ctx.formats, profile.format_scores).total
                 ex = replace(ex, format_score=now)
+                ex_dub = is_dubbed(was, target.original_language)
             r = _upgrade_rejection(
-                profile, ex, ev.tier_index, parsed.revision.version, ev.format_score.total
-            )
+                profile, ex, ev.tier_index, parsed.revision.version, ev.format_score.total,
+                dubbed=dub, ex_dubbed=ex_dub,
+            )  # fmt: skip
             if r is not None:
                 out.append(r)
                 break
+            replaces_dub = replaces_dub or (ex_dub and not dub)
 
     # user rules
     for rule in ctx.rules:
@@ -586,13 +617,16 @@ def decide(candidate: Candidate, target: Target, ctx: DecisionContext) -> Decisi
         episodes=sorted(coverage.episodes),
         season_pack=bool(coverage.pack_seasons),
         rejections=out,
+        dubbed=dub,
+        replaces_dub=replaces_dub and not out,
     )
     preferred = _size_limit(profile, ev.quality, target, ctx).preferred
     seeders = _availability(candidate)
     d._key = (
         bool(out),  # accepted first
         *_choose(ctx, {
-            "kind": (-(ev.tier_index if ev.tier_index is not None else -1),
+            # (the original audio before a dub of the same quality: quality always first)
+            "kind": (-(ev.tier_index if ev.tier_index is not None else -1), dub,
                      -parsed.revision.version),
             # Prefer words and patterns (format scores), then the preferred protocol
             "prefer": (-ev.format_score.total, _protocol_rank(candidate, ctx)),
