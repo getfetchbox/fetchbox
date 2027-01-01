@@ -160,6 +160,9 @@ def validate_password(password: str) -> None:
         )
 
 
+SEARCHES_KEPT = 10  # a type's searches remembered (Add's box): the newest
+
+
 class AuthService:
     def __init__(self, db: Database, bus: EventBus) -> None:
         self.db = db
@@ -373,6 +376,33 @@ class AuthService:
                 raise NotFoundError("user", user_id)
             user.language = language
             await s.commit()
+
+    async def searches(self, user_id: str, kind: str) -> list[str]:
+        """What they searched for on Add for this type, newest first."""
+        user = await self.user(user_id)
+        return list((user.searches or {}).get(kind) or [])
+
+    async def searched(self, user_id: str, kind: str, q: str | None, *, forget: bool = False,
+                       keep: int = SEARCHES_KEPT) -> list[str]:  # fmt: skip
+        """One searched for (first, once: the same words in any case count as one), or
+        forgotten (``forget``; no ``q``: all of this type's). Their list after."""
+        async with self.db.sessionmaker() as s:
+            user = await s.get(AppUser, user_id)
+            if user is None:
+                raise NotFoundError("user", user_id)
+            kept = dict(user.searches or {})
+            now = [x for x in kept.get(kind) or [] if q is None or x.casefold() != q.casefold()]
+            if forget and q is None:
+                now = []
+            elif not forget and q:
+                now = [q, *now][:keep]
+            if now:
+                kept[kind] = now
+            else:
+                kept.pop(kind, None)
+            user.searches = kept or None
+            await s.commit()
+        return now
 
     async def user(self, user_id: str) -> AppUser:
         async with self.db.sessionmaker() as s:

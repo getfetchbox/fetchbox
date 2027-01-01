@@ -45,6 +45,8 @@
 	// Back closes the dialog (not the page); going to a title's page from it replaces it
 	const mh = modalHistory('add');
 	import Trending from '#lib/Trending.svelte';
+	import SearchBox from '#lib/SearchBox.svelte';
+	import { rememberSearch } from '#lib/searchHistory.svelte.ts';
 	import ResultCard from '#lib/ResultCard.svelte';
 	import PickList from '#lib/PickList.svelte';
 	import { dayText } from '#lib/days.ts';
@@ -573,9 +575,20 @@
 	const coverSlide = () => Math.max(0, slides.findIndex((x) => x.url === headPicture));
 	// A search result is one big button: a click, Enter or Space opens the Add dialog
 	// (not while an add is running). One already in the library links to its page instead.
+	// (a search's result chosen: the search remembered, as Enter does; typed and searched
+	// as you go, only the words that found what was chosen)
 	const pickIf = (ok: boolean, open: () => void) => {
-		if (ok) open();
+		if (!ok) return;
+		if (searched) rememberSearch(kind, searched);
+		open();
 	};
+	// one of the box's past searches chosen: searched again
+	function searchAgain(query: string) {
+		clearTimeout(liveTimer);
+		q = query;
+		rememberSearch(kind, query);
+		run(query, kind);
+	}
 	const pickKey = (e: KeyboardEvent, ok: boolean, open: () => void) => {
 		if (e.key === 'Enter' || e.key === ' ') {
 			e.preventDefault();
@@ -961,6 +974,7 @@
 		clearTimeout(liveTimer); // Enter doesn't wait for the pause
 		const query = q.trim();
 		if (!query) return;
+		rememberSearch(kind, query); // (its box lists it after)
 		if (kind !== 'music' && query === searched && results !== null && !busy) return;
 		run(query, kind);
 	}
@@ -1545,12 +1559,7 @@
 	{:else}
 	<form class="card stack" onsubmit={search}>
 		<div class="row">
-			<input
-				class="grow"
-				placeholder={info.placeholder}
-				bind:value={q}
-				aria-label={tx.search}
-			/>
+			<SearchBox {kind} bind:value={q} placeholder={info.placeholder} label={tx.search} onpick={searchAgain} />
 			<button class="primary" disabled={!q.trim()}>{busy ? tx.searching_ellipsis : tx.search}</button>
 		</div>
 		{#if kind === 'music'}

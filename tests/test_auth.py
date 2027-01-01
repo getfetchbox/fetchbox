@@ -350,3 +350,34 @@ async def test_not_remembered_ends_with_the_browser(server: Running) -> None:
         assert r.status_code == 200 and _cookie(r, "fb_session") is None  # extended, not resent
         await _age_sessions(server, by=timedelta(hours=13))  # then 13 idle hours
         assert (await c.get("/auth/me")).status_code == 401
+
+
+async def test_each_persons_add_searches_are_kept_by_type(server: Running) -> None:
+    """What someone searched for on Add: newest first, the same words once (any case), ten
+    a type, each type its own; one or all forgotten; an API key has no account to keep any."""
+    async with ui_session(server) as ui:
+        assert (await ui.get("/auth/me/searches", params={"kind": "movie"})).json() == []
+        for q in ("dune", "Arrival", "  blade runner  ", "DUNE"):
+            r = await ui.post("/auth/me/searches", json={"kind": "movie", "q": q})
+            assert r.status_code == 200, r.text
+        assert r.json() == ["DUNE", "blade runner", "Arrival"]
+        await ui.post("/auth/me/searches", json={"kind": "series", "q": "severance"})
+        got = await ui.get("/auth/me/searches", params={"kind": "movie"})
+        assert got.json() == ["DUNE", "blade runner", "Arrival"]
+        for n in range(12):
+            await ui.post("/auth/me/searches", json={"kind": "book", "q": f"book {n}"})
+        books = (await ui.get("/auth/me/searches", params={"kind": "book"})).json()
+        assert books == [f"book {n}" for n in range(11, 1, -1)]  # (ten kept)
+        r = await ui.delete("/auth/me/searches", params={"kind": "movie", "q": "arrival"})
+        assert r.json() == ["DUNE", "blade runner"]
+        r = await ui.delete("/auth/me/searches", params={"kind": "movie"})
+        assert r.json() == []
+        assert (await ui.get("/auth/me/searches", params={"kind": "series"})).json() == [
+            "severance"]  # fmt: skip
+        assert (
+            await ui.post("/auth/me/searches", json={"kind": "movie", "q": ""})
+        ).status_code == 422
+    async with server.client("") as c:
+        r = await c.get("/auth/me/searches", params={"kind": "movie"},
+                        headers={"X-Api-Key": server.root_key})  # fmt: skip
+        assert r.status_code == 409

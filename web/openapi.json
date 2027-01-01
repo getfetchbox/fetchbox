@@ -16854,6 +16854,30 @@
     "title": "SearchHit",
     "type": "object"
    },
+   "SearchIn": {
+    "properties": {
+     "kind": {
+      "description": "movie, series, music, or a plugin's",
+      "maxLength": 20,
+      "minLength": 2,
+      "title": "Kind",
+      "type": "string"
+     },
+     "q": {
+      "description": "What was searched for",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Q",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "q"
+    ],
+    "title": "SearchIn",
+    "type": "object"
+   },
    "SeasonDetail": {
     "properties": {
      "air_date": {
@@ -23338,7 +23362,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.24.5"
+  "version": "0.24.6"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -24497,6 +24521,232 @@
      "auth"
     ],
     "x-fetchbox-harmless": true
+   }
+  },
+  "/api/v1/auth/me/searches": {
+   "delete": {
+    "description": "Forget one search, or all of a type's: your list after.",
+    "operationId": "forget_search_api_v1_auth_me_searches_delete",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "maxLength": 20,
+       "minLength": 2,
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Empty: all of this type's",
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 200,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Empty: all of this type's",
+       "title": "Q"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "type": "string"
+         },
+         "title": "Response Forget Search Api V1 Auth Me Searches Delete",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Forget Search",
+    "tags": [
+     "auth"
+    ]
+   },
+   "get": {
+    "description": "What you searched for on Add for this type, newest first (the search box lists them).",
+    "operationId": "my_searches_api_v1_auth_me_searches_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "maxLength": 20,
+       "minLength": 2,
+       "title": "Kind",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "type": "string"
+         },
+         "title": "Response My Searches Api V1 Auth Me Searches Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "My Searches",
+    "tags": [
+     "auth"
+    ]
+   },
+   "post": {
+    "description": "Remember a search (first; the same words once): your list after. Ten kept a type.",
+    "operationId": "add_search_api_v1_auth_me_searches_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SearchIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "type": "string"
+         },
+         "title": "Response Add Search Api V1 Auth Me Searches Post",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Conflict"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Add Search",
+    "tags": [
+     "auth"
+    ]
    }
   },
   "/api/v1/auth/scopes": {
