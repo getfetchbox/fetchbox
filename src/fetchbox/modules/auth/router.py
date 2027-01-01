@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Header, Request, Response, status
+from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
 from pydantic import BaseModel, Field
 
 from fetchbox.core.concurrency import etag_of
@@ -80,6 +80,60 @@ async def update_me(body: MePatch, p: CurrentPrincipal, request: Request) -> Me:
     if body.language != "en" and (titles := getattr(request.app.state, "localizer", None)):
         await titles.kick()  # the library's titles in it, in the background
     return await me(p, request)
+
+
+class SearchIn(BaseModel):
+    kind: str = Field(
+        min_length=2, max_length=20, description="movie, series, music, or a plugin's"
+    )
+    q: str = Field(min_length=1, max_length=200, description="What was searched for")
+
+
+def _person(p: Any) -> str:
+    if p.type != "user":
+        raise ProblemError(409, "Conflict", "an API key has no account to keep searches in",
+                           slug="not-a-user")  # fmt: skip
+    return str(p.id)
+
+
+@router.get(
+    "/me/searches",
+    response_model=list[str],
+    dependencies=[Depends(authenticated())],
+    responses=problem_responses(409),
+)
+async def my_searches(
+    p: CurrentPrincipal, request: Request,
+    kind: str = Query(min_length=2, max_length=20),
+) -> list[str]:  # fmt: skip
+    """What you searched for on Add for this type, newest first (the search box lists them)."""
+    return await _auth(request).searches(_person(p), kind)
+
+
+@router.post(
+    "/me/searches",
+    response_model=list[str],
+    dependencies=[Depends(authenticated())],
+    responses=problem_responses(409, 422),
+)
+async def add_search(body: SearchIn, p: CurrentPrincipal, request: Request) -> list[str]:
+    """Remember a search (first; the same words once): your list after. Ten kept a type."""
+    return await _auth(request).searched(_person(p), body.kind, body.q.strip())
+
+
+@router.delete(
+    "/me/searches",
+    response_model=list[str],
+    dependencies=[Depends(authenticated())],
+    responses=problem_responses(409),
+)
+async def forget_search(
+    p: CurrentPrincipal, request: Request,
+    kind: str = Query(min_length=2, max_length=20),
+    q: str | None = Query(None, max_length=200, description="Empty: all of this type's"),
+) -> list[str]:  # fmt: skip
+    """Forget one search, or all of a type's: your list after."""
+    return await _auth(request).searched(_person(p), kind, q, forget=True)
 
 
 class AuthStatus(BaseModel):

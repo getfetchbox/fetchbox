@@ -50,6 +50,8 @@ class AppUser(IdMixin, Base):
     ntfy_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     # the language they read Fetchbox in ("ja"); None: English
     language: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # what they searched for on Add, newest first, by type ({"movie": ["dune", …]})
+    searches: Mapped[dict[str, list[str]] | None] = mapped_column(JSON, nullable=True)
 
 
 class UserLogin(IdMixin, Base):

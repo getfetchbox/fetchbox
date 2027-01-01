@@ -22,6 +22,8 @@
 	import Blurb from './Blurb.svelte';
 	import Related, { type RelatedPick } from './Related.svelte';
 	import Trending from './Trending.svelte';
+	import SearchBox from './SearchBox.svelte';
+	import { rememberSearch } from './searchHistory.svelte.ts';
 	import ResultCard from './ResultCard.svelte';
 	import { addInBackground } from './addInBackground.ts';
 	import OtherDownload, { type OtherPick } from './OtherDownload.svelte';
@@ -186,6 +188,7 @@
 			searched = text;
 			lastHits.set(kind.id, { q: text, hits: got });
 			onsearched?.(text);
+			rememberSearch(kind.id, text); // (its box lists it after)
 		} catch (err) {
 			if (mine === seq) error = err instanceof ApiError ? err.message : String(err);
 		} finally {
@@ -298,7 +301,7 @@
 {#if !embedded}
 <form class="card stack" onsubmit={search}>
 	<div class="row">
-		<input class="grow" bind:value={q} placeholder={tx.search_by_name(kind.name)} aria-label={tx.search} />
+		<SearchBox kind={kind.id} bind:value={q} placeholder={tx.search_by_name(kind.name)} label={tx.search} onpick={(x) => ((q = x), search())} />
 		<button class="primary" disabled={!q.trim()}>{busy ? tx.searching_ellipsis : tx.search}</button>
 	</div>
 	{#if error && !pending}<p class="notice error small">{error}</p>{/if}
