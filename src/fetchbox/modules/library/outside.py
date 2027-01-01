@@ -89,7 +89,9 @@ class NotInFetchbox:
         # plugin kinds' titles (their search, file names read by their plugins): set by the app
         self.plugins: Any = None
         self._hits: dict[tuple[str, str], dict[str, Any] | None] = {}
-        self._kept: dict[str, tuple[float, OutsideOut]] = {}
+        # kind -> (when read, the changes counted then, what was read)
+        self._kept: dict[str, tuple[float, int, OutsideOut]] = {}
+        self._changes = 0  # something added or removed: each one counted
         self._reading: dict[str, asyncio.Task[None]] = {}
         self._posters: dict[tuple[str, int], str | None] = {}
 
@@ -98,21 +100,24 @@ class NotInFetchbox:
             self.stale()
 
     def stale(self) -> None:
-        """Read again the next time it's asked for (what's kept is shown meanwhile)."""
-        self._kept = {k: (0.0, v[1]) for k, v in self._kept.items()}
+        """Read again the next time it's asked for (what's kept is shown meanwhile); a read
+        under way when this happens counts as stale too."""
+        self._changes += 1
 
     async def get(self, kind: Kind) -> OutsideOut:
         kept = self._kept.get(kind)
-        if (kept is None or time.monotonic() - kept[0] >= KEEP) and kind not in self._reading:
+        old = kept is None or kept[1] != self._changes or time.monotonic() - kept[0] >= KEEP
+        if old and kind not in self._reading:
             self._reading[kind] = asyncio.create_task(self._read(kind))
         if kept is None:
             return OutsideOut(kind=kind, reading=True, items=[])
-        return kept[1].model_copy(update={"reading": kind in self._reading})
+        return kept[2].model_copy(update={"reading": kind in self._reading})
 
     async def _read(self, kind: Kind) -> None:
         try:
+            changes = self._changes  # (one after this: it's read again)
             out = await self.read(kind)
-            self._kept[kind] = (time.monotonic(), out)
+            self._kept[kind] = (time.monotonic(), changes, out)
         except Exception:  # (the list stays as it was; tried again next time)
             log.exception("outside.read_failed", kind=kind)
         finally:

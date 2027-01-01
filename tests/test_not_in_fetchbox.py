@@ -33,6 +33,21 @@ async def _list(c: httpx.AsyncClient, kind: str) -> dict[str, Any]:
     return out
 
 
+async def _names(c: httpx.AsyncClient, kind: str, want: list[str]) -> None:
+    """The list comes to be these (an add may finish in the background; read again after)."""
+    got: list[str] = []
+
+    async def now() -> bool:
+        nonlocal got
+        got = [i["name"] for i in (await _list(c, kind))["items"]]
+        return got == want
+
+    try:
+        await until(now, within=30)
+    except Exception:
+        raise AssertionError(f"{got} != {want}") from None
+
+
 async def test_in_your_folders_then_added_then_removed(
     c: httpx.AsyncClient, fakes: Fakes, server: Running
 ) -> None:
@@ -52,7 +67,7 @@ async def test_in_your_folders_then_added_then_removed(
     r = await c.post("/titles", json={"kind": "movie", "tmdb_id": 438631, "search": False,
                                       "title_folder": dune["folder"]})  # fmt: skip
     assert r.status_code in (200, 201, 202), r.text
-    assert [i["name"] for i in (await _list(c, "movie"))["items"]] == ["Amélie"]
+    await _names(c, "movie", ["Amélie"])
     # the import too, with no quality given (Download rules' default)
     r = await c.post("/library/import", json={"destination_id": dest["id"], "items": [
         {"folder": "Amélie (2001) 720p.mkv", "files": ["Amélie (2001) 720p.mkv"],
@@ -60,12 +75,12 @@ async def test_in_your_folders_then_added_then_removed(
     assert r.status_code == 202, r.text
     res = (await _job(c, r.json()["id"]))["result"]
     assert [a["name"] for a in res["added"]] == ["Amélie"] and res["files"] == 1
-    assert (await _list(c, "movie"))["items"] == []
+    await _names(c, "movie", [])
 
     # removed from Fetchbox, its files kept: back in the list
     amelie = res["added"][0]["title_id"]
     assert (await c.delete(f"/titles/{amelie}")).status_code == 204
-    assert [i["name"] for i in (await _list(c, "movie"))["items"]] == ["Amélie"]
+    await _names(c, "movie", ["Amélie"])
 
 
 async def test_only_on_the_media_server(
@@ -94,7 +109,7 @@ async def test_only_on_the_media_server(
 
     outside.server_titles = down  # (a server down: what's on disk is still listed)
     outside.stale()
-    assert [i["name"] for i in (await _list(c, "movie"))["items"]] == ["Dune"]
+    await _names(c, "movie", ["Dune"])
 
 
 async def test_a_plugin_kinds_folder_used_when_added(
@@ -123,7 +138,7 @@ async def test_a_plugin_kinds_folder_used_when_added(
         tid = r.json()["id"]
         items = (await c.get(f"/plugins/titles/{tid}/items")).json()
         assert [(i["number"], i["state"]) for i in items] == [(1.0, "acquired"), (2.0, "missing")]
-        assert (await _list(c, "zines"))["items"] == []
+        await _names(c, "zines", [])
         # new issues go in that folder too, named as the naming names them
         from fetchbox.modules.media.models import Title, WantedItem
 
@@ -173,4 +188,45 @@ async def test_music_by_artist(c: httpx.AsyncClient, server: Running) -> None:
             f"Portishead/Dummy (1994)/{i:02d} - {n}.flac" for i, n in enumerate(tracks, 1)],
         "artist_mbid": ARTIST, "album_mbid": "48140466-cff6-3222-bd55-63c27e43190d"}]})  # fmt: skip
     assert not (await _job(c, r.json()["id"]))["result"]["skipped"]
-    assert (await _list(c, "music"))["items"] == []
+    await _names(c, "music", [])
+
+
+async def test_read_again_after_a_change_on_a_fresh_machine(monkeypatch: Any) -> None:
+    """A change has the list read again however long the computer has been on (a clock
+    since boot, minutes on a fresh machine, is no sign of being stale); one during a read
+    too."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from fetchbox.core.events import EventBus
+    from fetchbox.modules.library import outside as mod
+
+    monkeypatch.setattr(mod, "time", SimpleNamespace(monotonic=lambda: 60.0))  # (up a minute)
+    reads: list[int] = []
+    gate = asyncio.Event()
+
+    class Fake(mod.NotInFetchbox):
+        async def read(self, kind: str) -> mod.OutsideOut:
+            reads.append(len(reads))
+            if len(reads) == 2:
+                await gate.wait()
+            return mod.OutsideOut(kind=kind, reading=False, items=[])
+
+    svc = Fake(None, EventBus(), None, None, None)  # type: ignore[arg-type]
+
+    async def settled() -> mod.OutsideOut:
+        while True:
+            got = await svc.get("movie")
+            if not got.reading:
+                return got
+            await asyncio.sleep(0.01)
+
+    await settled()
+    assert reads == [0]
+    svc.stale()
+    await svc.get("movie")  # (read 2 starts, and waits)
+    await asyncio.sleep(0.01)
+    svc.stale()  # (a change while it reads)
+    gate.set()
+    await settled()
+    assert len(reads) == 3  # (read once more: what read 2 saw was already old)
