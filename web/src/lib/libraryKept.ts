@@ -9,7 +9,8 @@ export const libraryKept: {
 	titles: Title[] | null;
 	downloads: Download[];
 	coming: S['CalendarEntry'][];
-} = { titles: null, downloads: [], coming: [] };
+	limit: number | null; // how many posters the grid shows (more as you scroll): Back lands where you were
+} = { titles: null, downloads: [], coming: [], limit: null };
 
 export function forgetKeptTitle(id: string): void {
 	if (libraryKept.titles) libraryKept.titles = libraryKept.titles.filter((t) => t.id !== id);

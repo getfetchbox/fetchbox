@@ -3206,6 +3206,31 @@
     "title": "DeleteNowIn",
     "type": "object"
    },
+   "DeletedOut": {
+    "properties": {
+     "deleted": {
+      "description": "How many were deleted (recycled when the folder has one)",
+      "title": "Deleted",
+      "type": "integer"
+     },
+     "failed": {
+      "description": "Ones that couldn't be: key, name, error",
+      "items": {
+       "additionalProperties": {
+        "type": "string"
+       },
+       "type": "object"
+      },
+      "title": "Failed",
+      "type": "array"
+     }
+    },
+    "required": [
+     "deleted"
+    ],
+    "title": "DeletedOut",
+    "type": "object"
+   },
    "DestinationIn": {
     "properties": {
      "free_space_min": {
@@ -10774,6 +10799,32 @@
     "title": "OtherOut",
     "type": "object"
    },
+   "OutsideDeleteIn": {
+    "properties": {
+     "keys": {
+      "description": "Their keys, as listed",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 5000,
+      "minItems": 1,
+      "title": "Keys",
+      "type": "array"
+     },
+     "kind": {
+      "maxLength": 10,
+      "minLength": 2,
+      "title": "Kind",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "keys"
+    ],
+    "title": "OutsideDeleteIn",
+    "type": "object"
+   },
    "OutsideItem": {
     "properties": {
      "album_mbid": {
@@ -10816,6 +10867,12 @@
       "description": "disk: its library folder",
       "title": "Destination Id"
      },
+     "files": {
+      "default": 0,
+      "description": "disk: how many files",
+      "title": "Files",
+      "type": "integer"
+     },
      "folder": {
       "anyOf": [
        {
@@ -10825,7 +10882,7 @@
         "type": "null"
        }
       ],
-      "description": "disk: its folder, as the import names it",
+      "description": "disk: its own folder, as the import names it (an artist's: theirs; a loose file: none)",
       "title": "Folder"
      },
      "hit": {
@@ -10878,6 +10935,14 @@
       "title": "Name",
       "type": "string"
      },
+     "paths": {
+      "description": "disk: what's there, in its library folder (its folder or file; an artist's album folders): what Delete files deletes",
+      "items": {
+       "type": "string"
+      },
+      "title": "Paths",
+      "type": "array"
+     },
      "poster_url": {
       "anyOf": [
        {
@@ -10888,6 +10953,12 @@
        }
       ],
       "title": "Poster Url"
+     },
+     "size": {
+      "default": 0,
+      "description": "disk: their size, in bytes",
+      "title": "Size",
+      "type": "integer"
      },
      "tmdb_id": {
       "anyOf": [
@@ -32440,6 +32511,60 @@
      }
     ],
     "summary": "Not In Fetchbox",
+    "tags": [
+     "library"
+    ]
+   }
+  },
+  "/api/v1/library/not-in-fetchbox/delete": {
+   "post": {
+    "description": "Delete the files of these (Not in Fetchbox, in your library folders): to their\nlibrary folder's recycle folder when it has one (deleted for good after the days set\nin Settings > Library), else for good. One only on the media server isn't touched.",
+    "operationId": "not_in_fetchbox_delete_api_v1_library_not_in_fetchbox_delete_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OutsideDeleteIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeletedOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       },
+       "application/problem+json": {}
+      },
+      "description": "Unprocessable Content"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     },
+     {
+      "APIKeyHeader": []
+     },
+     {
+      "APIKeyCookie": []
+     }
+    ],
+    "summary": "Not In Fetchbox Delete",
     "tags": [
      "library"
     ]

@@ -56,7 +56,7 @@ test('Remove… on an album: keep its files, or delete them too', async ({ page 
 	const dialog = page.getByRole('dialog');
 	await expect(dialog).toContainText('Remove OK Computer?');
 	await expect(dialog).toContainText('Its 2 files stay where they are');
-	await dialog.getByText('Delete its files too').click();
+	await dialog.getByText('Delete files too').click();
 	await dialog.getByRole('button', { name: 'Remove and delete files' }).click();
 	await expect.poll(() => asked).toEqual([{ url: 'DELETE /api/v1/titles/t-band/albums/ok?delete_files=true' }]);
 	await expect(page.getByText('Removed OK Computer.')).toBeVisible();

@@ -36,7 +36,7 @@ test('ticked titles removed with their files: one job, the posters gone after', 
 	const dialog = page.getByRole('dialog');
 	await expect(dialog).toContainText('Remove 2 titles from Fetchbox?');
 	await expect(dialog).toContainText('Their 2 files (4.0 GB)');
-	await dialog.getByText('Delete their files too').click();
+	await dialog.getByText('Delete files too').click();
 	await dialog.getByRole('button', { name: 'Remove and delete files' }).click();
 	await expect.poll(() => sent).toEqual([{ ids: ['t0', 't2'], delete_files: true }]);
 	await expect(page.locator('a.card-poster[href="/title/t0"]')).toHaveCount(0);
@@ -72,4 +72,20 @@ test('selecting with the keys: the arrows go tick to tick, Space and Enter tick,
 	await page.keyboard.press('Escape');
 	await expect(bar(page)).toHaveCount(0);
 	await expect(page.locator('a.card-poster')).toHaveCount(3);
+});
+
+test('a long library: some posters at first, more as you scroll to the end; Select all takes every one', async ({ page }) => {
+	const many = Array.from({ length: 130 }, (_, i) => ({ ...TITLES[0], id: `m${i}`, name: `Film ${String(i).padStart(3, '0')}`, added_at: '2026-12-01T00:00:00Z' }));
+	await serve(page, { titles: { items: many, next_cursor: null }, requests: [], 'keep/leaving': [], calendar: [] });
+	await page.goto('/');
+	await page.getByRole('combobox', { name: 'Show' }).selectOption('acquired'); // (no shelves: just the grid)
+	const posters = page.locator('[data-poster-grid] .poster-box');
+	await expect(posters).toHaveCount(60);
+	await posters.last().scrollIntoViewIfNeeded();
+	await expect(posters).toHaveCount(120);
+	await posters.last().scrollIntoViewIfNeeded();
+	await expect(posters).toHaveCount(130);
+	await page.getByRole('button', { name: 'Select', exact: true }).click();
+	await bar(page).getByRole('button', { name: 'Select all 130' }).click();
+	await expect(bar(page)).toContainText('130 selected');
 });

@@ -112,6 +112,43 @@ async def test_only_on_the_media_server(
     await _names(c, "movie", ["Dune"])
 
 
+async def test_delete_files_recycled_and_gone(
+    c: httpx.AsyncClient, fakes: Fakes, server: Running
+) -> None:
+    """Delete files: what's listed in your folders goes to the recycle folder (as a title's
+    files do), and it's no longer listed; one only on the media server, or not listed, isn't
+    touched."""
+    dest = await _dest(c, "movie")
+    root = Path(dest["path"])
+    _write(root, "Dune (2021) {tmdb-438631}/Dune (2021) Bluray-1080p.mkv", 300 * KB)
+    _write(root, "Dune (2021) {tmdb-438631}/Dune.en.srt", 1 * KB)
+    _write(root, "Amélie (2001) 720p.mkv", 200 * KB)
+    outside = server.app.state.outside
+
+    async def plex(kind: str) -> tuple[str, list[dict[str, Any]]]:
+        return "Plex", [{"name": "Heat", "year": 1995, "tmdb_id": 949}]
+
+    outside.server_titles = plex
+    outside.stale()
+    got = await _list(c, "movie")
+    by = {i["name"]: i for i in got["items"]}
+    assert set(by) == {"Amélie", "Dune", "Heat"}
+    assert (by["Dune"]["paths"], by["Dune"]["files"]) == (["Dune (2021) {tmdb-438631}"], 1)
+    assert by["Dune"]["size"] == 300 * KB and by["Amélie"]["paths"] == ["Amélie (2001) 720p.mkv"]
+
+    r = await c.post("/library/not-in-fetchbox/delete", json={"kind": "movie", "keys": [
+        by["Dune"]["key"], by["Amélie"]["key"], by["Heat"]["key"], "disk:x:../../etc"]})  # fmt: skip
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["deleted"] == 2
+    assert sorted(f["name"] for f in out["failed"]) == ["Heat", "disk:x:../../etc"]
+    assert not (root / "Dune (2021) {tmdb-438631}").exists()
+    assert not (root / "Amélie (2001) 720p.mkv").exists()
+    recycled = [p.name for p in (root / ".fetchbox-recycle").rglob("*")]
+    assert "Dune (2021) {tmdb-438631}" in recycled and "Amélie (2001) 720p.mkv" in recycled
+    await _names(c, "movie", ["Heat"])
+
+
 async def test_a_plugin_kinds_folder_used_when_added(
     c: httpx.AsyncClient, fakes: Fakes, server: Running
 ) -> None:
@@ -131,6 +168,7 @@ async def test_a_plugin_kinds_folder_used_when_added(
         [item] = got["items"]
         assert (item["name"], item["where"], item["folder"]) == ("Saga", "disk", "Saga Collection")
         assert item["hit"]["ref"] == "saga" and item["library_path"] == dest.path
+        assert (item["paths"], item["files"], item["size"]) == (["Saga Collection"], 1, 10)
 
         r = await c.post("/plugins/kinds/zines/titles",
                          json={"ref": "saga", "title_folder": "Saga Collection"})  # fmt: skip
@@ -182,6 +220,9 @@ async def test_music_by_artist(c: httpx.AsyncClient, server: Running) -> None:
     [artist] = (await _list(c, "music"))["items"]
     assert (artist["name"], artist["albums"], artist["artist_mbid"]) == ("Portishead", 2, ARTIST)
     assert artist["where"] == "disk" and artist["library_path"] == dest["path"]
+    # (what Delete files would delete: their album folders; Add uses the artist's folder)
+    assert sorted(artist["paths"]) == ["Portishead/Dummy (1994)", "Portishead/Third (2008)"]
+    assert artist["folder"] == "Portishead" and artist["files"] == len(tracks) + 1
 
     r = await c.post("/library/import", json={"destination_id": dest["id"], "items": [{
         "folder": "Portishead/Dummy (1994)", "files": [

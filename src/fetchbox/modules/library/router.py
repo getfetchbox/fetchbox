@@ -27,7 +27,7 @@ from fetchbox.modules.library.naming import (
     render,
     safe_component,
 )
-from fetchbox.modules.library.outside import NotInFetchbox, OutsideOut
+from fetchbox.modules.library.outside import DeletedOut, NotInFetchbox, OutsideOut
 from fetchbox.modules.library.service import LibraryService
 from fetchbox.modules.library.sidecars import sidecar_rel
 from fetchbox.modules.media.series import SeriesMode
@@ -740,6 +740,27 @@ async def not_in_fetchbox(
     with ``hold`` (on the media server: nothing downloaded)."""
     svc: NotInFetchbox = request.app.state.outside
     return await svc.get(kind)
+
+
+class OutsideDeleteIn(BaseModel):
+    kind: str = Field(min_length=2, max_length=10)
+    keys: list[str] = Field(min_length=1, max_length=5000, description="Their keys, as listed")
+
+
+@router.post(
+    "/library/not-in-fetchbox/delete",
+    response_model=DeletedOut,
+    dependencies=_write,
+    responses=pr(422),
+)
+async def not_in_fetchbox_delete(
+    body: OutsideDeleteIn, request: Request, p: CurrentPrincipal
+) -> DeletedOut:
+    """Delete the files of these (Not in Fetchbox, in your library folders): to their
+    library folder's recycle folder when it has one (deleted for good after the days set
+    in Settings > Library), else for good. One only on the media server isn't touched."""
+    svc: NotInFetchbox = request.app.state.outside
+    return await svc.delete(body.kind, body.keys, actor=p.actor())
 
 
 # ---- library check: missing files, duplicates, unknown files ------------------------------

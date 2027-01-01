@@ -102,7 +102,7 @@ test('a song you have unticked: keep its file, delete it, or Cancel (ticked agai
 	await page.reload();
 	await page.getByRole('button', { name: /OK Computer/ }).first().click();
 	await song(page, 'Airbag').uncheck();
-	await dialog.getByText('Delete its files too').click();
+	await dialog.getByText('Delete files too').click();
 	await dialog.getByRole('button', { name: 'Delete files' }).click();
 	await expect.poll(() => sent.length).toBe(2);
 	expect(sent[1].body).toEqual({ songs: [{ recording: rec(2), title: 'Paranoid Android' }], delete_files: true });
@@ -167,7 +167,7 @@ test('an episode you have unticked: keep (as before) or delete its file', async 
 	await expect.poll(() => sent).toEqual([{ method: 'PATCH', url: '/wanted/we1', body: { monitored: false } }]);
 	await page.reload();
 	await box.uncheck();
-	await dialog.getByText('Delete its files too').click();
+	await dialog.getByText('Delete files too').click();
 	await dialog.getByRole('button', { name: 'Delete files' }).click();
 	await expect.poll(() => sent.length).toBe(2);
 	expect(sent[1]).toEqual({ method: 'POST', url: '/titles/t-show/unwant', body: { wanted_ids: ['we1'], delete_files: true } });
@@ -182,7 +182,7 @@ test('a season unticked with files: delete them with it', async ({ page }) => {
 	await dialog.getByRole('button', { name: 'Cancel' }).click();
 	await expect(box).toBeChecked();
 	await box.uncheck();
-	await dialog.getByText('Delete its files too').click();
+	await dialog.getByText('Delete files too').click();
 	await dialog.getByRole('button', { name: 'Delete files' }).click();
 	await expect.poll(() => sent).toEqual([{ method: 'POST', url: '/titles/t-show/unwant', body: { wanted_ids: ['we1', 'we2'], delete_files: true } }]);
 });
@@ -230,7 +230,7 @@ test("an episode's and a season's Remove…: keep or delete their files", async 
 	await page.getByRole('menuitem', { name: 'Remove…' }).click();
 	const dialog = page.getByRole('dialog');
 	await expect(dialog).toContainText('Stop getting S01E01?');
-	await dialog.getByText('Delete its files too').click();
+	await dialog.getByText('Delete files too').click();
 	await dialog.getByRole('button', { name: 'Delete files' }).click();
 	await expect.poll(() => sent).toEqual([{ method: 'POST', url: '/titles/t-show/unwant', body: { wanted_ids: ['we1'], delete_files: true } }]);
 	await page.reload();
