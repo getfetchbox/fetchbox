@@ -3,7 +3,7 @@
 // isn't shown twice; with no name matching, the subject row is the answer. Music: albums
 // tagged with the words.
 import { expect, test } from '@playwright/test';
-import { openSearch, searchType, serve } from './app.ts';
+import { openSearch, toPage, searchType, serve } from './app.ts';
 
 // (the box searches everything, on Enter)
 const search = async (page: import('@playwright/test').Page, words: string) => {
@@ -11,6 +11,7 @@ const search = async (page: import('@playwright/test').Page, words: string) => {
 	const box = page.getByRole('textbox', { name: 'Search' });
 	await box.fill(words);
 	await box.press('Enter');
+	await toPage(page);
 };
 
 const movie = (tmdb_id: number, name: string, year: number) => ({ kind: 'movie', tmdb_id, name, year, overview: '', poster_url: null });

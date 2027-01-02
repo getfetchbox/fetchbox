@@ -5,7 +5,7 @@
 // place, Back (the link or the browser's) the groups again; emptied, the tabs come back.
 // Explore (someone who asks for things): the same box and groups, Request on its cards.
 import { expect, test, type Page } from '@playwright/test';
-import { openSearch, serve, type Api } from './app.ts';
+import { openSearch, toPage, serve, type Api } from './app.ts';
 
 const later = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const movie = (tmdb_id: number, name: string, kind = 'movie') => ({
@@ -53,6 +53,7 @@ async function search(page: Page, words: string) {
 	await openSearch(page);
 	await box(page).fill(words);
 	await box(page).press('Enter');
+	await toPage(page);
 }
 const groups = (page: Page) => page.locator('.everything-found > section').evaluateAll((s) => s.map((x) => x.getAttribute('aria-label')));
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

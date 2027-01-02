@@ -55,8 +55,8 @@
 	}
 	function run(text: string) {
 		rememberSearch(EVERY, text);
-		if (onHome) {
-			// (the page shows them: the search made there)
+		if (onHome && !sheet) {
+			// (the page shows them: the search made there; a phone's search screen shows its own)
 			searchNow(text);
 			closeAll();
 			input?.blur();
@@ -74,14 +74,22 @@
 		}
 	}
 	// a row chosen: its page (what's here), else the results page with its dialog open
-	function pick(p: Pick) {
+	// (the search closed and the results page reached first: then its dialog, so closing the
+	// search's own history entry can't close the dialog too)
+	async function pick(p: Pick) {
+		const words = asked;
+		await leave(home);
 		topSearch.pick = p;
-		searchNow(asked);
-		leave(home);
+		searchNow(words);
 	}
-	function seeAll() {
-		searchNow(asked);
-		leave(home);
+	// a row that's a page (what's here, someone): there, the search closed first
+	function open(href: string) {
+		void leave(href);
+	}
+	async function seeAll() {
+		const words = asked;
+		await leave(home);
+		searchNow(words);
 	}
 	async function leave(url: string) {
 		panel = false;
@@ -96,6 +104,12 @@
 			if (!sheet) {
 				sheet = true;
 				mh.opened();
+				// (words already there: their results under the box at once, never a blank screen)
+				const words = topSearch.q.trim();
+				if (words) {
+					asked = words;
+					go++;
+				}
 			}
 		} else wide = true;
 		await tick();
@@ -183,7 +197,7 @@
 	</form>
 	{#if (panel || sheet) && asked}
 		<div class="ts-panel" style={place && !sheet ? `left: ${place.panelLeft}px; right: auto; width: ${place.panelWidth}px` : undefined}>
-			<QuickResults bind:this={results} q={asked} {go} {requester} onpick={pick} onseeall={seeAll} onclose={() => (closeAll(), input?.focus())} />
+			<QuickResults bind:this={results} q={asked} {go} {requester} onpick={pick} ongo={open} onseeall={seeAll} onclose={() => (closeAll(), input?.focus())} />
 		</div>
 	{/if}
 </div>
@@ -297,6 +311,9 @@
 	/* phones: the 🔍 opens the search over the whole page: the box at the top, its results
 	   under it */
 	@media (max-width: 640px) {
+		:global(header.drawer-mode) .ts.sheet {
+			max-width: none; /* (the whole screen: the bar's width limit isn't the search screen's) */
+		}
 		:global(header.drawer-mode) .ts:not(.sheet) {
 			flex: 0 0 auto;
 			width: 2.2rem;
