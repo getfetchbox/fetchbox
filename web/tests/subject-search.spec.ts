@@ -3,10 +3,11 @@
 // isn't shown twice; with no name matching, the subject row is the answer. Music: albums
 // tagged with the words.
 import { expect, test } from '@playwright/test';
-import { searchType, serve } from './app.ts';
+import { openSearch, searchType, serve } from './app.ts';
 
 // (the box searches everything, on Enter)
 const search = async (page: import('@playwright/test').Page, words: string) => {
+	await openSearch(page);
 	const box = page.getByRole('textbox', { name: 'Search' });
 	await box.fill(words);
 	await box.press('Enter');

@@ -5,7 +5,7 @@
 // place, Back (the link or the browser's) the groups again; emptied, the tabs come back.
 // Explore (someone who asks for things): the same box and groups, Request on its cards.
 import { expect, test, type Page } from '@playwright/test';
-import { serve, type Api } from './app.ts';
+import { openSearch, serve, type Api } from './app.ts';
 
 const later = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const movie = (tmdb_id: number, name: string, kind = 'movie') => ({
@@ -50,20 +50,20 @@ function api(seen: Seen, over: Api = {}): Api {
 }
 const box = (page: Page) => page.getByRole('textbox', { name: 'Search' });
 async function search(page: Page, words: string) {
+	await openSearch(page);
 	await box(page).fill(words);
 	await box(page).press('Enter');
 }
 const groups = (page: Page) => page.locator('.everything-found > section').evaluateAll((s) => s.map((x) => x.getAttribute('aria-label')));
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
-test('the box sits above the tabs; a search puts its groups in their place, emptied the tabs come back as they were', async ({ page }) => {
+test("the top bar's box is Add's search (no box of its own); its groups take the tabs' place, emptied the tabs come back as they were", async ({ page }) => {
 	const seen = { paths: [] };
 	await serve(page, api(seen));
 	await page.goto('/add');
-	const form = page.locator('form.everything');
 	const tabs = page.getByRole('tablist');
-	await expect(box(page)).toHaveAttribute('placeholder', 'Search movies, TV shows, music, comics…');
-	expect((await form.boundingBox())!.y).toBeLessThan((await tabs.boundingBox())!.y);
+	await expect(page.getByRole('textbox', { name: 'Search' })).toHaveCount(1);
+	await expect(page.locator('header').getByRole('textbox', { name: 'Search' })).toBeVisible();
 	await page.getByRole('tab', { name: 'Music' }).click();
 	await search(page, 'matrix');
 	await expect(page.locator('.everything-found')).toBeVisible();
@@ -119,7 +119,7 @@ test('a slow type never holds up the others, and a group that answers late goes 
 	await search(page, 'matrix');
 	await expect(page.locator('section[aria-label="Movies"]')).toBeVisible({ timeout: 1500 });
 	await expect(page.locator('p.still')).toHaveText('Still searching comics…');
-	await expect(page.locator('form.everything button.primary')).toHaveText('Search'); // (not "Searching…" once there's something)
+	await expect(page.locator('.everything-found .searching')).toHaveCount(0); // (not "Searching…" once there's something)
 	const before = await groups(page);
 	const top = await page.locator('section[aria-label="Movies"]').boundingBox();
 	await expect(page.locator('section[aria-label="Comics"]')).toBeVisible({ timeout: 5000 });
@@ -264,7 +264,7 @@ test('Explore (someone who asks for things): the same box above the types, group
 	});
 	await page.goto('/explore');
 	const tabs = page.getByRole('tablist');
-	expect((await page.locator('form.search').boundingBox())!.y).toBeLessThan((await tabs.boundingBox())!.y);
+	await expect(page.getByRole('textbox', { name: 'Search' })).toHaveCount(1); // (the top bar's: Explore has none of its own)
 	await search(page, 'matrix');
 	await expect(page.locator('.by-type')).toBeVisible();
 	await expect(tabs).toHaveCount(0);

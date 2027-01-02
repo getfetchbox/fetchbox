@@ -3,7 +3,9 @@
 	import { tx } from '#lib/i18n/index.svelte.ts';
 	import '#lib/app.css';
 	import { liveReload } from '#lib/live.svelte.ts';
-	import { beforeNavigate, goto } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
+	import { tick } from 'svelte';
+	import { modalHistory } from '#lib/modalHistory.svelte.ts';
 	import { page } from '$app/state';
 	import { get, post, rate, SignedOut, type Download, type S } from '#lib/api.ts';
 	import { session } from '#lib/session.svelte.ts';
@@ -11,6 +13,7 @@
 	import Dialogs from '#lib/Dialogs.svelte';
 	import Chooser from '#lib/Chooser.svelte';
 	import Bell from '#lib/Bell.svelte';
+	import TopSearch from '#lib/TopSearch.svelte';
 	import { isAdmin } from '#lib/signIn.ts';
 	import { showFullTextOnHover } from '#lib/fullText.ts';
 	import { closeButtonsTakeNoFocus, letGoAfterDialogs } from '#lib/dialogFocus.ts';
@@ -242,6 +245,92 @@
 		ro.observe(n);
 		return () => ro.disconnect();
 	});
+
+	// The bar is always one line: when the menu doesn't fit beside the search and the icons
+	// (a narrower window, a phone, one more link such as Requests, a longer language), the
+	// menu goes into a drawer from the side, opened with ☰. Measured, not guessed: the menu
+	// shown, and if the bar then takes a second line, the drawer instead.
+	let barEl = $state<HTMLElement | null>(null);
+	let brandEl = $state<HTMLElement | null>(null);
+	let rightEl = $state<HTMLElement | null>(null);
+	let drawerMode = $state(false);
+	const SEARCH_LEAST = 7.5; // (the search box's width beside the menu, in rem)
+	// measured without changing anything: the logo, the whole menu (laid out even while it's
+	// in the drawer, just not shown), the icons and the search box at its least, beside
+	// each other; more than the bar holds: the drawer
+	function fit() {
+		const b = barEl;
+		if (!b || !navEl || !brandEl || !rightEl) return;
+		if (window.matchMedia('(max-width: 640px)').matches) return void (drawerMode = true);
+		const css = getComputedStyle(b);
+		const room = b.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+		const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+		const gap = rem * 1.25; // (the bar's gap beside the menu)
+		const search = rightEl.querySelector<HTMLElement>('.ts');
+		const icons = rightEl.getBoundingClientRect().width - (search?.getBoundingClientRect().width ?? 0) + SEARCH_LEAST * rem;
+		// (the menu's own width: its links side by side, however it's laid out just now)
+		const links = [...navEl.children] as HTMLElement[];
+		const navGap = parseFloat(getComputedStyle(navEl).columnGap) || 0;
+		const menu = links.reduce((w, a) => w + a.getBoundingClientRect().width, 0) + navGap * Math.max(0, links.length - 1);
+		const need = brandEl.getBoundingClientRect().width + gap + menu + gap + icons;
+		const drawerNow = need > room + 0.5;
+		if (drawerNow !== drawerMode) drawerMode = drawerNow;
+	}
+	$effect(() => {
+		const b = barEl;
+		if (!b) return;
+		void nav.length; // (one more link, or one less: measured again)
+		void i18n.lang;
+		void tick().then(() => untrack(fit));
+		let last = b.clientWidth;
+		const ro = new ResizeObserver(() => {
+			if (b.clientWidth !== last) {
+				last = b.clientWidth;
+				fit();
+			}
+		});
+		ro.observe(b);
+		// (the menu's or the icons' own width changing: a badge, downloads starting)
+		const inner = new ResizeObserver(() => fit());
+		if (navEl) inner.observe(navEl);
+		if (rightEl) inner.observe(rightEl);
+		return () => (ro.disconnect(), inner.disconnect());
+	});
+	// the drawer: the menu from the side (Back, Esc, a link or a click beside it closes it)
+	let drawer = $state(false);
+	let burger = $state<HTMLButtonElement | null>(null);
+	let drawerEl = $state<HTMLElement | null>(null);
+	const dh = modalHistory('menu');
+	$effect(() => dh.onBack(() => (drawer = false)));
+	let closing: Promise<void> = Promise.resolve();
+	async function openDrawer() {
+		await closing; // (its last closing's history step done first)
+		drawer = true;
+		dh.opened();
+		await tick();
+		drawerEl?.querySelector<HTMLElement>('a.active, a')?.focus();
+	}
+	async function closeDrawer() {
+		if (!drawer) return;
+		drawer = false;
+		closing = dh.closed();
+		await closing;
+		burger?.focus(); // (after its history step: the focus back on ☰ stays there)
+	}
+	// a link in it: the drawer's history entry off first, then there (Back from there comes
+	// back to this page, not to the drawer)
+	function go(e: MouseEvent, href: string) {
+		if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+		e.preventDefault();
+		drawer = false;
+		void dh.leave(href);
+	}
+	afterNavigate(() => {
+		drawer = false;
+	});
+	$effect(() => {
+		if (!drawerMode) drawer = false;
+	});
 </script>
 
 <!-- ← → (A D) along any row that scrolls sideways (keys.svelte.ts) -->
@@ -249,9 +338,15 @@
 <svelte:document onpointerleave={pointerGone} />
 
 {#if session.me && !open.includes(page.url.pathname)}
-	<header>
-		<div class="bar">
-			<a class="brand" href={admin ? '/' : '/explore'} aria-label={tx.fetchbox}>
+	<header class:drawer-mode={drawerMode}>
+		<div class="bar" bind:this={barEl}>
+			{#if drawerMode}
+				<button type="button" class="burger" bind:this={burger} aria-label={tx.menu} aria-expanded={drawer} aria-controls="nav-drawer" onclick={() => (drawer ? closeDrawer() : openDrawer())}>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+					{#if admin && asks?.pending}<span class="burger-dot" aria-hidden="true"></span>{/if}
+				</button>
+			{/if}
+			<a class="brand" bind:this={brandEl} href={admin ? '/' : '/explore'} aria-label={tx.fetchbox}>
 				<img src="/favicon.svg" alt="" width="24" height="24" />
 				<span class="brand-name">{tx.fetchbox}</span>
 			</a>
@@ -262,7 +357,9 @@
 					</a>
 				{/each}
 			</nav>
-			<div class="row right">
+			<div class="row right" bind:this={rightEl}>
+				<!-- the one search box: everything, from every page -->
+				<TopSearch requester={!admin} />
 				{#if admin}
 				<a
 					class="dl"
@@ -304,6 +401,22 @@
 			</div>
 		</div>
 	</header>
+	{#if drawer}
+		<!-- the menu from the side (the bar's, when it didn't fit on one line) -->
+		<div class="drawer-back" role="presentation" onclick={closeDrawer}></div>
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+		<div class="drawer" id="nav-drawer" role="navigation" aria-label={tx.menu} bind:this={drawerEl} onkeydown={(e) => e.key === 'Escape' && (e.preventDefault(), closeDrawer())}>
+			<div class="drawer-head">
+				<span class="brand"><img src="/favicon.svg" alt="" width="24" height="24" /> {tx.fetchbox}</span>
+				<button type="button" class="drawer-x" aria-label={tx.close} onclick={closeDrawer}>✕</button>
+			</div>
+			{#each nav as n (n.href)}
+				<a href={n.href} class:active={active(n.href)} aria-current={active(n.href) ? 'page' : undefined} onclick={(e) => go(e, n.href)}>
+					{n.label}{#if n.href === '/requests' && admin && asks?.pending}<span class="waiting" title={tx.waiting_for_you_2(asks.pending)}>{asks.pending}</span>{/if}
+				</a>
+			{/each}
+		</div>
+	{/if}
 	{#if serverSays}
 		<!-- an update or restart under way (for everyone with a page open): back by itself -->
 		<div class="server-says" role="status">{serverSays}</div>
@@ -369,7 +482,7 @@
 		padding: 0.6rem 1rem;
 		display: flex;
 		align-items: center;
-		gap: 1.5rem;
+		gap: 1.25rem; /* (the search box beside the menu: all of it on one line) */
 		flex-wrap: wrap;
 	}
 	.brand {
@@ -559,6 +672,15 @@
 			display: block;
 		}
 	}
+	/* the narrowest phones: the logo and the icons (the search's too) on one line */
+	@media (max-width: 360px) {
+		.bar {
+			column-gap: 0.5rem;
+		}
+		.right {
+			gap: 0.2rem;
+		}
+	}
 	/* Narrow phones: a tighter menu, so the usual six fit on one line */
 	@media (max-width: 400px) {
 		nav {
@@ -569,6 +691,125 @@
 			padding: 0.35rem 0.22rem;
 			font-size: 0.85rem;
 		}
+	}
+	/* ---- the drawer: the menu from the side when the bar can't hold it on one line ---- */
+	/* (the menu still laid out, not shown: measured for when it fits again) */
+	header.drawer-mode nav {
+		position: absolute;
+		left: 0;
+		top: 0;
+		visibility: hidden;
+		pointer-events: none;
+		flex-wrap: nowrap;
+	}
+	header.drawer-mode .bar {
+		flex-wrap: nowrap;
+		gap: 0.75rem;
+	}
+	header.drawer-mode .brand {
+		flex: 0 0 auto; /* (the logo never squeezed out) */
+	}
+	/* the narrowest phones: ☰ and the icons (the logo is the drawer's, Library its first link) */
+	@media (max-width: 380px) {
+		header.drawer-mode .bar {
+			gap: 0.4rem;
+		}
+		header.drawer-mode .bar > .brand {
+			display: none;
+		}
+	}
+	header.drawer-mode .right {
+		flex: 1 1 auto;
+		justify-content: flex-end;
+		flex-wrap: nowrap;
+		min-width: 0;
+	}
+	.burger {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 2.2rem;
+		height: 2rem;
+		padding: 0;
+		flex: 0 0 auto;
+	}
+	.burger svg {
+		width: 1.2rem;
+		height: 1.2rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2;
+		stroke-linecap: round;
+	}
+	.burger-dot {
+		position: absolute;
+		top: 0.2rem;
+		right: 0.2rem;
+		width: 0.5rem;
+		height: 0.5rem;
+		border-radius: 50%;
+		background: var(--warn);
+	}
+	.drawer-back {
+		position: fixed;
+		inset: 0;
+		z-index: 80;
+		background: rgb(0 0 0 / 0.45);
+	}
+	.drawer {
+		position: fixed;
+		top: 0;
+		bottom: 0;
+		left: 0;
+		z-index: 81;
+		width: min(18rem, 85vw);
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+		padding: calc(0.75rem + env(safe-area-inset-top, 0px)) 0.75rem 1rem max(0.75rem, env(safe-area-inset-left, 0px));
+		background: var(--surface);
+		border-right: 1px solid var(--border);
+		box-shadow: 8px 0 32px rgb(0 0 0 / 0.35);
+		overflow-y: auto;
+		animation: drawer-in 0.16s ease-out;
+	}
+	@keyframes drawer-in {
+		from {
+			transform: translateX(-100%);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.drawer {
+			animation: none;
+		}
+	}
+	.drawer-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: 0.6rem;
+		padding-left: 0.4rem;
+	}
+	.drawer-x {
+		min-height: 0;
+		padding: 0.3rem 0.55rem;
+	}
+	.drawer a {
+		display: flex;
+		align-items: center;
+		padding: 0.65rem 0.8rem;
+		border-radius: 8px;
+		color: var(--text);
+		font-size: 1.05rem;
+	}
+	.drawer a:hover {
+		background: var(--surface-2);
+		text-decoration: none;
+	}
+	.drawer a.active {
+		background: var(--surface-2);
+		font-weight: 600;
 	}
 	/* (more of the menu to scroll to: that edge fades out) */
 	@media (max-width: 640px) {

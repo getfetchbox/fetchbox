@@ -3,7 +3,7 @@
 // with the words typed so far after; one chosen searches again; ↑ ↓ and Enter pick one, Esc
 // closes; ✕ forgets one, Clear all. A search is remembered on Enter (or one chosen), once.
 import { expect, test, type Page } from '@playwright/test';
-import { serve } from './app.ts';
+import { openSearch, serve } from './app.ts';
 
 const movie = (tmdb_id: number, name: string) => ({
 	kind: 'movie', tmdb_id, name, original_name: null, original_language: null, year: 2021, released: '2021-09-15',
@@ -111,7 +111,8 @@ test("one list whatever tab is shown (a plugin's too); at phone width it stays o
 	await page.setViewportSize({ width: 360, height: 800 });
 	const { list, box } = await open(page);
 	await page.getByRole('tab', { name: 'Comic' }).click();
-	await expect(page.getByRole('textbox', { name: 'Search' })).toHaveCount(1); // (one box: the plugin's own not shown)
+	await expect(page.locator('input[aria-label="Search"]')).toHaveCount(1); // (one box, the top bar's: the plugin's own not shown)
+	await openSearch(page); // (a phone: the search over the page)
 	await box.focus();
 	await expect(list.locator('.again')).toHaveText(['Dune', 'Arrival', 'Blade Runner']);
 	const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

@@ -22,7 +22,7 @@ test("a photo that won't load leaves its placeholder (the artist's initial)", as
 	await page.goto('/add');
 	await page.getByRole('tab', { name: 'Music' }).click();
 	await page.getByRole('textbox', { name: 'Search' }).fill('u2');
-	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	await page.getByRole('textbox', { name: 'Search' }).press('Enter');
 	const avatar = page.locator('.result', { hasText: 'U2' }).first().locator('.avatar');
 	await expect(avatar).toContainText('U');
 	await expect(avatar.locator('img')).toHaveClass(/img-broken/);

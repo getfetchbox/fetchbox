@@ -24,6 +24,7 @@
 	import { i18n, tx } from '#lib/i18n/index.svelte.ts';
 	import { goto, pushState, replaceState } from '$app/navigation';
 	import { keepHits } from '#lib/PluginKindAdd.svelte';
+	import { searchNow as searchTop, topSearch, type Pick } from '#lib/topSearch.svelte.ts';
 	import { GROUP_SHOWN, SETTLE_MS, bestOf, listOf, matchOf, musicOf, rankGroups, settledOrder } from '#lib/searchEverything.ts';
 	import { ApiError, get, post, type S, type Title } from '#lib/api.ts';
 	import FolderTest from '#lib/FolderTest.svelte';
@@ -47,7 +48,6 @@
 	// Back closes the dialog (not the page); going to a title's page from it replaces it
 	const mh = modalHistory('add');
 	import Trending from '#lib/Trending.svelte';
-	import SearchBox from '#lib/SearchBox.svelte';
 	import { rememberSearch } from '#lib/searchHistory.svelte.ts';
 	import ResultCard from '#lib/ResultCard.svelte';
 	import PickList from '#lib/PickList.svelte';
@@ -65,7 +65,6 @@
 	import ReleaseDates from '#lib/ReleaseDates.svelte';
 	import { CORE_KINDS, defaultProfileId, kindOf, ownProfiles, type CoreKind } from '#lib/kinds.ts';
 
-	let q = $state('');
 	let results = $state<S['TitleSummary'][] | null>(null);
 	// What's about the words ("food": Chef, The Menu), beside the names that match
 	let subject = $state<S['SubjectOut'] | null>(null);
@@ -584,12 +583,6 @@
 		if (searched) rememberSearch(all ? EVERY : kind, searched);
 		open();
 	};
-	// one of the box's past searches chosen: searched again
-	function searchAgain(query: string) {
-		q = query;
-		rememberSearch(EVERY, query);
-		searchEverything(query);
-	}
 	const pickKey = (e: KeyboardEvent, ok: boolean, open: () => void) => {
 		if (e.key === 'Enter' || e.key === ' ') {
 			e.preventDefault();
@@ -768,7 +761,9 @@
 		if (embedded) return;
 		// (a genre page of another type than the one shown now: closed)
 		const tile = page.state.tile?.kind === (plugin ?? kind) ? page.state.tile : undefined;
-		replaceState('', { ...page.state, tile, add: { kind, plugin, q: searched } });
+		// (a search of everything: so, and the tab to go back to once it's emptied)
+		const tab = all ? tabBefore : null;
+		replaceState('', { ...page.state, tile, add: { kind, plugin, q: searched, all: !!all, tabKind: tab?.kind, tabPlugin: tab?.plugin ?? null } });
 	}
 	$effect(() => {
 		if (embedded) return;
@@ -782,7 +777,17 @@
 				return;
 			}
 			if (!st.q) return;
-			q = st.q;
+			topSearch.q = st.q;
+			topSearch.done = topSearch.go; // (not searched again by the box's count)
+			if (st.all) {
+				// the search of everything shown again, as it was: its groups, "See all" if open
+				kind = (st.tabKind as CoreKind | undefined) ?? kind;
+				plugin = st.tabPlugin ?? null;
+				const open = page.state.seeAll;
+				searchEverything(st.q);
+				if (open) reopen = open;
+				return;
+			}
 			const f = lastFound;
 			if (f && f.kind === st.kind && f.q === st.q) {
 				results = f.results as typeof results;
@@ -808,7 +813,7 @@
 	function searchFor(k: typeof kind, text: string) {
 		plugin = null;
 		kind = k;
-		q = text;
+		topSearch.q = text;
 		void run(text, k);
 		window.scrollTo({ top: 0 });
 	}
@@ -938,7 +943,7 @@
 
 	// the box emptied: back to Trending (a search still on its way is dropped)
 	$effect(() => {
-		if (q.trim()) return;
+		if (embedded || topSearch.q.trim()) return;
 		seq++;
 		results = null;
 		persons = [];
@@ -970,13 +975,52 @@
 		if (!untrack(() => plugin)) untrack(remember);
 	});
 
-	function search(e: SubmitEvent) {
-		e.preventDefault();
-		const query = q.trim();
-		if (!query) return;
-		rememberSearch(EVERY, query); // (its box lists it after)
-		searchEverything(query);
+	// A search made in the top bar's box (here, or "See all results" from another page):
+	// searched here, once; a result chosen on another page: its dialog open, the search behind
+	$effect(() => {
+		const g = topSearch.go;
+		if (embedded) return;
+		untrack(() => {
+			if (g === topSearch.done) return;
+			topSearch.done = g;
+			const text = topSearch.q.trim();
+			if (text) searchEverything(text);
+			const p = topSearch.pick;
+			topSearch.pick = null;
+			if (p) openPick(p);
+		});
+	});
+	function openPick(p: Pick) {
+		if (p.what === 'title') ask({ kind: p.r.kind === 'series' ? 'series' : 'movie', r: p.r });
+		else if (p.what === 'episode') {
+			const code = `S${String(p.e.season).padStart(2, '0')}E${String(p.e.episode).padStart(2, '0')}`;
+			ask({ kind: 'series', r: p.e.show, episode: code, picked: true });
+		} else if (p.what === 'artist') ask({ kind: 'music', a: p.a });
+		else if (p.what === 'song')
+			askRelease({ what: 'song', name: p.s.title, artist: p.s.artist, cover: p.s.cover, find: { title: p.s.title, artist: p.s.artist, ...(p.s.isrc ? { isrc: p.s.isrc } : {}) } });
+		else if (p.what === 'album') askRelease({ what: 'album', name: p.a.title, artist: p.a.artist, cover: p.a.cover, find: { title: p.a.title, artist: p.a.artist } });
+		else if (p.what === 'plugin') {
+			const k = pluginKinds.find((x) => x.id === p.kind);
+			if (k) pluginPick = { kind: k, hit: p.hit };
+			else pickPlugin = p; // (the plugins' types not read yet: once they are)
+		}
 	}
+	let pickPlugin = $state<Extract<Pick, { what: 'plugin' }> | null>(null);
+	$effect(() => {
+		const p = pickPlugin;
+		const k = p && pluginKinds.find((x) => x.id === p.kind);
+		if (p && k) untrack(() => ((pluginPick = { kind: k, hit: p.hit }), (pickPlugin = null)));
+	});
+	// (Back to a group opened in place: opened again once its search is in)
+	let reopen = $state<string | null>(null);
+	$effect(() => {
+		const g = reopen;
+		if (!g || !all || !quickIn || !placed) return;
+		untrack(() => {
+			reopen = null;
+			openGroup(g, false);
+		});
+	});
 
 	// Search everything (the box above the tabs, on Enter): every type at once, and people,
 	// shown grouped in the tabs' place until the box is emptied. Each group fills in as its
@@ -1024,6 +1068,7 @@
 			}, SETTLE_MS);
 		}
 		searched = query;
+		remember(); // (Back from a title's page: this search shown again)
 		const now = () => mine === allSeq && all !== null;
 		for (const k of ['movie', 'series'] as const)
 			get<S['TitleSummary'][]>('/discovery/search', { q: query, kind: k })
@@ -1196,14 +1241,11 @@
 			!ranked.length &&
 			!foundPeople.length
 	);
-	const everyHint = $derived(
-		tx.search_everything([kindOf('movie').plural, kindOf('series').plural, kindOf('music').tab.toLowerCase(), ...pluginKinds.map((k) => k.name.toLowerCase())].join(', '))
-	);
 	// "See all": that type's whole search, in the groups' place (Back: the groups again)
-	function openGroup(k: string) {
+	function openGroup(k: string, push = true) {
 		const a = all;
 		if (!a) return;
-		pushState('', { ...page.state, seeAll: k });
+		if (push) pushState('', { ...page.state, seeAll: k });
 		seeAll = k;
 		window.scrollTo({ top: 0 });
 		if (pluginKinds.some((p) => p.id === k)) {
@@ -1813,18 +1855,6 @@
 		{/key}
 	{:else}
 	<h1>{tx.nav_add}</h1>
-	<!-- one box for everything: every type searched at once, on Enter -->
-	<form class="card stack everything" onsubmit={search}>
-		<div class="row">
-			<SearchBox kind={EVERY} bind:value={q} placeholder={everyHint} label={tx.search} onpick={searchAgain} />
-			<button class="primary" disabled={!q.trim()}>{all && !seeAll && !placed && allBusy ? tx.searching_ellipsis : tx.search}</button>
-		</div>
-		{#if !tmdbKey}
-			<p class="muted small hint">
-				{tx.no_key_needed_not_finding_it(tx.movies_from_wikidata)} <a href="/settings/metadata#tmdb">{tx.add_a_tmdb_key}</a> {tx.optional}
-			</p>
-		{/if}
-	</form>
 	{#if all && seeAll}
 		<!-- one type's whole search, opened in place: back to all of them -->
 		<nav class="see-bar">
@@ -2065,6 +2095,12 @@
 		     then people; each fills in as it's answered -->
 		{@const a = all}
 		<div class="everything-found">
+			{#if !tmdbKey}
+				<!-- (no TMDB key: where its movies and shows come from, with the search's results) -->
+				<p class="muted small hint key-hint">
+					{tx.no_key_needed_not_finding_it(tx.movies_from_wikidata)} <a href="/settings/metadata#tmdb">{tx.add_a_tmdb_key}</a> {tx.optional}
+				</p>
+			{/if}
 			{#if inLibrary.length}
 				{@const shown = libraryOpen ? inLibrary : inLibrary.slice(0, GROUP_SHOWN)}
 				<section aria-label={tx.in_your_library}>
@@ -2219,7 +2255,7 @@
 		{/if}
 	{/if}
 
-	{#if results === null && artists === null && busy && q.trim()}
+	{#if results === null && artists === null && busy && topSearch.q.trim()}
 		<p class="muted searching">{tx.searching_ellipsis}</p>
 	{:else if results === null && artists === null}
 		<!-- before a search: what's popular, what's downloaded most (your collections to
@@ -2235,8 +2271,8 @@
 			library={libraryOf(kind)}
 			onpick={pickTitle}
 			onsearch={(text) => {
-				q = text;
-				run(text, kind);
+				rememberSearch(EVERY, text);
+				searchTop(text); // (the box above searches it: everything)
 			}}
 			ondownload={(p) => (otherPick = p)}
 		/>
@@ -2703,9 +2739,9 @@
 		border: 1px solid currentColor;
 		color: var(--accent);
 	}
-	/* the box above the tabs: every type searched */
-	form.everything {
-		margin-bottom: 1rem;
+	/* (no TMDB key: where the search's movies and shows come from) */
+	.key-hint {
+		margin: 0 0 0.5rem;
 	}
 	/* a group's heading, its "See all" at the end of the line */
 	.group-head {

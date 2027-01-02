@@ -20,7 +20,7 @@ async function open(page: Page, slow: number) {
 	});
 	await page.goto('/add?plugin=comics');
 	await page.getByRole('textbox', { name: 'Search' }).fill('saga');
-	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	await page.getByRole('textbox', { name: 'Search' }).press('Enter');
 	await page.getByRole('button', { name: /Saga/ }).first().click();
 	return page.getByRole('dialog').getByRole('combobox', { name: 'Library folder' });
 }

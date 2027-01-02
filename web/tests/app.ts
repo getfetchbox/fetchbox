@@ -111,10 +111,20 @@ addEventListener('message', (e) => {
 /** Add's (or Explore's) box searches everything: type the words, press Enter, and open one
  *  type's whole search (its "See all" at the end of the groups), as Add's tabs once showed. */
 export async function searchType(page: Page, type: string, words: string): Promise<void> {
+	await openSearch(page);
 	const box = page.getByRole('textbox', { name: 'Search' }).first();
 	await box.fill(words);
 	await box.press('Enter');
 	const link = page.locator('.by-type button', { hasText: new RegExp(`^${type} \\(`) });
 	await link.click();
 	await page.locator('.see-bar').waitFor();
+}
+
+/** The top bar's search box, ready to type in (narrower screens and phones: its 🔍 first). */
+export async function openSearch(page: Page): Promise<void> {
+	const box = page.getByRole('textbox', { name: 'Search' }).first();
+	const open = page.getByRole('button', { name: 'Open search' });
+	await box.or(open).first().waitFor(); // (the top bar shown: signed in)
+	if (!(await box.isVisible())) await open.click();
+	await box.waitFor();
 }

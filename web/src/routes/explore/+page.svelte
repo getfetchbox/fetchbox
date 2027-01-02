@@ -21,7 +21,7 @@
 	import { untrack } from 'svelte';
 	import { pushState } from '$app/navigation';
 	import { page } from '$app/state';
-	import SearchBox from '#lib/SearchBox.svelte';
+	import { searchNow as searchTop, topSearch, type Pick } from '#lib/topSearch.svelte.ts';
 	import { rememberSearch } from '#lib/searchHistory.svelte.ts';
 	import { GROUP_SHOWN, SETTLE_MS, bestOf, listOf, matchOf, musicOf, rankGroups, settledOrder } from '#lib/searchEverything.ts';
 
@@ -56,7 +56,6 @@
 		...(opts?.plugin_kinds ?? []).map((k): [Kind, string, string] => [k.id, k.name, k.plural.toLowerCase()])
 	]);
 	let kind = $state<Kind>('movie');
-	let q = $state('');
 	let results = $state<S['TitleSummary'][] | null>(null);
 	let artists = $state<S['ArtistFound'][] | null>(null);
 	// music: songs and albums too, and which group answers the search best (as Add)
@@ -176,7 +175,7 @@
 		}
 	}
 	$effect(() => {
-		const query = q.trim();
+		const query = topSearch.q.trim();
 		const k = kind;
 		clearTimeout(timer);
 		if (!query) {
@@ -192,17 +191,28 @@
 		void timer;
 		void k;
 	});
-	function submit(e: SubmitEvent) {
-		e.preventDefault();
-		const text = q.trim();
-		if (!text) return;
-		rememberSearch(EVERY, text);
-		searchEverything(text);
-	}
-	function searchAgain(text: string) {
-		q = text;
-		rememberSearch(EVERY, text);
-		searchEverything(text);
+	// A search made in the top bar's box (here, or "See all results" from another page):
+	// searched here, once; one of its results chosen elsewhere: its Request dialog open
+	$effect(() => {
+		const g = topSearch.go;
+		untrack(() => {
+			if (g === topSearch.done) return;
+			topSearch.done = g;
+			const text = topSearch.q.trim();
+			if (text) searchEverything(text);
+			const p = topSearch.pick;
+			topSearch.pick = null;
+			if (p) openPick(p);
+		});
+	});
+	function openPick(p: Pick) {
+		if (p.what === 'title') {
+			const r = p.r;
+			ask({ kind: r.kind === 'series' ? 'series' : 'movie', tmdb_id: r.tmdb_id, name: r.name, year: r.year, poster: r.poster_url, overview: r.overview, link: tmdbLink(r.kind, r.tmdb_id) });
+		} else if (p.what === 'artist') ask({ kind: 'music', mbid: p.a.mbid, name: p.a.name, year: p.a.begin_year, poster: artistPhoto(p.a.mbid), link: `https://musicbrainz.org/artist/${p.a.mbid}` });
+		else if (p.what === 'song') askRelease('song', p.s.title, p.s.artist, p.s.cover, { title: p.s.title, artist: p.s.artist, ...(p.s.isrc ? { isrc: p.s.isrc } : {}) });
+		else if (p.what === 'album') askRelease('album', p.a.title, p.a.artist, p.a.cover, { title: p.a.title, artist: p.a.artist });
+		else if (p.what === 'plugin') ask({ kind: p.kind, ref: p.hit.ref, name: p.hit.name, year: p.hit.year, poster: p.hit.poster_url, overview: p.hit.overview });
 	}
 
 	// ---- searching everything (the box above the types, on Enter; as Add's) -----------------
@@ -341,7 +351,6 @@
 	});
 	const groupOrder = $derived(settledOrder(placed, ranked));
 	const foundNothing = $derived(!!all && !allBusy && !groupOrder.length);
-	const everyHint = $derived(tx.search_everything(KINDS.filter((k) => may(k[0])).map((k) => (k[0] === 'music' ? k[1].toLowerCase() : k[0] === 'movie' || k[0] === 'series' ? k[2] : k[2])).join(', ')));
 	// "See all": that type's whole search in the groups' place (Back: the groups again)
 	function openGroup(k: Kind) {
 		const a = all;
@@ -382,7 +391,7 @@
 	});
 	// the box emptied: the types back, as they were
 	$effect(() => {
-		if (q.trim()) return;
+		if (topSearch.q.trim()) return;
 		untrack(() => {
 			if (!all) return;
 			allSeq++;
@@ -718,11 +727,6 @@
 			{#if n > shown}<button type="button" class="link see-all" onclick={() => openGroup(k)}>{tx.see_all_n(n)} ›</button>{/if}
 		</div>
 	{/snippet}
-	<!-- one box for everything they may ask for: every type searched at once, on Enter -->
-	<form class="search" onsubmit={submit} role="search">
-		<SearchBox kind={EVERY} bind:value={q} placeholder={everyHint} label={tx.search} onpick={searchAgain} />
-		<button class="primary" disabled={!q.trim()}>{all && !seeAll && !placed && allBusy ? tx.searching_ellipsis : tx.search}</button>
-	</form>
 	{#if all && seeAll}
 		<nav class="see-bar">
 			<button type="button" class="link back" onclick={() => (page.state.seeAll ? history.back() : closeGroup())}>‹ {tx.all_results_for(all.q)}</button>
@@ -803,12 +807,12 @@
 
 	{#if results && kind !== 'music'}
 		<div data-poster-grid class="results">
-			{#if results.length === 0}<p class="muted">{tx.nothing_found_for(q)}</p>{/if}
+			{#if results.length === 0}<p class="muted">{tx.nothing_found_for(topSearch.q)}</p>{/if}
 			{#each results as r (r.tmdb_id)}{@render titleCard(r, kind)}{/each}
 		</div>
 	{:else if hits && isPlugin(kind)}
 		<div data-poster-grid class="results">
-			{#if hits.length === 0}<p class="muted">{tx.nothing_found_for(q)}</p>{/if}
+			{#if hits.length === 0}<p class="muted">{tx.nothing_found_for(topSearch.q)}</p>{/if}
 			{#each hits as h (h.ref)}{@render hitCard(h, kind)}{/each}
 		</div>
 	{:else if artists && kind === 'music'}
@@ -836,7 +840,7 @@
 				</div>
 			{/if}
 		{/snippet}
-		{#if !artists.length && !songs.length && !records.length}<p class="muted">{tx.nothing_found_for(q)}</p>{/if}
+		{#if !artists.length && !songs.length && !records.length}<p class="muted">{tx.nothing_found_for(topSearch.q)}</p>{/if}
 		{#if musicFirst === 'artists'}
 			{@render artistGroup()}{@render albumGroup()}{@render songGroup()}
 		{:else if musicFirst === 'albums'}
@@ -868,8 +872,8 @@
 				else if (i.hit) ask({ kind, ref: i.hit.ref, name: i.hit.name, year: i.hit.year, poster: i.hit.poster_url, overview: i.hit.overview });
 			}}
 			onsearch={(text) => {
-				q = text;
-				run(text, kind);
+				rememberSearch(EVERY, text);
+				searchTop(text); // (the box above searches it: everything)
 			}}
 		/>
 	{:else if busy}
@@ -1010,13 +1014,6 @@
 	.kinds button.on {
 		background: var(--accent);
 		color: var(--accent-text);
-	}
-	.search {
-		display: flex;
-		gap: 0.5rem;
-	}
-	.search {
-		margin-bottom: 0.5rem;
 	}
 	/* a group's heading, its "See all" at the end of the line (as Add's) */
 	.group-head {
