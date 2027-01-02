@@ -1,7 +1,7 @@
 // Add's search of TV finds episodes by their name too ("Ozymandias": Breaking Bad's S5 E14),
 // in a row of their own; one opens its show's dialog for just that episode.
 import { expect, test } from '@playwright/test';
-import { serve } from './app.ts';
+import { searchType, serve } from './app.ts';
 
 const BB = { kind: 'series', tmdb_id: 1396, name: 'Breaking Bad', year: 2008, overview: 'Walter.', poster_url: null };
 const EPISODES = [
@@ -35,8 +35,10 @@ test('an episode by its name: its own row, and Add for just it', async ({ page }
 		return r.fulfill({ status: 202, json: { job_id: 'j1' } });
 	});
 	await page.goto('/add');
-	await page.getByRole('tab', { name: 'TV' }).click();
-	await page.getByRole('textbox', { name: 'Search' }).fill('Ozymandias');
+	// (the box searches everything: the episodes are a group of their own)
+	const box = page.getByRole('textbox', { name: 'Search' });
+	await box.fill('Ozymandias');
+	await box.press('Enter');
 	await expect(page.getByRole('heading', { name: 'Episodes' })).toBeVisible();
 	// (no show called that: the episodes are the answer, not "no shows found")
 	await expect(page.getByText(/No .* found for/)).toHaveCount(0);
@@ -59,8 +61,7 @@ test('a show searched by its own name: no episodes row from its episodes', async
 		'discovery/episodes': []
 	});
 	await page.goto('/add');
-	await page.getByRole('tab', { name: 'TV' }).click();
-	await page.getByRole('textbox', { name: 'Search' }).fill('breaking bad');
+	await searchType(page, 'TV shows', 'breaking bad');
 	await expect(page.getByRole('button', { name: /Breaking Bad/ }).first()).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Episodes' })).toHaveCount(0);
 });

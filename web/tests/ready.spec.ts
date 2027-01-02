@@ -2,7 +2,7 @@
 // for what's here already; a poster on an admin's screen a moment (or its card opened) is
 // checked, once (a requester's never).
 import { expect, test } from '@playwright/test';
-import { serve, type Api } from './app.ts';
+import { searchType, serve, type Api } from './app.ts';
 
 const movie = (tmdb_id: number, name: string, title_id: string | null = null) => ({
 	kind: 'movie',
@@ -235,8 +235,7 @@ test("Add's search results: the status as an icon alone, its words the hover tex
 		'discovery/search': [{ ...movie(201, 'Ready Film'), title_id: null }]
 	});
 	await page.goto('/add');
-	await page.getByPlaceholder(/Movie title/).fill('Ready');
-	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	await searchType(page, 'Movies', 'Ready');
 	const mark = page.locator('.result .status-at .smark.inplex');
 	await expect(mark).toBeVisible();
 	await expect(mark).toHaveAttribute('title', 'In Plex');
@@ -252,8 +251,7 @@ test("search results (Trending's list too: the same card): Downloadable beside t
 		titles: { items: [{ id: 't-owned', kind: 'movie', tmdb_id: 202, name: 'Owned Film', wanted: [{ state: 'acquired', monitored: true }], episodes: null, albums: null, items: null, available_from: null }], next_cursor: null }
 	});
 	await page.goto('/add');
-	await page.getByPlaceholder(/Movie title/).fill('Film');
-	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	await searchType(page, 'Movies', 'Film');
 	const ready = page.locator('.result', { hasText: 'Ready Film' });
 	const mark = ready.locator('.status-at .smark.ready');
 	await expect(mark).toBeVisible();

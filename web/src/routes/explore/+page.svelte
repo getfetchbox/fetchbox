@@ -19,6 +19,11 @@
 	import Trending from '#lib/Trending.svelte';
 	import { session } from '#lib/session.svelte.ts';
 	import { untrack } from 'svelte';
+	import { pushState } from '$app/navigation';
+	import { page } from '$app/state';
+	import SearchBox from '#lib/SearchBox.svelte';
+	import { rememberSearch } from '#lib/searchHistory.svelte.ts';
+	import { GROUP_SHOWN, SETTLE_MS, bestOf, listOf, matchOf, musicOf, rankGroups, settledOrder } from '#lib/searchEverything.ts';
 
 	// movie, series, music, or a plugin's media kind (comics, books): found with its own
 	// search, kept for some days or for good
@@ -65,7 +70,10 @@
 	let facts = $state(new Map<string, S['LibraryFact']>());
 	let byId = $state(new Map<string, S['LibraryFact']>());
 	let factsOf = $state(''); // the type whose library facts are read
-	let server = $state<{ app: string; ids: Set<number> }>({ app: '', ids: new Set() });
+	// what the media server has, by type (movies, shows); its name
+	let serverIds = $state<Record<string, Set<number>>>({});
+	let serverApp = $state('');
+	const srv = (k: Kind, id: number | string | null | undefined) => typeof id === 'number' && !!serverIds[k]?.has(id);
 	let mine = $state<S['RequestOut'][]>([]);
 
 	$effect(() => {
@@ -80,21 +88,32 @@
 			.then((r) => (mine = r))
 			.catch(() => {});
 	}
+	// a type's library facts and what the media server has of it: the type shown's, and
+	// every type's once everything's searched (each card says where it stands)
+	function loadFacts(k: Kind) {
+		get<S['LibraryFact'][]>('/requests/library', { kind: k })
+			.then((got) => {
+				const keyOf = (f: S['LibraryFact']) => (k === 'music' ? `music:${f.mbid}` : isPlugin(k) ? `${k}:${f.ref}` : `${k}:${f.tmdb_id}`);
+				const f2 = new Map([...untrack(() => facts)].filter(([key]) => !key.startsWith(`${k}:`)));
+				for (const f of got) f2.set(keyOf(f), f);
+				facts = f2;
+				const b2 = new Map([...untrack(() => byId)].filter(([, f]) => f.kind !== k));
+				for (const f of got) b2.set(f.title_id, f);
+				byId = b2;
+				if (k === untrack(() => kind)) factsOf = k;
+			})
+			.catch(() => {});
+		if (k === 'movie' || k === 'series')
+			get<S['ServerHasOut']>('/requests/have', { kind: k })
+				.then((h) => {
+					serverApp = h.app;
+					serverIds = { ...untrack(() => serverIds), [k]: new Set(h.tmdb_ids) };
+				})
+				.catch(() => {});
+	}
 	$effect(() => {
 		const k = kind;
-		get<S['LibraryFact'][]>('/requests/library', { kind: k }).then((all) => {
-			if (k !== kind) return;
-			facts = new Map(all.map((f) => [k === 'music' ? `music:${f.mbid}` : isPlugin(k) ? `${k}:${f.ref}` : `${k}:${f.tmdb_id}`, f]));
-			byId = new Map(all.map((f) => [f.title_id, f]));
-			factsOf = k;
-		});
-		// (music: no TMDB ids to check; the app's name kept, read without depending on it,
-		// else this would run again on its own change, endlessly)
-		if (k === 'music' || isPlugin(k)) server = { app: untrack(() => server.app), ids: new Set() };
-		else
-			get<S['ServerHasOut']>('/requests/have', { kind: k })
-				.then((h) => k === kind && (server = { app: h.app, ids: new Set(h.tmdb_ids) }))
-				.catch(() => {});
+		untrack(() => loadFacts(k));
 	});
 
 	const open = (r: S['RequestOut']) => ['pending', 'approved'].includes(r.state);
@@ -106,14 +125,14 @@
 		if (r?.state === 'pending') return { label: tx.requested, tone: 'upcoming' };
 		const f = facts.get(`${k}:${id}`);
 		// (held: added while the media server had it; In Plex while it still has it)
-		if (f) return f.state.held && typeof id === 'number' && server.ids.has(id) ? { label: tx.in_app(server.app), tone: 'inplex' } : shown(titleStatus(f.state));
-		if (k !== 'music' && typeof id === 'number' && server.ids.has(id)) return { label: tx.in_app(server.app), tone: 'inplex' };
+		if (f) return f.state.held && srv(k, id) ? { label: tx.in_app(serverApp), tone: 'inplex' } : shown(titleStatus(f.state));
+		if (srv(k, id)) return { label: tx.in_app(serverApp), tone: 'inplex' };
 		return null;
 	}
 	const here = (s: { tone: string } | null) => !!s && (s.tone === 'acquired' || s.tone === 'inplex');
 	// in the library (any state) or on the media server: never a Downloadable arrow
 	const owns = (k: Kind, id: number | string | null | undefined) =>
-		facts.has(`${k}:${id}`) || (k !== 'music' && typeof id === 'number' && server.ids.has(id));
+		facts.has(`${k}:${id}`) || srv(k, id);
 
 	// ---- searching (as Add) -------------------------------------------------------------
 	let seq = 0;
@@ -170,15 +189,214 @@
 			busy = false;
 			return;
 		}
-		// (music, a plugin's kind: searched on Enter; a comic's source allows few searches)
-		if (k === 'music' || isPlugin(k) || query.length < 2) return;
-		timer = setTimeout(() => run(query, k), 250);
-		return () => clearTimeout(timer);
+		void timer;
+		void k;
 	});
 	function submit(e: SubmitEvent) {
 		e.preventDefault();
-		if (q.trim()) run(q.trim(), kind);
+		const text = q.trim();
+		if (!text) return;
+		rememberSearch(EVERY, text);
+		searchEverything(text);
 	}
+	function searchAgain(text: string) {
+		q = text;
+		rememberSearch(EVERY, text);
+		searchEverything(text);
+	}
+
+	// ---- searching everything (the box above the types, on Enter; as Add's) -----------------
+	// every type they may ask for, at once; grouped in the types' place until the box is
+	// emptied; each group as it's answered, the best answer first; "See all": one type's
+	type Everything = {
+		q: string;
+		movie: S['TitleSummary'][] | null;
+		series: S['TitleSummary'][] | null;
+		music: S['MusicFound'] | null; // (songs and albums: quick)
+		musicArtists: S['MusicFound'] | null; // (artists: MusicBrainz, can take seconds)
+		plugins: Record<string, S['PluginHit'][] | null>;
+	};
+	const EVERY = 'all';
+	const NO_MUSIC: S['MusicFound'] = { artists: [], songs: [], albums: [], first: 'songs', photos: false, problem: null };
+	let all = $state<Everything | null>(null);
+	let seeAll = $state<string | null>(null);
+	let kindBefore: Kind | null = null;
+	let allSeq = 0;
+	let placed = $state<string[] | null>(null);
+	let artistsLate = $state(false);
+	let settling: ReturnType<typeof setTimeout> | undefined;
+	const may = (k: Kind) => !opts || opts.kinds.includes(k);
+	function searchEverything(query: string) {
+		const mine = ++allSeq;
+		seq++;
+		busy = false;
+		error = '';
+		if (!all) kindBefore = kind;
+		// the same words again: what's shown stays while it's asked again; other words: cleared
+		const again = !!all && sameSearch(query, all.q);
+		if (seeAll) closeGroup();
+		const kinds = (opts?.plugin_kinds ?? []).map((k) => k.id).filter(may);
+		if (!again) {
+			all = { q: query, movie: may('movie') ? null : [], series: may('series') ? null : [], music: may('music') ? null : NO_MUSIC, musicArtists: may('music') ? null : NO_MUSIC, plugins: Object.fromEntries(kinds.map((k) => [k, null])) };
+			placed = null;
+			artistsLate = false;
+			clearTimeout(settling);
+			settling = setTimeout(() => {
+				if (mine === allSeq && all && !placed) placed = untrack(() => ranked);
+			}, SETTLE_MS);
+		}
+		const now = () => mine === allSeq && all !== null;
+		for (const k of ['movie', 'series', 'music', ...kinds]) if (may(k) && k !== kind) loadFacts(k);
+		for (const k of ['movie', 'series'] as const)
+			if (may(k))
+				get<S['TitleSummary'][]>('/discovery/search', { q: query, kind: k })
+					.catch(() => [])
+					.then((got) => {
+						if (!now()) return;
+						const r = listOf<S['TitleSummary']>(got);
+						all![k] = r;
+						void loadFound(r);
+					});
+		if (may('music')) {
+			get<S['MusicFound']>('/requests/music-find', { q: query, part: 'songs' })
+				.catch(() => NO_MUSIC)
+				.then((f) => now() && (all!.music = musicOf(f, NO_MUSIC)));
+			get<S['MusicFound']>('/requests/music-find', { q: query, part: 'artists' })
+				.catch(() => NO_MUSIC)
+				.then((got) => {
+					if (!now()) return;
+					const f = musicOf(got, NO_MUSIC);
+					takeArtistPhotos(query, f, '/requests');
+					artistsLate = placed !== null && placed.includes('music');
+					all!.musicArtists = f;
+					if (seeAll === 'music') artists = f.artists;
+				});
+		}
+		for (const k of kinds)
+			get<S['PluginHit'][]>('/requests/plugin-search', { kind: k, q: query })
+				.catch(() => [])
+				.then((h) => now() && (all!.plugins[k] = listOf(h)));
+	}
+	const musicNow = $derived.by((): S['MusicFound'] | null => {
+		const f = all?.music;
+		const a = all?.musicArtists;
+		if (!f && !a) return null;
+		return { songs: f?.songs ?? [], albums: f?.albums ?? [], artists: a?.artists ?? [], first: a?.first === 'artists' ? 'artists' : (f?.first ?? 'songs'), photos: a?.photos ?? false, problem: null };
+	});
+	const kindName = (k: Kind) => KINDS.find((x) => x[0] === k)?.[1] ?? k;
+	const kindPlural = (k: Kind) => KINDS.find((x) => x[0] === k)?.[2] ?? k;
+	const stillOut = $derived.by(() => {
+		if (!all) return [];
+		const out: string[] = [];
+		if (all.movie === null) out.push(kindPlural('movie'));
+		if (all.series === null) out.push(kindPlural('series'));
+		if (all.music === null || all.musicArtists === null) out.push(kindName('music').toLowerCase());
+		for (const [k, h] of Object.entries(all.plugins)) if (h === null) out.push(kindPlural(k));
+		return out;
+	});
+	// (what answers the words: a loose match isn't in the groups, "See all" has it)
+	const titleMatch = (r: S['TitleSummary']) => matchOf(all?.q ?? '', r.name, r.original_name, local(r)?.name);
+	const gotMovies = $derived((all?.movie ?? []).filter((r) => titleMatch(r) > 0));
+	const gotShows = $derived((all?.series ?? []).filter((r) => titleMatch(r) > 0));
+	const gotArtists = $derived((musicNow?.artists ?? []).filter((a) => matchOf(all?.q ?? '', a.name) > 0));
+	const gotAlbums = $derived((musicNow?.albums ?? []).filter((r) => matchOf(all?.q ?? '', r.title, r.artist) > 0));
+	const gotSongs = $derived((musicNow?.songs ?? []).filter((r) => matchOf(all?.q ?? '', r.title, r.artist) > 0));
+	const gotHits = (k: string) => (all?.plugins[k] ?? []).filter((h) => matchOf(all?.q ?? '', h.name) > 0);
+	const musicCount = $derived(musicNow ? musicNow.artists.length + musicNow.albums.length + musicNow.songs.length : 0);
+	const ranked = $derived.by(() => {
+		if (!all) return [];
+		const q = all.q;
+		const m = musicNow;
+		return rankGroups([
+			{ key: 'movie', score: gotMovies.length ? bestOf(gotMovies.map(titleMatch)) : -1 },
+			{ key: 'series', score: gotShows.length ? bestOf(gotShows.map(titleMatch)) : -1 },
+			{
+				key: 'music',
+				score:
+					gotArtists.length || gotAlbums.length || gotSongs.length
+						? Math.max(bestOf((m?.artists ?? []).map((a) => matchOf(q, a.name))), bestOf((m?.albums ?? []).map((r) => matchOf(q, r.title, r.artist))), bestOf((m?.songs ?? []).map((r) => matchOf(q, r.title, r.artist))))
+						: -1
+			},
+			...Object.keys(all.plugins).map((k) => {
+				const h = gotHits(k);
+				return { key: k, score: h.length ? bestOf(h.map((x) => matchOf(q, x.name))) : -1 };
+			})
+		]);
+	});
+	const allBusy = $derived(stillOut.length > 0);
+	// (the quick ones in: movies, shows, music's songs; or nothing left to wait for)
+	const quickIn = $derived(!!all && all.movie !== null && all.series !== null && all.music !== null);
+	$effect(() => {
+		if (all && !placed && (quickIn || !allBusy)) {
+			clearTimeout(settling);
+			placed = untrack(() => ranked);
+		}
+	});
+	// (once settled, each group answering later joins the end, in the order they come)
+	$effect(() => {
+		const now = ranked;
+		untrack(() => {
+			if (placed && now.some((g) => !placed!.includes(g))) placed = [...placed, ...now.filter((g) => !placed!.includes(g))];
+		});
+	});
+	const groupOrder = $derived(settledOrder(placed, ranked));
+	const foundNothing = $derived(!!all && !allBusy && !groupOrder.length);
+	const everyHint = $derived(tx.search_everything(KINDS.filter((k) => may(k[0])).map((k) => (k[0] === 'music' ? k[1].toLowerCase() : k[0] === 'movie' || k[0] === 'series' ? k[2] : k[2])).join(', ')));
+	// "See all": that type's whole search in the groups' place (Back: the groups again)
+	function openGroup(k: Kind) {
+		const a = all;
+		if (!a) return;
+		pushState('', { ...page.state, seeAll: k });
+		seeAll = k;
+		kind = k;
+		window.scrollTo({ top: 0 });
+		if (k === 'music') {
+			const f = musicNow ?? NO_MUSIC;
+			artists = f.artists;
+			songs = f.songs;
+			records = f.albums;
+			musicFirst = f.first;
+			results = null;
+			hits = null;
+		} else if (isPlugin(k)) {
+			hits = a.plugins[k] ?? [];
+			results = artists = null;
+		} else {
+			results = a[k as 'movie' | 'series'] ?? [];
+			artists = hits = null;
+		}
+		searched = a.q;
+	}
+	function closeGroup() {
+		seeAll = null;
+		results = artists = null;
+		hits = null;
+		songs = [];
+		records = [];
+	}
+	$effect(() => {
+		const open = page.state.seeAll;
+		untrack(() => {
+			if (!open && seeAll) closeGroup();
+		});
+	});
+	// the box emptied: the types back, as they were
+	$effect(() => {
+		if (q.trim()) return;
+		untrack(() => {
+			if (!all) return;
+			allSeq++;
+			all = null;
+			placed = null;
+			clearTimeout(settling);
+			if (seeAll) {
+				seeAll = null;
+				if (page.state.seeAll) history.back();
+			}
+			if (kindBefore) kind = kindBefore;
+			kindBefore = null;
+		});
+	});
 
 	// ---- requesting -------------------------------------------------------------------------
 	// a song or an album (music), then where MusicBrainz says it comes from: what's asked for
@@ -296,7 +514,7 @@
 			return;
 		}
 		if (here(st)) {
-			toast = tx.already_in_place(p.name, st!.tone === 'inplex' ? tx.in_place(server.app) : tx.here_word);
+			toast = tx.already_in_place(p.name, st!.tone === 'inplex' ? tx.in_place(serverApp) : tx.here_word);
 			return;
 		}
 		const r = asked(p.kind, id);
@@ -429,71 +647,176 @@
 			<button class="small" onclick={dismissWelcome}>{tx.got_it}</button>
 		</div>
 	{/if}
-	<div class="kinds" role="tablist" aria-label={tx.what_to_look_for}>
-		{#each KINDS.filter((k) => !opts || opts.kinds.includes(k[0])) as [k, label] (k)}
-			<button role="tab" aria-selected={kind === k} class:on={kind === k} onclick={() => ((kind = k), (results = artists = null), (hits = null), (songs = []), (records = []))}>{label}</button>
-		{/each}
-	</div>
-
+	{#snippet titleCard(r: S['TitleSummary'], k: Kind)}
+		{@const st = cardState(k, r.tmdb_id)}
+		<ResultCard
+			poster={local(r)?.poster_url || r.poster_url}
+			name={local(r)?.name || r.name}
+			year={r.year}
+			rating={r.rating}
+			original={r.original_name}
+			status={st}
+			overview={local(r)?.overview || r.overview}
+			link={[tmdbLink(r.kind, r.tmdb_id), 'TMDB']}
+			onopen={() => ask({ kind: k, tmdb_id: r.tmdb_id, name: r.name, year: r.year, poster: r.poster_url, overview: r.overview, link: tmdbLink(r.kind, r.tmdb_id) })}
+			label={here(st) ? tx.card_open_title(local(r)?.name || r.name, st!.label.replace('✓ ', '')) : tx.request_name(local(r)?.name || r.name)}
+			ready={owns(k, r.tmdb_id) ? null : videoMark(k, r.tmdb_id)}
+		/>
+	{/snippet}
+	{#snippet hitCard(h: S['PluginHit'], k: Kind)}
+		{@const st = cardState(k, h.ref)}
+		<ResultCard
+			poster={h.poster_url}
+			name={h.name}
+			year={h.year}
+			detail={[h.byline, ...h.facts].filter(Boolean).join(' · ') || null}
+			status={st}
+			overview={h.overview}
+			onopen={() => ask({ kind: k, ref: h.ref, name: h.name, year: h.year, poster: h.poster_url, overview: h.overview })}
+			label={here(st) ? tx.card_open_title(h.name, st!.label.replace('✓ ', '')) : tx.request_name(h.name)}
+		/>
+	{/snippet}
+	{#snippet songCard(sg: S['SongHit'])}
+		<ResultCard
+			poster={sg.cover}
+			square
+			compact
+			name={sg.title}
+			detail={sg.artist}
+			onopen={() => askRelease('song', sg.title, sg.artist, sg.cover, { title: sg.title, artist: sg.artist, ...(sg.isrc ? { isrc: sg.isrc } : {}) })}
+			label={tx.request_the_song_by(sg.title, sg.artist)}
+		/>
+	{/snippet}
+	{#snippet albumCard(rc: S['RecordHit'])}
+		<ResultCard
+			poster={rc.cover}
+			square
+			name={rc.title}
+			detail={rc.artist}
+			onopen={() => askRelease('album', rc.title, rc.artist, rc.cover, { title: rc.title, artist: rc.artist })}
+			label={tx.request_the_album_by(rc.title, rc.artist)}
+			ready={albumMark(rc.artist, rc.title)}
+		/>
+	{/snippet}
+	{#snippet artistCard(a: S['ArtistFound'])}
+		{@const st = cardState('music', a.mbid)}
+		<ResultCard
+			name={a.name}
+			poster={artistPhoto(a.mbid)}
+			square
+			status={st}
+			detail={[a.type, a.country, a.begin_year, a.disambiguation].filter(Boolean).join(' · ')}
+			link={[`https://musicbrainz.org/artist/${a.mbid}`, 'MusicBrainz']}
+			onopen={() => ask({ kind: 'music', mbid: a.mbid, name: a.name, year: a.begin_year, poster: artistPhoto(a.mbid), link: `https://musicbrainz.org/artist/${a.mbid}` })}
+			label={tx.request_name(a.name)}
+			ready={owns('music', a.mbid) ? null : artistMark(a.name, a.mbid)}
+		/>
+	{/snippet}
+	{#snippet groupHead(label: string, k: Kind, n: number, shown: number)}
+		<div class="group-head">
+			<h2 class="group">{label}</h2>
+			{#if n > shown}<button type="button" class="link see-all" onclick={() => openGroup(k)}>{tx.see_all_n(n)} ›</button>{/if}
+		</div>
+	{/snippet}
+	<!-- one box for everything they may ask for: every type searched at once, on Enter -->
 	<form class="search" onsubmit={submit} role="search">
-		<input type="search" bind:value={q} placeholder={kind === 'music' ? tx.song_album_artist_placeholder : tx.search_for_noun(noun)} aria-label={tx.search} />
-		<button class="primary" disabled={busy || !q.trim()}>{busy ? tx.searching_ellipsis : tx.search}</button>
+		<SearchBox kind={EVERY} bind:value={q} placeholder={everyHint} label={tx.search} onpick={searchAgain} />
+		<button class="primary" disabled={!q.trim()}>{all && !seeAll && !placed && allBusy ? tx.searching_ellipsis : tx.search}</button>
 	</form>
+	{#if all && seeAll}
+		<nav class="see-bar">
+			<button type="button" class="link back" onclick={() => (page.state.seeAll ? history.back() : closeGroup())}>‹ {tx.all_results_for(all.q)}</button>
+			<h2 class="group">{kindName(seeAll)}</h2>
+		</nav>
+	{:else if !all}
+		<div class="kinds" role="tablist" aria-label={tx.what_to_look_for}>
+			{#each KINDS.filter((k) => !opts || opts.kinds.includes(k[0])) as [k, label] (k)}
+				<button role="tab" aria-selected={kind === k} class:on={kind === k} onclick={() => ((kind = k), (results = artists = null), (hits = null), (songs = []), (records = []))}>{label}</button>
+			{/each}
+		</div>
+	{/if}
 	{#if error}<p class="notice error">{error}</p>{/if}
+
+	{#if all && !seeAll}
+		<!-- everything found, grouped, the best answer first; each as it's answered -->
+		{@const a = all}
+		<div class="everything-found">
+			{#each placed ? groupOrder : [] as g (g)}
+				{#if g === 'movie' || g === 'series'}
+					{@const list = g === 'movie' ? gotMovies : gotShows}
+					{@const shown = list.slice(0, GROUP_SHOWN)}
+					<section aria-label={kindName(g)}>
+						{@render groupHead(kindName(g), g, a[g]?.length ?? 0, shown.length)}
+						<div data-poster-grid class="results">
+							{#each shown as r (r.tmdb_id)}{@render titleCard(r, g)}{/each}
+						</div>
+					</section>
+				{:else if g === 'music' && musicNow}
+					{@const first = artistsLate ? (a.music?.first ?? 'songs') : musicNow.first}
+					{@const ar = gotArtists.slice(0, 1)}
+					{@const al = gotAlbums.slice(0, 1)}
+					{@const sg = gotSongs.slice(0, 1)}
+					<section aria-label={kindName('music')} class="one-list">
+						{@render groupHead(kindName('music'), 'music', musicCount, ar.length + al.length + sg.length)}
+						<div data-poster-grid class="results">
+							{#if first === 'artists'}
+								{#each ar as x (x.mbid)}{@render artistCard(x)}{/each}{#each al as x (x.title)}{@render albumCard(x)}{/each}{#each sg as x (x.title)}{@render songCard(x)}{/each}
+							{:else if first === 'albums'}
+								{#each al as x (x.title)}{@render albumCard(x)}{/each}{#each sg as x (x.title)}{@render songCard(x)}{/each}{#each ar as x (x.mbid)}{@render artistCard(x)}{/each}
+							{:else}
+								{#each sg as x (x.title)}{@render songCard(x)}{/each}{#each al as x (x.title)}{@render albumCard(x)}{/each}{#each ar as x (x.mbid)}{@render artistCard(x)}{/each}
+							{/if}
+						</div>
+						{#if a.musicArtists === null}<p class="muted small still">{tx.still_searching(tx.artists.toLowerCase())}</p>{/if}
+					</section>
+				{:else}
+					{@const hits = gotHits(g)}
+					{#if hits.length}
+						{@const shown = hits.slice(0, GROUP_SHOWN)}
+						<section aria-label={kindName(g)}>
+							{@render groupHead(kindName(g), g, a.plugins[g]?.length ?? 0, shown.length)}
+							<div data-poster-grid class="results">
+								{#each shown as h (h.ref)}{@render hitCard(h, g)}{/each}
+							</div>
+						</section>
+					{/if}
+				{/if}
+			{/each}
+			{#if !placed && allBusy}
+				<p class="muted searching">{tx.searching_ellipsis}</p>
+			{:else if stillOut.length}
+				<p class="muted small still">{tx.still_searching(stillOut.join(', '))}</p>
+			{:else if foundNothing}
+				<p class="muted">{tx.nothing_found_for(a.q)}</p>
+			{/if}
+			{#if !allBusy}
+				<p class="by-type small">
+					<span class="muted">{tx.one_type}</span>
+					{#each KINDS.filter((k) => may(k[0])) as [k, name] (k)}
+						{@const n = k === 'movie' || k === 'series' ? (a[k]?.length ?? 0) : k === 'music' ? musicCount : (a.plugins[k]?.length ?? 0)}
+						<button type="button" class="link" onclick={() => openGroup(k)}>{tx.kind_count(name, n)}</button>
+					{/each}
+				</p>
+			{/if}
+		</div>
+	{:else}
 
 	{#if results && kind !== 'music'}
 		<div data-poster-grid class="results">
 			{#if results.length === 0}<p class="muted">{tx.nothing_found_for(q)}</p>{/if}
-			{#each results as r (r.tmdb_id)}
-				{@const st = cardState(kind, r.tmdb_id)}
-				<ResultCard
-					poster={local(r)?.poster_url || r.poster_url}
-					name={local(r)?.name || r.name}
-					year={r.year}
-					rating={r.rating}
-					original={r.original_name}
-					status={st}
-					overview={local(r)?.overview || r.overview}
-					link={[tmdbLink(r.kind, r.tmdb_id), 'TMDB']}
-					onopen={() => ask({ kind, tmdb_id: r.tmdb_id, name: r.name, year: r.year, poster: r.poster_url, overview: r.overview, link: tmdbLink(r.kind, r.tmdb_id) })}
-					label={here(st) ? tx.card_open_title(local(r)?.name || r.name, st!.label.replace('✓ ', '')) : tx.request_name(local(r)?.name || r.name)}
-					ready={owns(kind, r.tmdb_id) ? null : videoMark(kind, r.tmdb_id)}
-				/>
-			{/each}
+			{#each results as r (r.tmdb_id)}{@render titleCard(r, kind)}{/each}
 		</div>
 	{:else if hits && isPlugin(kind)}
 		<div data-poster-grid class="results">
 			{#if hits.length === 0}<p class="muted">{tx.nothing_found_for(q)}</p>{/if}
-			{#each hits as h (h.ref)}
-				{@const st = cardState(kind, h.ref)}
-				<ResultCard
-					poster={h.poster_url}
-					name={h.name}
-					year={h.year}
-					detail={[h.byline, ...h.facts].filter(Boolean).join(' · ') || null}
-					status={st}
-					overview={h.overview}
-					onopen={() => ask({ kind, ref: h.ref, name: h.name, year: h.year, poster: h.poster_url, overview: h.overview })}
-					label={here(st) ? tx.card_open_title(h.name, st!.label.replace('✓ ', '')) : tx.request_name(h.name)}
-				/>
-			{/each}
+			{#each hits as h (h.ref)}{@render hitCard(h, kind)}{/each}
 		</div>
 	{:else if artists && kind === 'music'}
 		{#snippet songGroup()}
 			{#if songs.length}
 				<h2 class="group">{tx.songs}</h2>
 				<div data-poster-grid class="results">
-					{#each songs as sg, i (`${sg.artist}|${sg.title}|${i}`)}
-						<ResultCard
-							poster={sg.cover}
-							square
-							compact
-							name={sg.title}
-							detail={sg.artist}
-							onopen={() => askRelease('song', sg.title, sg.artist, sg.cover, { title: sg.title, artist: sg.artist, ...(sg.isrc ? { isrc: sg.isrc } : {}) })}
-							label={tx.request_the_song_by(sg.title, sg.artist)}
-						/>
-					{/each}
+					{#each songs as sg, i (`${sg.artist}|${sg.title}|${i}`)}{@render songCard(sg)}{/each}
 				</div>
 			{/if}
 		{/snippet}
@@ -501,17 +824,7 @@
 			{#if records.length}
 				<h2 class="group">{tx.albums}</h2>
 				<div data-poster-grid class="results">
-					{#each records as rc, i (`${rc.artist}|${rc.title}|${i}`)}
-						<ResultCard
-							poster={rc.cover}
-							square
-							name={rc.title}
-							detail={rc.artist}
-							onopen={() => askRelease('album', rc.title, rc.artist, rc.cover, { title: rc.title, artist: rc.artist })}
-							label={tx.request_the_album_by(rc.title, rc.artist)}
-							ready={albumMark(rc.artist, rc.title)}
-						/>
-					{/each}
+					{#each records as rc, i (`${rc.artist}|${rc.title}|${i}`)}{@render albumCard(rc)}{/each}
 				</div>
 			{/if}
 		{/snippet}
@@ -519,20 +832,7 @@
 			{#if artists?.length}
 				<h2 class="group">{tx.artists}</h2>
 				<div data-poster-grid class="results">
-					{#each artists as a (a.mbid)}
-						{@const st = cardState('music', a.mbid)}
-						<ResultCard
-							name={a.name}
-							poster={artistPhoto(a.mbid)}
-							square
-							status={st}
-							detail={[a.type, a.country, a.begin_year, a.disambiguation].filter(Boolean).join(' · ')}
-							link={[`https://musicbrainz.org/artist/${a.mbid}`, 'MusicBrainz']}
-							onopen={() => ask({ kind: 'music', mbid: a.mbid, name: a.name, year: a.begin_year, poster: artistPhoto(a.mbid), link: `https://musicbrainz.org/artist/${a.mbid}` })}
-							label={tx.request_name(a.name)}
-							ready={owns('music', a.mbid) ? null : artistMark(a.name, a.mbid)}
-						/>
-					{/each}
+					{#each artists as a (a.mbid)}{@render artistCard(a)}{/each}
 				</div>
 			{/if}
 		{/snippet}
@@ -544,7 +844,7 @@
 		{:else}
 			{@render songGroup()}{@render albumGroup()}{@render artistGroup()}
 		{/if}
-	{:else if !q.trim()}
+	{:else if !all}
 		<Trending
 			{kind}
 			plural={noun}
@@ -553,10 +853,10 @@
 				const f = byId.get(id);
 				const r = f && asked(kind, kind === 'music' ? f.mbid : isPlugin(kind) ? f.ref : f.tmdb_id);
 				// (not in the library now: null, once read; before: undefined, the list's word stands)
-				return r?.state === 'pending' ? { label: tx.requested, tone: 'upcoming' } : (f ? (f.state.held && f.tmdb_id != null && server.ids.has(f.tmdb_id) ? { label: tx.in_app(server.app), tone: 'inplex' } : shown(titleStatus(f.state))) : factsOf === kind ? null : undefined);
+				return r?.state === 'pending' ? { label: tx.requested, tone: 'upcoming' } : (f ? (f.state.held && srv(kind, f.tmdb_id) ? { label: tx.in_app(serverApp), tone: 'inplex' } : shown(titleStatus(f.state))) : factsOf === kind ? null : undefined);
 			}}
-			serverApp={server.app}
-			inServer={(id) => server.ids.has(id)}
+			{serverApp}
+			inServer={(id) => srv(kind, id)}
 			onpick={(i) => {
 				// an album (or single): that, not all of the artist's music
 				if (i.artist && i.album?.mbid)
@@ -574,6 +874,7 @@
 		/>
 	{:else if busy}
 		<p class="muted searching">{tx.searching_ellipsis}</p>
+	{/if}
 	{/if}
 </main>
 
@@ -714,9 +1015,53 @@
 		display: flex;
 		gap: 0.5rem;
 	}
-	.search input {
-		flex: 1;
-		min-width: 0;
+	.search {
+		margin-bottom: 0.5rem;
+	}
+	/* a group's heading, its "See all" at the end of the line (as Add's) */
+	.group-head {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0.5rem 1rem;
+		flex-wrap: wrap;
+		margin: 1.6rem 0 -0.4rem;
+	}
+	.group-head h2.group {
+		margin: 0;
+		font-size: 1.05rem;
+		color: var(--text);
+	}
+	.see-all {
+		font-size: 0.9rem;
+		white-space: nowrap;
+	}
+	p.still {
+		margin: 1rem 0 0;
+	}
+	.by-type {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.3rem 0.9rem;
+		margin: 1.6rem 0 0;
+	}
+	.see-bar {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.35rem;
+		margin: 0.75rem 0 0.5rem;
+	}
+	.see-bar .back {
+		font-size: 0.9rem;
+		overflow-wrap: anywhere;
+		text-align: left;
+	}
+	.see-bar h2.group {
+		margin: 0;
+		font-size: 1.05rem;
+		color: var(--text);
 	}
 	.results {
 		display: grid;

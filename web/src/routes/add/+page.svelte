@@ -22,7 +22,9 @@
 	import { localUrl } from '#lib/i18n/links.ts';
 	import { localKind } from '#lib/i18n/serverText.ts';
 	import { i18n, tx } from '#lib/i18n/index.svelte.ts';
-	import { goto, replaceState } from '$app/navigation';
+	import { goto, pushState, replaceState } from '$app/navigation';
+	import { keepHits } from '#lib/PluginKindAdd.svelte';
+	import { GROUP_SHOWN, SETTLE_MS, bestOf, listOf, matchOf, musicOf, rankGroups, settledOrder } from '#lib/searchEverything.ts';
 	import { ApiError, get, post, type S, type Title } from '#lib/api.ts';
 	import FolderTest from '#lib/FolderTest.svelte';
 	import Cover from '#lib/Cover.svelte';
@@ -579,15 +581,14 @@
 	// as you go, only the words that found what was chosen)
 	const pickIf = (ok: boolean, open: () => void) => {
 		if (!ok) return;
-		if (searched) rememberSearch(kind, searched);
+		if (searched) rememberSearch(all ? EVERY : kind, searched);
 		open();
 	};
 	// one of the box's past searches chosen: searched again
 	function searchAgain(query: string) {
-		clearTimeout(liveTimer);
 		q = query;
-		rememberSearch(kind, query);
-		run(query, kind);
+		rememberSearch(EVERY, query);
+		searchEverything(query);
 	}
 	const pickKey = (e: KeyboardEvent, ok: boolean, open: () => void) => {
 		if (e.key === 'Enter' || e.key === ' ') {
@@ -757,13 +758,9 @@
 			.catch(() => {});
 	});
 
-	// Movies and TV search as you type (TMDB is quick, and the server caches); music only on
-	// Enter, since MusicBrainz allows one request a second. Only the latest search shows.
-	const LIVE_MIN = 2;
-	const LIVE_PAUSE = 250; // ms after the last key
+	// A search: on Enter (the box above the tabs searches everything; "See all" opens one type). Only the latest shows.
 	let seq = 0;
 	let searched = $state(''); // the query the results on screen are for
-	let liveTimer: ReturnType<typeof setTimeout> | undefined;
 
 	// where Add is (its tab, its search), kept in its history entry: Back from a title's page
 	// opened from here comes back to it, its results shown again at once (the last search's)
@@ -953,31 +950,317 @@
 		busy = false;
 		error = null;
 		forgetFound();
+		// (a search of everything: gone, the tabs back as they were)
+		untrack(() => {
+			if (!all) return;
+			allSeq++;
+			all = null;
+			placed = null;
+			clearTimeout(settling);
+			if (seeAll) {
+				seeAll = null;
+				if (page.state.seeAll) history.back();
+			}
+			pluginStart = '';
+			if (tabBefore) ({ kind, plugin } = tabBefore);
+			tabBefore = null;
+		});
 		// (emptied: coming back shows the rows, not the last search; a plugin type's box is
 		// its own, and says so itself)
 		if (!untrack(() => plugin)) untrack(remember);
 	});
 
-	$effect(() => {
-		const query = q.trim();
-		const k = kind;
-		clearTimeout(liveTimer);
-		if (k === 'music' || query.length < LIVE_MIN) return;
-		liveTimer = setTimeout(() => {
-			if (query !== searched || results === null) run(query, k);
-		}, LIVE_PAUSE);
-		return () => clearTimeout(liveTimer);
-	});
-
 	function search(e: SubmitEvent) {
 		e.preventDefault();
-		clearTimeout(liveTimer); // Enter doesn't wait for the pause
 		const query = q.trim();
 		if (!query) return;
-		rememberSearch(kind, query); // (its box lists it after)
-		if (kind !== 'music' && query === searched && results !== null && !busy) return;
-		run(query, kind);
+		rememberSearch(EVERY, query); // (its box lists it after)
+		searchEverything(query);
 	}
+
+	// Search everything (the box above the tabs, on Enter): every type at once, and people,
+	// shown grouped in the tabs' place until the box is emptied. Each group fills in as its
+	// answer arrives; one that can't be had is left out, nothing said.
+	type Everything = {
+		q: string;
+		movie: S['TitleSummary'][] | null;
+		series: S['TitleSummary'][] | null;
+		music: S['MusicFound'] | null; // (its songs and albums: Deezer, quick)
+		musicArtists: S['MusicFound'] | null; // (its artists: MusicBrainz, can take seconds)
+		people: S['PersonHit'][] | null;
+		episodes: S['EpisodeHitOut'][] | null; // (shows' episodes by their name: "Ozymandias")
+		about: (S['SubjectOut'] | null)[] | null; // (movies and shows about the words: "heist")
+		plugins: Record<string, S['HitOut'][] | null>;
+	};
+	let all = $state<Everything | null>(null);
+	// a group opened in place ("See all"): 'movie', 'series', 'music' or a plugin type's id
+	let seeAll = $state<string | null>(null);
+	// the tab shown before the search, shown again once the box is emptied
+	let tabBefore: { kind: CoreKind; plugin: string | null } | null = null;
+	let allSeq = 0;
+	let libraryOpen = $state(false); // (In your library: all of them shown)
+	let pluginPick = $state<{ kind: S['MediaKindOut']; hit: S['HitOut'] } | null>(null); // a plugin type's found one: its Add dialog
+	const EVERY = 'all'; // (the box's past searches: one list for every type)
+	const NO_MUSIC: S['MusicFound'] = { artists: [], songs: [], albums: [], first: 'artists', photos: false, problem: null };
+	function searchEverything(query: string) {
+		const mine = ++allSeq;
+		seq++; // (a single type's search on its way: dropped)
+		busy = false;
+		forgetFound();
+		if (!all) tabBefore = { kind, plugin };
+		// the same words again (capitals and spaces aside): what's shown stays while it's
+		// asked again, each part replaced as it answers; other words: cleared at once
+		const again = !!all && sameSearch(query, all.q);
+		if (seeAll) closeGroup();
+		const kinds = pluginKinds;
+		if (!again) {
+			libraryOpen = false;
+			all = { q: query, movie: null, series: null, music: null, musicArtists: null, people: null, episodes: null, about: null, plugins: Object.fromEntries(kinds.map((k) => [k.id, null])) };
+			placed = null;
+			artistsLate = false;
+			clearTimeout(settling);
+			settling = setTimeout(() => {
+				if (mine === allSeq && all && !placed) placed = untrack(() => ranked);
+			}, SETTLE_MS);
+		}
+		searched = query;
+		const now = () => mine === allSeq && all !== null;
+		for (const k of ['movie', 'series'] as const)
+			get<S['TitleSummary'][]>('/discovery/search', { q: query, kind: k })
+				.catch(() => [])
+				.then((got) => {
+					if (!now()) return;
+					const r = listOf<S['TitleSummary']>(got);
+					all![k] = r;
+					void loadFound(r);
+				});
+		// (music in two parts side by side: its songs and albums don't wait on its artists)
+		get<S['MusicFound']>('/music/find', { q: query, part: 'songs' })
+			.catch(() => NO_MUSIC)
+			.then((f) => now() && (all!.music = musicOf(f, NO_MUSIC)));
+		get<S['MusicFound']>('/music/find', { q: query, part: 'artists' })
+			.catch(() => NO_MUSIC)
+			.then((got) => {
+				if (!now()) return;
+				const f = musicOf(got, NO_MUSIC);
+				takeArtistPhotos(query, f);
+				artistsLate = placed !== null && placed.includes('music');
+				all!.musicArtists = f;
+				if (seeAll === 'music') {
+					artists = f.artists;
+					musicProblem = f.problem;
+				}
+			});
+		get<S['PersonHit'][]>('/discovery/people', { q: query })
+			.catch(() => [])
+			.then((p) => now() && (all!.people = listOf(p)));
+		get<S['EpisodeHitOut'][]>('/discovery/episodes', { q: query })
+			.catch(() => [])
+			.then((e) => now() && (all!.episodes = listOf(e)));
+		Promise.all(
+			(['movie', 'series'] as const).map((k) =>
+				get<S['SubjectOut']>('/discovery/about', { q: query, kind: k }).catch(() => null)
+			)
+		).then((got) => {
+			if (!now()) return;
+			const about = got.map((a) => (a && Array.isArray(a.items) ? a : null));
+			all!.about = about;
+			void loadFound(about.flatMap((a) => a?.items ?? []));
+		});
+		for (const k of kinds)
+			get<S['HitOut'][]>(`/plugins/kinds/${k.id}/search`, { q: query })
+				.catch(() => [])
+				.then((got) => {
+					if (!now()) return;
+					const h = listOf<S['HitOut']>(got);
+					all!.plugins[k.id] = h;
+					keepHits(k.id, query, h);
+				});
+	}
+	// what's here already whose name has every word searched: its page
+	const inLibrary = $derived.by(() => {
+		if (!all) return [];
+		const q = all.q;
+		return [...titles.values()].filter((t) => matchOf(q, t.name, t.original_name, ...(t.alt_titles ?? [])) > 0).slice(0, 24);
+	});
+	// what's still being searched (its group's place: below what's shown), and whether
+	// anything has answered yet
+	const stillOut = $derived.by(() => {
+		if (!all) return [];
+		const out: string[] = [];
+		if (all.movie === null) out.push(kindOf('movie').plural);
+		if (all.series === null) out.push(kindOf('series').plural);
+		if (all.music === null || all.musicArtists === null) out.push(kindOf('music').tab.toLowerCase());
+		for (const k of pluginKinds) if (all.plugins[k.id] === null) out.push(k.name.toLowerCase());
+		return out;
+	});
+	const allBusy = $derived(!!all && (stillOut.length > 0 || all.people === null || all.episodes === null || all.about === null));
+	// Music's two parts as one answer: its songs and albums, its artists, and which first
+	const musicNow = $derived.by((): S['MusicFound'] | null => {
+		const f = all?.music;
+		const a = all?.musicArtists;
+		if (!f && !a) return null;
+		return {
+			songs: f?.songs ?? [],
+			albums: f?.albums ?? [],
+			artists: a?.artists ?? [],
+			first: a?.first === 'artists' ? 'artists' : (f?.first ?? 'songs'),
+			photos: a?.photos ?? false,
+			problem: [f?.problem, a?.problem].filter(Boolean).join('; ') || null
+		};
+	});
+	// (each type's group: what isn't here yet; a title that is, is under In your library)
+	// (and only what answers the words: a loose match isn't shown here, "See all" has it)
+	const titleMatch = (r: S['TitleSummary']) => matchOf(all?.q ?? '', r.name, r.original_name, local(r)?.name);
+	const newMovies = $derived((all?.movie ?? []).filter((r) => !owned.has(`movie:${r.tmdb_id}`) && titleMatch(r) > 0));
+	const newShows = $derived((all?.series ?? []).filter((r) => !owned.has(`series:${r.tmdb_id}`) && titleMatch(r) > 0));
+	const newArtists = $derived((musicNow?.artists ?? []).filter((a) => !a.in_library && matchOf(all?.q ?? '', a.name) > 0));
+	const musicAlbums = $derived((musicNow?.albums ?? []).filter((r) => matchOf(all?.q ?? '', r.title, r.artist) > 0));
+	const musicSongs = $derived((musicNow?.songs ?? []).filter((r) => matchOf(all?.q ?? '', r.title, r.artist) > 0));
+	const pluginHits = (id: string) => (all?.plugins[id] ?? []).filter((h) => !h.title_id && matchOf(all?.q ?? '', h.name) > 0);
+	const foundEpisodes = $derived((all?.episodes ?? []).filter((e) => matchOf(all?.q ?? '', e.name) > 0));
+	// movies and shows about the words, not already in a group (or here already)
+	const aboutFound = $derived.by(() => {
+		const seen = new Set([...newMovies, ...newShows].map((r) => `${r.kind}:${r.tmdb_id}`));
+		const out: S['TitleSummary'][] = [];
+		const lists = (all?.about ?? []).map((a) => a?.items ?? []);
+		for (let i = 0; i < Math.max(0, ...lists.map((l) => l.length)); i++)
+			for (const l of lists) {
+				const r = l[i];
+				if (r && !seen.has(`${r.kind}:${r.tmdb_id}`) && !owned.has(`${r.kind}:${r.tmdb_id}`)) {
+					seen.add(`${r.kind}:${r.tmdb_id}`);
+					out.push(r);
+				}
+			}
+		return out;
+	});
+	const aboutSubjects = $derived([...new Set((all?.about ?? []).flatMap((a) => a?.subjects ?? []))]);
+	const foundPeople = $derived((all?.people ?? []).filter((p) => matchOf(all?.q ?? '', p.name) > 0));
+	// the groups in order: the one that answers the words best first (a film's exact name:
+	// Movies; a band's: Music), else Movies, TV shows, Music, then each plugin type
+	const ranked = $derived.by(() => {
+		if (!all || !musicNow) return rankOrder(null);
+		return rankOrder(musicNow);
+	});
+	function rankOrder(m: S['MusicFound'] | null): string[] {
+		if (!all) return [];
+		const q = all.q;
+		const g: { key: string; score: number }[] = [
+			// (what's here already counts for its type's place: "The Matrix" had, Movies first)
+			{ key: 'movie', score: newMovies.length ? bestOf((all.movie ?? []).map(titleMatch)) : -1 },
+			{ key: 'series', score: newShows.length ? bestOf((all.series ?? []).map(titleMatch)) : -1 },
+			{
+				key: 'music',
+				score:
+					newArtists.length || musicAlbums.length || musicSongs.length
+						? Math.max(bestOf((m?.artists ?? []).map((a) => matchOf(q, a.name))), bestOf((m?.albums ?? []).map((r) => matchOf(q, r.title, r.artist))), bestOf((m?.songs ?? []).map((r) => matchOf(q, r.title, r.artist))))
+						: -1
+			},
+			...pluginKinds.map((k) => {
+				const h = pluginHits(k.id);
+				return { key: k.id, score: h.length ? bestOf(h.map((x) => matchOf(q, x.name))) : -1 };
+			}),
+			{ key: 'episodes', score: foundEpisodes.length ? bestOf(foundEpisodes.map((e) => matchOf(q, e.name))) : -1 },
+			// (what's about the words: after every name that answers them)
+			{ key: 'about', score: aboutFound.length ? 0 : -1 }
+		];
+		return rankGroups(g);
+	}
+	// What's on screen never moves: the groups' order is settled a moment after the first
+	// answers (those arriving by then take their place by how well they match); one that
+	// answers later goes below what's shown, never above it.
+	let placed = $state<string[] | null>(null);
+	let artistsLate = $state(false); // (Music shown before its artists answered: they go below)
+	let settling: ReturnType<typeof setTimeout> | undefined;
+	// (the quick ones in: movies, shows, music's songs; or nothing left to wait for)
+	const quickIn = $derived(!!all && all.movie !== null && all.series !== null && all.music !== null);
+	$effect(() => {
+		if (all && !placed && (quickIn || !allBusy)) {
+			clearTimeout(settling);
+			placed = untrack(() => ranked);
+		}
+	});
+	// (once settled, each group answering later joins the end, in the order they come)
+	$effect(() => {
+		const now = ranked;
+		untrack(() => {
+			if (placed && now.some((g) => !placed!.includes(g))) placed = [...placed, ...now.filter((g) => !placed!.includes(g))];
+		});
+	});
+	const groupOrder = $derived(settledOrder(placed, ranked));
+	const musicCount = $derived(musicNow ? musicNow.artists.length + musicNow.albums.length + musicNow.songs.length : 0);
+	const foundNothing = $derived(
+		!!all &&
+			!allBusy &&
+			!inLibrary.length &&
+			!ranked.length &&
+			!foundPeople.length
+	);
+	const everyHint = $derived(
+		tx.search_everything([kindOf('movie').plural, kindOf('series').plural, kindOf('music').tab.toLowerCase(), ...pluginKinds.map((k) => k.name.toLowerCase())].join(', '))
+	);
+	// "See all": that type's whole search, in the groups' place (Back: the groups again)
+	function openGroup(k: string) {
+		const a = all;
+		if (!a) return;
+		pushState('', { ...page.state, seeAll: k });
+		seeAll = k;
+		window.scrollTo({ top: 0 });
+		if (pluginKinds.some((p) => p.id === k)) {
+			plugin = k;
+			pluginStart = a.q;
+			return;
+		}
+		plugin = null;
+		kind = k as CoreKind;
+		error = null;
+		if (k === 'music') {
+			const f = musicNow ?? NO_MUSIC;
+			results = null;
+			artists = f.artists;
+			songs = f.songs;
+			records = f.albums;
+			musicFirst = f.first as typeof musicFirst;
+			musicProblem = f.problem;
+			searched = a.q;
+			void get<S['MusicSubjectOut']>('/music/subject', { q: a.q })
+				.catch(() => null)
+				.then((s) => seeAll === 'music' && (aboutAlbums = s));
+		} else {
+			// (shown at once, then its episodes and what it's about added)
+			results = a[k as 'movie' | 'series'];
+			artists = null;
+			searched = a.q;
+			void run(a.q, k as CoreKind);
+		}
+	}
+	function clearOne() {
+		seq++;
+		busy = false;
+		results = null;
+		persons = [];
+		artists = null;
+		songs = [];
+		records = [];
+		episodes = [];
+		subject = null;
+		aboutAlbums = null;
+		forgetFound();
+	}
+	function closeGroup() {
+		seeAll = null;
+		pluginStart = '';
+		if (plugin) plugin = null;
+		clearOne();
+		if (all) searched = all.q;
+	}
+	// Back from a group opened in place: the groups again
+	$effect(() => {
+		const open = page.state.seeAll;
+		untrack(() => {
+			if (!open && seeAll) closeGroup();
+		});
+	});
 
 	async function addArtist(a: S['ArtistHit']) {
 		addingArtist = a.mbid;
@@ -1529,7 +1812,27 @@
 			/>
 		{/key}
 	{:else}
-	<h1>{pluginKind ? tx.add_to_kind(pluginKind.name) : kind === 'music' ? tx.add_music : tx.add_a_noun(noun)}</h1>
+	<h1>{tx.nav_add}</h1>
+	<!-- one box for everything: every type searched at once, on Enter -->
+	<form class="card stack everything" onsubmit={search}>
+		<div class="row">
+			<SearchBox kind={EVERY} bind:value={q} placeholder={everyHint} label={tx.search} onpick={searchAgain} />
+			<button class="primary" disabled={!q.trim()}>{all && !seeAll && !placed && allBusy ? tx.searching_ellipsis : tx.search}</button>
+		</div>
+		{#if !tmdbKey}
+			<p class="muted small hint">
+				{tx.no_key_needed_not_finding_it(tx.movies_from_wikidata)} <a href="/settings/metadata#tmdb">{tx.add_a_tmdb_key}</a> {tx.optional}
+			</p>
+		{/if}
+	</form>
+	{#if all && seeAll}
+		<!-- one type's whole search, opened in place: back to all of them -->
+		<nav class="see-bar">
+			<button type="button" class="link back" onclick={() => (page.state.seeAll ? history.back() : closeGroup())}>‹ {tx.all_results_for(all.q)}</button>
+			<h2 class="group">{pluginKinds.find((p) => p.id === seeAll)?.name ?? kindOf(seeAll as CoreKind).tab}</h2>
+		</nav>
+	{/if}
+	{#if !all}
 	<div class="tabs" role="tablist">
 		{#each CORE_KINDS as { key: k, tab: label } (k)}
 			<button
@@ -1554,22 +1857,13 @@
 			<button role="tab" aria-selected={plugin === pk.id} class:active={plugin === pk.id} onclick={() => ((plugin = pk.id), (searched = ''), remember())}>{pk.name}</button>
 		{/each}
 	</div>
-	{#if pluginKind}
-		<PluginKindAdd kind={pluginKind} start={startSearch} again={pluginStart} onsearched={pluginSearched} />
+	{/if}
+	{#if pluginKind && (!all || seeAll)}
+		<PluginKindAdd kind={pluginKind} nobox start={startSearch} again={pluginStart} onsearched={pluginSearched} />
 	{:else}
-	<form class="card stack" onsubmit={search}>
-		<div class="row">
-			<SearchBox {kind} bind:value={q} placeholder={info.placeholder} label={tx.search} onpick={searchAgain} />
-			<button class="primary" disabled={!q.trim()}>{busy ? tx.searching_ellipsis : tx.search}</button>
-		</div>
-		{#if kind === 'music'}
-			<p class="muted small hint">{tx.a_song_or_an_album_downloads}</p>
-		{:else if !tmdbKey && (kind === 'movie' || kind === 'series')}
-			<p class="muted small hint">
-				{tx.no_key_needed_not_finding_it(kind === 'series' ? tx.shows_from_tvmaze : tx.movies_from_wikidata)} <a href="/settings/metadata#tmdb">{tx.add_a_tmdb_key}</a> {tx.optional}
-			</p>
-		{/if}
-	</form>
+	{#if kind === 'music' && seeAll === 'music'}
+		<p class="muted small hint">{tx.a_song_or_an_album_downloads}</p>
+	{/if}
 
 	{#if error}
 		<div class="notice error">
@@ -1585,7 +1879,7 @@
 
 	{#snippet titleCard(r: S['TitleSummary'])}
 				{@const mine = owned.get(`${r.kind}:${r.tmdb_id}`)}
-				{@const open = () => ask({ kind: kind as 'movie' | 'series', r })}
+				{@const open = () => ask({ kind: r.kind === 'series' ? 'series' : 'movie', r })}
 				<ResultCard
 					poster={local(r)?.poster_url || r.poster_url}
 					name={local(r)?.name || r.name}
@@ -1641,12 +1935,12 @@
 			</div>
 		{/if}
 	{/snippet}
-	{#snippet episodeRow()}
-		{#if kind === 'series' && episodes.length}
+	{#snippet episodeRow(list: S['EpisodeHitOut'][] = kind === 'series' ? episodes : [], heading = true)}
+		{#if list.length}
 			<!-- episodes by their name: each adds its show for just it (its page, when it's here) -->
-			<h2 class="group">{tx.episodes_found}</h2>
+			{#if heading}<h2 class="group">{tx.episodes_found}</h2>{/if}
 			<div data-poster-grid class="results episodes">
-				{#each episodes as e (e.wikidata)}
+				{#each list as e (e.wikidata)}
 					{@const show = local(e.show)?.name || e.show.name}
 					{@const mine = owned.get(`series:${e.show.tmdb_id}`)}
 					{@const code = `S${String(e.season).padStart(2, '0')}E${String(e.episode).padStart(2, '0')}`}
@@ -1666,11 +1960,11 @@
 			</div>
 		{/if}
 	{/snippet}
-	{#snippet songGroup()}
-		{#if songs.length}
-			<h2 class="group">{tx.songs}</h2>
+	{#snippet songGroup(list: S['SongHit'][] = songs, inner: false | 'sub' | 'bare' = false)}
+		{#if list.length}
+			{#if inner === 'sub'}<h3 class="inner">{tx.songs}</h3>{:else if !inner}<h2 class="group">{tx.songs}</h2>{/if}
 			<div data-poster-grid class="results">
-				{#each songs as sg, i (`${sg.artist}|${sg.title}|${i}`)}
+				{#each list as sg, i (`${sg.artist}|${sg.title}|${i}`)}
 					{@const open = () =>
 						askRelease({ what: 'song', name: sg.title, artist: sg.artist, cover: sg.cover, find: { title: sg.title, artist: sg.artist, ...(sg.isrc ? { isrc: sg.isrc } : {}) } })}
 					<ResultCard
@@ -1689,11 +1983,11 @@
 			</div>
 		{/if}
 	{/snippet}
-	{#snippet albumGroup()}
-		{#if records.length}
-			<h2 class="group">{tx.albums}</h2>
+	{#snippet albumGroup(list: S['RecordHit'][] = records, inner: false | 'sub' | 'bare' = false)}
+		{#if list.length}
+			{#if inner === 'sub'}<h3 class="inner">{tx.albums}</h3>{:else if !inner}<h2 class="group">{tx.albums}</h2>{/if}
 			<div data-poster-grid class="results">
-				{#each records as rc, i (`${rc.artist}|${rc.title}|${i}`)}
+				{#each list as rc, i (`${rc.artist}|${rc.title}|${i}`)}
 					{@const open = () =>
 						askRelease({ what: 'album', name: rc.title, artist: rc.artist, cover: rc.cover, find: { title: rc.title, artist: rc.artist } })}
 					<ResultCard
@@ -1714,11 +2008,11 @@
 			</div>
 		{/if}
 	{/snippet}
-	{#snippet artistGroup()}
-		{#if artists?.length}
-			<h2 class="group">{tx.artists}</h2>
+	{#snippet artistGroup(list: S['ArtistFound'][] = artists ?? [], inner: false | 'sub' | 'bare' = false)}
+		{#if list.length}
+			{#if inner === 'sub'}<h3 class="inner">{tx.artists}</h3>{:else if !inner}<h2 class="group">{tx.artists}</h2>{/if}
 			<div data-poster-grid class="results">
-				{#each artists as a (a.mbid)}
+				{#each list as a (a.mbid)}
 					{@const open = () => (a.in_library ? goto(`/title/${a.in_library}`) : ask({ kind: 'music', a }))}
 					{@const ready = !!a.in_library || (addingArtist === null && !!profile)}
 					<!-- the whole card opens it (its page when it's here); its MusicBrainz page is a
@@ -1760,6 +2054,150 @@
 		{/if}
 	{/snippet}
 
+	{#snippet groupHead(label: string, k: string | null, n: number, shown: number)}
+		<div class="group-head">
+			<h2 class="group">{label}</h2>
+			{#if k && n > shown}<button type="button" class="link see-all" onclick={() => openGroup(k)}>{tx.see_all_n(n)} ›</button>{/if}
+		</div>
+	{/snippet}
+	{#if all && !seeAll}
+		<!-- everything found, grouped: what's here already first, then each type's new ones,
+		     then people; each fills in as it's answered -->
+		{@const a = all}
+		<div class="everything-found">
+			{#if inLibrary.length}
+				{@const shown = libraryOpen ? inLibrary : inLibrary.slice(0, GROUP_SHOWN)}
+				<section aria-label={tx.in_your_library}>
+					<div class="group-head">
+						<h2 class="group">{tx.in_your_library}</h2>
+						{#if inLibrary.length > GROUP_SHOWN && !libraryOpen}<button type="button" class="link see-all" onclick={() => (libraryOpen = true)}>{tx.see_all_n(inLibrary.length)} ›</button>{/if}
+					</div>
+					<div data-poster-grid class="results">
+						{#each shown as t (t.id)}
+							{@const st = status(t.id)}
+							<ResultCard
+								poster={t.picture_copy || t.poster_url || (t.kind === 'music' && t.mbid ? artistPhoto(t.mbid) : null)}
+								square={t.kind === 'music'}
+								name={t.name}
+								year={t.year}
+								detail={pluginKinds.find((p) => p.id === t.kind)?.name ?? (t.kind === 'movie' || t.kind === 'series' || t.kind === 'music' ? kindOf(t.kind).tab : null)}
+								status={st}
+								overview={t.overview}
+								href={`/title/${t.id}`}
+								label={tx.card_open_title(t.name, st.label.replace('✓ ', ''))}
+							/>
+						{/each}
+					</div>
+				</section>
+			{/if}
+			{#each placed ? groupOrder : [] as g (g)}
+				{#if g === 'movie' || g === 'series'}
+					{@const list = g === 'movie' ? newMovies : newShows}
+					{@const shown = list.slice(0, GROUP_SHOWN)}
+					<section aria-label={kindOf(g).tab}>
+						{@render groupHead(kindOf(g).tab, g, a[g]?.length ?? 0, shown.length)}
+						<div data-poster-grid class="results">
+							{#each shown as r (r.tmdb_id)}{@render titleCard(r)}{/each}
+						</div>
+					</section>
+				{:else if g === 'music' && musicNow}
+					<!-- one short list: the best artist, album and song, the best answer first (its
+					     artists answering after it's shown: below, nothing above moved) -->
+					{@const f = { first: artistsLate ? (a.music?.first ?? 'songs') : musicNow.first }}
+					{@const ar = newArtists.slice(0, 1)}
+					{@const al = musicAlbums.slice(0, 1)}
+					{@const sg = musicSongs.slice(0, 1)}
+					<section aria-label={kindOf('music').tab} class="one-list">
+						{@render groupHead(kindOf('music').tab, 'music', musicCount, ar.length + al.length + sg.length)}
+						{#if f.first === 'artists'}
+							{@render artistGroup(ar, 'bare')}{@render albumGroup(al, 'bare')}{@render songGroup(sg, 'bare')}
+						{:else if f.first === 'albums'}
+							{@render albumGroup(al, 'bare')}{@render songGroup(sg, 'bare')}{@render artistGroup(ar, 'bare')}
+						{:else}
+							{@render songGroup(sg, 'bare')}{@render albumGroup(al, 'bare')}{@render artistGroup(ar, 'bare')}
+						{/if}
+						{#if a.musicArtists === null}<p class="muted small still">{tx.still_searching(tx.artists.toLowerCase())}</p>{/if}
+					</section>
+				{:else if g === 'episodes'}
+					{@const shown = foundEpisodes.slice(0, GROUP_SHOWN)}
+					<section aria-label={tx.episodes_found}>
+						{@render groupHead(tx.episodes_found, 'series', foundEpisodes.length, shown.length)}
+						{@render episodeRow(shown, false)}
+					</section>
+				{:else if g === 'about'}
+					{@const shown = aboutFound.slice(0, GROUP_SHOWN)}
+					<section aria-label={tx.about_subject(a.q)}>
+						<div class="group-head">
+							<h2 class="group">{tx.about_subject(a.q)} <span class="subjects small muted">{aboutSubjects.join(' · ')}</span></h2>
+						</div>
+						<div data-poster-grid class="results">
+							{#each shown as r (`${r.kind}:${r.tmdb_id}`)}{@render titleCard(r)}{/each}
+						</div>
+					</section>
+				{:else}
+					{@const pk = pluginKinds.find((k) => k.id === g)}
+					{@const hits = pluginHits(g)}
+					{#if pk && hits.length}
+						{@const shown = hits.slice(0, GROUP_SHOWN)}
+						<section aria-label={pk.name}>
+							{@render groupHead(pk.name, pk.id, a.plugins[pk.id]?.length ?? 0, shown.length)}
+							<div data-poster-grid class="results">
+								{#each shown as h (h.ref)}
+									<ResultCard
+										poster={h.poster_url}
+										name={h.name}
+										year={h.year}
+										detail={[h.byline, ...(h.facts ?? [])].filter(Boolean).join(' · ') || null}
+										overview={h.overview}
+										onopen={() => pickIf(true, () => (pluginPick = { kind: pk, hit: h }))}
+										label={tx.add(h.name)}
+									/>
+								{/each}
+							</div>
+						</section>
+					{/if}
+				{/if}
+			{/each}
+			{#if foundPeople.length}
+				<section aria-label={tx.people_found}>
+					{@render groupHead(tx.people_found, null, 0, 0)}
+					<CastList cast={foundPeople.map((p) => ({ name: p.name, photo_url: p.photo_url, tmdb_id: p.tmdb_id, character: personRole(p) }))} />
+				</section>
+			{/if}
+			{#if !placed && allBusy}
+				<p class="muted searching">{tx.searching_ellipsis}</p>
+			{:else if stillOut.length}
+				<!-- (what's still being searched: its group comes here, below what's shown) -->
+				<p class="muted small still">{tx.still_searching(stillOut.join(', '))}</p>
+			{:else if foundNothing}
+				<p class="empty">{tx.nothing_found_for(a.q)}</p>
+			{/if}
+			{#if !allBusy}
+				<!-- every type's whole search, whatever the groups show (a show's episodes by
+				     their name, what's about a subject, the indexers): one click away -->
+				<p class="by-type small">
+					<span class="muted">{tx.one_type}</span>
+					{#each [['movie', kindOf('movie').tab, a.movie?.length ?? 0], ['series', kindOf('series').tab, a.series?.length ?? 0], ['music', kindOf('music').tab, musicCount], ...pluginKinds.map((k) => [k.id, k.name, a.plugins[k.id]?.length ?? 0])] as [k, name, n] (k)}
+						<button type="button" class="link" onclick={() => openGroup(String(k))}>{tx.kind_count(name, n)}</button>
+					{/each}
+				</p>
+			{/if}
+		</div>
+		{#if pluginPick}
+			{@const pp = pluginPick}
+			<PluginKindAdd
+				kind={pp.kind}
+				embedded={{
+					open: pp.hit,
+					onclose: () => (pluginPick = null),
+					onadded: (id) => {
+						pluginPick = null;
+						if (id) void goto(`/title/${id}`);
+					}
+				}}
+			/>
+		{/if}
+	{:else}
 	{#if artists !== null}
 		{#if !artists.length && !songs.length && !records.length}
 			{#if !aboutRecords.length}<p class="empty">{tx.nothing_found_for(searched)}</p>{/if}
@@ -1804,7 +2242,7 @@
 		/>
 	{/if}
 
-	{#if results !== null && persons.length}
+	{#if results !== null && persons.length && !seeAll}
 		<h2 class="group">{tx.people_found}</h2>
 		<CastList cast={persons.map((p) => ({ name: p.name, photo_url: p.photo_url, tmdb_id: p.tmdb_id, character: personRole(p) }))} />
 		<h2 class="group">{info.tab}</h2>
@@ -1877,6 +2315,7 @@
 				{/if}
 			{/if}
 		</section>
+	{/if}
 	{/if}
 	<OtherDownload pick={otherPick} onclose={() => (otherPick = null)} />
 	<ChooseTitle pick={choosing} onclose={() => (choosing = null)} onchosen={() => findIndexers(searched)} />
@@ -2263,5 +2702,70 @@
 		border-radius: 999px;
 		border: 1px solid currentColor;
 		color: var(--accent);
+	}
+	/* the box above the tabs: every type searched */
+	form.everything {
+		margin-bottom: 1rem;
+	}
+	/* a group's heading, its "See all" at the end of the line */
+	.group-head {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0.5rem 1rem;
+		flex-wrap: wrap;
+		margin: 1.6rem 0 -0.4rem;
+	}
+	.group-head h2.group {
+		margin: 0;
+		font-size: 1.05rem;
+		color: var(--text);
+	}
+	.everything-found section:first-child .group-head {
+		margin-top: 0.4rem;
+	}
+	.see-all {
+		font-size: 0.9rem;
+		white-space: nowrap;
+	}
+	/* (Music's best artist, album and song: one list under its heading) */
+	.one-list .results {
+		margin-top: 0.75rem;
+	}
+	/* (Music's parts under its heading: artists, albums, songs) */
+	h3.inner {
+		margin: 0.9rem 0 -0.4rem;
+		font-size: 0.85rem;
+		font-weight: 600;
+		color: var(--muted);
+	}
+	/* one group opened in place: back to all of them, then its name */
+	.see-bar {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.35rem;
+		margin-bottom: 0.5rem;
+	}
+	p.still {
+		margin: 1rem 0 0;
+	}
+	/* every type's whole search, one click each */
+	.by-type {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.3rem 0.9rem;
+		margin: 1.6rem 0 0;
+	}
+	.see-bar .back {
+		font-size: 0.9rem;
+		overflow-wrap: anywhere;
+		text-align: left;
+	}
+	.see-bar h2.group {
+		margin: 0;
+		font-size: 1.05rem;
+		color: var(--text);
 	}
 </style>

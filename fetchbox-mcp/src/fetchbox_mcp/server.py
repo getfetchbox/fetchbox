@@ -557,22 +557,32 @@ def build(fb: Api, **server: Any) -> MCPServer:
     @mcp.tool(annotations=READ)
     async def search(
         query: Annotated[
-            str, Field(description="A name: a movie, a show, an artist, an album or a song")
+            str,
+            Field(
+                description="A name: a movie, a show, an artist, an album, a song, a person, "
+                "or a comic or book (the plugins' kinds)"
+            ),
         ],
         kind: Annotated[
-            Literal["any", "movie", "series", "music"],
-            Field(description="What to look for; any: movies, shows and music"),
+            Literal["any", "movie", "series", "music", "people", "other"],
+            Field(
+                description="What to look for; any: everything, as Add's search box does "
+                "(movies, shows, music, people and the plugins' kinds); other: only the "
+                "plugins' kinds"
+            ),
         ] = "any",
         year: Annotated[
             int | None, Field(description="A movie's or show's year, to narrow it")
         ] = None,
     ) -> dict[str, Any]:
-        """Find movies, shows and music to add (or to check). Each result says whether it's
-        in the library already (its library id) and has the id to add it with."""
+        """Find movies, shows, music, people and the plugins' kinds (comics, books, ...) to
+        add or to check, everything at once as Add's search box does. Each result says
+        whether it's in the library already (its library id) and has the id to add it with.
+        One that can't be searched just now is left out, with a note."""
         out: dict[str, Any] = {}
-        for k in ("movie", "series"):
-            if kind not in ("any", k):
-                continue
+        notes: list[str] = []
+
+        async def titles(k: str) -> None:
             hits = await fb.get("/discovery/search", q=query, kind=k, year=year)
             # (a newer Fetchbox says which are here itself)
             told = all("in_library" in h for h in hits)
@@ -594,7 +604,8 @@ def build(fb: Api, **server: Any) -> MCPServer:
                 )
                 for h in hits[:10]
             ]
-        if kind in ("any", "music"):
+
+        async def music() -> None:
             try:
                 found = await fb.get("/music/find", q=query)
             except ToolError:  # (someone who requests: Discover's search)
@@ -620,7 +631,56 @@ def build(fb: Api, **server: Any) -> MCPServer:
                 for s in found.get("songs", [])[:8]
             ]
             if found.get("problem"):
-                out["note"] = found["problem"]
+                notes.append(found["problem"])
+
+        async def people() -> None:
+            found = await fb.get("/discovery/people", q=query)
+            out["people"] = [
+                clean({"tmdb_id": p.get("tmdb_id"), "name": p.get("name"),
+                       "known_for": p.get("known_for"), "known_titles": p.get("known_titles")})
+                for p in found[:8]
+            ]  # fmt: skip
+
+        async def plugin(k: dict[str, Any]) -> None:
+            try:
+                hits = await fb.get(f"/plugins/kinds/{k['id']}/search", q=query)
+            except ToolError:  # (someone who requests: Discover's search)
+                hits = await fb.get("/requests/plugin-search", kind=k["id"], q=query)
+            out.setdefault("other_kinds", {})[k["id"]] = [
+                clean({"ref": h.get("ref"), "name": h.get("name"), "year": h.get("year"),
+                       "by": h.get("byline"), "in_library": h.get("title_id")})
+                for h in hits[:8]
+            ]  # fmt: skip
+
+        async def plugins() -> None:
+            try:
+                kinds = await fb.get("/plugins/kinds")
+            except ToolError:
+                return
+            await asyncio.gather(*(quiet(plugin(k), k.get("name") or k["id"]) for k in kinds))
+
+        async def quiet(job: Any, what: str) -> None:
+            # (each side by side; one that can't answer is left out, said in a note)
+            try:
+                await job
+            except ToolError as exc:
+                notes.append(f"{what}: {exc}")
+
+        jobs = []
+        for k in ("movie", "series"):
+            if kind in ("any", k):
+                jobs.append(quiet(titles(k), "movies" if k == "movie" else "shows"))
+        if kind in ("any", "music"):
+            jobs.append(quiet(music(), "music"))
+        if kind in ("any", "people"):
+            jobs.append(quiet(people(), "people"))
+        if kind in ("any", "other"):
+            jobs.append(plugins())
+        await asyncio.gather(*jobs)
+        if kind == "any" and not any(out.values()) and notes:
+            raise ToolError("; ".join(notes))
+        if notes:
+            out["note"] = "; ".join(notes)
         return clean(out) or {"found": "nothing"}
 
     @mcp.tool(annotations=READ)

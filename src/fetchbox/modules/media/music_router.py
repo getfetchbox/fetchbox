@@ -622,11 +622,20 @@ async def music_youtube(
 
 
 @router.get("/music/find", response_model=MusicFound, dependencies=_read)
-async def find_music(request: Request, q: str = Query(min_length=1, max_length=200)) -> MusicFound:
+async def find_music(
+    request: Request,
+    q: str = Query(min_length=1, max_length=200),
+    part: Literal["all", "songs", "artists"] = Query(
+        "all",
+        description="all; songs (songs and albums only: quick); artists (artists only: "
+        "MusicBrainz, can take seconds). Asked side by side, the quick part shows first.",
+    ),
+) -> MusicFound:
     """Songs, albums and artists: songs and albums from Deezer (popular first, with
-    covers), artists from MusicBrainz, with the photos MusicBrainz links them to."""
+    covers), artists from MusicBrainz, with the photos MusicBrainz links them to. The same
+    words again within half an hour: answered at once."""
     music = _music(request)
-    got = await music.find(q)
+    got = await music.find(q, part)
     have = {t.mbid: t.id for t in await music.artists()}
     return MusicFound(
         songs=[SongHit(**vars(s)) for s in got["songs"]],

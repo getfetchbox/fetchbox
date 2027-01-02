@@ -1,8 +1,7 @@
-// Add's search box lists your past searches of the type (kept with your account): all of
-// them as it gets the focus, those with the words typed so far after; one chosen searches
-// again; ↑ ↓ and Enter pick one, Esc closes; ✕ forgets one, Clear all of the type's. A
-// search is remembered on Enter, or when one of its results is chosen. Books and comics
-// (a plugin's type) have their own.
+// Add's search box (above its tabs: it searches everything) lists your past searches, one
+// list for every type (kept with your account): all of them as it gets the focus, those
+// with the words typed so far after; one chosen searches again; ↑ ↓ and Enter pick one, Esc
+// closes; ✕ forgets one, Clear all. A search is remembered on Enter (or one chosen), once.
 import { expect, test, type Page } from '@playwright/test';
 import { serve } from './app.ts';
 
@@ -13,7 +12,7 @@ const movie = (tmdb_id: number, name: string) => ({
 const COMIC = { id: 'comics', levels: ['issue'], name: 'Comic', plugin: 'comics', plural: 'Comics', qualities: ['CBZ'], sized: false, sizes: {} };
 
 async function open(page: Page) {
-	const kept: Record<string, string[]> = { movie: ['Dune', 'Arrival', 'Blade Runner'], comics: ['Saga'] };
+	const kept: Record<string, string[]> = { all: ['Dune', 'Arrival', 'Blade Runner'] };
 	const sent: { method: string; kind: string; q: string | null }[] = [];
 	const asked: string[] = [];
 	await serve(page, {
@@ -25,6 +24,7 @@ async function open(page: Page) {
 		'quality-profiles': [{ id: 'p1', name: '1080p', kind: 'movie', media: 'video', ladder: [{ name: 'WEB 1080p', qualities: ['WEBDL-1080p'] }], cutoff: 'WEB 1080p' }],
 		'discovery/search': (u: URL) => {
 			const q = u.searchParams.get('q') ?? '';
+			if (u.searchParams.get('kind') !== 'movie') return [];
 			asked.push(q);
 			return [movie(q.length, q)];
 		}
@@ -53,7 +53,7 @@ test('past searches listed as the box gets the focus; one chosen searches again'
 	await expect(box).toHaveValue('Arrival');
 	await expect.poll(() => asked.includes('Arrival')).toBe(true);
 	await expect(list).toHaveCount(0); // (closed once chosen)
-	await expect.poll(() => sent).toContainEqual({ method: 'POST', kind: 'movie', q: 'Arrival' });
+	await expect.poll(() => sent).toContainEqual({ method: 'POST', kind: 'all', q: 'Arrival' });
 	// typed words: only those with them (not the very words typed)
 	await box.fill('');
 	await box.pressSequentially('run');
@@ -76,7 +76,7 @@ test('the keys: ↓ ↑ move, Enter picks, Esc closes; Enter with no pick search
 	await expect.poll(() => asked.includes('Dune')).toBe(true);
 	await box.fill('the matrix');
 	await box.press('Enter');
-	await expect.poll(() => sent).toContainEqual({ method: 'POST', kind: 'movie', q: 'the matrix' });
+	await expect.poll(() => sent).toContainEqual({ method: 'POST', kind: 'all', q: 'the matrix' });
 	await box.fill('');
 	await box.blur();
 	await box.focus();
@@ -89,27 +89,31 @@ test('✕ forgets one; Clear forgets them all', async ({ page }) => {
 	await list.getByRole('button', { name: 'Forget “Arrival”' }).click();
 	await expect(list.locator('.again')).toHaveText(['Dune', 'Blade Runner']);
 	await expect(box).toBeFocused(); // (the list stays open)
-	expect(sent).toContainEqual({ method: 'DELETE', kind: 'movie', q: 'Arrival' });
+	expect(sent).toContainEqual({ method: 'DELETE', kind: 'all', q: 'Arrival' });
 	await page.getByRole('button', { name: 'Clear recent searches' }).click();
 	await expect(list).toHaveCount(0);
-	expect(sent).toContainEqual({ method: 'DELETE', kind: 'movie', q: null });
+	expect(sent).toContainEqual({ method: 'DELETE', kind: 'all', q: null });
 });
 
-test("a search as you type is remembered when one of its results is chosen", async ({ page }) => {
-	const { sent, box } = await open(page);
-	await box.fill('Heat');
+test('nothing searched as you type: Enter searches, remembered once', async ({ page }) => {
+	const { sent, asked, box } = await open(page);
+	await box.pressSequentially('Heat');
+	await page.waitForTimeout(600);
+	expect(asked).toEqual([]); // (typing alone asks nothing)
+	await box.press('Enter');
+	await expect.poll(() => asked).toEqual(['Heat']);
 	await page.locator('.result', { hasText: 'Heat' }).first().click();
-	await expect.poll(() => sent).toContainEqual({ method: 'POST', kind: 'movie', q: 'Heat' });
+	await expect.poll(() => sent).toContainEqual({ method: 'POST', kind: 'all', q: 'Heat' });
 	expect(sent.filter((s) => s.method === 'POST' && s.q !== 'Heat')).toEqual([]); // (not each word on the way)
 });
 
-test("a plugin's type has its own; at phone width the list stays on the screen", async ({ page }) => {
+test("one list whatever tab is shown (a plugin's too); at phone width it stays on the screen", async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 800 });
 	const { list, box } = await open(page);
 	await page.getByRole('tab', { name: 'Comic' }).click();
-	const comics = page.getByRole('textbox', { name: 'Search' });
-	await comics.focus();
-	await expect(list.locator('.again')).toHaveText(['Saga']);
+	await expect(page.getByRole('textbox', { name: 'Search' })).toHaveCount(1); // (one box: the plugin's own not shown)
+	await box.focus();
+	await expect(list.locator('.again')).toHaveText(['Dune', 'Arrival', 'Blade Runner']);
 	const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 	expect(wide).toBeLessThanOrEqual(0);
 	const b = (await list.boundingBox())!;

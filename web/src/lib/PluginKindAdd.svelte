@@ -1,6 +1,10 @@
 <script lang="ts" module>
 	// the last search's answer per type, so coming back to Add shows it again at once
 	const lastHits = new Map<string, { q: string; hits: import('./api.ts').S['HitOut'][] }>();
+	/** A type's search made elsewhere (Add's search of everything): shown again at once. */
+	export function keepHits(kind: string, q: string, hits: import('./api.ts').S['HitOut'][]): void {
+		lastHits.set(kind, { q, hits });
+	}
 	export type PluginAddEmbed = {
 		open: import('./api.ts').S['HitOut']; // its dialog, on another page (a title's)
 		folder?: string | null; // (the Library's Not in Fetchbox) the library folder it's in
@@ -41,8 +45,10 @@
 		start = '',
 		again = '',
 		onsearched,
+		nobox = false,
 		embedded = null
 	}: {
+		nobox?: boolean; // (Add's box above its tabs searches: this type's own box not shown)
 		kind: S['MediaKindOut'];
 		start?: string; // a search to run, opening the one it names (a title page's link)
 		again?: string; // a search to show again (coming back to Add): no dialog
@@ -299,6 +305,9 @@
 </script>
 
 {#if !embedded}
+{#if nobox}
+	{#if error && !pending}<p class="notice error small">{error}</p>{/if}
+{:else}
 <form class="card stack" onsubmit={search}>
 	<div class="row">
 		<SearchBox kind={kind.id} bind:value={q} placeholder={tx.search_by_name(kind.name)} label={tx.search} onpick={(x) => ((q = x), search())} />
@@ -306,6 +315,7 @@
 	</div>
 	{#if error && !pending}<p class="notice error small">{error}</p>{/if}
 </form>
+{/if}
 
 {#if hits === null && busy}
 	<p class="muted searching">{tx.searching_ellipsis}</p>

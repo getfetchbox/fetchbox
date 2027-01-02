@@ -4,7 +4,7 @@
 // MusicBrainz), never a photo found by name (another U2's once showed for U2's). One with
 // no linked photo: its initial, never a guess.
 import { expect, test } from '@playwright/test';
-import { serve } from './app.ts';
+import { searchType, serve } from './app.ts';
 
 const U2 = 'a3cb23fc-acd3-4ce0-8f36-1e5aa6a18432';
 const OTHER = 'b0000000-0000-0000-0000-000000000002';
@@ -37,9 +37,7 @@ test('a search brings its photos: nothing more asked for them', async ({ page })
 		}
 	});
 	await page.goto('/add');
-	await page.getByRole('tab', { name: 'Music' }).click();
-	await page.getByRole('textbox', { name: 'Search' }).fill('u2');
-	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	await searchType(page, 'Music', 'u2');
 	await expect(page.locator('.result', { hasText: 'U2' }).first().locator('.avatar img')).toHaveAttribute('src', LINKED);
 	const other = page.locator('.result', { hasText: 'U2 NL' });
 	await expect(other.locator('div.avatar')).toHaveText('U');
@@ -69,9 +67,7 @@ test("photos that couldn't be looked for: asked for together; none linked: their
 		'quality-profiles': [{ id: 'p1', name: 'Lossless', kind: 'music', media: 'music', ladder: [{ name: 'FLAC', qualities: ['FLAC'] }], cutoff: 'FLAC' }]
 	});
 	await page.goto('/add');
-	await page.getByRole('tab', { name: 'Music' }).click();
-	await page.getByRole('textbox', { name: 'Search' }).fill('u2');
-	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	await searchType(page, 'Music', 'u2');
 	const u2 = page.locator('.result', { hasText: 'U2' }).first();
 	await expect(u2.locator('.avatar img')).toHaveAttribute('src', LINKED);
 	const other = page.locator('.result', { hasText: 'U2 NL' });
@@ -107,9 +103,7 @@ test("the dialog's photo comes before its words", async ({ page }) => {
 		'quality-profiles': [{ id: 'p1', name: 'Lossless', kind: 'music', media: 'music', ladder: [{ name: 'FLAC', qualities: ['FLAC'] }], cutoff: 'FLAC' }]
 	});
 	await page.goto('/add');
-	await page.getByRole('tab', { name: 'Music' }).click();
-	await page.getByRole('textbox', { name: 'Search' }).fill('u2');
-	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	await searchType(page, 'Music', 'u2');
 	await page.locator('.result', { hasText: 'U2' }).first().click();
 	const dialog = page.getByRole('dialog');
 	await expect(dialog.locator(`img[src="${BIG}"]`).first()).toBeAttached();

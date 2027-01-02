@@ -231,7 +231,7 @@ Good to know:
 
 | Tool | What it does | Key |
 |---|---|---|
-| `search` | Movies, shows, artists, albums and songs, each saying if it's in the library | Read |
+| `search` | Everything at once, as Add's search box does: movies, shows, artists, albums, songs, people and the plugins' kinds (comics, books), each saying if it's in the library; one kind alone if asked | Read |
 | `library` | What's in the library, by name, type, year or status (as the Library page filters), sorted by added, name or year, with each title's status and totals | Read |
 | `complete_collections` | What you've started and not finished: film series, a show's seasons, an artist's albums, with what's missing | Read |
 | `follow_person`, `follow_series` | Follow a director, writer or actor (their new and upcoming work), or a film series | Full |

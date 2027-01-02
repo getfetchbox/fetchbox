@@ -103,6 +103,8 @@ PHOTOS_BY = "links"
 # a finished lookup is kept for that
 PHOTOS_GRACE = 0.5
 LINKING_KEEP = 60.0
+FIND_KEEP = 30 * 60.0  # a search's answer kept: the same words again, at once
+FIND_KEPT = 200  # (the most answers kept: the oldest go first)
 DESCRIBE_BATCH = 20  # artists a run (MusicBrainz: a request a second); the next run goes on
 
 
@@ -154,6 +156,8 @@ class MusicService:
         # an album's track list before it's added (to choose songs), by (album, song)
         self._tracks: dict[tuple[str, str], tuple[float, list[TrackResult]]] = {}
         self._linkings: dict[str, asyncio.Task[Any]] = {}  # (_linking's, by their words)
+        # (find's answers: by part, words and sources)
+        self._found: dict[tuple[Any, ...], tuple[float, dict[str, Any]]] = {}
         self.covers: Any = None  # (albums' covers, kept: the app's Covers)
         self.config: Any = None  # (the settings: the user's fanart.tv key; set at startup)
         self.fanart_transport: Any = None  # tests: a fake fanart.tv
@@ -268,29 +272,53 @@ class MusicService:
             a["cover"] = f"https://coverartarchive.org/release-group/{a['mbid']}/front-250"
         return subjects, found
 
-    async def find(self, query: str) -> dict[str, Any]:
+    async def find(
+        self, query: str, part: Literal["all", "songs", "artists"] = "all"
+    ) -> dict[str, Any]:
         """Songs, albums and artists for a search: songs and albums from Deezer (ranked by
         popularity, with covers), artists from MusicBrainz (what's added) with Deezer's
-        photos. ``first``: which group answers the search best."""
+        photos. ``first``: which group answers the search best. ``part``: just the songs
+        and albums (Deezer: quick), or just the artists (MusicBrainz: a request a second,
+        can take seconds), asked side by side so the quick part isn't held up. An answer
+        with nothing missing is kept a while: the same words again, at once."""
+        # (each source as it is: another one put in, as tests do, is asked afresh)
+        key = (part, _key(query), id(self.transport), id(self.deezer_transport))
+        kept = self._found.get(key)
+        if kept is not None and time.monotonic() - kept[0] < FIND_KEEP:
+            return kept[1]
+        got = await self._find(query, part)
+        if not got["problem"]:
+            if len(self._found) >= FIND_KEPT:
+                self._found.pop(min(self._found, key=lambda k: self._found[k][0]))
+            self._found[key] = (time.monotonic(), got)
+        return got
+
+    async def _find(self, query: str, part: str) -> dict[str, Any]:
         from fetchbox.providers.metadata.deezer import DeezerError
 
+        songs_too = part != "artists"
+        artists_too = part != "songs"
         dz = self.deezer()
         mb = self.client()
 
         async def deezer() -> Any:
+            if not songs_too:
+                return ([], [], [])
             try:
                 return await dz.search(query)
             except DeezerError as exc:
                 return exc
 
         async def artists() -> Any:
+            if not artists_too:
+                return []
             try:
                 return await mb.search_artists(query)
             except MusicBrainzError as exc:
                 return exc
 
         # the artists' photos meanwhile, not after (asked while its search is still out)
-        linking = self._linking(query)
+        linking = self._linking(query) if artists_too else None
         try:
             found, people = await asyncio.gather(deezer(), artists())
         finally:
@@ -298,8 +326,10 @@ class MusicService:
             await mb.aclose()
         # with the answer when they're there by then; never holding it up long: a late
         # lookup carries on, and the list's photos (photos()) wait for it, not ask again
-        done, _ = await asyncio.wait({linking}, timeout=PHOTOS_GRACE)
-        pics = linking.result() if linking in done else None
+        pics = None
+        if linking is not None:
+            done, _ = await asyncio.wait({linking}, timeout=PHOTOS_GRACE)
+            pics = linking.result() if linking in done else None
         problems = []
         if isinstance(people, Exception):
             problems.append("MusicBrainz didn't answer, so no artists")
@@ -307,6 +337,8 @@ class MusicService:
             problems.append("Deezer didn't answer, so no songs or albums")
         songs, records, dz_artists = ([], [], []) if isinstance(found, Exception) else found
         people = [] if isinstance(people, Exception) else people
+        if not songs_too and pics is not None:
+            dz_artists = pics[0]  # (the artists alone: Deezer's, from the photos' lookup)
         # MusicBrainz's matches, the Deezer-known (popular) ones and exact names first
         known: dict[str, int] = {}
         for i, a in enumerate(dz_artists):
@@ -316,7 +348,7 @@ class MusicService:
                                    -a.score))  # fmt: skip
         q = _key(query)
         first = "songs"
-        if people and _key(people[0].name) == q and known.get(q, 99) == 0:
+        if people and _key(people[0].name) == q and (known.get(q, 99) == 0 or not songs_too):
             first = "artists"
         elif records and _key(records[0].title) == q and not (songs and _key(songs[0].title) == q):
             first = "albums"
@@ -328,7 +360,7 @@ class MusicService:
             "songs": songs,
             "albums": records,
             "artists": [(a, photos.get(a.id)) for a in people],
-            "photos": pics is not None,
+            "photos": pics is not None or not artists_too,
             "first": first,
             "problem": "; ".join(problems) or None,
         }
