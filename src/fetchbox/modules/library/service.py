@@ -22,9 +22,11 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import errno
+import functools
 import os
 import re
 import shutil
+from collections.abc import Callable, Coroutine
 from datetime import date, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -107,6 +109,7 @@ def is_video(path: str) -> bool:
 _SAMPLE = re.compile(r"(?<![a-z])sample(?![a-z])", re.I)
 RETRY = (timedelta(minutes=1), timedelta(minutes=5), timedelta(minutes=15), timedelta(hours=1))
 SWEEP_INTERVAL = 30.0
+SERVER_FOLDERS_WAIT = 3.0  # seconds: the Add dialog isn't held up longer by a media server
 CODEC_NAMES = {
     "h264": "x264",
     "h265": "x265",
@@ -414,6 +417,9 @@ class LibraryService:
         self.profiles = profiles
         self.media = media
         self._wake = asyncio.Event()
+        # what the media servers matched in each folder (set by the app: integrations)
+        self.server_folders: Callable[[str], Coroutine[Any, Any, dict[str, set[str]]]] | None = None
+        self._server_asking: dict[str, asyncio.Task[dict[str, set[str]]]] = {}
         self._tasks: list[asyncio.Task[None]] = []
         self.sweep_interval = SWEEP_INTERVAL
         # Settings > Library folders > Music (set by the app from the config)
@@ -1575,10 +1581,17 @@ class LibraryService:
         key = "series_folder" if title.kind == "series" else "movie_folder"
         return safe_component(render(patterns[key], ctx)) or None
 
-    async def folder_choices(self, title: Title, library_path: str | None) -> dict[str, Any]:
+    async def folder_choices(
+        self,
+        title: Title,
+        library_path: str | None,
+        *,
+        imdb_id: str | None = None,
+        runtime: int | None = None,
+    ) -> dict[str, Any]:
         """For a title being added (not saved): the library folder it would go to, the
         folder the naming would create in there, and folders already there that belong
-        to it."""
+        to it (and not to another title: see ``title_folders.verdict``)."""
         from fetchbox.modules.library.title_folders import folder_choices
         from fetchbox.modules.storage.service import _same_folder
 
@@ -1594,9 +1607,15 @@ class LibraryService:
         # a new library folder gets the default's naming
         suggested = await self._naming_folder(title, dest or default)
         choices: list[dict[str, Any]] = []
+        found = functools.partial(
+            folder_choices,
+            imdb_id=imdb_id,
+            runtime=runtime,
+            server=await self._server_folders(title.kind),
+        )
         if suggested is not None:
             choices = await asyncio.to_thread(
-                folder_choices,
+                found,
                 root,
                 title.kind,
                 name=title.name,
@@ -1604,12 +1623,16 @@ class LibraryService:
                 tmdb_id=title.tmdb_id,
                 tvdb_id=title.tvdb_id,
             )
+        if choices:
+            # a folder another title in the library already lives in isn't this one's
+            theirs = await self._folders_of_others(title, root)
+            choices = [c for c in choices if c["name"] not in theirs]
         own = None
         if suggested is not None and not choices and root.parent != root:
             # the title's own folder typed as the library folder ("…/TV/Invincible"):
             # its parent is the library folder
             mine = await asyncio.to_thread(
-                folder_choices,
+                found,
                 root.parent,
                 title.kind,
                 name=title.name,
@@ -1627,6 +1650,49 @@ class LibraryService:
             "choices": choices,
             "own": own,
         }
+
+    async def _server_folders(self, kind: str) -> dict[str, set[str]]:
+        """What the media servers matched in each folder (``folder_ids``); a server slow to
+        answer isn't waited for past a few seconds (asked on, kept for the next time)."""
+        if self.server_folders is None or kind == "music":
+            return {}
+        task = self._server_asking.get(kind)
+        if task is None or (task.done() and task.exception() is not None):
+            task = asyncio.create_task(self.server_folders(kind), name="media-server-folders")
+            self._server_asking[kind] = task
+        try:
+            got = await asyncio.wait_for(asyncio.shield(task), SERVER_FOLDERS_WAIT)
+        except Exception:  # slow or down: the other signs only
+            return {}
+        self._server_asking.pop(kind, None)  # (the integration keeps it 10 minutes)
+        return got
+
+    async def _folders_of_others(self, title: Title, root: Path) -> set[str]:
+        """Folder names in ``root`` that other titles of this kind already live in."""
+        from fetchbox.modules.storage.service import _same_folder
+
+        async with self.db.sessionmaker() as s:
+            q = select(Title.folder, Title.destination_id).where(
+                Title.kind == title.kind, Title.folder.is_not(None)
+            )
+            if title.tmdb_id:
+                q = q.where(or_(Title.tmdb_id.is_(None), Title.tmdb_id != title.tmdb_id))
+            rows = (await s.execute(q)).all()
+        if not rows:
+            return set()
+        default = await self.storage.default_destination(title.kind)
+        paths = {d.id: d.path for d in await self.storage.destinations(title.kind)}
+        here: dict[str, bool] = {}  # (each library folder compared once)
+        out: set[str] = set()
+        for folder, dest_id in rows:
+            home = paths.get(dest_id or default.id, default.path)
+            if home not in here:
+                here[home] = home == str(root) or await asyncio.to_thread(
+                    _same_folder, home, str(root)
+                )
+            if here[home] and folder:
+                out.add(folder)
+        return out
 
     async def _patterns(self, dest: Destination) -> dict[str, str]:
         async with self.db.sessionmaker() as s:

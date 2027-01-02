@@ -848,3 +848,90 @@ async def test_a_jellyfin_account_made_for_someone(
         await p.create_user("bro", "x", None)
     assert got.value.kind == "conflict"
     await p.aclose()
+
+
+SUPERMAN_FILE = "Superman/Superman.mp4"  # (a name that says nothing: only the server tells)
+
+
+async def test_which_film_a_folder_holds_the_media_server_says(
+    c: httpx.AsyncClient, servers: FakeServers
+) -> None:
+    """Plex matched the file in "Superman" to Superman of 2025 (seen from its own side of a
+    Mac's disk): the Add dialog for Superman of 1997 doesn't offer that folder, nor say
+    "In library folder"; Superman of 2025's does. Jellyfin alike."""
+    from pathlib import Path
+
+    from tests.test_existing_library import _dest, _write
+
+    root = Path((await _dest(c, "movie"))["path"])
+    _write(root, SUPERMAN_FILE)
+
+    async def offered(year: int, tmdb_id: int) -> list[str]:
+        r = await c.get("/library/folder-choices", params={
+            "kind": "movie", "name": "Superman", "year": year, "tmdb_id": tmdb_id})  # fmt: skip
+        assert r.status_code == 200, r.text
+        return [x["name"] for x in r.json()["choices"]]
+
+    assert await offered(1997, 1) == ["Superman"]  # no server yet: nothing tells, it may be
+    mac = "/Volumes/Macintosh HD/Volumes/Public/Media/Partition_2/Movies"
+    servers.plex_library = [
+        {"type": "movie", "title": "Superman", "ratingKey": "9", "year": 2025,
+         "Guid": [{"id": "tmdb://1061474"}, {"id": "imdb://tt5950044"}],
+         "Media": [{"Part": [{"file": f"{mac}/Superman/Superman.2025.1080p.WEBRip.x265.10bit"
+                                      ".AAC5.1-[YTS.MX].mp4"}]}]},
+        {"type": "movie", "title": "Gone", "ratingKey": "8", "deletedAt": 1,  # (its trash)
+         "Guid": [{"id": "tmdb://1"}], "Media": [{"Part": [{"file": f"{mac}/Superman/x.mp4"}]}]},
+    ]  # fmt: skip
+    plex = await _add(c, {"kind": "plex", "name": "Plex", "settings": {
+        "url": "http://plex:32400", "token": PLEX_TOKEN}})  # fmt: skip
+    assert await offered(1997, 1) == []  # Plex: it's Superman of 2025
+    assert await offered(1978, 1924) == []
+    assert await offered(2025, 1061474) == ["Superman"]
+
+    # Jellyfin alone (Plex off), its movie's Path the file, a show's its folder
+    assert (await c.delete(f"/media-servers/{plex['id']}")).status_code == 204
+    await _add(c, {"kind": "jellyfin", "name": "Den", "settings": {
+        "url": "http://jellyfin:8096", "api_key": JF_KEY}})  # fmt: skip
+    servers.jf_items = [{"Type": "Movie", "Name": "Superman", "Id": "m9",
+                         "ProviderIds": {"Tmdb": "1061474"},
+                         "Path": "/media/movies/Superman/Superman.mp4"}]  # fmt: skip
+    assert await offered(1997, 1) == []
+    assert await offered(2025, 1061474) == ["Superman"]
+
+    # down: what it said a moment ago still tells (kept 10 minutes)
+    servers.down = True
+    assert await offered(1997, 1) == []
+
+
+async def test_a_slow_media_server_doesnt_hold_up_the_add_dialog(
+    c: httpx.AsyncClient, server: Running, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Asked which film each folder holds, a server slow to answer is waited for a few
+    seconds at most: the other signs decide meanwhile, and its answer, once in, tells next
+    time."""
+    import time
+    from pathlib import Path
+
+    from fetchbox.modules.library import service as library_service
+    from tests.test_existing_library import _dest, _write
+
+    root = Path((await _dest(c, "movie"))["path"])
+    _write(root, SUPERMAN_FILE)
+    monkeypatch.setattr(library_service, "SERVER_FOLDERS_WAIT", 0.3)
+    lib = server.app.state.library
+    asked = 0
+
+    async def slow(kind: str) -> dict[str, set[str]]:
+        nonlocal asked
+        asked += 1
+        await asyncio.sleep(1.0)
+        return {"superman": {"tmdb://1061474"}}
+
+    monkeypatch.setattr(lib, "server_folders", slow)
+    params = {"kind": "movie", "name": "Superman", "year": 1997, "tmdb_id": 1}
+    t0 = time.monotonic()
+    first = (await c.get("/library/folder-choices", params=params)).json()
+    assert time.monotonic() - t0 < 0.9 and first["choices"][0]["name"] == "Superman"
+    await asyncio.sleep(1.0)  # its answer in: it tells now, without asking again
+    assert (await c.get("/library/folder-choices", params=params)).json()["choices"] == []
+    assert asked == 1

@@ -82,6 +82,222 @@ def test_folders_that_belong_to_a_title(tmp_path: Path) -> None:
     assert got[1]["files"] == 2 and got[1]["seasons"] == 2
 
 
+# Superman (2025) in a library, as Plex shows it: a folder named only "Superman", the film
+# and its subtitles in it. Adding Superman of 1997 (a Malayalam film) or of 1978 mustn't say
+# it's already there.
+SUPERMAN_2025 = "Superman/Superman.2025.1080p.WEBRip.x265.10bit.AAC5.1-[YTS.MX].mp4"
+SUBTITLES = (
+    "Superman/Superman.2025.1080p.WEBRip.x265.10bit.AAC5.1-[YTS.MX].en.srt",
+    "Superman/Superman.2025.1080p.WEBRip.x265.10bit.AAC5.1-[YTS.MX].en.forced.srt",
+    "Superman/1997.srt",  # (a subtitle's name is no film's: never looked at)
+)
+
+
+def _names(root: Path, name: str, year: int | None = None, tmdb_id: int | None = None) -> list[str]:
+    return [c["name"] for c in folder_choices(root, "movie", name=name, year=year, tmdb_id=tmdb_id)]
+
+
+def test_a_folder_named_only_by_the_title_is_judged_by_its_files(tmp_path: Path) -> None:
+    for f in (SUPERMAN_2025, *SUBTITLES):
+        _write(tmp_path, f)
+    assert _names(tmp_path, "Superman", 1997, 1) == []  # another Superman: not it
+    assert _names(tmp_path, "Superman", 1978, 1924) == []
+    assert _names(tmp_path, "Superman", 2025, 1061474) == ["Superman"]  # its own
+    assert _names(tmp_path, "Superman", 2025) == ["Superman"]  # no id asked: the year says
+    assert _names(tmp_path, "Superman") == ["Superman"]  # no year asked: can't tell, it may be
+    got = folder_choices(tmp_path, "movie", name="Superman", year=2025)
+    assert got[0]["files"] == 1  # the film, not its subtitles
+
+
+def test_what_the_files_say_decides(tmp_path: Path) -> None:
+    # files that say nothing: can't tell, it may be
+    _write(tmp_path, "Batman/Batman.mkv")
+    assert _names(tmp_path, "Batman", 1989) == ["Batman"]
+    # a file with the title's own id: it, whatever the year in its name
+    _write(tmp_path, "Alien/Alien.1980.Remastered {tmdb-348}.mkv")
+    assert _names(tmp_path, "Alien", 1979, 348) == ["Alien"]
+    # another title's id: not it, even with the same year
+    _write(tmp_path, "Dune/Dune.2021 {tmdb-999}.mkv")
+    assert _names(tmp_path, "Dune", 2021, 438631) == []
+    # two films in one folder: either of them, not a third
+    _write(tmp_path, "King Kong/King.Kong.1933.mkv")
+    _write(tmp_path, "King Kong/King.Kong.2005.2160p.mkv")
+    assert _names(tmp_path, "King Kong", 1933) == ["King Kong"]
+    assert _names(tmp_path, "King Kong", 2005) == ["King Kong"]
+    assert _names(tmp_path, "King Kong", 1976) == []
+    # a sample with another year doesn't count; files deeper in (an extras folder) do
+    _write(tmp_path, "Heat/Heat.1995.mkv")
+    _write(tmp_path, "Heat/Sample/Heat.2022.sample.mkv")
+    assert _names(tmp_path, "Heat", 1995) == ["Heat"]
+    assert _names(tmp_path, "Heat", 2022) == []
+    _write(tmp_path, "Ran/Extras/Ran.1985.Making.Of.mkv")
+    assert _names(tmp_path, "Ran", 1985) == ["Ran"]
+    assert _names(tmp_path, "Ran", 2026) == []
+    # an empty folder, or one with only subtitles: nothing says otherwise
+    (tmp_path / "Tron").mkdir()
+    _write(tmp_path, "Brazil/Brazil.1985.en.srt")
+    assert _names(tmp_path, "Tron", 1982) == ["Tron"]
+    assert _names(tmp_path, "Brazil", 2026) == ["Brazil"]
+    # a year in the folder's own name still decides alone (as before)
+    _write(tmp_path, "Solaris (1972)/Solaris.2002.mkv")
+    assert _names(tmp_path, "Solaris", 1972) == ["Solaris (1972)"]
+    assert _names(tmp_path, "Solaris", 2002) == []
+
+
+def _put(root: Path, rel: str, data: bytes | str) -> None:
+    p = root / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(data.encode() if isinstance(data, str) else data)
+
+
+def test_the_media_servers_match_decides_first(tmp_path: Path) -> None:
+    """What Plex (Jellyfin, Emby) matched in the folder, by the folder's own name: surer
+    than any name, so it decides even against a year in the files' names."""
+    _write(tmp_path, SUPERMAN_2025)
+    plex = {"superman": {"tmdb://1061474", "imdb://tt5950044"}}
+
+    def offered(**kw: Any) -> list[str]:
+        return [c["name"] for c in folder_choices(tmp_path, "movie", name="Superman", **kw)]
+
+    assert offered(year=1997, tmdb_id=1, server=plex) == []
+    assert offered(year=2025, tmdb_id=1061474, server=plex) == ["Superman"]
+    assert offered(year=2025, imdb_id="tt5950044", server=plex) == ["Superman"]  # by IMDb
+    # the server says it's Superman of 1997, whatever the file's name says
+    assert offered(year=1997, tmdb_id=1, server={"superman": {"tmdb://1"}}) == ["Superman"]
+    # a folder with the year in its name: the server can still say it's another's
+    _write(tmp_path, "Superman (1978)/Superman.mkv")
+    wrong = {"superman (1978)": {"tmdb://42"}}
+    assert offered(year=1978, tmdb_id=1924, server=wrong) == []
+    assert offered(year=1978, tmdb_id=1924) == ["Superman (1978)"]
+    # ids the server has of other kinds only (a TVDB id for a movie): can't tell from them
+    assert offered(year=2025, tmdb_id=1061474, server={"superman": {"tvdb://5"}}) == ["Superman"]
+
+
+def test_an_nfo_file_says_which_film(tmp_path: Path) -> None:
+    """Kodi, Jellyfin, Emby and tinyMediaManager write .nfo files with the ids."""
+    nfo = {
+        "Superman/movie.nfo": '<movie><uniqueid type="tmdb" default="true">1061474</uniqueid>'
+        "<uniqueid type='imdb'>tt5950044</uniqueid></movie>",
+        "Dune/Dune.nfo": "<movie><tmdbid>438631</tmdbid></movie>",
+        "Ran/Ran.nfo": "https://www.themoviedb.org/movie/11645-ran",  # (a link alone)
+        "Heat/movie.nfo": "https://www.imdb.com/title/tt0113277/",
+        "Tron/movie.nfo": "<movie><title>Tron</title></movie>",  # no id: can't tell
+    }
+    for rel, text in nfo.items():
+        _put(tmp_path, rel, text)
+        _write(tmp_path, f"{rel.split('/')[0]}/film.mkv")
+    assert _names(tmp_path, "Superman", 1997, 1) == []
+    assert _names(tmp_path, "Superman", 2025, 1061474) == ["Superman"]
+    assert _names(tmp_path, "Dune", 1984, 841) == []
+    assert _names(tmp_path, "Dune", 2021, 438631) == ["Dune"]
+    assert _names(tmp_path, "Ran", 1985, 11645) == ["Ran"]
+    assert _names(tmp_path, "Ran", 1985, 7) == []
+    got = folder_choices(tmp_path, "movie", name="Heat", year=1995, imdb_id="tt0113277")
+    assert [c["name"] for c in got] == ["Heat"]
+    got = folder_choices(tmp_path, "movie", name="Heat", year=1986, imdb_id="tt0093164")
+    assert got == []
+    assert _names(tmp_path, "Tron", 2010, 20526) == ["Tron"]
+    # a show's tvshow.nfo, by its TVDB id
+    _put(tmp_path, "Shows/Severance/tvshow.nfo", "<tvshow><tvdbid>371980</tvdbid></tvshow>")
+    _write(tmp_path, "Shows/Severance/Season 1/Severance.S01E01.mkv")
+    shows = tmp_path / "Shows"
+    assert folder_choices(shows, "series", name="Severance", year=2022, tvdb_id=1) == []
+    assert folder_choices(shows, "series", name="Severance", year=2022, tvdb_id=371980)
+
+
+def test_an_imdb_id_in_a_name(tmp_path: Path) -> None:
+    _write(tmp_path, "Superman {imdb-tt5950044}/Superman.mkv")
+    _write(tmp_path, "Alien/Alien [imdb-tt0078748].mkv")
+    got = folder_choices(tmp_path, "movie", name="Superman", year=2025, imdb_id="tt5950044")
+    assert [(c["name"], c["match"]) for c in got] == [("Superman {imdb-tt5950044}", "id")]
+    assert folder_choices(tmp_path, "movie", name="Superman", year=1997, imdb_id="tt0120230") == []
+    assert folder_choices(tmp_path, "movie", name="Superman", year=1997) == []  # another's id
+    assert folder_choices(tmp_path, "movie", name="Alien", year=1979, imdb_id="tt0078748")
+    assert folder_choices(tmp_path, "movie", name="Alien", year=1979, imdb_id="tt1") == []
+
+
+def test_the_title_written_inside_the_file(tmp_path: Path) -> None:
+    """Names that say nothing ("Superman/Superman.mp4"): the title the file carries."""
+    from tests.test_probe import mkv, mp4
+
+    _put(tmp_path, "Superman/Superman.mp4", mp4(title="Superman (2025)"))
+    _put(tmp_path, "Alien/Alien.mkv", mkv(title="Alien (1979)"))
+    _put(tmp_path, "Brazil/Brazil.mkv", mkv(title="Brazil"))  # no year: can't tell
+    assert _names(tmp_path, "Superman", 1997, 1) == []
+    assert _names(tmp_path, "Superman", 2025, 1061474) == ["Superman"]
+    assert _names(tmp_path, "Alien", 1979) == ["Alien"]
+    assert _names(tmp_path, "Alien", 2026) == []
+    assert _names(tmp_path, "Brazil", 1985) == ["Brazil"]
+
+
+def test_a_running_time_far_from_the_films(tmp_path: Path) -> None:
+    """Nothing else tells: a file far longer or shorter than the film is another film;
+    near it (a cut, the credits, another frame rate) it may be. Never for a show."""
+    from tests.test_probe import mkv, mp4
+
+    _put(tmp_path, "Superman/Superman.mp4", mp4(seconds=129 * 60 + 22))  # 2:09:22
+    _put(tmp_path, "Superman/Superman.en.srt", "1\n")
+
+    def offered(runtime: int | None, kind: str = "movie", root: Path = tmp_path) -> list[str]:
+        got = folder_choices(root, kind, name="Superman", year=1997, tmdb_id=1, runtime=runtime)
+        return [c["name"] for c in got]
+
+    assert offered(160) == []  # 31 minutes off: another film
+    assert offered(100) == []
+    assert offered(140) == ["Superman"]  # 11 minutes: an extended cut may be
+    assert offered(129) == ["Superman"]
+    assert offered(None) == ["Superman"]  # no running time known: can't tell
+    _put(tmp_path, "Long/Long.mkv", mkv(seconds=200 * 60))
+    got = folder_choices(tmp_path, "movie", name="Long", year=2000, runtime=230)  # 15 %: 34.5
+    assert [c["name"] for c in got] == ["Long"]
+    got = folder_choices(tmp_path, "movie", name="Long", year=2000, runtime=240)
+    assert got == []
+    # a show's episodes are short: their length says nothing
+    _put(tmp_path, "Shows/Superman/Superman.S01E01.mkv", mkv(seconds=22 * 60))
+    shows = tmp_path / "Shows"
+    got = folder_choices(shows, "series", name="Superman", year=1997, runtime=160)
+    assert [c["name"] for c in got] == ["Superman"]
+
+
+async def test_the_add_dialog_for_another_superman(c: httpx.AsyncClient) -> None:
+    """The Add dialog for Superman of 1997, with Superman of 2025 in the library folder:
+    no "Use existing", so no "In library folder"; the naming's own new folder instead."""
+    root = Path((await _dest(c, "movie"))["path"])
+    for f in (SUPERMAN_2025, *SUBTITLES):
+        _write(root, f)
+
+    async def ask(year: int, tmdb_id: int) -> dict[str, Any]:
+        params = {"kind": "movie", "name": "Superman", "year": year, "tmdb_id": tmdb_id}
+        r = await c.get("/library/folder-choices", params=params)
+        assert r.status_code == 200, r.text
+        return dict(r.json())
+
+    old = await ask(1997, 1)
+    assert old["choices"] == [] and old["own"] is None
+    assert old["suggested"] and "1997" in old["suggested"]
+    assert (await ask(2025, 1061474))["choices"] == [
+        {"name": "Superman", "match": "title", "files": 1, "seasons": 0}
+    ]
+
+
+async def test_a_folder_another_title_lives_in_is_not_offered(c: httpx.AsyncClient) -> None:
+    root = Path((await _dest(c, "series"))["path"])
+    _write(root, "Severance/Season 1/Severance.S01E01.mkv")
+    body = {"kind": "series", "tmdb_id": SEVERANCE, "profile_id": await standard_hd(c),
+            "search": False, "title_folder": "Severance"}  # fmt: skip
+    assert (await c.post("/titles", json=body)).status_code in (200, 201)
+
+    async def ask(tmdb_id: int) -> list[str]:
+        params = {"kind": "series", "name": "Severance", "year": 2022, "tmdb_id": tmdb_id}
+        return [
+            x["name"]
+            for x in (await c.get("/library/folder-choices", params=params)).json()["choices"]
+        ]
+
+    assert await ask(1) == []  # another show called Severance: not its; it's Severance's
+    assert await ask(SEVERANCE) == ["Severance"]  # its own, still offered to it
+
+
 async def test_the_add_dialog_lists_folders_already_there(c: httpx.AsyncClient) -> None:
     root = Path((await _dest(c, "series"))["path"])
     _write(root, "Severance/Season 1/Severance.S01E01.mkv")

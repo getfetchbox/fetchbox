@@ -210,6 +210,30 @@ class JellyfinProvider(MediaServerProvider):
                                         ids=sorted(ids)))  # fmt: skip
         return out
 
+    async def catalog_folders(self, kind: str) -> list[tuple[str, set[str]]]:
+        kind_type = {"movie": "Movie", "series": "Series"}.get(kind)
+        if kind_type is None:
+            return []
+        back = {k.lower(): scheme for scheme, keys in PROVIDER_KEYS.items() for k in keys}
+        params = {"IncludeItemTypes": kind_type, "Recursive": "true", "Fields": "ProviderIds,Path"}
+        r = await self._call("GET", "/Items", params=params)
+        try:
+            items = r.json().get("Items") or []
+        except ValueError:
+            return []
+        out: list[tuple[str, set[str]]] = []
+        for i in items:
+            ids = {f"{scheme}://{str(v).lower()}"
+                   for k, v in (i.get("ProviderIds") or {}).items()
+                   if v and (scheme := back.get(str(k).lower()))}  # fmt: skip
+            path = str(i.get("Path") or "")
+            if ids and path:
+                # a show's Path: its folder; a movie's: its file (or its folder, a disc's)
+                last = path.replace("\\", "/").rsplit("/", 1)[-1]
+                out.append((path if kind == "series" or "." not in last
+                            else parent_of(path), ids))  # fmt: skip
+        return out
+
     async def _albums(self) -> list[CatalogTitle]:
         """Every album in its music libraries, with its artist and its MusicBrainz release
         group and release where it has them."""

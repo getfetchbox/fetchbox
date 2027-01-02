@@ -225,14 +225,21 @@ async def folder_choices(
     from fetchbox.modules.media.models import Title
 
     title = Title(kind=kind, name=name, year=year, tmdb_id=tmdb_id)
-    if kind == "series" and tmdb_id:
-        # the TVDB id (in the default show folder name) comes with the details
+    imdb_id: str | None = None
+    runtime: int | None = None
+    if kind in ("movie", "series") and tmdb_id:
+        # from the details: the TVDB id (in the default show folder name), the IMDb id and
+        # a movie's running time (what tells its folder from another film's of that name)
         try:
-            detail = await request.app.state.discovery.series(tmdb_id)
-            title.tvdb_id = detail.tvdb_id
+            if kind == "series":
+                sd = await request.app.state.discovery.series(tmdb_id)
+                title.tvdb_id, imdb_id = sd.tvdb_id, sd.imdb_id
+            else:
+                md = await request.app.state.discovery.movie(tmdb_id)
+                imdb_id, runtime = md.imdb_id, md.runtime
         except Exception:
             pass
-    out = await _svc(request).folder_choices(title, folder)
+    out = await _svc(request).folder_choices(title, folder, imdb_id=imdb_id, runtime=runtime)
     return FolderChoicesOut(
         library_folder=out["library_folder"],
         suggested=out["suggested"],

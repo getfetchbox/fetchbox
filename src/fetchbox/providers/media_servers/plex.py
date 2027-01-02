@@ -447,6 +447,35 @@ class PlexProvider(MediaServerProvider):
                         out.append(ids)
         return by
 
+    async def catalog_folders(self, kind: str) -> list[tuple[str, set[str]]]:
+        want = {"movie": "movie", "series": "show"}.get(kind)
+        if want is None:
+            return []
+        out: list[tuple[str, set[str]]] = []
+        for lib in [x for x in await self.libraries() if x.kind == kind]:
+            r = await self._get(f"/library/sections/{lib.id}/all",
+                                type={"movie": 1, "show": 2}[want], includeGuids=1)  # fmt: skip
+            try:
+                items = r.json()["MediaContainer"].get("Metadata") or []
+            except (ValueError, KeyError, TypeError):
+                continue
+            for m in items:
+                if m.get("type") != want or m.get("deletedAt"):
+                    continue
+                ids = {str(g.get("id", "")).lower() for g in m.get("Guid") or []}
+                ids |= legacy_ids(m.get("guid"))
+                ids.discard("")
+                if not ids:
+                    continue
+                # a show: its folder; a movie: its files' folders
+                folders = {str(x["path"]) for x in m.get("Location") or [] if x.get("path")}
+                for media in m.get("Media") or []:
+                    for part in media.get("Part") or []:
+                        if f := str(part.get("file") or ""):
+                            folders.add(parent_of(f))
+                out += [(f, ids) for f in folders]
+        return out
+
     async def catalog_titles(self, kind: str) -> list[CatalogTitle]:
         if kind == "album":
             return await self._albums()
