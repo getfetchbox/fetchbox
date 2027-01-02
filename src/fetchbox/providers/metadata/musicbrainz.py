@@ -107,6 +107,26 @@ def credited(g: dict[str, Any]) -> list[tuple[str, str]]:
     return list(out.items())
 
 
+# credited on many albums, by no one: Various Artists, [unknown], [anonymous], [no artist]
+NOT_AN_ARTIST = frozenset({
+    "89ad4ac3-39f7-470e-963a-56509c546377", "125ec42a-7229-4250-afc5-e057484327fe",
+    "f731ccc4-e22a-43af-a747-64213329e088", "33cf029c-63b0-41a0-9855-be2a3665fb3b",
+})  # fmt: skip
+
+
+def credited_names(g: dict[str, Any]) -> list[tuple[str, str]]:
+    """Every name a release group's credits give each one (see AlbumResult.credit_names)."""
+    out: dict[tuple[str, str], None] = {}
+    for c in g.get("artist-credit") or []:
+        a = c.get("artist") if isinstance(c, dict) else None
+        if not (isinstance(a, dict) and a.get("id")):
+            continue
+        for name in (c.get("name"), a.get("name"), a.get("sort-name")):
+            if name:
+                out.setdefault((str(a["id"]), str(name)), None)
+    return list(out)
+
+
 BAND_RELATIONS = ("member of band", "collaboration")  # (a duo's project: The Throne)
 
 
@@ -216,6 +236,9 @@ class AlbumResult:
     wikidata: str | None = None  # its Wikidata item ("Q1146914"): its Wikipedia article
     # everyone credited on it, (id, name) (asked for: albums(credits=True)): the feats, duets
     credits: list[tuple[str, str]] = field(default_factory=list)
+    # every name each is credited by, (id, name): as credited ("Dmitri Shostakovich"), their
+    # own (Дмитрий Дмитриевич Шостакович), their sort name ("Shostakovich, Dmitri")
+    credit_names: list[tuple[str, str]] = field(default_factory=list)
 
     @property
     def kind(self) -> str:
@@ -360,6 +383,18 @@ class MusicBrainzClient:
                 "year": int(day[:4]) if day[:4].isdigit() else None,
             })  # fmt: skip
         return [a for a in out if a["mbid"] and a["title"] and a["artist"]]
+
+    async def search_albums(
+        self, album: str, *, artist_id: str | None = None, limit: int = 25
+    ) -> list[AlbumResult]:
+        """Albums (release groups) whose names have these words, the likeliest first, each
+        with everyone credited on it; ``artist_id``: only that artist's."""
+        words = " ".join(w for w in re.split(r"[^\w']+", album) if w)
+        if not words:
+            return []
+        query = f"releasegroup:({words})" + (f" AND arid:{artist_id}" if artist_id else "")
+        d = await self._get("/release-group", query=query, limit=limit)
+        return [_group(g) for g in d.get("release-groups") or [] if g.get("id")]
 
     async def artist_by_alias(self, name: str) -> ArtistResult | None:
         """The one artist MusicBrainz lists ``name`` as a name of: their own, or one of their
@@ -608,6 +643,7 @@ def _group(g: dict[str, Any]) -> AlbumResult:
         disambiguation=g.get("disambiguation") or "",
         wikidata=wikidata_of(g),
         credits=credited(g),
+        credit_names=credited_names(g),
     )
 
 

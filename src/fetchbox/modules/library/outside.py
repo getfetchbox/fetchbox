@@ -36,6 +36,8 @@ log = structlog.get_logger(__name__)
 
 Kind = str  # "movie", "series", "music", or a plugin's ("book", "comic")
 KEEP = 6 * 3600.0  # read again after this, or when something's added or removed
+# MusicBrainz too busy to look some albums up (it often is): read again after this instead
+KEEP_UNFINISHED = 600.0
 LOOKUPS_AT_ONCE = 4  # a media server's title's poster, looked up
 SURE = ("exact", "high")  # how sure a folder's match is, to be listed
 # what changes what's in Fetchbox or on disk: read again (next time it's asked for)
@@ -113,6 +115,7 @@ class NotInFetchbox:
         self._changes = 0  # something added or removed: each one counted
         self._reading: dict[str, asyncio.Task[None]] = {}
         self._posters: dict[tuple[str, int], str | None] = {}
+        self._unfinished: set[Kind] = set()  # (read while MusicBrainz was busy)
 
         @bus.on(*CHANGES)
         async def changed(ev: Event) -> None:
@@ -125,7 +128,8 @@ class NotInFetchbox:
 
     async def get(self, kind: Kind) -> OutsideOut:
         kept = self._kept.get(kind)
-        old = kept is None or kept[1] != self._changes or time.monotonic() - kept[0] >= KEEP
+        keep = KEEP_UNFINISHED if kind in self._unfinished else KEEP
+        old = kept is None or kept[1] != self._changes or time.monotonic() - kept[0] >= keep
         if old and kind not in self._reading:
             self._reading[kind] = asyncio.create_task(self._read(kind))
         if kept is None:
@@ -145,6 +149,7 @@ class NotInFetchbox:
     async def read(self, kind: Kind) -> OutsideOut:
         if kind not in ("movie", "series", "music"):
             return OutsideOut(kind=kind, reading=False, items=await self._plugin_disk(kind))
+        self._unfinished.discard(kind)
         items = await self._on_disk(kind)
         server = None
         if kind != "music" and self.server_titles is not None:
@@ -209,6 +214,8 @@ class NotInFetchbox:
             except Exception as exc:  # (a folder that can't be read: the others still are)
                 log.info("outside.scan_failed", folder=d.path, error=str(exc))
                 continue
+            if any(i.get("error") for i in scan["items"]):
+                self._unfinished.add(kind)  # (some not looked up: looked up again soon)
             for i in scan["items"]:
                 m = i.get("match")
                 if i.get("status") != "new" or not m or i.get("confidence") not in SURE:

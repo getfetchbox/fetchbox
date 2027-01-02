@@ -32,7 +32,7 @@ from fetchbox.modules.media.music import MusicService
 from fetchbox.modules.profiles.service import ProfilesService, to_spec
 from fetchbox.modules.releases.music import norm
 from fetchbox.modules.storage.models import Destination
-from fetchbox.providers.metadata.musicbrainz import AlbumResult, MusicBrainzError
+from fetchbox.providers.metadata.musicbrainz import NOT_AN_ARTIST, AlbumResult, MusicBrainzError
 
 log = structlog.get_logger(__name__)
 
@@ -58,6 +58,74 @@ def _tag(path: Path, *keys: str) -> str | None:
             if text.strip():
                 return text.strip()
     return None
+
+
+# an artist's albums read at most (100 a request): a composer's run to thousands (Bach,
+# Shostakovich), read at a request a second; past these, the album is searched for instead
+ALBUM_PAGES = 3
+# an album artist that's nobody's: a compilation's (MusicBrainz's Various Artists)
+VARIOUS = {"various artists", "various", "va", "v a", "verschiedene interpreten",
+           "artistes divers", "varios artistas", "unknown artist"}  # fmt: skip
+# one name among several in a tag ("Boston Symphony Orchestra; Andris Nelsons",
+# "Karajan / Berliner Philharmoniker", "Yo-Yo Ma & Kathryn Stott")
+_NAMES = re.compile(r"\s*(?:;|,|/|&|\+|\s-\s|\bfeat\.?|\bft\.|\bwith\b|\bconducted by\b)\s*",
+                    re.IGNORECASE)  # fmt: skip
+_ROMAN = {"i": "1", "ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7",
+          "viii": "8", "ix": "9", "x": "10"}  # fmt: skip
+ALBUMS_COUNTED = 5  # albums of the same name told apart by their tracks, at most
+
+
+# typographic quotes as plain ones (MusicBrainz writes a curly one in "Stalin's")
+_CURLY = str.maketrans(dict.fromkeys("\u2018\u2019\u201a\u201b\u00b4", "'")
+                       | dict.fromkeys("\u201c\u201d\u201e\u201f", '"'))  # fmt: skip
+
+
+def _plain(text: str) -> str:
+    return norm(text.translate(_CURLY))
+
+
+def _words(title: str) -> list[str]:
+    return [_ROMAN.get(w, w) for w in _plain(title).split()]
+
+
+def _fits(mine: str, theirs: str) -> str | None:
+    """How an album's name in its tags fits one on MusicBrainz: "same" (as words; II and 2
+    alike), "part" (one is the other with more: "Under Stalin's Shadow" and "Under Stalin's
+    Shadow: Symphony no. 10"), or None."""
+    a, b = _words(mine), _words(theirs)
+    if not a or not b:
+        return None
+    if a == b:
+        return "same"
+    short, long = sorted((a, b), key=len)
+    n = len(short)
+    if n >= 2 and any(long[i : i + n] == short for i in range(len(long) - n + 1)):
+        return "part"
+    return None
+
+
+def _credited(names: list[str], album: AlbumResult) -> tuple[str, str] | None:
+    """The one credited on an album whom its tags name too, by any name MusicBrainz gives
+    them (as credited, their own, their sort name): (their id, the name they're credited
+    by). Names are the same when every word of one is in the other, either way round: a
+    composer's "Shostakovich" is "Dmitri Shostakovich" and "Shostakovich, Dmitri". Not
+    Various Artists."""
+    mine = [w for tag in names for n in [tag, *_NAMES.split(tag)] if (w := _name_words(n))]
+    by_id: dict[str, list[str]] = {}
+    for who, name in album.credit_names or album.credits:
+        by_id.setdefault(who, []).append(name)
+    for who, theirs in by_id.items():
+        if who in NOT_AN_ARTIST:
+            continue
+        for name in theirs:
+            words = _name_words(name)
+            if words and any(words <= m or m <= words for m in mine):
+                return who, theirs[0]
+    return None
+
+
+def _name_words(name: str) -> frozenset[str]:
+    return frozenset(_plain(name).split()) - {"the"}
 
 
 _YEARED = re.compile(r"^(.*?)\s*[\(\[](\d{4})[\)\]]\s*$")
@@ -116,6 +184,16 @@ def scan_tree(root: Path) -> list[dict[str, Any]]:
                         p, "musicbrainz_releasegroupid", "TXXX:MusicBrainz Release Group Id"
                     ),
                     "year": year_tag,
+                    # everyone its tags name (classical: performers, conductor, composer)
+                    "names": [
+                        n
+                        for n in (
+                            artist,
+                            _tag(p, "artist", "TPE1", "\xa9ART"),
+                            _tag(p, "composer", "TCOM", "\xa9wrt"),
+                        )
+                        if n
+                    ],
                 },
             )
             g["files"].append({"path": rel, "size": p.stat().st_size})
@@ -183,17 +261,20 @@ class ExistingMusic:
         item["match"], item["confidence"] = None, "none"
         try:
             artist_mbid, artist_name = item.get("artist_mbid"), item.get("artist")
+            if artist_mbid in NOT_AN_ARTIST or norm(artist_name or "") in VARIOUS:
+                artist_mbid, artist_name = None, None  # (a compilation's: nobody's albums)
             if not artist_mbid and artist_name:
                 key = norm(artist_name)
                 if key not in artists:
                     hits = await mb.search_artists(artist_name, limit=5)
-                    best = next((h for h in hits if norm(h.name) == key), None)
+                    best = next((h for h in hits if norm(h.name) == key
+                                 and h.id not in NOT_AN_ARTIST), None)  # fmt: skip
                     artists[key] = (best.id if best else None, best.name if best else None, [])
                 artist_mbid, artist_name = artists[key][0], artists[key][1] or artist_name
             if not artist_mbid:
-                return
+                return await self._search(mb, item, None)
             if artist_mbid not in artists or not artists[artist_mbid][2]:
-                albums = await mb.albums(artist_mbid)
+                albums = await mb.albums(artist_mbid, pages=ALBUM_PAGES)
                 artists[artist_mbid] = (artist_mbid, artist_name, albums)
             albums = artists[artist_mbid][2]
             exact = next((a for a in albums if a.id == item.get("album_mbid")), None)
@@ -203,7 +284,7 @@ class ExistingMusic:
             dated = [a for a in named if a.release_date and str(a.release_date.year) == year]
             pick = exact or (dated or named or [None])[0]
             if pick is None:
-                return
+                return await self._search(mb, item, artist_mbid)
             item["match"] = {
                 "artist_mbid": artist_mbid,
                 "artist": artist_name,
@@ -217,6 +298,49 @@ class ExistingMusic:
             )
         except MusicBrainzError as exc:
             item["error"] = exc.message
+
+    async def _search(self, mb: Any, item: dict[str, Any], artist_mbid: str | None) -> None:
+        """Not among the artist's albums by its very name (or no one artist by the tags'
+        names: classical's orchestra, conductor and composer): MusicBrainz searched for the
+        album. Taken only when someone its tags name is credited on it and its name fits;
+        several that fit: the one whose tracks are as many as its files."""
+        want = item.get("album") or ""
+        names = [*(item.get("names") or []), item.get("artist") or ""]
+        found = await mb.search_albums(want, artist_id=artist_mbid)
+        fits: list[tuple[AlbumResult, str, tuple[str, str]]] = []
+        for a in found:
+            how = _fits(want, a.title)
+            who = _credited(names, a) if how else None
+            if how and who:
+                fits.append((a, how, who))
+        exact = next((f for f in fits if f[0].id == item.get("album_mbid")), None)
+        same = [f for f in fits if f[1] == "same"]
+        year = str(item.get("year") or "")[:4]
+        dated = [f for f in same if f[0].release_date and str(f[0].release_date.year) == year]
+        sure = bool(exact) or len(dated) == 1 or (not dated and len(same) == 1)
+        pick = exact or next(iter(dated or same), None)
+        if pick is None and fits:
+            counted = [f for f in fits[:ALBUMS_COUNTED] if await self._tracks_fit(mb, f[0], item)]
+            sure = len(counted) == 1
+            pick = (counted or fits)[0]
+        if pick is None:
+            return
+        album, _, credit = pick
+        item["match"] = {
+            "artist_mbid": credit[0],
+            "artist": credit[1],
+            "album_mbid": album.id,
+            "album": album.title,
+            "year": album.release_date.year if album.release_date else None,
+            "kind": album.kind,
+        }
+        item["confidence"] = "exact" if exact else ("high" if sure else "low")
+
+    @staticmethod
+    async def _tracks_fit(mb: Any, album: AlbumResult, item: dict[str, Any]) -> bool:
+        """An edition of the album has as many tracks as there are files."""
+        files = sum(mfiles.is_audio(f["path"]) for f in item["files"])
+        return any(e.track_count == files for e in await mb.editions(album.id))
 
     # ---- apply --------------------------------------------------------------------------------
 

@@ -271,3 +271,49 @@ async def test_read_again_after_a_change_on_a_fresh_machine(monkeypatch: Any) ->
     gate.set()
     await settled()
     assert len(reads) == 3  # (read once more: what read 2 saw was already old)
+
+
+async def test_read_again_soon_when_musicbrainz_was_too_busy(monkeypatch: Any) -> None:
+    """MusicBrainz too busy to look some albums up (it often is): those aren't listed, so
+    the list is read again in minutes, not hours; a read where it answered is kept."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from fetchbox.core.events import EventBus
+    from fetchbox.modules.library import outside as mod
+
+    now = [1000.0]
+    monkeypatch.setattr(mod, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    busy = [True]
+    scans: list[int] = []
+
+    class Existing:
+        async def scan(self, _dest: str) -> dict[str, Any]:
+            scans.append(1)
+            album = {"status": "new", "match": None, "confidence": "none", "files": []}
+            return {"items": [{**album, "error": "MusicBrainz is busy"} if busy[0] else album]}
+
+    class Storage:
+        async def destinations(self, _kind: str) -> list[Any]:
+            return [SimpleNamespace(id="d1", status="online", path="/music", name="Music")]
+
+    svc = mod.NotInFetchbox(None, EventBus(), Existing(), Storage(), None)  # type: ignore[arg-type]
+
+    async def settled() -> None:
+        while True:
+            if not (await svc.get("music")).reading:
+                return
+            await asyncio.sleep(0.01)
+
+    await settled()
+    assert len(scans) == 1
+    now[0] += mod.KEEP_UNFINISHED - 1
+    await settled()
+    assert len(scans) == 1  # (not straight away)
+    busy[0] = False
+    now[0] += 2
+    await settled()
+    assert len(scans) == 2  # (minutes later: read again)
+    now[0] += mod.KEEP_UNFINISHED * 3
+    await settled()
+    assert len(scans) == 2  # (everything looked up: kept for hours again)
