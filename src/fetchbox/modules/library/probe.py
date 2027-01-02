@@ -52,6 +52,7 @@ class MediaInfo:
     audio_channels: str | None = None  # of the first audio track
     audio_languages: list[str] = field(default_factory=list)
     subtitle_languages: list[str] = field(default_factory=list)
+    title: str | None = None  # the title written in the file ("Superman (2025)"), if any
 
     @property
     def resolution(self) -> int | None:
@@ -90,7 +91,7 @@ _SEGMENT, _INFO, _TRACKS, _CLUSTER = 0x18538067, 0x1549A966, 0x1654AE6B, 0x1F43B
 _TRACK_ENTRY, _TRACK_TYPE, _CODEC_ID, _LANG, _LANG_BCP47 = 0xAE, 0x83, 0x86, 0x22B59C, 0x22B59D
 _VIDEO, _AUDIO, _WIDTH, _HEIGHT, _CHANNELS_ID = 0xE0, 0xE1, 0xB0, 0xBA, 0x9F
 _COLOUR, _TRANSFER_ID, _BLOCK_ADD_MAPPING, _BLOCK_ADD_TYPE = 0x55B0, 0x55BA, 0x41E4, 0x41E7
-_TIMESCALE, _DURATION, _FLAG_DEFAULT = 0x2AD7B1, 0x4489, 0x88
+_TIMESCALE, _DURATION, _FLAG_DEFAULT, _TITLE = 0x2AD7B1, 0x4489, 0x88, 0x7BA9
 _DV_FOURCCS = {int.from_bytes(b, "big") for b in _DV_BOXES}
 
 
@@ -163,6 +164,8 @@ def _mkv(f: BinaryIO) -> MediaInfo | None:
                     scale = _uint(buf, cs, ce)
                 elif cid == _DURATION:
                     duration = _float(buf, cs, ce)
+                elif cid == _TITLE:
+                    info.title = _str(buf, cs, ce).strip() or None
         elif eid == _TRACKS:
             for tid, ts, te in _elements(buf, s, e):
                 if tid == _TRACK_ENTRY:
@@ -278,7 +281,24 @@ def _mp4(f: BinaryIO) -> MediaInfo | None:
                 info.duration_seconds = round(duration / timescale, 3)
         elif kind == b"trak":
             _mp4_track(f, s, e, info)
+        elif kind == b"udta":
+            info.title = _mp4_title(f, s, e)
     return info
+
+
+def _mp4_title(f: BinaryIO, s: int, e: int) -> str | None:
+    """iTunes-style ©nam in moov/udta/meta/ilst (what tools and most encoders write)."""
+    meta = _find(f, s, e, [b"meta"])
+    if meta is None:
+        return None
+    ms, me = meta
+    if _read(f, ms, me, 4) == b"\0\0\0\0":  # (ISO: a full box, its version and flags first)
+        ms += 4
+    nam = _find(f, ms, me, [b"ilst", b"\xa9nam", b"data"])
+    if nam is None:
+        return None
+    text = _read(f, *nam, 4096)[8:]  # (its type and locale first)
+    return text.decode("utf-8", errors="replace").strip("\0 ").strip() or None
 
 
 def _find(f: BinaryIO, s: int, e: int, path: list[bytes]) -> tuple[int, int] | None:

@@ -46,6 +46,7 @@ from fetchbox.providers.media_servers import (
     Watched,
     album_key,
     covering,
+    folder_key,
     place,
     same_path,
 )
@@ -196,6 +197,7 @@ class IntegrationsService:
         self._learned: dict[str, tuple[float, list[PathMapping]]] = {}  # server id ->
         self._links: dict[tuple[Any, ...], tuple[float, tuple[str, MediaLink] | None]] = {}
         self._have: dict[str, tuple[float, str, dict[str, set[str]]]] = {}
+        self._folders: dict[str, tuple[float, dict[str, set[str]]]] = {}  # (folder_ids)
         self._titles: dict[str, tuple[float, str, list[dict[str, Any]]]] = {}
         self._albums: tuple[float, str, set[str]] | None = None
         self._fresh_until = 0.0  # what they have isn't kept until then (something was removed)
@@ -208,6 +210,7 @@ class IntegrationsService:
         async def gone(ev: Event) -> None:
             # (no longer "In Plex" once the server drops it: asked again, not kept)
             self._have.clear()
+            self._folders.clear()
             self._links.clear()
             self._fresh_until = time.monotonic() + HAVE_FRESH_AFTER
 
@@ -245,6 +248,7 @@ class IntegrationsService:
                 if row.enabled:
                     await self._refresh_one(row, folders)
             self._have.clear()  # (rescanned: what they have may have changed)
+            self._folders.clear()
 
     async def _refresh_one(self, row: MediaServer, folders: list[str]) -> None:
         mappings = [PathMapping.model_validate(m) for m in row.path_mappings or []]
@@ -391,6 +395,33 @@ class IntegrationsService:
                     self._look_up(kind, sorted(unknown)), name="media-server-ids"
                 )
         return app, by
+
+    async def folder_ids(self, kind: str) -> dict[str, set[str]]:
+        """What the enabled media servers matched in each movie's or show's folder, by the
+        folder's ``folder_key`` ("superman" -> {"tmdb://1061474", …}): which film a
+        folder named only by a title holds. Kept 10 minutes; a server that doesn't answer
+        adds nothing."""
+        now = time.monotonic()
+        if (got := self._folders.get(kind)) and now - got[0] < HAVE_TTL:
+            return got[1]
+        out: dict[str, set[str]] = {}
+        for row in await self.all():
+            if not row.enabled:
+                continue
+            p = self._provider(row)
+            try:
+                for folder, ids in await p.catalog_folders(kind):
+                    out.setdefault(folder_key(folder), set()).update(ids)
+            except NotImplementedError:
+                continue
+            except Exception as exc:  # unreachable, refused: say nothing rather than fail
+                log.info("media_servers.folders_failed", server=row.name, error=str(exc))
+                continue
+            finally:
+                await p.aclose()
+        if out:
+            self._folders[kind] = (now, out)
+        return out
 
     async def albums(self) -> tuple[str, set[str]]:
         """(the app's name, a key for every album the enabled media servers have): its
@@ -760,6 +791,7 @@ class IntegrationsService:
         return row
 
     async def create(self, data: dict[str, Any], *, actor: Actor) -> MediaServer:
+        self._folders.clear()  # (another server, or changed: asked again)
         self._links.clear()
         self._have.clear()
         try:
@@ -804,6 +836,7 @@ class IntegrationsService:
         self, server_id: str, changes: dict[str, Any], *, if_match: str | None, actor: Actor
     ) -> MediaServer:
         self._learned.pop(server_id, None)
+        self._folders.clear()  # (another server, or changed: asked again)
         self._links.clear()
         self._have.clear()
         async with self.db.sessionmaker() as s:
@@ -848,6 +881,7 @@ class IntegrationsService:
         return row
 
     async def delete(self, server_id: str, *, if_match: str | None, actor: Actor) -> None:
+        self._folders.clear()  # (another server, or changed: asked again)
         self._learned.pop(server_id, None)
         self._links.clear()
         self._have.clear()

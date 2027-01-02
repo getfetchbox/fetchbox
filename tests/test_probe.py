@@ -39,9 +39,10 @@ def el(eid: int, *children: bytes | int | str | float) -> bytes:
     return _id(eid) + _size(len(body)) + body
 
 
-def mkv(*, dv: bool = True) -> bytes:
+def mkv(*, dv: bool = True, title: str | None = None, seconds: float = 5400.0) -> bytes:
     ebml = el(0x1A45DFA3, el(0x4282, "matroska"))
-    info = el(0x1549A966, el(0x2AD7B1, 1_000_000), el(0x4489, 5_400_000.0))
+    named = el(0x7BA9, title) if title else b""
+    info = el(0x1549A966, el(0x2AD7B1, 1_000_000), el(0x4489, float(seconds * 1000)), named)
     video = el(
         0xAE,
         el(0x83, 1),
@@ -80,14 +81,20 @@ def _trak(handler: bytes, entry: bytes, lang: str = "und") -> bytes:
     return box(b"trak", box(b"mdia", mdhd, hdlr, box(b"minf", box(b"stbl", stsd))))
 
 
-def mp4(*, moov_last: bool = False) -> bytes:
-    mvhd = box(b"mvhd", b"\x00" * 12 + struct.pack(">II", 1000, 7_200_000) + b"\x00" * 80)
+def mp4(*, moov_last: bool = False, title: str | None = None, seconds: int = 7200,
+        iso_meta: bool = True) -> bytes:  # fmt: skip
+    mvhd = box(b"mvhd", b"\x00" * 12 + struct.pack(">II", 1000, seconds * 1000) + b"\x00" * 80)
     colr = box(b"colr", b"nclx" + struct.pack(">HHH", 9, 18, 9) + b"\x00")
     visual = b"\x00" * 24 + struct.pack(">HH", 1920, 1080) + b"\x00" * 50
     video = _trak(b"vide", box(b"avc1", visual, box(b"avcC", b"\x01"), colr))
     sound = b"\x00" * 16 + struct.pack(">HH", 2, 16) + b"\x00" * 8
     audio = _trak(b"soun", box(b"mp4a", sound), "jpn")
-    moov = box(b"moov", mvhd, video, audio)
+    udta = b""
+    if title:  # iTunes-style: moov/udta/meta/ilst/©nam/data
+        data = box(b"data", struct.pack(">II", 1, 0) + title.encode())
+        ilst = box(b"ilst", box(b"\xa9nam", data))
+        udta = box(b"udta", box(b"meta", (b"\0" * 4 if iso_meta else b"") + ilst))
+    moov = box(b"moov", mvhd, video, audio, udta)
     ftyp, mdat = box(b"ftyp", b"isom\x00\x00\x02\x00"), box(b"mdat", b"\x00" * 4096)
     return ftyp + (mdat + moov if moov_last else moov + mdat)
 
@@ -123,6 +130,17 @@ def test_mp4_either_layout(tmp_path: Path) -> None:
         assert info.duration_seconds == 7200.0
         assert info.audio_codecs == ["aac"] and info.audio_channels == "2.0"
         assert info.audio_languages == ["jpn"]
+
+
+def test_the_title_written_in_the_file(tmp_path: Path) -> None:
+    got = probe(_write(tmp_path, "t.mkv", mkv(title="Superman (2025)")))
+    assert got is not None and got.title == "Superman (2025)"
+    for iso in (True, False):  # (ISO's meta box, or QuickTime's without version and flags)
+        got = probe(_write(tmp_path, f"t{iso}.mp4", mp4(title="Superman (2025)", iso_meta=iso)))
+        assert got is not None and got.title == "Superman (2025)"
+    for data in (mkv(), mp4()):  # none written: None
+        got = probe(_write(tmp_path, "n", data))
+        assert got is not None and got.title is None
 
 
 def test_unreadable_files(tmp_path: Path) -> None:

@@ -360,6 +360,7 @@ def create_app(
         app.state.notifications = notifications
         await notifications.desktop_once(settings.data_dir)  # (the desktop app: new versions)
         app.state.integrations = integrations
+        library.server_folders = integrations.folder_ids  # (which film a folder holds)
         app.state.collections.on_server = integrations.have  # (what Plex has: had)
         app.state.collections.albums_on_server = integrations.albums
 

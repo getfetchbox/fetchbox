@@ -81,6 +81,13 @@ def _key(names: list[str]) -> list[str]:
     return [x.casefold() for x in names]
 
 
+def folder_key(path: str) -> str:
+    """A title's folder by its own name ("superman"): the same whichever way a media server
+    and Fetchbox each reach the library (a Mac's disk, a container's /movies)."""
+    names = _names(path)
+    return names[-1].casefold() if names else ""
+
+
 def same_path(a: str, b: str) -> bool:
     """The same place, written either way: ``/`` or ``\\``, a trailing separator, other
     capitals (a Mac's and Windows' disks don't mind), /Volumes/Macintosh HD in front."""
@@ -194,6 +201,12 @@ class MediaServerProvider(Provider):
         """As ``catalog_items``, by library (its id, dashes dropped): what one person who
         sees only some libraries can watch. "": a library it can't say."""
         return {"": await self.catalog_items(kind)}
+
+    async def catalog_folders(self, kind: str) -> list[tuple[str, set[str]]]:
+        """Where each movie or show is on disk, as the server sees it, with the ids it
+        matched there: (a movie's files' folder or a show's folder, {"tmdb://603", …}).
+        Which film a folder named only "Superman" holds: the server already knows."""
+        raise NotImplementedError
 
     async def catalog_titles(self, kind: str) -> list[CatalogTitle]:
         """Every title of a kind the server has, with its name, year and library (what's in
