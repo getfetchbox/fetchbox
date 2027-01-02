@@ -11,8 +11,20 @@
 		value = $bindable(''),
 		placeholder = '',
 		label,
-		onpick
-	}: { kind: string; value?: string; placeholder?: string; label: string; onpick: (q: string) => void } = $props();
+		onpick,
+		input = $bindable(null),
+		quiet = false,
+		onkeys
+	}: {
+		kind: string;
+		value?: string;
+		placeholder?: string;
+		label: string;
+		onpick: (q: string) => void;
+		input?: HTMLInputElement | null; // (the field itself: focused by a shortcut)
+		quiet?: boolean; // (results shown under it: the past searches not listed)
+		onkeys?: (e: KeyboardEvent) => void; // (keys the list doesn't take: ↓ into the results)
+	} = $props();
 
 	const id = `past-${Math.random().toString(36).slice(2, 8)}`;
 	let open = $state(false);
@@ -23,7 +35,7 @@
 		const all = searches[kind] ?? [];
 		return (w ? all.filter((x) => x.toLowerCase().includes(w) && x.toLowerCase() !== w) : all).slice(0, 8);
 	});
-	const listed = $derived(open && shown.length > 0);
+	const listed = $derived(open && !quiet && shown.length > 0);
 
 	function choose(q: string) {
 		value = q;
@@ -37,7 +49,7 @@
 			e.stopPropagation();
 			open = false;
 			at = -1; // (opened again: from the top)
-		} else if (e.key === 'ArrowDown' && shown.length) {
+		} else if (e.key === 'ArrowDown' && shown.length && !quiet) {
 			e.preventDefault();
 			open = true;
 			at = (at + 1) % shown.length;
@@ -47,13 +59,14 @@
 		} else if (e.key === 'Enter' && listed && at >= 0) {
 			e.preventDefault();
 			choose(shown[at]);
-		}
+		} else onkeys?.(e);
 	}
 </script>
 
 <div class="box grow">
 	<input
 		class="grow"
+		bind:this={input}
 		bind:value
 		{placeholder}
 		aria-label={label}

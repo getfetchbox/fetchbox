@@ -52,7 +52,7 @@ test('people found above the titles: what each is known for; a face opens their 
 	await serve(page, api(asked, [DENIS, OTHER]));
 	await page.goto('/add');
 	await page.getByRole('textbox', { name: 'Search' }).fill('Villeneuve');
-	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	await page.getByRole('textbox', { name: 'Search' }).press('Enter');
 	await expect(page.getByRole('heading', { name: 'People' })).toBeVisible();
 	const faces = page.locator('.cast .person');
 	await expect(faces).toHaveCount(2);
@@ -78,7 +78,7 @@ test('no one found (or no TMDB key): no group, just the titles; people asked for
 	await serve(page, api(asked, []));
 	await page.goto('/add');
 	await page.getByRole('textbox', { name: 'Search' }).fill('Villeneuve');
-	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	await page.getByRole('textbox', { name: 'Search' }).press('Enter');
 	await expect(page.locator('.result', { hasText: 'Villeneuve: A Life' })).toBeVisible();
 	await expect(page.locator('.by-type')).toBeVisible(); // (everything answered)
 	await expect(page.getByRole('heading', { name: 'People' })).toHaveCount(0);
