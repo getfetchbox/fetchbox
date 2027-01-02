@@ -28,17 +28,19 @@
 			live = false;
 		};
 	});
+	// (a library folder's compilations: one card, named in your language)
+	const name = $derived(item.compilations ? tx.albums_compilation : item.name);
 	const inPlex = $derived(item.where === 'server' || onServer(item.kind, item.tmdb_id));
 </script>
 
 <div class="poster-box">
-	<button type="button" class="card-poster" title={item.name} onclick={onpick}>
+	<button type="button" class="card-poster" title={name} onclick={onpick}>
 		<span class="art">
-			<Cover src={item.poster_url ?? photo} name={item.name} fill radius="0" />
+			<Cover src={item.poster_url ?? photo} {name} fill radius="0" />
 			{#if inPlex && mediaHave.app}<span class="chip inplex" title={tx.in_app(mediaHave.app)} aria-label={tx.in_app(mediaHave.app)}><StatusIcon tone="inplex" /></span>{/if}
 		</span>
 		<span class="meta">
-			<span class="name">{item.name}</span>
+			<span class="name">{name}</span>
 			<span class="muted small sub">{subtitle}</span>
 		</span>
 	</button>

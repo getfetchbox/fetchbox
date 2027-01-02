@@ -84,6 +84,17 @@ def _plain(text: str) -> str:
     return norm(text.translate(_CURLY))
 
 
+def is_compilation(item: dict[str, Any]) -> bool:
+    """A scanned album that's nobody's: its album artist Various Artists (by tag, by
+    MusicBrainz id, or its folder's: Various Artists/..., Compilations/...)."""
+    name = norm(item.get("artist") or "")
+    return (
+        item.get("artist_mbid") in NOT_AN_ARTIST
+        or name in VARIOUS
+        or name in ("compilations", "compilation")
+    )
+
+
 def _words(title: str) -> list[str]:
     return [_ROMAN.get(w, w) for w in _plain(title).split()]
 

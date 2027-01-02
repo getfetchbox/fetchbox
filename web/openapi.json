@@ -10855,6 +10855,12 @@
       ],
       "title": "Artist Mbid"
      },
+     "compilations": {
+      "default": false,
+      "description": "Music: a library folder's compilations (Various Artists' albums): nobody's to add, so they can't be added; Delete files deletes them",
+      "title": "Compilations",
+      "type": "boolean"
+     },
      "destination_id": {
       "anyOf": [
        {

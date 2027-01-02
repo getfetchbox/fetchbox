@@ -61,6 +61,11 @@ class OutsideItem(BaseModel):
     artist_mbid: str | None = None
     album_mbid: str | None = None
     albums: int = Field(0, description="Music: how many of the artist's albums are there")
+    compilations: bool = Field(
+        False,
+        description="Music: a library folder's compilations (Various Artists' albums): nobody's "
+        "to add, so they can't be added; Delete files deletes them",
+    )
     destination_id: str | None = Field(None, description="disk: its library folder")
     library_folder: str | None = Field(None, description="disk: its library folder's name")
     library_path: str | None = Field(
@@ -203,7 +208,10 @@ class NotInFetchbox:
         from fetchbox.modules.media.models import Title
 
         out: list[OutsideItem] = []
+        from fetchbox.modules.library.existing_music import is_compilation
+
         artists: dict[str, dict[str, Any]] = {}  # music: by artist, their albums there
+        various: dict[str, dict[str, Any]] = {}  # music: compilations, by library folder
         for d in await self.storage.destinations(kind):
             if d.status == "unknown":  # (not looked at yet since it started: now)
                 d = await self.storage.check(d.id)
@@ -218,6 +226,12 @@ class NotInFetchbox:
                 self._unfinished.add(kind)  # (some not looked up: looked up again soon)
             for i in scan["items"]:
                 m = i.get("match")
+                if kind == "music" and i.get("status") == "new" and not m and is_compilation(i):
+                    v = various.setdefault(d.id, {"dest": d, "paths": [], "files": 0, "size": 0})
+                    v["paths"].append(i["folder"])
+                    v["files"] += len(i["files"])
+                    v["size"] += sum(f["size"] for f in i["files"])
+                    continue
                 if i.get("status") != "new" or not m or i.get("confidence") not in SURE:
                     continue
                 if kind == "music":
@@ -257,6 +271,14 @@ class NotInFetchbox:
                     folder=_common(a["paths"]), paths=a["paths"], files=a["files"],
                     size=a["size"],
                 ))  # fmt: skip
+        for v in various.values():
+            d = v["dest"]
+            out.append(OutsideItem(
+                key=f"disk:{d.id}:compilations", kind="music", name="Compilations",
+                where="disk", compilations=True, albums=len(v["paths"]), destination_id=d.id,
+                library_folder=d.name, library_path=d.path, folder=_common(v["paths"]),
+                paths=v["paths"], files=v["files"], size=v["size"],
+            ))  # fmt: skip
         return out
 
     async def _plugin_disk(self, kind: str) -> list[OutsideItem]:

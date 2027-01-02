@@ -2339,6 +2339,7 @@ export const messages: Messages = {
 	not_in_fetchbox_show: 'Нет в Fetchbox',
 	not_in_fetchbox_about: (server: string | null) => (server ? `То, что у вас ещё есть, но Fetchbox не отслеживает: в папках библиотеки или только в ${server}. Выберите, чтобы добавить; используется то, что уже есть.` : 'То, что у вас ещё есть, но Fetchbox не отслеживает: в папках библиотеки. Выберите, чтобы добавить; используется то, что уже есть.'),
 	n_albums_on_disk: (n: number) => `Альбомов на диске: ${n}`,
+	compilations_no_artist: 'Сборники — альбомы Various Artists: добавить их не к какому исполнителю. Их файлы можно удалить через «Выбрать».',
 	not_in_fetchbox_reading: 'Просматриваем папки библиотеки…',
 	not_in_fetchbox_none: 'Ничего: всё, что у вас есть, уже в Fetchbox.',
 };

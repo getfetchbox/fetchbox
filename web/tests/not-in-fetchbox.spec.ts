@@ -19,7 +19,7 @@ const OUT: Record<string, unknown> = {
 	comics: { kind: 'comics', reading: false, server: null, items: [item({ key: 'c1', kind: 'comics', name: 'Paper Girls', year: 2015, where: 'disk', hit: { ref: 'pg', name: 'Paper Girls', year: 2015, overview: 'Four girls delivering papers in 1988.', poster_url: null, byline: 'Image', facts: [], rating: null, title_id: null }, library_folder: 'Comics', library_path: '/data/Comics', folder: 'Paper Girls' })] }
 };
 
-async function open(page: Page, reading = false) {
+async function open(page: Page, reading = false, music: unknown[] = []) {
 	let reads = 0;
 	await serve(page, {
 		titles: { items: LIB, next_cursor: null },
@@ -28,7 +28,8 @@ async function open(page: Page, reading = false) {
 		'library/not-in-fetchbox': (u: URL) => {
 			const k = u.searchParams.get('kind') ?? 'movie';
 			if (reading && k === 'movie' && reads++ === 0) return { kind: 'movie', reading: true, server: null, items: [] };
-			return OUT[k];
+			const o = OUT[k] as { items: unknown[] };
+			return k === 'music' && music.length ? { ...o, items: [...o.items, ...music] } : o;
 		},
 		'media-servers/have': (u: URL) => ({ app: 'Plex', tmdb_ids: u.searchParams.get('kind') === 'movie' ? [329, 20526, 620] : [] }),
 		'music/artist-photo': { photo: null },
@@ -222,4 +223,29 @@ test('read again while it’s still reading: the pictures stay put, never cleare
 	expect(await page.evaluate(() => (window as unknown as { hidden: number }).hidden)).toBe(0);
 	await expect(page.locator('.poster-box img[data-first].shown')).toHaveCount(await page.locator('.poster-box img').count());
 	expect(photos).toBe(1);
+});
+
+test('compilations: one card, said why it can’t be added; Select deletes their files', async ({ page }) => {
+	const various = item({ key: 'disk:d4:compilations', kind: 'music', name: 'Compilations', compilations: true, where: 'disk', albums: 2, destination_id: 'd4', library_folder: 'Music', library_path: '/data/Music', folder: 'Various Artists', paths: ['Various Artists/The Classical Experience 2', 'Various Artists/Pure Moods'], files: 36, size: 900_000_000 });
+	await open(page, false, [various]);
+	const card = page.locator('.poster-box', { hasText: 'Compilations' });
+	await expect(card).toContainText('2 albums on disk');
+	await card.getByRole('button').click();
+	await expect(page.getByRole('status').filter({ hasText: 'no one artist to add them as' })).toBeVisible();
+	await expect(page.getByRole('dialog')).toHaveCount(0); // (no Add dialog: nobody's to add)
+	// Select, Add: not added, said why; Delete files: theirs deleted
+	const added = await capture(page, 'POST', /\/api\/v1\/music\/artists$/, {});
+	await page.getByRole('button', { name: 'Select', exact: true }).click();
+	await page.getByRole('button', { name: 'Select Compilations' }).click();
+	await page.getByRole('button', { name: 'Add to Fetchbox' }).click();
+	await expect(page.getByText(/no one artist to add them as/)).toBeVisible();
+	expect(added.length).toBe(0);
+	const deleted = await capture(page, 'POST', /\/api\/v1\/library\/not-in-fetchbox\/delete$/, { deleted: 1, failed: [] });
+	await page.getByRole('button', { name: 'Delete files…' }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog).toContainText('36 files');
+	await dialog.getByRole('button', { name: 'Delete files' }).click();
+	await expect.poll(() => deleted.length).toBe(1);
+	expect(deleted[0].body).toEqual({ kind: 'music', keys: ['disk:d4:compilations'] });
+	await expect(card).toHaveCount(0);
 });

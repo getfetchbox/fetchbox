@@ -249,16 +249,20 @@
 			clearTimeout(again);
 		};
 	});
+	// (its name as shown: a library folder's compilations, in your language)
+	const outName = (i: S['OutsideItem']) => (i.compilations ? tx.albums_compilation : i.name);
 	const outItems = $derived(
 		outShown
 			.flatMap((k) => outside[k]?.items ?? [])
-			.filter((i) => !filter || `${i.name} ${i.year ?? ''}`.toLowerCase().includes(filter.toLowerCase()))
+			.filter((i) => !filter || `${outName(i)} ${i.year ?? ''}`.toLowerCase().includes(filter.toLowerCase()))
 	);
 	const outReading = $derived(outShown.some((k) => !outside[k] || outside[k]?.reading));
 	const outServer = $derived(outKinds.map((k) => outside[k]?.server).find(Boolean) ?? null);
 	const outSub = (i: S['OutsideItem']) => (i.kind === 'music' ? tx.n_albums_on_disk(i.albums) : [i.hit?.byline || KIND[i.kind] || i.kind, i.year].filter(Boolean).join(' · '));
 	function pickOutside(i: S['OutsideItem']) {
 		outSaid = null;
+		// (compilations: nobody's to add; said why, and that Select can delete them)
+		if (i.compilations) return void (outSaid = { text: tx.compilations_no_artist, id: null });
 		const folder = i.library_path ?? null;
 		const onadded = (id: string | null, name: string) => {
 			addEmbed = null;
@@ -314,6 +318,10 @@
 			const where = i.library_path && i.library_path !== kindFolder(i.kind) ? { folder: i.library_path } : {};
 			const own = i.folder ? { title_folder: i.folder } : {};
 			const bg = { background: 'true', name: i.name };
+			if (i.compilations) {
+				failed.push({ key: i.key, text: tx.compilations_no_artist });
+				continue;
+			}
 			try {
 				if (i.hit) await post(`/plugins/kinds/${i.kind}/titles`, { ref: (i.hit as { ref: string }).ref, monitor: 'all', ...where, ...own }, bg);
 				else if (i.kind === 'music') await post('/music/artists', { mbid: i.artist_mbid, monitor_mode: 'future', search: false, ...where, ...own }, bg);
@@ -346,6 +354,10 @@
 		working = tx.deleting_files;
 		const done = new Set<string>();
 		const failed: { key: string; text: string }[] = [];
+		const nameOf = (key: string, or: string) => {
+			const i = disk.find((x) => x.key === key);
+			return i ? outName(i) : or;
+		};
 		const byKind = new Map<string, string[]>();
 		for (const i of disk) byKind.set(i.kind, [...(byKind.get(i.kind) ?? []), i.key]);
 		for (const [kind, keys] of byKind) {
@@ -354,9 +366,9 @@
 				const no = r.failed ?? [];
 				const bad = new Set(no.map((f) => f.key));
 				for (const k of keys) if (!bad.has(k)) done.add(k);
-				for (const f of no) failed.push({ key: f.key, text: `${f.name}: ${f.error}` });
+				for (const f of no) failed.push({ key: f.key, text: `${nameOf(f.key, f.name)}: ${f.error}` });
 			} catch (e) {
-				for (const k of keys) failed.push({ key: k, text: `${disk.find((i) => i.key === k)?.name}: ${e instanceof ApiError ? e.message : String(e)}` });
+				for (const k of keys) failed.push({ key: k, text: `${nameOf(k, k)}: ${e instanceof ApiError ? e.message : String(e)}` });
 			}
 		}
 		working = null;
@@ -515,7 +527,7 @@
 					{#if selecting}
 						<div class="cell" class:on={picked.has(i.key)}>
 							<div class="under" inert><OutsideCard item={i} subtitle={outSub(i)} onpick={() => {}} /></div>
-							<button type="button" class="pick" aria-pressed={picked.has(i.key)} aria-label={tx.select(i.name)} onclick={() => toggle(i.key)}><span class="tick" aria-hidden="true"></span></button>
+							<button type="button" class="pick" aria-pressed={picked.has(i.key)} aria-label={tx.select(outName(i))} onclick={() => toggle(i.key)}><span class="tick" aria-hidden="true"></span></button>
 						</div>
 					{:else}<OutsideCard item={i} subtitle={outSub(i)} onpick={() => pickOutside(i)} />{/if}
 				{/each}
