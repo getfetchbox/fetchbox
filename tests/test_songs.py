@@ -132,6 +132,51 @@ async def test_the_search_shows_songs_albums_and_artists(
     assert got["songs"] == [] and got["artists"] and "Deezer didn't answer" in got["problem"]
 
 
+async def test_the_search_comes_in_two_parts_and_the_same_words_again_at_once(
+    c: httpx.AsyncClient, server: Running
+) -> None:
+    """Add's search of everything asks for music's two parts side by side: its songs and
+    albums (Deezer: quick) without waiting on its artists (MusicBrainz: a request a second).
+    The same words again are answered from what was kept; an answer missing a part isn't
+    kept, so the next search asks again."""
+    music = server.app.state.music
+    asked: list[str] = []
+    mb_down = [True]
+
+    def mb(req: httpx.Request) -> httpx.Response:
+        asked.append("mb")
+        if mb_down[0]:
+            return httpx.Response(503, headers={"Retry-After": "0"})
+        return fake_mb().handle_request(req)
+
+    def deezer(req: httpx.Request) -> httpx.Response:
+        asked.append("deezer " + req.url.path)
+        return fake_deezer().handle_request(req)
+
+    music.transport, music.interval = httpx.MockTransport(mb), 0
+    music.deezer_transport = httpx.MockTransport(deezer)
+    songs = (await c.get("/music/find", params={"q": "Song 2", "part": "songs"})).json()
+    assert songs["songs"][0]["title"] == "Song 2" and songs["albums"] and songs["artists"] == []
+    assert songs["problem"] is None and "mb" not in asked  # (MusicBrainz not asked, not waited on)
+    # its artists: MusicBrainz busy, said, and not kept
+    got = (await c.get("/music/find", params={"q": "Song 2", "part": "artists"})).json()
+    assert got["songs"] == [] and got["artists"] == [] and "MusicBrainz" in got["problem"]
+    mb_down[0] = False
+    got = (await c.get("/music/find", params={"q": "song 2", "part": "artists"})).json()
+    assert got["artists"][0]["mbid"] == ARTIST and got["problem"] is None
+    # the same words again (any case): at once, nothing asked
+    asked.clear()
+    again = (await c.get("/music/find", params={"q": "SONG 2", "part": "songs"})).json()
+    assert again == songs and asked == []
+    assert (await c.get("/music/find", params={"q": "Song 2", "part": "artists"})).json() == got
+    assert asked == []
+    # (the whole search, as before, still answers both)
+    whole = (await c.get("/music/find", params={"q": "Song 2"})).json()
+    assert whole["songs"] and whole["artists"]
+    bad = await c.get("/music/find", params={"q": "Song 2", "part": "everything"})
+    assert bad.status_code == 422
+
+
 async def test_an_artists_name_puts_the_artist_first(c: httpx.AsyncClient, server: Running) -> None:
     """ "Blur": the band first (Deezer lists two artists called Blur: the popular one
     counts)."""

@@ -2639,7 +2639,8 @@ export interface paths {
         /**
          * Find Music
          * @description Songs, albums and artists: songs and albums from Deezer (popular first, with
-         *     covers), artists from MusicBrainz, with the photos MusicBrainz links them to.
+         *     covers), artists from MusicBrainz, with the photos MusicBrainz links them to. The same
+         *     words again within half an hour: answered at once.
          */
         get: operations["find_music_api_v1_music_find_get"];
         put?: never;
@@ -22915,6 +22916,8 @@ export interface operations {
         parameters: {
             query: {
                 q: string;
+                /** @description all; songs (songs and albums only: quick); artists (artists only: MusicBrainz, can take seconds). Asked side by side, the quick part shows first. */
+                part?: "all" | "songs" | "artists";
             };
             header?: never;
             path?: never;
@@ -26399,6 +26402,8 @@ export interface operations {
         parameters: {
             query: {
                 q: string;
+                /** @description all; songs (songs and albums only: quick); artists (artists only) */
+                part?: "all" | "songs" | "artists";
             };
             header?: never;
             path?: never;

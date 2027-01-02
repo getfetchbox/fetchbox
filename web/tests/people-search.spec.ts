@@ -1,7 +1,6 @@
-// Add's search of movies and shows finds people too (a TMDB key's): a row of faces above the
+// Add's search of everything finds people too (a TMDB key's): a group of faces after the
 // titles, each with what they're known for, opening their page; Back comes back to the
-// search, people and all. No one found (or no key): no row, the titles as before. Music's
-// search is its own (artists): no people asked for.
+// search, people and all. No one found (or no key): no group, the titles as before.
 import { expect, test } from '@playwright/test';
 import { serve, type Api } from './app.ts';
 
@@ -29,7 +28,7 @@ function api(asked: string[], people: unknown[]): Api {
 	return {
 		'trending/kinds': [{ id: 'movie', name: 'Movies', popular: '', popular_windows: true }],
 		'trending/explore': { available: true, source: 'tmdb', region: 'US', hero: [], rows: [], genres: [], moods: [] },
-		'discovery/search': [movie(201, 'Villeneuve: A Life')],
+		'discovery/search': (u: URL) => (u.searchParams.get('kind') === 'movie' ? [movie(201, 'Villeneuve: A Life')] : []),
 		'discovery/people': (u: URL) => {
 			asked.push(u.searchParams.get('q') ?? '');
 			return people;
@@ -52,7 +51,7 @@ test('people found above the titles: what each is known for; a face opens their 
 	const asked: string[] = [];
 	await serve(page, api(asked, [DENIS, OTHER]));
 	await page.goto('/add');
-	await page.getByPlaceholder(/Movie title/).fill('Villeneuve');
+	await page.getByRole('textbox', { name: 'Search' }).fill('Villeneuve');
 	await page.getByRole('button', { name: 'Search', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'People' })).toBeVisible();
 	const faces = page.locator('.cast .person');
@@ -74,22 +73,16 @@ test('people found above the titles: what each is known for; a face opens their 
 	await expect(page.locator('.result', { hasText: 'Villeneuve: A Life' })).toBeVisible();
 });
 
-test('no one found (or no TMDB key): no row, just the titles; music asks for no people', async ({ page }) => {
+test('no one found (or no TMDB key): no group, just the titles; people asked for once', async ({ page }) => {
 	const asked: string[] = [];
 	await serve(page, api(asked, []));
 	await page.goto('/add');
-	await page.getByPlaceholder(/Movie title/).fill('Villeneuve');
-	await page.getByRole('button', { name: 'Search', exact: true }).click();
-	await expect(page.locator('.result', { hasText: 'Villeneuve: A Life' })).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'People' })).toHaveCount(0);
-	await expect(page.getByRole('heading', { name: 'Movies' })).toHaveCount(0);
-	await expect(page.locator('.cast')).toHaveCount(0);
-
-	const before = asked.length;
-	await page.getByRole('tab', { name: 'Music' }).click();
 	await page.getByRole('textbox', { name: 'Search' }).fill('Villeneuve');
 	await page.getByRole('button', { name: 'Search', exact: true }).click();
-	await expect(page.getByRole('button', { name: 'Search', exact: true })).toBeEnabled();
-	await page.waitForTimeout(300);
-	expect(asked.length).toBe(before);
+	await expect(page.locator('.result', { hasText: 'Villeneuve: A Life' })).toBeVisible();
+	await expect(page.locator('.by-type')).toBeVisible(); // (everything answered)
+	await expect(page.getByRole('heading', { name: 'People' })).toHaveCount(0);
+	await expect(page.locator('.cast')).toHaveCount(0);
+	// (people asked for once a search, whatever else is searched with them)
+	expect(asked).toEqual(['Villeneuve']);
 });

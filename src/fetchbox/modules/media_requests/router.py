@@ -1336,9 +1336,15 @@ async def music_search(
 
 
 @router.get("/requests/music-find", response_model=MusicFound, dependencies=_mine)
-async def music_find(request: Request, q: str = Query(min_length=1, max_length=200)) -> MusicFound:
+async def music_find(
+    request: Request,
+    q: str = Query(min_length=1, max_length=200),
+    part: Literal["all", "songs", "artists"] = Query(
+        "all", description="all; songs (songs and albums only: quick); artists (artists only)"
+    ),
+) -> MusicFound:
     """Songs, albums and artists (Discover's Music: as Add's)."""
-    return await find_music(request, q)
+    return await find_music(request, q, part)
 
 
 @router.get("/requests/artist-photos", response_model=PhotosOut, dependencies=_mine,

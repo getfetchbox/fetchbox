@@ -2,7 +2,7 @@
 // the album it's on); an album searched for, all of it. Any can be changed; all of them is
 // the album, none can't be added. What's sent is exactly what's ticked.
 import { expect, test, type Page } from '@playwright/test';
-import { serve } from './app.ts';
+import { searchType, serve } from './app.ts';
 
 const U2 = 'a3cb23fc-acd3-4ce0-8f36-1e5aa6a18432';
 const ATYCLB = 'b9a6b2b5-0000-4000-8000-000000000001';
@@ -34,9 +34,7 @@ async function open(page: Page, what: 'song' | 'album', mine: unknown = null, sl
 		});
 	await page.route('**/api/v1/music/want-later', (r) => (sent.push(r.request().postDataJSON()), r.fulfill({ status: 202, json: { job_id: 'j1' } })));
 	await page.goto('/add');
-	await page.getByRole('tab', { name: 'Music' }).click();
-	await page.getByRole('textbox', { name: 'Search' }).fill('elevation');
-	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	await searchType(page, 'Music', 'elevation');
 	if (what === 'song') await page.getByRole('button', { name: 'Add the song Elevation by U2' }).click();
 	else await page.getByRole('button', { name: /All That You Can't Leave Behind/ }).first().click();
 	return sent;

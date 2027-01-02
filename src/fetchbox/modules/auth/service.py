@@ -161,6 +161,7 @@ def validate_password(password: str) -> None:
 
 
 SEARCHES_KEPT = 10  # a type's searches remembered (Add's box): the newest
+EVERY_KIND = "all"  # Add's box above its tabs: every type searched, one list
 
 
 class AuthService:
@@ -380,7 +381,7 @@ class AuthService:
     async def searches(self, user_id: str, kind: str) -> list[str]:
         """What they searched for on Add for this type, newest first."""
         user = await self.user(user_id)
-        return list((user.searches or {}).get(kind) or [])
+        return _searches_of(user.searches or {}, kind)
 
     async def searched(self, user_id: str, kind: str, q: str | None, *, forget: bool = False,
                        keep: int = SEARCHES_KEPT) -> list[str]:  # fmt: skip
@@ -391,13 +392,13 @@ class AuthService:
             if user is None:
                 raise NotFoundError("user", user_id)
             kept = dict(user.searches or {})
-            now = [x for x in kept.get(kind) or [] if q is None or x.casefold() != q.casefold()]
+            now = [x for x in _searches_of(kept, kind) if q is None or x.casefold() != q.casefold()]
             if forget and q is None:
                 now = []
             elif not forget and q:
                 now = [q, *now][:keep]
-            if now:
-                kept[kind] = now
+            if now or kind == EVERY_KIND:
+                kept[kind] = now  # (the box for everything emptied: it stays so)
             else:
                 kept.pop(kind, None)
             user.searches = kept or None
@@ -904,3 +905,19 @@ class AuthService:
 
 def constant_time_equals(a: str, b: str) -> bool:
     return hmac.compare_digest(a.encode(), b.encode())
+
+
+def _searches_of(kept: dict[str, list[str]], kind: str, keep: int = SEARCHES_KEPT) -> list[str]:
+    """A type's list; the box for every type's, before it has its own: each type's lists
+    (from when Add searched one type at a time) taken in turn, the newest of each first."""
+    if kind != EVERY_KIND or kind in kept:
+        return list(kept.get(kind) or [])
+    out: list[str] = []
+    seen: set[str] = set()
+    lists = [v for k, v in kept.items() if k != EVERY_KIND and v]
+    for row in zip(*[lst + [""] * (keep - len(lst)) for lst in lists], strict=False):
+        for x in row:
+            if x and x.casefold() not in seen:
+                seen.add(x.casefold())
+                out.append(x)
+    return out[:keep]

@@ -260,3 +260,39 @@ async def test_plugins_actions_and_watched_by_you() -> None:
     assert sent == [("POST", "/plugins/subtitles/actions/subs/find_missing", {"item": "t1"})]
     _, w = await _ask(fb, "watched", title_id="t1", whose="me")
     assert w["by"] == "you" and asked == ["true"]
+
+
+async def test_search_finds_everything_at_once_as_adds_box_does() -> None:
+    """One search: movies, shows, music, people and the plugins' kinds, side by side; one
+    that can't answer is left out with a note, the rest still found."""
+    titles = {
+        "movie": [{"tmdb_id": 1, "name": "The Matrix", "year": 1999, "in_library": "t1"}],
+        "series": [{"tmdb_id": 2, "name": "Matrix", "year": 1993, "in_library": None}],
+    }
+    fb = _fake({
+        "/discovery/search": lambda r: titles[r.url.params["kind"]],
+        "/music/find": lambda r: {"artists": [], "songs": [{"title": "Matrix", "artist": "X"}],
+                                  "albums": []},
+        "/discovery/people": lambda r: [{"tmdb_id": 6384, "name": "Keanu Reeves",
+                                         "known_for": "Acting", "known_titles": ["The Matrix"]}],
+        "/plugins/kinds": lambda r: [{"id": "comics", "name": "Comics"},
+                                     {"id": "books", "name": "Books"}],
+        "/plugins/kinds/comics/search": lambda r: [{"ref": "cv:1", "name": "The Matrix Comics",
+                                                    "year": 2003, "title_id": None}],
+        "/plugins/kinds/books/search": lambda r: httpx.Response(503, json={"detail": "busy"}),
+    })  # fmt: skip
+    err, found = await _ask(fb, "search", query="matrix")
+    assert not err, found
+    assert found["movies"][0] == {"tmdb_id": 1, "name": "The Matrix", "year": 1999,
+                                  "in_library": "t1"}  # fmt: skip
+    assert found["shows"][0]["name"] == "Matrix"
+    assert found["songs"] == [{"title": "Matrix", "artist": "X"}]
+    assert found["people"][0]["name"] == "Keanu Reeves"
+    assert found["other_kinds"] == {"comics": [{"ref": "cv:1", "name": "The Matrix Comics",
+                                                "year": 2003}]}  # fmt: skip
+    assert "Books" in found["note"]
+    # one kind alone, as before
+    err, only = await _ask(fb, "search", query="matrix", kind="movie")
+    assert set(only) == {"movies"}
+    err, other = await _ask(fb, "search", query="matrix", kind="other")
+    assert set(other) == {"other_kinds", "note"}

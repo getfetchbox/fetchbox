@@ -23362,7 +23362,7 @@
  },
  "info": {
   "title": "Fetchbox",
-  "version": "0.24.7"
+  "version": "0.25.0"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -34692,7 +34692,7 @@
   },
   "/api/v1/music/find": {
    "get": {
-    "description": "Songs, albums and artists: songs and albums from Deezer (popular first, with\ncovers), artists from MusicBrainz, with the photos MusicBrainz links them to.",
+    "description": "Songs, albums and artists: songs and albums from Deezer (popular first, with\ncovers), artists from MusicBrainz, with the photos MusicBrainz links them to. The same\nwords again within half an hour: answered at once.",
     "operationId": "find_music_api_v1_music_find_get",
     "parameters": [
      {
@@ -34703,6 +34703,23 @@
        "maxLength": 200,
        "minLength": 1,
        "title": "Q",
+       "type": "string"
+      }
+     },
+     {
+      "description": "all; songs (songs and albums only: quick); artists (artists only: MusicBrainz, can take seconds). Asked side by side, the quick part shows first.",
+      "in": "query",
+      "name": "part",
+      "required": false,
+      "schema": {
+       "default": "all",
+       "description": "all; songs (songs and albums only: quick); artists (artists only: MusicBrainz, can take seconds). Asked side by side, the quick part shows first.",
+       "enum": [
+        "all",
+        "songs",
+        "artists"
+       ],
+       "title": "Part",
        "type": "string"
       }
      }
@@ -40789,6 +40806,23 @@
        "maxLength": 200,
        "minLength": 1,
        "title": "Q",
+       "type": "string"
+      }
+     },
+     {
+      "description": "all; songs (songs and albums only: quick); artists (artists only)",
+      "in": "query",
+      "name": "part",
+      "required": false,
+      "schema": {
+       "default": "all",
+       "description": "all; songs (songs and albums only: quick); artists (artists only)",
+       "enum": [
+        "all",
+        "songs",
+        "artists"
+       ],
+       "title": "Part",
        "type": "string"
       }
      }

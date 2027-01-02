@@ -3,7 +3,7 @@
 // ticks or unticks all of it (– when some); all of them is the whole show (new episodes
 // too); none can't be added. What's sent is exactly what's ticked.
 import { expect, test, type Page } from '@playwright/test';
-import { serve } from './app.ts';
+import { searchType, serve } from './app.ts';
 
 const BB = { kind: 'series', tmdb_id: 1396, name: 'Breaking Bad', year: 2008, overview: 'Walter.', poster_url: null };
 const ep = (season: number, number: number) => ({ season, number, name: `Ep ${season}.${number}`, air_date: '2010-01-01', overview: '', runtime: 47, still_url: null });
@@ -33,8 +33,7 @@ async function open(page: Page, from: 'show' | 'episode'): Promise<Record<string
 	});
 	await page.route(/\/api\/v1\/titles\?/, (r) => (r.request().method() === 'POST' ? (sent.push(r.request().postDataJSON()), r.fulfill({ status: 202, json: { job_id: 'j1' } })) : r.fallback()));
 	await page.goto('/add');
-	await page.getByRole('tab', { name: 'TV' }).click();
-	await page.getByRole('textbox', { name: 'Search' }).fill(from === 'show' ? 'breaking bad' : 'Ep 2.1');
+	await searchType(page, 'TV shows', from === 'show' ? 'breaking bad' : 'Ep 2.1');
 	if (from === 'show') await page.getByRole('button', { name: /Breaking Bad/ }).first().click();
 	else await page.getByRole('button', { name: 'Add the episode Ep 2.1 of Breaking Bad' }).click();
 	await expect(page.getByRole('dialog')).toContainText('Breaking Bad');

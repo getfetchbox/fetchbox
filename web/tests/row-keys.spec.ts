@@ -2,7 +2,7 @@
 // or a click, ← → (A D) go along it, kept in view; at its ends the key does what it always
 // did. Not while typing, nor with Shift.
 import { expect, test } from '@playwright/test';
-import { serve } from './app.ts';
+import { searchType, serve } from './app.ts';
 
 const TITLES = Array.from({ length: 16 }, (_, i) => ({
 	id: `t${i}`, kind: 'movie', tmdb_id: null, name: `Film ${i + 1}`, year: 2020, poster_url: null,
@@ -109,8 +109,7 @@ test("Add's search results: the same, card to card", async ({ page }) => {
 		'discovery/search': Array.from({ length: 12 }, (_, n) => hit(n + 1))
 	});
 	await page.goto('/add');
-	await page.getByPlaceholder(/Movie title/).fill('found');
-	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	await searchType(page, 'Movies', 'found');
 	const grid = page.locator('[data-poster-grid]').first();
 	await expect(grid.locator('.result').first()).toBeVisible();
 	const label = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '');

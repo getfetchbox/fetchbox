@@ -381,3 +381,25 @@ async def test_each_persons_add_searches_are_kept_by_type(server: Running) -> No
         r = await c.get("/auth/me/searches", params={"kind": "movie"},
                         headers={"X-Api-Key": server.root_key})  # fmt: skip
         assert r.status_code == 409
+
+
+async def test_the_box_for_everything_starts_from_each_types_searches(server: Running) -> None:
+    """Add's box above its tabs searches every type: its list starts from the searches made
+    one type at a time (each type's newest first, taken in turn, the same words once), then
+    is its own."""
+    async with ui_session(server) as ui:
+        for kind, q in [("movie", "dune"), ("movie", "arrival"), ("series", "severance"),
+                        ("music", "Dune"), ("comics", "saga")]:  # fmt: skip
+            await ui.post("/auth/me/searches", json={"kind": kind, "q": q})
+        got = (await ui.get("/auth/me/searches", params={"kind": "all"})).json()
+        assert got == ["arrival", "severance", "Dune", "saga"]  # (music's "Dune": once)
+        r = await ui.post("/auth/me/searches", json={"kind": "all", "q": "blur"})
+        assert r.json() == ["blur", "arrival", "severance", "Dune", "saga"]
+        # its own from then on: a type's search no longer shows in it
+        await ui.post("/auth/me/searches", json={"kind": "movie", "q": "heat"})
+        got = (await ui.get("/auth/me/searches", params={"kind": "all"})).json()
+        assert got[0] == "blur" and "heat" not in got
+        # emptied: it stays empty (the types' older searches don't come back)
+        r = await ui.delete("/auth/me/searches", params={"kind": "all"})
+        assert r.json() == []
+        assert (await ui.get("/auth/me/searches", params={"kind": "all"})).json() == []
