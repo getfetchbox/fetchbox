@@ -174,6 +174,48 @@ test("Back from a title's page: Add's search shown again, as it was (its See all
 	await expect(page.locator('.everything-found')).toBeVisible();
 });
 
+for (const width of [1400, 1024, 700]) {
+	test(`the box grows leftwards from where it is, its right edge staying put; never off the screen (${width} px)`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 800 });
+		await serve(page, api());
+		await page.goto('/calendar');
+		const field = page.locator('.ts-field');
+		const opener = page.getByRole('button', { name: 'Open search' });
+		// (its place in the bar: where the box is, or the 🔍 that opens it)
+		const small = (await page.locator('.ts').boundingBox())!;
+		if (width > 700) expect((await field.boundingBox())!.width).toBeCloseTo(small.width, 0);
+		// (every frame of its opening, from before the click)
+		const frames = page.evaluate(
+			() =>
+				new Promise<{ left: number; right: number }[]>((done) => {
+					const seen: { left: number; right: number }[] = [];
+					const t0 = performance.now();
+					const tick = () => {
+						const r = document.querySelector('.ts-field')!.getBoundingClientRect();
+						if (r.width) seen.push({ left: r.left, right: r.right });
+						if (performance.now() - t0 < 600) requestAnimationFrame(tick);
+						else done(seen);
+					};
+					requestAnimationFrame(tick);
+				})
+		);
+		await (width > 700 ? box(page).click() : opener.click());
+		const seen = await frames;
+		expect(seen.length).toBeGreaterThan(3);
+		const last = seen[seen.length - 1];
+		expect(last.right - last.left).toBeGreaterThan(small.width + 20);
+		for (const [i, f] of seen.entries()) {
+			// never off the screen, not even for a frame
+			expect(f.left).toBeGreaterThanOrEqual(15);
+			expect(f.right).toBeLessThanOrEqual(width - 15);
+			if (width > 700) {
+				expect(Math.abs(f.right - (small.x + small.width))).toBeLessThanOrEqual(1);
+				if (i) expect(f.left).toBeLessThanOrEqual(seen[i - 1].left + 0.5);
+			} else expect(f).toEqual(last); // (hidden behind its 🔍 until then: it opens where it goes)
+		}
+	});
+}
+
 test('a narrow window: a 🔍 that opens the box, which (and its results) stays on the screen', async ({ page }) => {
 	await page.setViewportSize({ width: 700, height: 800 });
 	await serve(page, api());

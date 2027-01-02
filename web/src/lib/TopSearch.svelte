@@ -31,8 +31,9 @@
 	let go = $state(0);
 	const phone = () => window.matchMedia('(max-width: 640px)').matches;
 	// where the open box and the results go: from the box's place, never off the screen
-	// (the box grows leftwards over the menu; near the screen's left edge, rightwards)
-	let place = $state<{ fieldLeft: number; fieldWidth: number; panelLeft: number; top: number; panelWidth: number } | null>(null);
+	// (the box grows leftwards over the menu from its right edge; near the screen's left edge it
+	// also moves over, together with its growing, never a jump)
+	let place = $state<{ fieldRight: number; fieldWidth: number; panelLeft: number; top: number; panelWidth: number } | null>(null);
 	function measure() {
 		if (!wrap || phone()) return void (place = null);
 		const r = wrap.getBoundingClientRect();
@@ -40,11 +41,16 @@
 		const fit = (width: number) => Math.min(Math.max(16, r.right - width), vw - 16 - width);
 		const fieldWidth = Math.min(416, vw - 32);
 		const panelWidth = Math.min(544, vw - 32);
-		place = { fieldLeft: fit(fieldWidth) - r.left, fieldWidth, panelLeft: fit(panelWidth) - r.left, top: r.height + 6, panelWidth };
+		place = { fieldRight: r.right - fit(fieldWidth) - fieldWidth, fieldWidth, panelLeft: fit(panelWidth) - r.left, top: r.height + 6, panelWidth };
 	}
 	$effect(() => {
 		if (wide || panel) measure();
 	});
+	// (measured before it opens: its first frame already where it goes, never somewhere else first)
+	function widen() {
+		if (!wide) measure();
+		wide = true;
+	}
 	const mh = modalHistory('search');
 	$effect(() => mh.onBack(() => (sheet = false)));
 
@@ -111,7 +117,7 @@
 					go++;
 				}
 			}
-		} else wide = true;
+		} else widen();
 		await tick();
 		input?.focus();
 		input?.select();
@@ -186,9 +192,9 @@
 		class="ts-field"
 		role="search"
 		onsubmit={submit}
-		onfocusin={() => (wide = true)}
+		onfocusin={widen}
 		onfocusout={left}
-		style={wide && place && !sheet ? `left: ${place.fieldLeft}px; right: auto; width: ${place.fieldWidth}px` : undefined}
+		style={wide && place && !sheet ? `right: ${place.fieldRight}px; width: ${place.fieldWidth}px` : undefined}
 	>
 		<svg class="ts-glass" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
 		<SearchBox kind={EVERY} bind:value={topSearch.q} bind:input placeholder={tx.search_short} {label} quiet={(panel || sheet) && !!asked} onpick={(q) => run(q)} onkeys={keys} />
@@ -236,7 +242,9 @@
 		display: flex;
 		align-items: center;
 		z-index: 30;
-		transition: width 0.15s ease;
+		transition:
+			width 0.15s ease,
+			right 0.15s ease;
 	}
 	.ts.wide .ts-field {
 		width: min(26rem, calc(100vw - 2rem));
