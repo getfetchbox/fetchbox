@@ -115,6 +115,7 @@ export async function searchType(page: Page, type: string, words: string): Promi
 	const box = page.getByRole('textbox', { name: 'Search' }).first();
 	await box.fill(words);
 	await box.press('Enter');
+	await toPage(page);
 	const link = page.locator('.by-type button', { hasText: new RegExp(`^${type} \\(`) });
 	await link.click();
 	await page.locator('.see-bar').waitFor();
@@ -127,4 +128,13 @@ export async function openSearch(page: Page): Promise<void> {
 	await box.or(open).first().waitFor(); // (the top bar shown: signed in)
 	if (!(await box.isVisible())) await open.click();
 	await box.waitFor();
+}
+
+/** After Enter: a phone's search screen shows the results itself; "See all results" for
+ *  the page's (Add's, Explore's). Elsewhere, nothing to do. */
+export async function toPage(page: Page): Promise<void> {
+	const sheet = page.locator('.ts.sheet');
+	if (!(await sheet.isVisible())) return;
+	await sheet.getByRole('button', { name: 'See all results ›' }).click();
+	await sheet.waitFor({ state: 'detached' });
 }

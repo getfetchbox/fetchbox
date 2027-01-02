@@ -25,6 +25,7 @@
 		go,
 		requester = false,
 		onpick,
+		ongo,
 		onseeall,
 		onclose
 	}: {
@@ -32,6 +33,7 @@
 		go: number; // (each search made: searched once)
 		requester?: boolean; // someone who asks for things: their types, Request
 		onpick: (p: Pick) => void;
+		ongo: (href: string) => void; // (a row that's a page: what's here, someone's)
 		onseeall: () => void;
 		onclose: () => void;
 	} = $props();
@@ -216,6 +218,14 @@
 	const kindName = (k: string) => kinds.find((x) => x.id === k)?.name ?? (k === 'movie' || k === 'series' || k === 'music' ? kindOf(k).tab : k);
 	const year = (y: number | null | undefined) => (y ? String(y) : '');
 
+	// (a plain click on a row that's a page: through ongo, which closes the search first; a
+	// new tab's as any link)
+	function follow(e: MouseEvent, href: string) {
+		if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+		e.preventDefault();
+		ongo(href);
+	}
+
 	// ---- keys: ↑ ↓ through the rows, Esc closes -------------------------------------------------
 	let panel = $state<HTMLElement | null>(null);
 	export function first() {
@@ -261,7 +271,7 @@
 				{@render head(tx.in_your_library)}
 				{#each here as t (t.id)}
 					{@const st = statusOf(t)}
-					<a class="qr-row" href="/title/{t.id}" onclick={onclose} aria-label={tx.card_open_title(t.name, st.label.replace('✓ ', ''))}>
+					 <a class="qr-row" href="/title/{t.id}" onclick={(e) => follow(e, `/title/${t.id}`)} aria-label={tx.card_open_title(t.name, st.label.replace('✓ ', ''))}>
 						<span class="pic" class:square={t.kind === 'music'}><Cover src={t.picture_copy || t.poster_url || (t.kind === 'music' && t.mbid ? artistPhoto(t.mbid) : null)} name={t.name} width="100%" ratio={t.kind === 'music' ? '1' : '2 / 3'} radius="4px" /></span>
 						<span class="words">
 							<span class="name">{t.name}</span>
@@ -327,7 +337,7 @@
 			<section aria-label={tx.people_found}>
 				{@render head(tx.people_found)}
 				{#each people.slice(0, GROUP_SHOWN) as p (p.tmdb_id)}
-					<a class="qr-row" href="/add?person={p.tmdb_id}" onclick={onclose}>
+					<a class="qr-row" href="/add?person={p.tmdb_id}" onclick={(e) => follow(e, `/add?person=${p.tmdb_id}`)}>
 						<span class="pic square round"><Cover src={p.photo_url} name={p.name} width="100%" ratio="1" radius="50%" /></span>
 						<span class="words">
 							<span class="name">{p.name}</span>

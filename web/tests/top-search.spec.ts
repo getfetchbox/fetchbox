@@ -97,7 +97,7 @@ test('↓ from the box into the rows, ↓ ↑ between them, Esc back to the box;
 	await page.goto('/calendar');
 	await searchHere(page, 'matrix');
 	const rows = panel(page).locator('.qr-row');
-	await expect(rows.first()).toBeVisible();
+	await expect(panel(page).locator('section[aria-label="TV shows"]')).toBeVisible(); // (every group in)
 	await box(page).press('ArrowDown');
 	await expect(rows.nth(0)).toBeFocused();
 	await page.keyboard.press('ArrowDown');
@@ -192,8 +192,8 @@ test('a narrow window: a 🔍 that opens the box, which (and its results) stays 
 	expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
 
-for (const width of [320, 390]) {
-	test(`a phone (${width} px): the 🔍 opens the search over the page; Back closes it; the bar stays one line of icons`, async ({ page }) => {
+for (const width of [320, 390, 412, 430]) {
+	test(`a phone (${width} px): the 🔍 opens the search over the whole screen, results under the box; Back closes it`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 760 });
 		await serve(page, api());
 		await page.goto('/calendar');
@@ -203,7 +203,8 @@ for (const width of [320, 390]) {
 		const sheet = page.locator('.ts.sheet');
 		await expect(sheet).toBeVisible();
 		const s = (await sheet.boundingBox())!;
-		expect(s.width).toBe(width);
+		expect(s.x).toBe(0);
+		expect(s.width).toBe(width); // (the whole screen, whatever the phone's width)
 		await expect(box(page)).toBeFocused();
 		await page.keyboard.type('matrix');
 		await page.keyboard.press('Enter');
@@ -212,16 +213,39 @@ for (const width of [320, 390]) {
 		await page.goBack();
 		await expect(sheet).toHaveCount(0);
 		await expect(page).toHaveURL(/\/calendar$/);
-		// on Add: Enter closes it, the results on the page
-		await page.goto('/add');
-		await page.getByRole('button', { name: 'Open search' }).click();
-		await box(page).fill('matrix');
-		await box(page).press('Enter');
-		await expect(page.locator('.ts.sheet')).toHaveCount(0);
-		await expect(page.locator('.everything-found section[aria-label="Movies"]')).toBeVisible();
-		expect(await overflow(page)).toBeLessThanOrEqual(0);
 	});
 }
+
+test("a phone, on Add with a search made: the 🔍 opens with its words and their results under them; a row opens its page or Add's dialog", async ({ page }) => {
+	await page.setViewportSize({ width: 412, height: 800 });
+	await serve(page, api());
+	await page.goto('/add');
+	await page.getByRole('button', { name: 'Open search' }).click();
+	await box(page).fill('matrix');
+	await box(page).press('Enter');
+	const sheet = page.locator('.ts.sheet');
+	// (Enter on a phone: the results in the search screen, Add's full ones behind it)
+	await expect(sheet.locator('section[aria-label="Movies"]')).toBeVisible();
+	await page.getByRole('button', { name: 'Close search' }).click();
+	await expect(sheet).toHaveCount(0);
+	// opened again: the words there, their results at once, never a blank screen
+	await page.getByRole('button', { name: 'Open search' }).click();
+	await expect(box(page)).toHaveValue('matrix');
+	await expect(sheet.locator('section[aria-label="Movies"] .qr-row').first()).toBeVisible();
+	// a new one: Add's dialog for it, the search closed
+	await sheet.locator('.qr-row', { hasText: 'The Matrix Reloaded' }).click();
+	await expect(page.getByRole('dialog')).toContainText('The Matrix Reloaded');
+	await expect(sheet).toHaveCount(0);
+	await page.getByRole('dialog').getByRole('button', { name: 'Close' }).first().click();
+	// what's here: its page; Back returns to Add, not to the search screen
+	await page.getByRole('button', { name: 'Open search' }).click();
+	await sheet.locator('section[aria-label="In your library"] .qr-row').click();
+	await expect(page).toHaveURL(/\/title\/t-matrix$/);
+	await expect(sheet).toHaveCount(0);
+	await page.goBack();
+	await expect(page).toHaveURL(/\/add$/);
+	await expect(page.locator('.ts.sheet')).toHaveCount(0);
+});
 
 test('someone who asks for things: the same box; a result chosen opens Explore with its Request dialog', async ({ page }) => {
 	await serve(page, api({
