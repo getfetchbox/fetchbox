@@ -2331,6 +2331,7 @@ export const en = {
 	not_in_fetchbox_show: 'Not in Fetchbox',
 	not_in_fetchbox_about: (server: string | null) => (server ? `What you still have that Fetchbox doesn't follow: in your library folders, or only in ${server}. Choose one to add it; what's already there is used.` : "What you still have that Fetchbox doesn't follow: in your library folders. Choose one to add it; what's already there is used."),
 	n_albums_on_disk: (n: number) => (n === 1 ? '1 album on disk' : `${n} albums on disk`),
+	compilations_no_artist: 'Compilations are Various Artists’ albums: there’s no one artist to add them as. Select can delete their files.',
 	not_in_fetchbox_reading: 'Looking through your library folders…',
 	not_in_fetchbox_none: 'Nothing: everything you have is in Fetchbox.',
 };

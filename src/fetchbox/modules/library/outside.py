@@ -36,6 +36,8 @@ log = structlog.get_logger(__name__)
 
 Kind = str  # "movie", "series", "music", or a plugin's ("book", "comic")
 KEEP = 6 * 3600.0  # read again after this, or when something's added or removed
+# MusicBrainz too busy to look some albums up (it often is): read again after this instead
+KEEP_UNFINISHED = 600.0
 LOOKUPS_AT_ONCE = 4  # a media server's title's poster, looked up
 SURE = ("exact", "high")  # how sure a folder's match is, to be listed
 # what changes what's in Fetchbox or on disk: read again (next time it's asked for)
@@ -59,6 +61,11 @@ class OutsideItem(BaseModel):
     artist_mbid: str | None = None
     album_mbid: str | None = None
     albums: int = Field(0, description="Music: how many of the artist's albums are there")
+    compilations: bool = Field(
+        False,
+        description="Music: a library folder's compilations (Various Artists' albums): nobody's "
+        "to add, so they can't be added; Delete files deletes them",
+    )
     destination_id: str | None = Field(None, description="disk: its library folder")
     library_folder: str | None = Field(None, description="disk: its library folder's name")
     library_path: str | None = Field(
@@ -113,6 +120,7 @@ class NotInFetchbox:
         self._changes = 0  # something added or removed: each one counted
         self._reading: dict[str, asyncio.Task[None]] = {}
         self._posters: dict[tuple[str, int], str | None] = {}
+        self._unfinished: set[Kind] = set()  # (read while MusicBrainz was busy)
 
         @bus.on(*CHANGES)
         async def changed(ev: Event) -> None:
@@ -125,7 +133,8 @@ class NotInFetchbox:
 
     async def get(self, kind: Kind) -> OutsideOut:
         kept = self._kept.get(kind)
-        old = kept is None or kept[1] != self._changes or time.monotonic() - kept[0] >= KEEP
+        keep = KEEP_UNFINISHED if kind in self._unfinished else KEEP
+        old = kept is None or kept[1] != self._changes or time.monotonic() - kept[0] >= keep
         if old and kind not in self._reading:
             self._reading[kind] = asyncio.create_task(self._read(kind))
         if kept is None:
@@ -145,6 +154,7 @@ class NotInFetchbox:
     async def read(self, kind: Kind) -> OutsideOut:
         if kind not in ("movie", "series", "music"):
             return OutsideOut(kind=kind, reading=False, items=await self._plugin_disk(kind))
+        self._unfinished.discard(kind)
         items = await self._on_disk(kind)
         server = None
         if kind != "music" and self.server_titles is not None:
@@ -198,7 +208,10 @@ class NotInFetchbox:
         from fetchbox.modules.media.models import Title
 
         out: list[OutsideItem] = []
+        from fetchbox.modules.library.existing_music import is_compilation
+
         artists: dict[str, dict[str, Any]] = {}  # music: by artist, their albums there
+        various: dict[str, dict[str, Any]] = {}  # music: compilations, by library folder
         for d in await self.storage.destinations(kind):
             if d.status == "unknown":  # (not looked at yet since it started: now)
                 d = await self.storage.check(d.id)
@@ -209,8 +222,16 @@ class NotInFetchbox:
             except Exception as exc:  # (a folder that can't be read: the others still are)
                 log.info("outside.scan_failed", folder=d.path, error=str(exc))
                 continue
+            if any(i.get("error") for i in scan["items"]):
+                self._unfinished.add(kind)  # (some not looked up: looked up again soon)
             for i in scan["items"]:
                 m = i.get("match")
+                if kind == "music" and i.get("status") == "new" and not m and is_compilation(i):
+                    v = various.setdefault(d.id, {"dest": d, "paths": [], "files": 0, "size": 0})
+                    v["paths"].append(i["folder"])
+                    v["files"] += len(i["files"])
+                    v["size"] += sum(f["size"] for f in i["files"])
+                    continue
                 if i.get("status") != "new" or not m or i.get("confidence") not in SURE:
                     continue
                 if kind == "music":
@@ -250,6 +271,14 @@ class NotInFetchbox:
                     folder=_common(a["paths"]), paths=a["paths"], files=a["files"],
                     size=a["size"],
                 ))  # fmt: skip
+        for v in various.values():
+            d = v["dest"]
+            out.append(OutsideItem(
+                key=f"disk:{d.id}:compilations", kind="music", name="Compilations",
+                where="disk", compilations=True, albums=len(v["paths"]), destination_id=d.id,
+                library_folder=d.name, library_path=d.path, folder=_common(v["paths"]),
+                paths=v["paths"], files=v["files"], size=v["size"],
+            ))  # fmt: skip
         return out
 
     async def _plugin_disk(self, kind: str) -> list[OutsideItem]:

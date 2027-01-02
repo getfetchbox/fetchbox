@@ -11115,6 +11115,12 @@ export interface components {
             /** Artist Mbid */
             artist_mbid?: string | null;
             /**
+             * Compilations
+             * @description Music: a library folder's compilations (Various Artists' albums): nobody's to add, so they can't be added; Delete files deletes them
+             * @default false
+             */
+            compilations: boolean;
+            /**
              * Destination Id
              * @description disk: its library folder
              */

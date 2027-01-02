@@ -2341,6 +2341,7 @@ export const messages: Messages = {
 	not_in_fetchbox_show: 'Fetchbox にないもの',
 	not_in_fetchbox_about: (server: string | null) => (server ? `まだ持っているのに Fetchbox が追っていないもの：ライブラリのフォルダー内、または ${server} にだけあるもの。選ぶと追加できます。すでにあるファイルが使われます。` : 'まだ持っているのに Fetchbox が追っていないもの：ライブラリのフォルダー内にあるもの。選ぶと追加できます。すでにあるファイルが使われます。'),
 	n_albums_on_disk: (n: number) => `ディスク上のアルバム ${n} 枚`,
+	compilations_no_artist: 'コンピレーションは Various Artists のアルバムで、追加先のアーティストがいないため追加できません。「選択」でファイルを削除できます。',
 	not_in_fetchbox_reading: 'ライブラリのフォルダーを確認しています…',
 	not_in_fetchbox_none: 'ありません。持っているものはすべて Fetchbox にあります。',
 };

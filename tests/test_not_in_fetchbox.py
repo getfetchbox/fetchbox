@@ -271,3 +271,90 @@ async def test_read_again_after_a_change_on_a_fresh_machine(monkeypatch: Any) ->
     gate.set()
     await settled()
     assert len(reads) == 3  # (read once more: what read 2 saw was already old)
+
+
+async def test_read_again_soon_when_musicbrainz_was_too_busy(monkeypatch: Any) -> None:
+    """MusicBrainz too busy to look some albums up (it often is): those aren't listed, so
+    the list is read again in minutes, not hours; a read where it answered is kept."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from fetchbox.core.events import EventBus
+    from fetchbox.modules.library import outside as mod
+
+    now = [1000.0]
+    monkeypatch.setattr(mod, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    busy = [True]
+    scans: list[int] = []
+
+    class Existing:
+        async def scan(self, _dest: str) -> dict[str, Any]:
+            scans.append(1)
+            album = {"status": "new", "match": None, "confidence": "none", "files": []}
+            return {"items": [{**album, "error": "MusicBrainz is busy"} if busy[0] else album]}
+
+    class Storage:
+        async def destinations(self, _kind: str) -> list[Any]:
+            return [SimpleNamespace(id="d1", status="online", path="/music", name="Music")]
+
+    svc = mod.NotInFetchbox(None, EventBus(), Existing(), Storage(), None)  # type: ignore[arg-type]
+
+    async def settled() -> None:
+        while True:
+            if not (await svc.get("music")).reading:
+                return
+            await asyncio.sleep(0.01)
+
+    await settled()
+    assert len(scans) == 1
+    now[0] += mod.KEEP_UNFINISHED - 1
+    await settled()
+    assert len(scans) == 1  # (not straight away)
+    busy[0] = False
+    now[0] += 2
+    await settled()
+    assert len(scans) == 2  # (minutes later: read again)
+    now[0] += mod.KEEP_UNFINISHED * 3
+    await settled()
+    assert len(scans) == 2  # (everything looked up: kept for hours again)
+
+
+async def test_compilations_one_card_deleted_never_added() -> None:
+    """Various Artists' albums (The Classical Experience 2): nobody's to add, so one card
+    for a library folder's compilations, with what Delete files would delete; an artist's
+    album beside them is still the artist's."""
+    from types import SimpleNamespace
+
+    from fetchbox.core.events import EventBus
+    from fetchbox.modules.library import outside as mod
+
+    def album(folder: str, artist: str, files: int, **more: Any) -> dict[str, Any]:
+        return {"folder": folder, "artist": artist, "status": "new", "match": None,
+                "confidence": "none", "artist_mbid": None,
+                "files": [{"path": f"{folder}/{n:02d}.flac", "size": 10} for n in range(files)],
+                **more}  # fmt: skip
+
+    class Existing:
+        async def scan(self, _dest: str) -> dict[str, Any]:
+            return {"items": [
+                album("Various Artists/The Classical Experience 2", "Various Artists", 20),
+                album("Various Artists/Now That's What I Call Music 50", "VA", 18),
+                album("Compilations/Pure Moods", "Compilations", 16),
+                album("Tagged/Classic FM Hall of Fame", "Someone",  12,
+                      artist_mbid="89ad4ac3-39f7-470e-963a-56509c546377"),
+                album("Various Artists/Already in", "Various Artists", 5, status="imported"),
+                album("Nobody Known/Some Album", "Nobody Known", 9),  # (not found: not listed)
+            ]}  # fmt: skip
+
+    class Storage:
+        async def destinations(self, _kind: str) -> list[Any]:
+            return [SimpleNamespace(id="d1", status="online", path="/music", name="Music")]
+
+    svc = mod.NotInFetchbox(None, EventBus(), Existing(), Storage(), None)  # type: ignore[arg-type]
+    [card] = (await svc.read("music")).items
+    assert (card.name, card.compilations, card.albums, card.files) == ("Compilations", True, 4, 66)
+    assert card.key == "disk:d1:compilations" and card.artist_mbid is None
+    assert sorted(card.paths) == ["Compilations/Pure Moods", "Tagged/Classic FM Hall of Fame",
+                                  "Various Artists/Now That's What I Call Music 50",
+                                  "Various Artists/The Classical Experience 2"]  # fmt: skip
+    assert card.library_path == "/music" and card.destination_id == "d1"

@@ -19,7 +19,12 @@ from fetchbox.modules.trending.schemas import TrendingAlbum, TrendingArtist, Tre
 from fetchbox.modules.trending.shelves import ShelfItem, ShelfRow
 from fetchbox.providers.metadata import MetadataError
 from fetchbox.providers.metadata.deezer import DeezerError
-from fetchbox.providers.metadata.musicbrainz import AlbumResult, MusicBrainzError, cover_url
+from fetchbox.providers.metadata.musicbrainz import (
+    NOT_AN_ARTIST,
+    AlbumResult,
+    MusicBrainzError,
+    cover_url,
+)
 from fetchbox.providers.metadata.open import USER_AGENT, WIKIDATA_API
 from fetchbox.providers.metadata.tmdb import QID, TmdbProvider
 
@@ -40,10 +45,7 @@ P_MUSICBRAINZ_ARTIST, P_TMDB_PERSON = "P434", "P4985"
 MBID_SHAPE = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 MAX_WORKED_WITH = 20
 # credited on many, by no one: MusicBrainz's Various Artists, [unknown], [anonymous], ...
-NOT_PEOPLE = frozenset({
-    "89ad4ac3-39f7-470e-963a-56509c546377", "125ec42a-7229-4250-afc5-e057484327fe",
-    "f731ccc4-e22a-43af-a747-64213329e088", "33cf029c-63b0-41a0-9855-be2a3665fb3b",
-})  # fmt: skip
+NOT_PEOPLE = NOT_AN_ARTIST
 
 
 class PersonMusicOut(BaseModel):
