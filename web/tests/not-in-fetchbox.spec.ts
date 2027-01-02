@@ -187,3 +187,39 @@ test('a long list: some at first, more as you scroll to its end (every filter)',
 		OUT.movie = was;
 	}
 });
+
+test('read again while it’s still reading: the pictures stay put, never cleared and faded in again', async ({ page }) => {
+	const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+	let photos = 0;
+	await serve(page, {
+		titles: { items: LIB, next_cursor: null },
+		downloads: [], calendar: [], 'keep/not-kept': [], 'keep/leaving': [],
+		// (a long music folder: still reading, each answer a new list of the same things)
+		'library/not-in-fetchbox': (u: URL) => {
+			const k = u.searchParams.get('kind') ?? 'movie';
+			const o = JSON.parse(JSON.stringify(OUT[k] ?? { kind: k, reading: false, server: null, items: [] }));
+			if (k === 'movie') o.items[0].poster_url = PNG;
+			if (k === 'music') o.reading = true;
+			return o;
+		},
+		'music/artist-photo': () => (photos++, { photo: PNG })
+	});
+	await page.goto('/');
+	await page.getByRole('combobox', { name: 'Show' }).selectOption('outside');
+	const shown = (name: string) => page.locator('.poster-box', { hasText: name }).locator('img.shown');
+	await expect(shown('Radiohead')).toHaveCount(1);
+	await expect(shown('Jurassic Park')).toHaveCount(1);
+	// each picture's element marked; watched for ever being hidden again, while two more reads come
+	await page.evaluate(() => {
+		const w = window as unknown as { hidden: number };
+		w.hidden = 0;
+		for (const img of document.querySelectorAll('.poster-box img')) {
+			img.setAttribute('data-first', '');
+			new MutationObserver(() => img.classList.contains('shown') || w.hidden++).observe(img, { attributes: true, attributeFilter: ['class', 'src'] });
+		}
+	});
+	await page.waitForTimeout(9000);
+	expect(await page.evaluate(() => (window as unknown as { hidden: number }).hidden)).toBe(0);
+	await expect(page.locator('.poster-box img[data-first].shown')).toHaveCount(await page.locator('.poster-box img').count());
+	expect(photos).toBe(1);
+});

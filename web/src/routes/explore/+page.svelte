@@ -442,8 +442,10 @@
 	// else what it opened with
 	let bigPhoto = $state<{ mbid: string; photo: string | null } | null>(null);
 	const artistOf = (p: Pending | null) => (p?.kind === 'music' && !p.release ? (p.mbid ?? '') : '');
+	// (by the artist's id alone: the dialog's item given again mustn't clear the photo)
+	const bigArtist = $derived(artistOf(pending));
 	$effect(() => {
-		const mbid = artistOf(pending);
+		const mbid = bigArtist;
 		bigPhoto = null;
 		if (!mbid) return;
 		get<S['PhotoOut']>('/requests/artist-photo', { artist: mbid, big: true })

@@ -12,9 +12,12 @@
 	let { item, subtitle = '', onpick }: { item: S['OutsideItem']; subtitle?: string; onpick: () => void } = $props();
 
 	// an artist's photo, after (as Add's: only what MusicBrainz links to them; initials meanwhile)
+	// (by the artist's id alone: the list read again every few seconds while it's still
+	// reading gives a new item each time, which mustn't clear the photo and fade it in again)
 	let photo = $state<string | null>(null);
+	const photoOf = $derived(item.kind === 'music' && !item.poster_url ? item.artist_mbid : null);
 	$effect(() => {
-		const mb = item.kind === 'music' && !item.poster_url ? item.artist_mbid : null;
+		const mb = photoOf;
 		photo = null;
 		if (!mb) return;
 		let live = true;
